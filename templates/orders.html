@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Liste des commandes</h1>
+<table class="table">
+  <thead>
+    <tr><th>ID</th><th>Date</th><th>Total</th><th>Détails</th></tr>
+  </thead>
+  <tbody>
+  {% for order in orders %}
+    <tr>
+      <td>{{ order.id }}</td>
+      <td>{{ order.date.strftime('%d/%m/%Y %H:%M') }}</td>
+      <td>{{ "%.2f"|format(order.total) }} €</td>
+      <td>
+        <ul class="list-unstyled">
+        {% for item in order.items %}
+          <li>{{ item.product.name }} x {{ item.quantity }}</li>
+        {% endfor %}
+        </ul>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

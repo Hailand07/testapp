@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Nouvelle commande</h2>
+<form method="POST" id="orderForm">
+  <div id="items">
+    <div class="row mb-2 item-row">
+      <div class="col-md-8">
+        <select name="product_id" class="form-select" required>
+          <option value="">-- Choisir un produit --</option>
+          {% for p in products %}
+            <option value="{{ p.id }}">{{ p.name }} ({{ p.stock }} en stock, {{ p.price }} €)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <input type="number" name="quantity" class="form-control" placeholder="Quantité" min="1" required>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary mb-3" onclick="addItem()">+ Ajouter un produit</button><br>
+  <button type="submit" class="btn btn-success">Valider la commande</button>
+</form>
+
+<script>
+function addItem() {
+    const container = document.getElementById('items');
+    const row = document.querySelector('.item-row').cloneNode(true);
+    row.querySelectorAll('select, input').forEach(el => el.value = '');
+    container.appendChild(row);
+}
+</script>
+{% endblock %}

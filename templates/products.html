@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Catalogue produits</h1>
+<a href="/product/add" class="btn btn-success mb-3">+ Ajouter un produit</a>
+<table class="table table-bordered">
+  <thead>
+    <tr><th>Nom</th><th>Catégorie</th><th>Prix (€)</th><th>Stock</th><th>Actions</th></tr>
+  </thead>
+  <tbody>
+  {% for p in products %}
+    <tr>
+      <td>{{ p.name }}</td>
+      <td>{{ p.category }}</td>
+      <td>{{ "%.2f"|format(p.price) }}</td>
+      <td>{{ p.stock }}</td>
+      <td>
+        <a href="/product/edit/{{ p.id }}" class="btn btn-sm btn-warning">Modifier</a>
+        <a href="/product/delete/{{ p.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Supprimer ?')">Supprimer</a>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
