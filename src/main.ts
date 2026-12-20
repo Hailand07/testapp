@@ -139,7 +139,6 @@ function image(maintenant: number) {
   }
   labo.avancer(dt, commandes.lire(vue.camera, vue.controles.target), vue.camera, jeu.actif);
   if (jeu.actif) suivre(dt);
-  jeu.afficher();
   vue.avancer(dt);
   atelier.avancer();
   appliquerHeure();

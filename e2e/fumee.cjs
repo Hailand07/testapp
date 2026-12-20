@@ -171,6 +171,16 @@ const dossier = path.join(__dirname, 'captures');
     await page.keyboard.up('KeyD');
     const m1 = await corps();
     verifier('il marche au clavier', Math.hypot(m1.x - m0.x, m1.z - m0.z) > 0.3, `${m0.x.toFixed(2)},${m0.z.toFixed(2)} → ${m1.x.toFixed(2)},${m1.z.toFixed(2)}`);
+    // Le narrateur : à l'arrêt, P et N apparaissent puis s'estompent ; le bandeau se tait.
+    const etiquettes = () => A(() => [...document.querySelectorAll('.etiquette')].filter((e) => !e.hidden && +e.style.opacity > 0.05).map((e) => e.textContent.split(' ')[0]).sort().join(''));
+    const t0 = Date.now();
+    let vuPN = false;
+    while (Date.now() - t0 < 6000 && !vuPN) { vuPN = (await etiquettes()) === 'NP'; await page.waitForTimeout(100); }
+    verifier('immobile : P et N apparaissent', vuPN, await etiquettes());
+    let estompe = false;
+    while (Date.now() - t0 < 20000 && !estompe) { estompe = (await etiquettes()) === '' && (await A(() => document.getElementById('loi').classList.contains('muet'))); await page.waitForTimeout(200); }
+    verifier('puis s’estompent, et le bandeau se tait', estompe);
+
     // Contre la pyramide : il pousse sans monter. On le place devant la face sud, et on avance vers elle.
     await placer(0, 0.5, 2.6);
     await attendre((c) => c.auSol);
@@ -198,7 +208,7 @@ const dossier = path.join(__dirname, 'captures');
     await attendre((c) => c.etat === 'glisse', 6000);
     const textes = await A(() => [...document.querySelectorAll('.etiquette')].filter((e) => !e.hidden).map((e) => e.textContent));
     verifier('les forces sont étiquetées (P, N, f)', ['P = 589 N', 'N = ', 'f = '].every((t) => textes.some((x) => x.startsWith(t))), textes.join(' / '));
-    verifier('les mesures donnent les énergies', /Ec = ½ m v² = \d+ J/.test(await page.textContent('#loi-mesures')));
+    verifier('en glissant, le bandeau donne la loi de la glissade', (await page.textContent('#loi-mesures')).includes('a = g (sin θ − μ cos θ)'));
     await page.keyboard.press('KeyP');
     const g0 = await corps();
     await page.waitForTimeout(600);

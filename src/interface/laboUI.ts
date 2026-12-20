@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Instantane } from '../marcheur/controleur';
 import type { Marcheur } from '../marcheur/marcheur';
 import { dessinerCourbes, type Echantillon } from '../visualisation/courbes';
-import { energies, MASSE } from '../visualisation/forces';
+import { energies } from '../visualisation/forces';
+import { Narrateur, type Note } from '../visualisation/narrateur';
 import { Magnetoscope } from '../visualisation/magnetoscope';
 import type { OptionsVues, Vues } from '../visualisation/vues';
 
@@ -10,7 +11,7 @@ import type { OptionsVues, Vues } from '../visualisation/vues';
  * Étape 4, « Voir l'invisible », côté interface :
  *  - montrer ou cacher les forces, la trace, les courbes ;
  *  - le maître du temps : pause (P), ralenti ×¼ (L), retour en arrière tant qu'on appuie (B ou bouton) ;
- *  - les mesures (vitesse, hauteur, énergies) et les étiquettes des forces.
+ *  - le narrateur : à chaque action, seulement les forces et les chiffres qui la concernent, qui s'estompent ensuite.
  */
 
 const CLE = 'axiome.vues.v1';
@@ -25,7 +26,6 @@ export interface Options extends OptionsVues {
   courbes: boolean;
 }
 
-const nombre = (x: number, d = 1) => x.toFixed(d).replace('.', ',').replace(/^-0(,0+)?$/, '0$1');
 
 export class Labo {
   readonly options: Options;
@@ -36,6 +36,9 @@ export class Labo {
   private temps = 0;
   private readonly bande = new Magnetoscope<Instant>(1500);
   private readonly etiquettes = new Map<string, HTMLElement>();
+  private readonly narrateur = new Narrateur();
+  private note: Note | null = null;
+  private noteAffichee = '';
   private readonly $ = (id: string) => document.getElementById(id) as HTMLElement;
 
   constructor(
@@ -102,6 +105,7 @@ export class Labo {
         this.vues.couperTrace(i.trace);
       }
       this.marcheur.avancer(0, { x: 0, z: 0, courir: false, sauter: false }, camera);
+      this.note = this.narrateur.avancer(0, c);
     } else {
       const d = dt * this.echelle;
       this.marcheur.avancer(d, d > 0 ? entree : { ...entree, x: 0, z: 0, sauter: false }, camera);
@@ -111,9 +115,10 @@ export class Labo {
         const e = energies(c.position, c.vitesse);
         this.bande.enregistrer({ t: this.temps, v: e.v, h: e.h, corps: c.instantane(), trace: this.vues.longueurTrace });
       }
+      this.note = this.narrateur.avancer(d, c);
     }
     this.vues.objet.visible = jeu;
-    if (jeu) this.vues.dessiner(c, camera, this.options);
+    if (jeu) this.vues.dessiner(dt, c, camera, this.options, this.note);
     this.afficher(camera, jeu);
   }
 
@@ -124,7 +129,7 @@ export class Labo {
   }
 
   private afficher(camera: THREE.Camera, jeu: boolean): void {
-    const c = this.marcheur.corps;
+
     // Étiquettes des forces, posées au bout des flèches.
     const vues = jeu && this.options.forces ? this.vues.etiquettes : [];
     const vus = new Set<string>();
@@ -141,22 +146,40 @@ export class Labo {
       const dedans = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
       el.hidden = !dedans;
       if (!dedans) continue;
-      el.textContent = e.texte;
+      if (el.textContent !== e.texte) el.textContent = e.texte;
+      el.style.opacity = String(e.alpha);
       el.style.transform = `translate(${((p.x + 1) / 2) * innerWidth + 6}px, ${((1 - p.y) / 2) * innerHeight - 8}px)`;
       vus.add(e.cle);
     }
     for (const [cle, el] of this.etiquettes) if (!vus.has(cle)) el.hidden = true;
 
     if (!jeu) return;
-    const e = energies(c.position, c.vitesse);
-    const temps = this.recule ? 'Retour en arrière · ' : this.pause ? 'Pause · ' : this.ralenti ? 'Ralenti ×¼ · ' : '';
+    const temps = this.recule ? 'Retour en arrière' : this.pause ? 'Pause' : this.ralenti ? 'Ralenti ×¼' : '';
     this.$('loi-temps').textContent = temps;
-    // Les formules (en <i>) se cachent sur petit écran ; les valeurs restent.
-    const html =
-      `<i>m = ${MASSE} kg · </i>v = ${nombre(e.v)} m/s · h = ${nombre(e.h, 2)} m · Ec<i> = ½ m v²</i> = ${Math.round(e.ec)} J · Ep<i> = m g h</i> = ${Math.round(e.ep)} J · Em = ${Math.round(e.em)} J`;
-    const mesures = this.$('loi-mesures');
-    if (mesures.innerHTML !== html) mesures.innerHTML = html;
+    this.raconter(temps !== '');
     if (this.options.courbes) dessinerCourbes(this.$('courbes') as HTMLCanvasElement, this.bande.instants);
+  }
+
+  /** Le bandeau ne parle que de l'action du moment ; il apparaît et s'efface en fondu. */
+  private raconter(tempsAffiche: boolean): void {
+    const bandeau = this.$('loi');
+    const n = this.note;
+    const visible = !!n || tempsAffiche;
+    bandeau.classList.toggle('muet', !visible);
+    if (!n) return;
+    const cle = n.id + n.titre;
+    if (cle !== this.noteAffichee) {
+      // Nouvelle action : le texte change et le bandeau se ranime doucement.
+      this.noteAffichee = cle;
+      this.$('loi-titre').textContent = n.titre;
+      this.$('loi-texte').textContent = n.texte;
+      bandeau.classList.remove('nouveau');
+      void bandeau.offsetWidth;
+      bandeau.classList.add('nouveau');
+    }
+    const chiffres = n.chiffres ?? '';
+    const el = this.$('loi-mesures');
+    if (el.textContent !== chiffres) el.textContent = chiffres;
   }
 
   private basculerPause(): void {
