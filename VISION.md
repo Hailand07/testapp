@@ -1,0 +1,139 @@
+# AXIOME — l'univers des lois
+
+> Nom de travail, à valider.
+> Un monde noir et vectoriel où l'on construit des formes, où l'on fait vivre un petit personnage, et où chaque loi de la physique devient **visible, modifiable et écrite en équation**.
+
+Légende : ✅ décidé · 💡 proposé · ⚠️ à vérifier
+
+---
+
+## 1. La vision en une phrase
+
+**Écrire une loi, et voir l'univers lui obéir. Ou regarder un mouvement, et voir l'équation qui le décrit.**
+
+AXIOME n'est ni un jeu ni un simulateur scolaire : c'est un **laboratoire où l'on marche**. La physique n'y est plus cachée dans un moteur ; c'est un matériau qu'on manipule comme on manipule des formes.
+
+## 2. Ce que tu as demandé (le socle)
+
+| Demande | Traduction dans AXIOME |
+|---|---|
+| Espace noir, vectoriel | Vide infini, objets en traits lumineux (fil de fer), lueur douce |
+| Voir à travers | Tout est transparent : arêtes cachées en pointillés, intérieur visible |
+| Créer n'importe quelle forme 3D | Atelier : primitives, trous (soustraction), surfaces définies par une équation |
+| Un bonhomme qui marche | Le **Marcheur**, personnage articulé en fil de fer |
+| Il escalade si la pente le permet, tombe dans un trou | Contact réel avec les formes : angle, frottement, gravité |
+| Voir les lois qui s'appliquent | Flèches des forces, trajectoires, mesures, explication de la loi en direct |
+| Entrer une équation et voir le résultat | **Laboratoire des lois** : on tape une formule, le monde obéit |
+
+## 3. Ce que je propose en plus (la version « grande »)
+
+### 3.1 Les lois sont des objets 💡
+Chaque loi (gravité, frottement, ressort, attraction, champ électrique, fluide…) est une **carte** que l'on pose :
+- **sur tout l'univers** : g = 9,81 partout ;
+- **sur une zone** : une bulle où g = 3,71 (Mars), une zone sans frottement, un couloir de vent ;
+- **sur un objet** : cette sphère attire tout ce qui l'entoure selon `F = G·m₁·m₂ / r²`.
+
+L'équation s'affiche **sur la loi elle-même**, joliment écrite, et ses paramètres se règlent par curseur ou se réécrivent à la main.
+
+### 3.2 Voir l'invisible 💡
+- **Forces** en flèches, de couleur différente par type (poids, réaction, frottement, ressort).
+- **Champs de vecteurs** : une forêt de petites flèches qui montre la direction de la gravité ou du vent en chaque point.
+- **Lignes de champ** et **surfaces d'égale énergie**, en transparence.
+- **Trajectoire prédictive** : avant de sauter, le Marcheur voit en pointillés où il atterrira.
+- **Traces** : chaque objet peut laisser derrière lui le dessin de son mouvement.
+
+### 3.3 Maître du temps 💡
+Pause, ralenti ×0,1, accéléré ×10, **retour en arrière**, et une ligne de temps que l'on fait glisser.
+
+### 3.4 Univers parallèles 💡
+La même scène côte à côte, avec **une seule loi qui change** : à gauche g = 9,81, à droite g = 1,62 (la Lune). On lance, et on compare.
+
+### 3.5 Le pont équation ↔ monde 💡
+- **Dans un sens** : tu écris `z = sin(x)·cos(y)` et la surface apparaît ; tu écris `F = −k·x` et le ressort existe.
+- **Dans l'autre sens** : tu touches un objet en mouvement, et AXIOME affiche ses équations (position, vitesse, énergie) **avec les vraies valeurs**, et trace ses courbes x(t), v(t), E(t).
+
+### 3.6 Le Marcheur a un corps 💡
+Il a une masse, une force, une endurance. Il pousse une caisse (frottement), porte un objet (son centre de gravité bouge), lance une balle (trajectoire), et il **dit pourquoi** il ne peut pas monter : « pente 38° > limite 31° (μ = 0,6) ».
+
+### 3.7 Bâtir et faire tenir (lien direct avec l'architecture) 💡
+Assembler poutres, poteaux et dalles, puis voir les efforts : **compression en bleu, traction en rouge**, épaisseur selon l'intensité. Au-delà de la résistance du matériau, ça fissure et ça s'effondre. C'est la statique de tes cours, en 3D et en direct.
+
+### 3.8 Expériences et défis 💡
+- **Bibliothèque d'expériences célèbres**, ouvertes en un clic : plan incliné de Galilée, canon de Newton (jusqu'à l'orbite), pendule de Foucault, chute dans le vide (plume et marteau).
+- **Défis** : « amène la bille dans le trou avec un seul ressort », « construis un pont de 10 m qui porte le Marcheur ».
+
+### 3.9 Plus tard : décrire en français 💡
+« Mets une pyramide de 5 m, une gravité lunaire, et une balle qui rebondit dessus » → la scène se construit. Cela demande un accès à une IA (clé d'API) : à décider le moment venu.
+
+## 4. Ce qui est possible, honnêtement
+
+| Domaine | Niveau |
+|---|---|
+| Mécanique : chute, pentes, frottement, chocs, ressorts, pendules, orbites | ✅ Complet, temps réel |
+| Forces et champs écrits par l'utilisateur | ✅ Le cœur du moteur |
+| Surfaces et formes définies par équation | ✅ |
+| Statique des structures (efforts, rupture) | 💡 Faisable, simplifié (treillis et poutres) |
+| Ondes, électromagnétisme, fluides | ⚠️ Modules dédiés, simplifiés |
+| Relativité, quantique | ⚠️ Visualisations de cas précis, pas un simulateur général |
+
+« N'importe quelle équation » veut dire : **n'importe quelle loi de mouvement** (force, champ, contrainte, paramètre). C'est déjà immense.
+
+## 5. Architecture technique 💡
+
+- **Application web** : s'ouvre sur ordinateur et téléphone, sans installation.
+- **TypeScript + Vite** : code solide et rapide à recharger.
+- **Three.js** : rendu 3D en traits lumineux, transparence, lueur.
+- **Rapier** (moteur physique en WebAssembly) : collisions et déplacement du Marcheur (il gère déjà « grimper si la pente fait moins de X° »).
+- **Noyau des lois** (écrit par nous) : à chaque pas de temps, il calcule les forces écrites par l'utilisateur et les applique aux objets. L'intégration est précise, à pas fixe.
+- **math.js** : lit et calcule les formules, **sans exécuter de code arbitraire**.
+- **KaTeX** : affiche les équations joliment.
+- **Une scène = un fichier JSON** (formes, lois, réglages) : sauvegarder, recharger, partager.
+- **Tests** : Vitest (lois et calculs vérifiés contre les résultats connus : période d'un pendule, portée d'un tir…) et Playwright (parcours réels, écran de téléphone).
+- **Mise en ligne** automatique à chaque version (Vercel ou GitHub Pages, à choisir).
+
+Organisation du code :
+
+```
+src/
+  rendu/        affichage vectoriel, caméra, style
+  monde/        formes, scène, sauvegarde
+  physique/     Rapier + noyau des lois
+  lois/         bibliothèque de lois et analyseur d'équations
+  marcheur/     personnage, animation, commandes
+  visualisation/ flèches, champs, traces, courbes
+  temps/        pause, ralenti, retour arrière
+  interface/    panneaux, atelier, laboratoire
+  experiences/  scènes prêtes et défis
+```
+
+## 6. Le plan, étape par étape
+
+Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivante.
+
+| # | Étape | Ce que tu obtiens |
+|---|---|---|
+| 0 | **Fondations** | Dépôt propre, outils, tests, mise en ligne automatique, page noire en ligne |
+| 1 | **Le Vide** | Espace noir, grille qui s'efface au loin, caméra libre, style des traits validé |
+| 2 | **L'Atelier** | Créer, déplacer, tourner, redimensionner les formes ; trous ; surfaces par équation ; annuler ; sauvegarder |
+| 3 | **Le Marcheur** | Il marche, saute, grimpe ou glisse selon la pente, tombe dans les trous ; clavier et joystick tactile |
+| 4 | **Voir l'invisible** | Flèches des forces, traces, trajectoire prédictive, mesures, courbes, maître du temps |
+| 5 | **Le Laboratoire des lois** | Écrire ses lois, les poser sur l'univers, une zone ou un objet ; univers parallèles |
+| 6 | **Bâtir** | Structures, efforts en couleurs, rupture et effondrement |
+| 7 | **Expériences et défis** | Bibliothèque d'expériences célèbres, défis, partage de scènes |
+| 8 | **Au-delà** | Ondes, électromagnétisme, orbites, fluides ; décrire une scène en français |
+
+**Premier jalon impressionnant : étapes 0 à 3.**
+**Ce qui rend AXIOME unique : étapes 4 et 5.**
+
+## 7. Décisions à prendre
+
+1. Le nom : AXIOME ou un autre.
+2. ~~L'appareil principal~~ → ✅ **ordinateur** (décidé le 2026-12-20).
+3. ~~Le contenu actuel du dépôt~~ → ✅ rangé dans `archive/boutique-flask/`.
+4. La mise en ligne : Vercel ou GitHub Pages.
+5. Le style : traits d'une seule couleur, ou une couleur par type d'objet et de force.
+
+## Journal
+
+- 2026-12-20 — Création de la vision et du plan.
+- 2026-12-20 — Étape 0 terminée : Vite + TypeScript + Three.js, rendu vectoriel transparent (arêtes cachées en pointillés), loi des pentes `tan θ ≤ μ` codée et testée, test de bout en bout dans Chromium, intégration continue GitHub Actions. Mise en ligne automatique : en attente du choix Vercel / GitHub Pages.

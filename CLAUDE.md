@@ -1,0 +1,19 @@
+# CLAUDE.md — AXIOME (Hailand07/testapp)
+
+Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabase ni aux autres dépôts.
+
+## Lire d'abord
+- [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence.
+
+## Décisions prises
+- Appareil principal : **ordinateur** (clavier + souris). Le téléphone n'est pas visé pour l'instant.
+- Pile : TypeScript, Vite, Three.js ; Rapier (physique) et math.js (équations) arrivent aux étapes 3 et 5.
+- Les formules saisies par l'utilisateur ne sont **jamais** exécutées comme du code (`eval`, `Function` interdits) : elles passent par un analyseur mathématique.
+
+## Conventions
+- Langue : **français** (interface, code, commentaires, commits).
+- Commits au format conventionnel (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`).
+- Chaque loi physique a son test (`tests/`) qui la compare à un résultat connu.
+- Avant de pousser : `npm run lint`, `npm test`, `npm run test:e2e`.
+- À chaque étape terminée : mettre à jour l'état dans `README.md` et le journal de `VISION.md`.
+- Une dépendance installée avec npm passe par `.npmrc` (`legacy-peer-deps=true`, contourne une erreur de npm sur les dépendances facultatives de Vitest).

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AXIOME</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #e8f4ff; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; }
+    #toile { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    header { position: fixed; left: 24px; top: 20px; pointer-events: none; }
+    h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: .02em; }
+    header p { margin: 4px 0 0; color: #8696a6; font-size: 14px; }
+    #etat { position: fixed; left: 24px; bottom: 20px; color: #b8c6d4; font-size: 14px; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="toile"></canvas>
+  <header>
+    <h1>AXIOME</h1>
+    <p>Étape 0 — fondations</p>
+  </header>
+  <div id="etat"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

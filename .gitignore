@@ -3,3 +3,6 @@ __pycache__/
 *.db
 *.pyc
 .env
+node_modules/
+dist/
+e2e/captures/

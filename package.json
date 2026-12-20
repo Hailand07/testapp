@@ -1,0 +1,24 @@
+{
+  "name": "axiome",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AXIOME — un univers vectoriel où les lois de la physique sont visibles et modifiables.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3000",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 3000",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "npm run build && node e2e/fumee.cjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0",
+    "vitest": "^4.0.0"
+  }
+}
