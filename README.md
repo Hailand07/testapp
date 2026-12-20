@@ -96,4 +96,4 @@ Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le so
 
 ## Mise en ligne (Vercel)
 
-En attente : le compte Vercel n'est relié à aucun compte GitHub, et Vercel refuse de lier le dépôt `Hailand07/testapp` (« repo_no_access »). Pour débloquer : sur vercel.com, **Add New → Project → Import Git Repository**, relier GitHub et autoriser l'application Vercel sur le dépôt `testapp`. Réglages : framework **Vite**, commande `npm run build`, dossier `dist`. Le projet s'appellera `axiome` (adresse gratuite `axiome-….vercel.app`).
+En ligne : **https://axiome-amber.vercel.app** (projet Vercel `axiome`, compte « hailand07's projects », relié au dépôt `Hailand07/testapp` ; framework Vite, `npm run build`, dossier `dist`). La branche de production de Vercel est `main` : un envoi sur une autre branche donne une préversion, pas le site principal.
