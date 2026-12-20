@@ -42,6 +42,8 @@ export class Labo {
   private readonly narrateur = new Narrateur();
   private note: Note | null = null;
   private noteAffichee = '';
+  private noteDepuis = 0;
+  private tempsLecture = 0;
   private readonly $ = (id: string) => document.getElementById(id) as HTMLElement;
   /** Le Laboratoire des lois (étape 5) : il vit au même temps que le Marcheur (pause, ralenti, retour). */
   laboratoire: Laboratoire | null = null;
@@ -218,10 +220,14 @@ export class Labo {
       this.noteAffichee = cle;
       this.$('loi-titre').textContent = n.titre;
       this.$('loi-texte').textContent = n.texte;
+      // Le temps de lire (environ 45 ms par lettre), puis le texte se replie : seul le titre reste.
+      this.noteDepuis = performance.now();
+      this.tempsLecture = Math.min(9000, 2500 + 45 * (n.texte.length + (n.chiffres?.length ?? 0)));
       bandeau.classList.remove('nouveau');
       void bandeau.offsetWidth;
       bandeau.classList.add('nouveau');
     }
+    bandeau.classList.toggle('replie', performance.now() - this.noteDepuis > this.tempsLecture);
     const chiffres = n.chiffres ?? '';
     const el = this.$('loi-mesures');
     if (el.textContent !== chiffres) el.textContent = chiffres;

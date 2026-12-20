@@ -127,9 +127,13 @@
 
     #etat { position: fixed; left: 110px; bottom: 18px; max-width: calc(100vw - 470px); padding: 8px 14px; border-radius: 12px; color: #d0d0d0; font-size: 14px; pointer-events: none; }
     #marcher { font-weight: 600; }
-    #loi { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; max-width: min(720px, calc(100vw - 480px)); padding: 10px 18px; border-radius: 14px; text-align: center; pointer-events: none; }
-    #loi-titre { font-size: 15px; font-weight: 600; color: var(--ink); }
-    #loi-texte { margin-top: 2px; font-size: 13.5px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
+    /* Le narrateur parle comme un sous-titre : pas de carte, le texte posé sur la scène (une ombre douce le rend lisible),
+       puis, le temps de lire passé, il ne reste que le titre : la vue reste dégagée. */
+    #loi { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; max-width: min(600px, calc(100vw - 480px)); padding: 4px 10px; text-align: center; pointer-events: none; text-shadow: 0 1px 2px #000e, 0 0 12px #000b; }
+    #loi-titre { font-size: 14px; font-weight: 600; color: var(--ink); }
+    #loi-texte { margin-top: 2px; font-size: 13px; line-height: 1.4; color: #d2d2d2; font-variant-numeric: tabular-nums; }
+    #loi-texte, #loi-mesures { max-height: 7em; overflow: hidden; transition: opacity .6s ease, max-height .6s ease, margin .6s ease; }
+    #loi.replie #loi-texte, #loi.replie #loi-mesures { opacity: 0; max-height: 0; margin-top: 0; }
     body.recit #etat { display: none; }
     body.jeu #etat, body.jeu #formes, body.jeu #inspecteur, body.jeu .atelier-seul, body:not(.jeu) .jeu-seul { display: none; }
     #loi-temps { font-size: 15px; font-weight: 600; color: var(--accent); }
@@ -407,7 +411,7 @@
   <button id="revenir" class="verre" title="Revenir au départ">Départ</button>
 
   <div id="etat" class="verre" role="status"></div>
-  <div id="loi" class="verre" role="status" hidden><div><span id="loi-temps"></span><span id="loi-titre"></span></div><div id="loi-texte"></div><div id="loi-mesures"></div></div>
+  <div id="loi" role="status" hidden><div><span id="loi-temps"></span><span id="loi-titre"></span></div><div id="loi-texte"></div><div id="loi-mesures"></div></div>
 
   <button id="bouton-aide" class="verre" aria-expanded="false" aria-controls="aide" title="Commandes">?</button>
   <div id="aide" class="verre" hidden>

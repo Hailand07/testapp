@@ -177,9 +177,12 @@ const dossier = path.join(__dirname, 'captures');
     let vuPN = false;
     while (Date.now() - t0 < 6000 && !vuPN) { vuPN = (await etiquettes()) === 'NP'; await page.waitForTimeout(100); }
     verifier('immobile : P et N apparaissent', vuPN, await etiquettes());
-    let estompe = false;
-    while (Date.now() - t0 < 20000 && !estompe) { estompe = (await etiquettes()) === '' && (await A(() => document.getElementById('loi').classList.contains('muet'))); await page.waitForTimeout(200); }
-    verifier('puis s’estompent, et le bandeau se tait', estompe);
+    // Règle d'AXIOME : ses forces restent visibles tant qu'elles agissent, même quand le narrateur s'est tu.
+    let tu = false;
+    while (Date.now() - t0 < 20000 && !tu) { tu = await A(() => document.getElementById('loi').classList.contains('muet')); await page.waitForTimeout(200); }
+    const apres = await etiquettes();
+    verifier('le bandeau se tait, P et N restent (elles agissent toujours)', tu && apres === 'NP', apres);
+    await page.screenshot({ path: path.join(dossier, 'marcheur-forces.png') });
 
     // Contre la pyramide : il pousse sans monter. On le place devant la face sud, et on avance vers elle.
     await placer(0, 0.5, 2.6);
@@ -348,6 +351,13 @@ const dossier = path.join(__dirname, 'captures');
     verifier('canon de Newton : le 3e boulet est en orbite (r ≈ 3,35 m)', orbite.n >= 3 && Math.abs(orbite.r - 3.35) < 0.35, JSON.stringify(orbite));
     verifier('le narrateur raconte l’expérience hors du mode Marcheur', (await page.isVisible('#loi')) && (await page.textContent('#loi-titre')).includes('sans fin'), await page.textContent('#loi-titre'));
     await page.screenshot({ path: path.join(dossier, 'newton.png') });
+    // Le narrateur ne cache pas la vue : pas de carte, et le texte se replie après le temps de lire (le titre reste).
+    const sansCarte = await A(() => { const s = getComputedStyle(document.getElementById('loi')); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '0px'; });
+    let replie = false;
+    const tr = Date.now();
+    while (Date.now() - tr < 15000 && !replie) { replie = await A(() => { const l = document.getElementById('loi'); return !l.hidden && l.classList.contains('replie') && document.getElementById('loi-titre').textContent !== '' && document.getElementById('loi-texte').getBoundingClientRect().height < 1; }); await page.waitForTimeout(200); }
+    verifier('narrateur en sous-titre : pas de carte, le texte se replie et le titre reste', sansCarte && replie, JSON.stringify({ sansCarte, replie }));
+    await page.screenshot({ path: path.join(dossier, 'narrateur-replie.png') });
     await page.click('[data-exp="ponts"]');
     await attendreT(5);
     const ponts = await A(() => {
