@@ -79,6 +79,10 @@
     select { width: 100%; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--bord); background: #1e1e1e; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; }
     #lois-parallele button { height: 30px; }
     .etiquette-loi { color: #bdbdbd; font-size: 11.5px; letter-spacing: .01em; }
+    /* Bâtir (étape 6) */
+    .structure { font-size: 12.5px; line-height: 1.55; color: var(--dim); font-variant-numeric: tabular-nums; }
+    .structure b { color: var(--ink); font-weight: 600; }
+    body.couper #toile { cursor: crosshair; }
     #inspecteur-vide { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
     .ligne-titre { display: flex; align-items: center; gap: 8px; }
     .nom { flex: 1; min-width: 0; font: 600 16px "Inter Tight", sans-serif; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
@@ -254,7 +258,7 @@
 
   <header>
     <h1>AXIOME</h1>
-    <p>Étape 5 — Le Laboratoire des lois</p>
+    <p>Étape 6 — Bâtir</p>
   </header>
 
   <nav id="formes" class="verre" aria-label="Ajouter une forme"></nav>
@@ -263,6 +267,7 @@
     <button id="marcher" aria-pressed="false" title="Jouer le Marcheur (touche M)">Marcher</button>
     <button id="b-lois" aria-pressed="false" aria-controls="lois" title="Le Laboratoire des lois : poser ses lois">Lois</button>
     <button id="b-bille" title="Lancer une bille (touche K)">Bille</button>
+    <button id="v-efforts" aria-pressed="true" title="Efforts dans les structures : pointes vers l'extérieur = barre tirée, vers l'intérieur = barre poussée">Efforts</button>
     <span class="sep atelier-seul"></span>
     <button class="atelier-seul" data-mode="translate" aria-pressed="true" title="Déplacer (touche 1)">Déplacer</button>
     <button class="atelier-seul" data-mode="rotate" aria-pressed="false" title="Tourner (touche 2)">Tourner</button>
@@ -357,6 +362,7 @@
     <div><b>Jouer le Marcheur</b> : <kbd>M</kbd> · <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>R</kbd> revenir · <kbd>Échap</kbd> construire</div>
     <div><b>Voir l'invisible</b> (en marchant) : <kbd>P</kbd> pause · <kbd>L</kbd> ralenti · <kbd>B</kbd> maintenu : retour en arrière</div>
     <div><b>Lois</b> : bouton « Lois » · <b>Lancer une bille</b> : <kbd>K</kbd></div>
+    <div><b>Bâtir</b> : Pont, Tour, Charpente (barre de gauche) · pointes vers l'extérieur = tirée, vers l'intérieur = poussée</div>
     <div><b>Choisir une forme</b> : clic · <b>Lâcher</b> : <kbd>Échap</kbd></div>
     <div><b>Déplacer, tourner, étirer</b> : <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> puis tirer les poignées</div>
     <div><b>Dupliquer</b> : <kbd>Ctrl</kbd> <kbd>D</kbd> · <b>Supprimer</b> : <kbd>Suppr</kbd></div>

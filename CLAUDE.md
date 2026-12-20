@@ -12,6 +12,7 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 - Pile : TypeScript, Vite, Three.js, math.js (équations des surfaces, depuis l'étape 2) ; le Marcheur a un contrôleur maison par rayons (`src/marcheur/`), Rapier est gardé pour les objets (étapes 4 et 6).
 - Modèle : la scène est un JSON (`src/monde/formes.ts`) ; les objets 3D en sont le reflet (`src/atelier/atelier.ts`). Toute donnée importée passe par `normaliserScene`.
 - Lois (étape 5) : `src/lois/lois.ts` (le recueil dit, en tout point, g, μ et l'accélération ajoutée) ; tout corps (Marcheur, billes, double de l'univers parallèle) passe par `Controleur.regles` / `Laboratoire.regles()` ; ne jamais lire `G` en dur dans un nouveau calcul. Le double de l'univers parallèle et les bulles sont tracés atténués (même trait, opacité réduite), jamais en couleur.
+- Bâtir (étape 6) : `src/batir/treillis.ts` (statique pure, testée), `src/batir/chantier.ts` (calcul à chaque image, ruptures, tracé). Les efforts ne sont **jamais** en couleur : pointes aux bouts des barres (extérieur = traction, intérieur = compression), fissures, courbure de flambement.
 - Les formules saisies par l'utilisateur ne sont **jamais** exécutées comme du code (`eval`, `Function` interdits) : elles passent par l'analyseur de `src/monde/equation.ts` (mathjs, fonctions dangereuses désactivées, variables et fonctions vérifiées).
 
 ## Conventions

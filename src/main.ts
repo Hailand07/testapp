@@ -8,6 +8,8 @@ import { Vues } from './visualisation/vues';
 import { Laboratoire } from './visualisation/laboratoire';
 import { brancherLois } from './interface/loisUI';
 import { chargerLois, Recueil } from './lois/lois';
+import { brancherChantier } from './interface/chantierUI';
+import { Chantier } from './batir/chantier';
 import { brancherTactile, estTactile } from './interface/tactile';
 import { Commandes } from './marcheur/commandes';
 import { Marcheur, MondeScene } from './marcheur/marcheur';
@@ -20,7 +22,7 @@ import { Sol } from './rendu/sol';
 import { couleurDesTraits, majResolution, objetVectoriel } from './rendu/vectoriel';
 
 /**
- * AXIOME — étape 5, le Laboratoire des lois.
+ * AXIOME — étape 6, Bâtir.
  * Environnement « Fil de fer » de la Flotte, lumière qui suit l'heure, l'Atelier des formes,
  * et un bonhomme bâton qui marche, grimpe ou glisse selon la pente, saute et tombe dans les trous.
  */
@@ -114,6 +116,17 @@ const lancerBille = () => {
     laboratoire.lancer(vue.camera.position.clone().addScaledVector(dir, 0.8), dir.multiplyScalar(9));
   }
 };
+// --- Étape 6 : Bâtir (ponts, tours, charpentes en treillis : efforts, rupture, effondrement) ---
+const chantier = new Chantier(atelier, monde, marcheur.corps, laboratoire.recueil);
+scene.add(chantier.objet);
+labo.apres.push((d) => {
+  chantier.avancer(d);
+  chantier.dessiner(vue.camera);
+});
+labo.notesExternes.push(() => chantier.note());
+labo.etiquettesExternes.push(() => chantier.etiquettes);
+brancherChantier(chantier, atelier, toile, vue.camera, stockage);
+
 const lois = brancherLois(laboratoire, {
   stockage,
   ouPoser: () =>
@@ -195,5 +208,7 @@ requestAnimationFrame(image);
   vues,
   laboratoire,
   lois,
+  chantier,
+  vue,
   exemple: () => atelier.remplacerScene(sceneExemple()),
 };

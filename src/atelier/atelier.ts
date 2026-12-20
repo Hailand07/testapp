@@ -261,6 +261,11 @@ export class Atelier {
   }
 
   /** Lecture de la forme sous le curseur pendant un glissement (pour l'inspecteur). */
+  /** L'objet 3D d'une forme (pour les structures : placer leurs barres, cacher un tablier effondré). */
+  groupeDe(id: string): THREE.Group | null {
+    return this.reflets.get(id)?.groupe ?? null;
+  }
+
   /** Centre de la forme dans l'espace (milieu de sa boîte), pour une loi posée sur elle. */
   centreDe(id: string): THREE.Vector3 | null {
     const r = this.reflets.get(id);

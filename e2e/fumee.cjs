@@ -51,7 +51,7 @@ const dossier = path.join(__dirname, 'captures');
     });
 
     // 1. Scène d'exemple au premier lancement
-    verifier('la scène d’exemple est chargée (6 formes)', (await nbFormes()) === 6, String(await nbFormes()));
+    verifier('la scène d’exemple est chargée (8 formes)', (await nbFormes()) === 8, String(await nbFormes()));
 
     // 2. Ambiance : après-midi plus lumineux que la nuit, nuit gris foncé
     await page.click('[data-moment="apresMidi"]');
@@ -102,7 +102,7 @@ const dossier = path.join(__dirname, 'captures');
     // 4. Ajouter un cube et changer sa largeur dans l'inspecteur
     await page.click('[data-ajout="cube"]');
     await page.waitForTimeout(200);
-    verifier('le bouton Cube ajoute un cube et le choisit', (await nbFormes()) === 7 && (await choisie())?.type === 'cube');
+    verifier('le bouton Cube ajoute un cube et le choisit', (await nbFormes()) === 9 && (await choisie())?.type === 'cube');
     await page.fill('#i-d-largeur', '5');
     await page.press('#i-d-largeur', 'Enter');
     await page.waitForTimeout(150);
@@ -274,6 +274,63 @@ const dossier = path.join(__dirname, 'captures');
     await page.waitForTimeout(100);
     verifier('Échap revient à l’Atelier', !(await page.isVisible('#loi')));
 
+    // Étape 6 : Bâtir.
+    await A(() => {
+      const a = window.__axiome;
+      a.exemple();
+      const v = a.vue;
+      v.controles.target.set(-8, 0.8, 6);
+      v.camera.position.set(-6, 4.5, 13);
+      v.camera.lookAt(-8, 0.8, 6);
+      v.controles.update();
+    });
+    await page.waitForTimeout(400);
+    const pont = () => A(() => { const a = window.__axiome; const f = a.atelier.formes.find((x) => x.type === 'pont'); return { id: f.id, b: a.chantier.bilan(f.id) }; });
+    let p0 = await pont();
+    verifier('le pont de l’exemple tient sous son poids propre', p0.b && p0.b.stable && p0.b.tauxMax < 0.5, JSON.stringify(p0.b));
+    await placer(-8, 0.6, 6);
+    await page.waitForTimeout(700);
+    p0 = await pont();
+    verifier('le Marcheur traverse le ravin sur le pont, qui porte son poids', (await corps()).y > -0.1 && p0.b.marcheur > 500, `${(await corps()).y.toFixed(2)} · ${p0.b.marcheur}`);
+    verifier('le pont renvoie toute sa charge aux appuis (ΣR = ΣP)', Math.abs(p0.b.reactions - (p0.b.poidsPropre + p0.b.marcheur)) < 1, `${p0.b.reactions} / ${p0.b.poidsPropre + p0.b.marcheur}`);
+    await A(() => window.__axiome.atelier.selectionner(window.__axiome.atelier.formes.find((x) => x.type === 'pont').id));
+    await page.waitForTimeout(400);
+    verifier('la fiche du pont donne son bilan (charges, appuis, barre la plus chargée)', (await page.textContent('#i-structure')).includes('ΣR') && (await page.isVisible('#i-materiau')));
+    // Couper une barre d'un clic.
+    await page.click('#i-couper');
+    const ecranBarre = await A(() => {
+      const a = window.__axiome;
+      const f = a.atelier.formes.find((x) => x.type === 'pont');
+      const r = document.getElementById('toile').getBoundingClientRect();
+      // Une diagonale du milieu : sa jumelle, de l'autre côté, reprendra son effort.
+      const st = a.chantier.structures.get(f.id);
+      const i = st.t.barres.map((b, k) => (b.role === 'diagonale' ? k : -1)).filter((k) => k >= 0)[5];
+      const b = st.t.barres[i];
+      const m = st.positions[b.a].map((v, c) => (v + st.positions[b.b][c]) / 2);
+      const p = new a.camera.position.constructor(...m).project(a.camera);
+      const px = ((p.x + 1) / 2) * r.width; const py = ((1 - p.y) / 2) * r.height;
+      return a.chantier.barreSous(f.id, px, py, a.camera, r.width, r.height) === i ? { x: r.left + px, y: r.top + py } : null;
+    });
+    if (ecranBarre) await page.mouse.click(ecranBarre.x, ecranBarre.y);
+    await page.waitForTimeout(300);
+    p0 = await pont();
+    verifier('« Couper une barre » : un clic retire la barre, la structure redondante tient', p0.b.ruptures === 1 && p0.b.stable && (await A(() => !!window.__axiome.atelier.selectionnee)), JSON.stringify({ ecranBarre, r: p0.b.ruptures }));
+    await page.click('#i-couper');
+    await page.click('#i-reparer');
+    await page.waitForTimeout(200);
+    verifier('« Réparer » rend le pont intact', (await pont()).b.ruptures === 0);
+    await page.selectOption('#i-materiau', 'balsa');
+    await page.fill('#i-d-section', '1');
+    await page.press('#i-d-section', 'Enter');
+    await placer(-8, 0.6, 6);
+    const effondre = await (async () => { for (let i = 0; i < 40; i++) { await page.waitForTimeout(100); const b = (await pont()).b; if (b?.effondree) return b; } return null; })();
+    verifier('en balsa (1 cm), le pont casse sous le Marcheur puis s’effondre', effondre && effondre.ruptures >= 1, JSON.stringify(effondre));
+    await page.waitForTimeout(1500);
+    verifier('le Marcheur tombe dans le ravin', (await corps()).y < -1, (await corps()).y.toFixed(2));
+    await page.screenshot({ path: path.join(dossier, 'batir.png') });
+    await A(() => window.__axiome.exemple());
+    await page.waitForTimeout(200);
+
     verifier('aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | '));
 
     // 12. Sur téléphone tenu en hauteur : on invite à le tourner
@@ -352,6 +409,11 @@ const dossier = path.join(__dirname, 'captures');
     await mob.tap('#lois-liste [data-act="retirer"]');
     await mob.tap('#lois-fermer');
     verifier('paysage : fermer le panneau rend Sauter', await mob.isVisible('#sauter'));
+    await mob.tap('#marcher');
+    await mob.waitForTimeout(200);
+    await mob.tap('#formes [data-ajout="tour"]');
+    await mob.waitForTimeout(400);
+    verifier('paysage : on pose une tour au doigt, sa fiche donne ses efforts', (await mob.isVisible('#i-structure')) && (await mob.textContent('#i-structure')).includes('ΣR'));
     verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 

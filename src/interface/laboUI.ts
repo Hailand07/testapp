@@ -45,6 +45,11 @@ export class Labo {
   private readonly $ = (id: string) => document.getElementById(id) as HTMLElement;
   /** Le Laboratoire des lois (étape 5) : il vit au même temps que le Marcheur (pause, ralenti, retour). */
   laboratoire: Laboratoire | null = null;
+  /** D'autres mondes au même temps (étape 6, le chantier) : appelés après le Marcheur avec le pas de la simulation. */
+  readonly apres: ((d: number) => void)[] = [];
+  /** Notes prioritaires sur celles du narrateur (rupture, effondrement…). */
+  readonly notesExternes: (() => Note | null)[] = [];
+  readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3 }[])[] = [];
 
   constructor(
     private readonly marcheur: Marcheur,
@@ -112,11 +117,13 @@ export class Labo {
       }
       this.marcheur.avancer(0, { x: 0, z: 0, courir: false, sauter: false }, camera);
       this.laboratoire?.avancer(0, entree, camera, jeu);
+      for (const f of this.apres) f(0);
       this.note = this.narrateur.avancer(0, c);
     } else {
       const d = dt * this.echelle;
       this.marcheur.avancer(d, d > 0 ? entree : { ...entree, x: 0, z: 0, sauter: false }, camera);
       this.laboratoire?.avancer(d, entree, camera, jeu);
+      for (const f of this.apres) f(d);
       if (d > 0) {
         this.temps += d;
         this.vues.suivre(c.position);
@@ -124,6 +131,13 @@ export class Labo {
         this.bande.enregistrer({ t: this.temps, v: e.v, h: e.h, corps: c.instantane(), trace: this.vues.longueurTrace, labo: this.laboratoire?.instantane() });
       }
       this.note = this.narrateur.avancer(d, c);
+    }
+    for (const f of this.notesExternes) {
+      const n = f();
+      if (n) {
+        this.note = n;
+        break;
+      }
     }
     this.vues.objet.visible = jeu;
     if (jeu) this.vues.dessiner(dt, c, camera, this.options, this.note);
@@ -143,6 +157,7 @@ export class Labo {
     const vues: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche?: boolean }[] = [
       ...(jeu && this.options.forces ? this.vues.etiquettes : []),
       ...(this.laboratoire?.etiquettes ?? []).map((e) => ({ ...e, alpha: 1 })),
+      ...this.etiquettesExternes.flatMap((f) => f()).map((e) => ({ ...e, alpha: 1 })),
     ];
     const vus = new Set<string>();
     const boite = this.$('etiquettes');

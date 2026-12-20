@@ -1,5 +1,6 @@
 import type { Atelier, Mode } from '../atelier/atelier';
-import { DEFINITIONS, TYPES, penteForme, sceneExemple, type Forme, type TypeForme } from '../monde/formes';
+import { DEFINITIONS, TYPES, estStructure, penteForme, sceneExemple, type Forme, type TypeForme } from '../monde/formes';
+import { CLES_MATERIAUX, MATERIAUX, type CleMateriau } from '../batir/treillis';
 import { echantillonner, penteMaxSurface } from '../monde/surface';
 import { DEG, angleLimite, peutGravir } from '../physique/pente';
 
@@ -21,6 +22,9 @@ const ICONES: Record<TypeForme, string> = {
   escalier: '<path d="M4 22h20V6h-5v4h-5v4H9v4H4z"/>',
   trou: '<path d="M4 12l10-5 10 5-10 5z"/><path d="M8 12l6 3 6-3 M8 12v4l6 3 6-3v-4" opacity=".6"/>',
   surface: '<path d="M3 17c4-7 7 3 11-3s7 2 11-4 M3 21c4-7 7 3 11-3s7 2 11-4"/><path d="M3 17v4 M25 10v5" opacity=".6"/>',
+  pont: '<path d="M2 19h24 M3 19l3-7h16l3 7 M6 12l3 7 3-7 3 7 3-7 3 7 3-7"/>',
+  tour: '<path d="M8 25L12 4h4l4 21z M9.6 18h8.8 M11 11h6 M8 25l10.4-7 M20 25l-10.4-7 M9.6 18l7.4-7 M18.4 18l-7.4-7"/>',
+  charpente: '<path d="M2 20L14 8l12 12z M8 14v6 M14 8v12 M20 14v6 M8 14l6 6 M20 14l-6 6"/>',
 };
 
 const EXEMPLES: [string, string][] = [
@@ -145,6 +149,11 @@ export function brancherAtelierUI(atelier: Atelier, pointAjout: () => { x: numbe
       <div class="groupe"><p class="sous">Dimensions</p><div class="grille">
         ${def.dimensions.map((d) => champ(`i-d-${d.cle}`, d.nom, f.dims[d.cle], d.unite, d.pas, d.min, d.max)).join('')}
       </div></div>
+      ${estStructure(f.type) ? `
+        <div class="groupe"><p class="sous">Matériau des barres</p>
+          <select id="i-materiau" aria-label="Matériau des barres">${CLES_MATERIAUX.map((m) => `<option value="${m}" ${f.materiau === m ? 'selected' : ''}>${MATERIAUX[m].nom}</option>`).join('')}</select></div>
+        <div class="groupe"><p class="sous">Efforts</p><div id="i-structure" class="structure" role="status"></div>
+          <div class="actions"><button id="i-couper" aria-pressed="false" title="Toucher une barre pour la retirer">Couper une barre</button><button id="i-reparer">Réparer</button></div></div>` : ''}
       <div class="groupe"><p class="sous">Position (base)</p><div class="grille trois">
         ${[0, 1, 2].filter((i) => f.type !== 'trou' || i !== 1).map((i) => champ(`i-p-${i}`, xyz[i], f.position[i], 'm', 0.1)).join('')}
       </div></div>
@@ -196,6 +205,9 @@ export function brancherAtelierUI(atelier: Atelier, pointAjout: () => { x: numbe
         }),
       );
     }
+    document.getElementById('i-materiau')?.addEventListener('change', (e) => {
+      if (atelier.selectionnee) atelier.modifier(atelier.selectionnee.id, { materiau: (e.target as HTMLSelectElement).value as CleMateriau });
+    });
     $('i-dupliquer').addEventListener('click', () => atelier.dupliquer());
     $('i-supprimer').addEventListener('click', () => atelier.supprimer());
   }

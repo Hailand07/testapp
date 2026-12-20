@@ -6,7 +6,13 @@
  * `rotation` est en degrés, autour des axes X, Y, Z.
  */
 
-export type TypeForme = 'cube' | 'pyramide' | 'sphere' | 'cylindre' | 'cone' | 'rampe' | 'escalier' | 'trou' | 'surface';
+import { CLES_MATERIAUX, type CleMateriau } from '../batir/treillis';
+
+export type TypeForme = 'cube' | 'pyramide' | 'sphere' | 'cylindre' | 'cone' | 'rampe' | 'escalier' | 'trou' | 'surface' | 'pont' | 'tour' | 'charpente';
+
+/** Les formes qui sont des structures en treillis (étape 6) : leurs barres sont calculées une à une. */
+export const STRUCTURES: TypeForme[] = ['pont', 'tour', 'charpente'];
+export const estStructure = (t: TypeForme) => STRUCTURES.includes(t);
 
 export interface Dimension {
   cle: string;
@@ -49,6 +55,16 @@ export const DEFINITIONS: Record<TypeForme, Definition> = {
     dimensions: [d('largeur', 'Largeur', 3, 0.3, 60), d('longueur', 'Longueur', 3, 0.3, 60), d('profondeur', 'Profondeur', 2, 0.1, 40)] },
   surface: { nom: 'Surface', description: 'Définie par une équation', tourne: true,
     dimensions: [d('etendue', 'Étendue', 10, 1, 80, 0.5), d('precision', 'Précision', 48, 8, 120, 1, 'pts')] },
+  pont: { nom: 'Pont', description: 'Treillis Warren, tablier où l’on marche', tourne: true,
+    dimensions: [d('portee', 'Portée', 8, 2, 40), d('hauteur', 'Hauteur', 1.5, 0.3, 10), d('largeur', 'Largeur', 1.6, 0.6, 10),
+      d('travees', 'Travées', 6, 2, 20, 1, ''), d('section', 'Section des barres', 8, 0.3, 40, 0.1, 'cm'), d('charge', 'Charge au milieu', 0, 0, 500, 0.5, 'kN')] },
+  tour: { nom: 'Tour', description: 'Pylône en treillis', tourne: true,
+    dimensions: [d('hauteur', 'Hauteur', 8, 2, 60), d('base', 'Base', 3, 0.6, 20), d('etages', 'Étages', 6, 1, 20, 1, ''),
+      d('section', 'Section des barres', 10, 0.3, 40, 0.1, 'cm'), d('charge', 'Charge en tête', 0, 0, 500, 0.5, 'kN')] },
+  charpente: { nom: 'Charpente', description: 'Fermes triangulées et pannes', tourne: true,
+    dimensions: [d('portee', 'Portée', 6, 2, 30), d('pente', 'Pente', 25, 5, 60, 1, '°'), d('longueur', 'Longueur', 6, 1, 40),
+      d('fermes', 'Fermes', 4, 2, 12, 1, ''), d('travees', 'Travées', 4, 2, 12, 2, ''), d('section', 'Section des barres', 8, 0.3, 40, 0.1, 'cm'),
+      d('charge', 'Charge au faîtage', 0, 0, 500, 0.5, 'kN')] },
 };
 
 export const TYPES = Object.keys(DEFINITIONS) as TypeForme[];
@@ -64,6 +80,8 @@ export interface Forme {
   dims: Record<string, number>;
   /** Équation y = f(x, z), pour les surfaces seulement. */
   equation?: string;
+  /** Matériau des barres, pour les structures seulement. */
+  materiau?: CleMateriau;
 }
 
 export interface Scene {
@@ -111,6 +129,7 @@ export function creerForme(type: TypeForme, existantes: Forme[] = [], position: 
     dims: normaliserDims(type),
   };
   if (type === 'surface') f.equation = EQUATION_DEFAUT;
+  if (estStructure(type)) f.materiau = 'bois';
   return f;
 }
 
@@ -144,6 +163,7 @@ export function normaliserForme(x: unknown): Forme | null {
   };
   if (type === 'trou') f.position[1] = 0;
   if (type === 'surface') f.equation = typeof o.equation === 'string' ? o.equation.slice(0, 200) : EQUATION_DEFAUT;
+  if (estStructure(type)) f.materiau = CLES_MATERIAUX.includes(o.materiau as CleMateriau) ? (o.materiau as CleMateriau) : 'bois';
   return f;
 }
 
@@ -193,6 +213,9 @@ export function sceneExemple(): Scene {
   ajouter('cylindre', [-2.4, 0, 3.4]);
   ajouter('rampe', [5.5, 0, 3.5]).rotation[1] = -90;
   ajouter('trou', [0, 0, 7]);
+  // Étape 6 : un ravin et le pont qui le franchit.
+  ajouter('trou', [-8, 0, 6], { largeur: 3.2, longueur: 2.6, profondeur: 3 }).nom = 'Ravin';
+  ajouter('pont', [-8, 0, 6]);
   return { version: 1, formes };
 }
 
@@ -212,6 +235,9 @@ export function appliquerEchelle(f: Forme, [sx, sy, sz]: [number, number, number
     case 'rampe': case 'escalier': v.longueur *= ax; v.hauteur *= ay; v.largeur *= az; break;
     case 'trou': v.largeur *= ax; v.profondeur *= ay; v.longueur *= az; break;
     case 'surface': v.etendue *= h; break;
+    case 'pont': v.portee *= ax; v.hauteur *= ay; v.largeur *= az; break;
+    case 'tour': v.base *= h; v.hauteur *= ay; break;
+    case 'charpente': v.portee *= ax; v.longueur *= az; break;
   }
   return { ...f, dims: normaliserDims(f.type, v) };
 }

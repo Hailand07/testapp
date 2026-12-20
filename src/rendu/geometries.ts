@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Forme } from '../monde/formes';
 import { echantillonner, minimum } from '../monde/surface';
+import { treillisDe } from '../batir/modele';
 
 /**
  * Géométrie de chaque type de forme, base posée à y = 0, centrée en x et z.
@@ -52,6 +53,10 @@ export function construire(f: Forme): Construction {
       return { geo: fosse(v.largeur, v.longueur, v.profondeur), deuxFaces: true };
     case 'surface':
       return surface(f);
+    case 'pont':
+    case 'tour':
+    case 'charpente':
+      return planchers(f);
   }
 }
 
@@ -145,4 +150,22 @@ function surface(f: Forme): Construction {
   if (r.f.manquants) avis.push(`${r.f.manquants} points sans valeur réelle (laissés vides)`);
   if (r.f.ecretes) avis.push(`${r.f.ecretes} points trop hauts ou trop bas, limités à ±60 m`);
   return { geo: g, aretes: new Float32Array(lignes), deuxFaces: true, message: avis.join(' · ') || undefined };
+}
+
+/**
+ * Une structure (étape 6) : seuls ses planchers sont un volume (on y marche, on les choisit d'un clic).
+ * Ses barres sont tracées à part, chaque image, avec leurs efforts (src/batir/chantier.ts).
+ */
+function planchers(f: Forme): Construction {
+  const t = treillisDe(f)!;
+  const pos: number[] = [];
+  const dessus = 0.03; // le tablier, posé juste sur les membrures
+  for (const [a, b, c, d] of t.planchers) {
+    const p = [a, b, c, d].map((k) => t.noeuds[k].p);
+    for (const i of [0, 1, 2, 0, 2, 3]) pos.push(p[i][0], p[i][1] + dessus, p[i][2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return { geo: g, aretes: new Float32Array(6), deuxFaces: true };
 }
