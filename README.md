@@ -23,4 +23,18 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 
 ## État
 
-Étape 0 — fondations : outils, tests, intégration continue, scène témoin (pyramide et cube en rendu vectoriel transparent, loi des pentes affichée).
+- ✅ Étape 0 — fondations : outils, tests, intégration continue, rendu vectoriel transparent, loi des pentes.
+- ✅ Étape 1 — Le Vide : grille infinie qui s'efface au loin (axes X rouge, Z bleu), caméra libre souris + clavier, traits épais avec lueur, panneau « Style des traits » mémorisé dans le navigateur.
+- Prochaine : étape 2 — L'Atelier (créer et modifier ses propres formes).
+
+## Commandes dans l'espace
+
+| Action | Commande |
+|---|---|
+| Tourner | clic gauche + glisser |
+| Glisser | clic droit + glisser |
+| Avancer, reculer | molette |
+| Se déplacer | Z Q S D (W A S D en QWERTY) ou flèches |
+| Monter, descendre | E, A (Q en QWERTY) |
+| Plus vite | Maj |
+| Revenir au centre | F |

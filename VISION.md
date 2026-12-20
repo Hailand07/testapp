@@ -137,3 +137,4 @@ Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivan
 
 - 2026-12-20 — Création de la vision et du plan.
 - 2026-12-20 — Étape 0 terminée : Vite + TypeScript + Three.js, rendu vectoriel transparent (arêtes cachées en pointillés), loi des pentes `tan θ ≤ μ` codée et testée, test de bout en bout dans Chromium, intégration continue GitHub Actions. Mise en ligne automatique : en attente du choix Vercel / GitHub Pages.
+- 2026-12-20 — Étape 1 terminée : grille infinie à fondu (lignes 1 m et 10 m, axes colorés), caméra libre (souris + Z Q S D / flèches, A/E, Maj, F), traits épais avec lueur, panneau de style (4 palettes dont « par forme », épaisseur, arêtes cachées, voile, lueur, grille) mémorisé dans le navigateur. Style à valider par le fondateur.
