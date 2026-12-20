@@ -25,8 +25,9 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 
 - ✅ Étape 0 — fondations : outils, tests, intégration continue, rendu vectoriel transparent, loi des pentes.
 - ✅ Étape 1 — Le Vide, refaite selon la référence du fondateur (style « Fil de fer » de la Flotte Hailand, ambiance façon *Sky : les enfants de la lumière*) : environnement gris foncé, sol uni sans grille, volumes voilés à arêtes grises fines, lumière qui suit l'heure (aube, après-midi, soir, nuit) avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse ; caméra libre souris + clavier.
-- ✅ Étape 2 — L'Atelier : 9 formes (cube, pyramide, sphère, cylindre, cône, rampe, escalier, trou dans le sol, surface y = f(x, z)) ; choisir d'un clic, poignées en traits blancs pour déplacer, tourner, étirer ; inspecteur chiffré (dimensions, position, rotation, nom) ; pente de chaque forme comparée à la limite de glissement ; annuler / rétablir ; dupliquer, supprimer ; copier / coller la scène ; scène mémorisée dans le navigateur.
-- Prochaine : étape 3 — Le Marcheur (marcher, sauter, grimper ou glisser, tomber).
+- ✅ Étape 2 — L'Atelier : 9 formes (cube, pyramide, sphère, cylindre, cône, rampe, escalier, trou dans le sol, surface y = f(x, z)) ; choisir d'un clic, poignées tracées comme les arêtes pour déplacer, tourner, étirer ; inspecteur chiffré (dimensions, position, rotation, nom) ; pente de chaque forme comparée à la limite de glissement ; annuler / rétablir ; dupliquer, supprimer ; copier / coller la scène ; scène mémorisée dans le navigateur.
+- ✅ Étape 3 — Le Marcheur : un bonhomme bâton façon Alan Becker, tracé avec les mêmes traits que les formes. Il marche, court, saute ; monte les pentes qu'il peut tenir (tan θ ≤ μ = 0,6, soit 31°), bute sur les pentes plus raides, glisse quand il y est posé (a = g (sin θ − μ cos θ)), enjambe les marches de moins de 45 cm, tombe dans les trous (a = g). Un bandeau montre la loi en action, chiffres compris. La caméra le suit.
+- Prochaine : étape 4 — Voir l'invisible (flèches des forces, traces, mesures, maître du temps).
 
 ## Commandes dans l'espace
 
@@ -39,6 +40,16 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Monter, descendre | E, A (Q en QWERTY) |
 | Plus vite | Maj |
 | Revenir au centre | F |
+
+### Marcheur
+
+| Action | Commande |
+|---|---|
+| Jouer le Marcheur / revenir à l'Atelier | M ou bouton « Marcher » ; Échap pour construire |
+| Marcher (par rapport à la caméra) | Z Q S D (W A S D en QWERTY) ou flèches |
+| Courir, sauter | Maj, Espace |
+| Revenir au départ | R |
+| Tourner la vue | clic gauche + glisser, molette |
 
 ### Atelier
 

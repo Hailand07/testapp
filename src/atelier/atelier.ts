@@ -8,7 +8,7 @@ import { Historique } from '../monde/historique';
 import { construire } from '../rendu/geometries';
 import { Poignees } from '../rendu/poignees';
 import type { Sol } from '../rendu/sol';
-import { liberer, objetVectoriel, surligner } from '../rendu/vectoriel';
+import { liberer, objetVectoriel } from '../rendu/vectoriel';
 
 /**
  * L'Atelier : la scène de l'utilisateur, sa sélection, les poignées de déplacement,
@@ -50,7 +50,7 @@ export class Atelier {
     this.racine.name = 'atelier';
     scene.add(this.racine);
 
-    // Poignées en traits blancs (déplacer, tourner, étirer), pas de 10 cm, 5° et 5 %.
+    // Poignées tracées comme les arêtes (déplacer, tourner, étirer), pas de 10 cm, 5° et 5 %.
     this.poignees = new Poignees(camera, dom);
     scene.add(this.poignees.racine);
     this.poignees.surDebut = () => (this.orbite.enabled = false);
@@ -63,6 +63,9 @@ export class Atelier {
     this.brancherSouris();
     this.synchroniser();
   }
+
+  /** Faux pendant que l'on joue le Marcheur : les clics ne choisissent plus de forme. */
+  actif = true;
 
   // --- Lecture ---
 
@@ -133,10 +136,8 @@ export class Atelier {
   }
 
   selectionner(id: string | null): void {
-    if (this.selection && this.reflets.has(this.selection)) surligner(this.reflets.get(this.selection)!.groupe, false);
     this.selection = id && this.reflets.has(id) ? id : null;
     if (this.selection) {
-      surligner(this.reflets.get(this.selection)!.groupe, true);
       this.poignees.attach(this.reflets.get(this.selection)!.groupe);
       this.reglerPoignees();
     } else {
@@ -281,7 +282,7 @@ export class Atelier {
       depart = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
     });
     this.dom.addEventListener('pointerup', (e) => {
-      if (!depart || this.poignees.dragging) return;
+      if (!depart || this.poignees.dragging || !this.actif) return;
       const bouge = Math.hypot(e.clientX - depart.x, e.clientY - depart.y);
       depart = null;
       if (bouge > 5) return; // c'était un glissement de caméra

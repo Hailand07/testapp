@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { enregistrerTraits, FIL_DE_FER } from './vectoriel';
 
 /**
- * Poignées de l'Atelier, dessinées en simples traits blancs comme le reste du monde
- * (pas de flèches colorées) : déplacer le long d'un axe ou sur le sol, tourner autour
+ * Poignées de l'Atelier, dessinées avec exactement les mêmes traits que les arêtes des formes
+ * (même épaisseur, même teinte, aucune surbrillance ni couleur) : déplacer le long d'un axe ou sur le sol, tourner autour
  * d'un axe, étirer le long d'un axe ou en entier. Taille constante à l'écran.
  */
 
@@ -19,7 +20,6 @@ const AXES: Record<Axe, THREE.Vector3> = {
   z: new THREE.Vector3(0, 0, 1),
 };
 const RAD = Math.PI / 180;
-const BLANC = 0xffffff;
 
 interface Poignee {
   prise: Prise;
@@ -163,7 +163,7 @@ export class Poignees {
   // --- Dessin ---
 
   private ajouter(mode: ModePoignees, prise: Prise, points: number[], cible: THREE.BufferGeometry) {
-    const trait = new LineMaterial({ color: BLANC, linewidth: 1.3, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, worldUnits: false });
+    const trait = new LineMaterial({ linewidth: FIL_DE_FER.epaisseur, transparent: true, opacity: FIL_DE_FER.opaciteTrait, depthTest: false, depthWrite: false, worldUnits: false });
     this.materiaux.push(trait);
     const ligne = new LineSegments2(traits(points), trait);
     ligne.renderOrder = 20;
@@ -195,19 +195,12 @@ export class Poignees {
     // Le centre, pour s'y retrouver.
     this.ajouter('translate', 'tout', [-0.05, 0, 0, 0.05, 0, 0, 0, -0.05, 0, 0, 0.05, 0, 0, 0, -0.05, 0, 0, 0.05], new THREE.SphereGeometry(0.001));
     this.majVisibilite();
+    enregistrerTraits(this.racine, this.materiaux);
   }
 
   private majVisibilite(): void {
     for (const [mode, g] of Object.entries(this.groupes) as [ModePoignees, THREE.Group][]) g.visible = mode === this.modeCourant;
     for (const p of this.poignees[this.modeCourant]) p.objet.visible = this.visibles.has(p.prise) || (p.prise === 'tout' && this.modeCourant === 'translate');
-  }
-
-  private eclairer(p: Poignee | null): void {
-    for (const q of this.poignees[this.modeCourant]) {
-      const actif = q === p;
-      q.trait.opacity = actif ? 1 : 0.8;
-      q.trait.linewidth = actif ? 2.4 : 1.3;
-    }
   }
 
   // --- Souris ---
@@ -269,7 +262,6 @@ export class Poignees {
         echelle: o.scale.clone(),
         ecranDepart: new THREE.Vector2(e.clientX, e.clientY),
       };
-      this.eclairer(p);
       this.surDebut();
     }, { capture: true });
 
@@ -278,7 +270,6 @@ export class Poignees {
         const p = this.viser(e);
         if (p !== this.survolee) {
           this.survolee = p;
-          this.eclairer(p);
           this.dom.style.cursor = p ? 'pointer' : '';
         }
         return;
@@ -324,7 +315,6 @@ export class Poignees {
       if (!this.glissement) return;
       this.glissement = null;
       this.survolee = null;
-      this.eclairer(null);
       if (this.dom.hasPointerCapture(e.pointerId)) this.dom.releasePointerCapture(e.pointerId);
       e.stopImmediatePropagation();
       this.surFin();

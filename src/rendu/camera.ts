@@ -20,6 +20,8 @@ const DIRECTIONS: Record<string, [number, number, number]> = {
 export class CameraLibre {
   readonly camera: THREE.PerspectiveCamera;
   readonly controles: OrbitControls;
+  /** Faux quand le clavier sert au Marcheur. */
+  clavier = true;
   private readonly appuyees = new Set<string>();
   private retour: { depuis: THREE.Vector3; vers: THREE.Vector3; cam: THREE.Vector3; t: number } | null = null;
 
@@ -39,7 +41,7 @@ export class CameraLibre {
     addEventListener('keydown', (e) => {
       // Les champs gardent leurs touches, et Ctrl/Cmd + touche est un raccourci, pas un déplacement.
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || !this.clavier) return;
       if (e.code === 'KeyF') this.recentrer();
       if (e.code in DIRECTIONS) {
         this.appuyees.add(e.code);
@@ -81,6 +83,7 @@ export class CameraLibre {
     }
 
     const v = new THREE.Vector3();
+    if (!this.clavier) this.appuyees.clear();
     for (const code of this.appuyees) {
       const d = DIRECTIONS[code];
       if (d) v.add(new THREE.Vector3(...d));

@@ -19,19 +19,13 @@ export const FIL_DE_FER = {
   opaciteCachee: 0.16,
 } as const;
 
-/** Forme choisie : traits blancs purs, plus épais (comme le reste du monde, sans couleur). */
-export const ACCENT = 0xffffff;
-
-interface Traits {
-  visibles: LineMaterial;
-  cachees: LineMaterial;
-  surligne: boolean;
-}
-
-const traits = new Map<THREE.Object3D, Traits>();
+/**
+ * Tous les traits du monde (formes, poignées, Marcheur) ont la même épaisseur, la même opacité et la même teinte,
+ * qui suit l'heure : aucune surbrillance, aucune couleur (choix du fondateur, façon Alan Becker).
+ */
+const traits = new Map<THREE.Object3D, LineMaterial[]>();
 const resolution = new THREE.Vector2(1, 1);
 const couleurTrait = new THREE.Color(0x7d7d7d);
-const accent = new THREE.Color(ACCENT);
 
 export interface OptionsVectoriel {
   nom?: string;
@@ -75,6 +69,20 @@ export function objetVectoriel(geo: THREE.BufferGeometry, o: OptionsVectoriel = 
   voile.renderOrder = 2;
 
   // 3. Arêtes visibles, 4. arêtes cachées (seulement derrière une face).
+  const { visibles, cachees } = materiauxTraits();
+  const a = new LineSegments2(aretes, visibles);
+  a.renderOrder = 3;
+  const b = new LineSegments2(aretes, cachees);
+  b.renderOrder = 4;
+
+  groupe.add(masque, voile, a, b);
+  traits.set(groupe, [visibles, cachees]);
+  return groupe;
+}
+
+/** Met une forme en avant (sélection) : arêtes blanches, plus épaisses. */
+/** Matériaux de traits visibles et cachés au style commun (pour le Marcheur, les poignées…). */
+export function materiauxTraits(): { visibles: LineMaterial; cachees: LineMaterial } {
   const visibles = new LineMaterial({ worldUnits: false, linewidth: FIL_DE_FER.epaisseur, transparent: true, opacity: FIL_DE_FER.opaciteTrait });
   const cachees = new LineMaterial({
     worldUnits: false,
@@ -88,26 +96,16 @@ export function objetVectoriel(geo: THREE.BufferGeometry, o: OptionsVectoriel = 
     m.color.copy(couleurTrait);
     m.resolution.copy(resolution);
   }
-  const a = new LineSegments2(aretes, visibles);
-  a.renderOrder = 3;
-  const b = new LineSegments2(aretes, cachees);
-  b.renderOrder = 4;
-
-  groupe.add(masque, voile, a, b);
-  traits.set(groupe, { visibles, cachees, surligne: false });
-  return groupe;
+  return { visibles, cachees };
 }
 
-/** Met une forme en avant (sélection) : arêtes blanches, plus épaisses. */
-export function surligner(groupe: THREE.Object3D, actif: boolean): void {
-  const t = traits.get(groupe);
-  if (!t) return;
-  t.surligne = actif;
-  t.visibles.color.copy(actif ? accent : couleurTrait);
-  t.cachees.color.copy(actif ? accent : couleurTrait);
-  t.visibles.linewidth = actif ? 1.8 : FIL_DE_FER.epaisseur;
-  t.visibles.opacity = actif ? 1 : FIL_DE_FER.opaciteTrait;
-  t.cachees.opacity = actif ? 0.45 : FIL_DE_FER.opaciteCachee;
+/** Inscrit des matériaux de traits : ils suivront la teinte de l'heure et la taille de l'écran. */
+export function enregistrerTraits(cle: THREE.Object3D, materiaux: LineMaterial[]): void {
+  for (const m of materiaux) {
+    m.color.copy(couleurTrait);
+    m.resolution.copy(resolution);
+  }
+  traits.set(cle, materiaux);
 }
 
 /** Libère la mémoire graphique d'une forme retirée de la scène. */
@@ -128,18 +126,11 @@ export function liberer(groupe: THREE.Object3D): void {
 export function couleurDesTraits(c: THREE.Color): void {
   if (c.equals(couleurTrait)) return;
   couleurTrait.copy(c);
-  for (const t of traits.values()) {
-    if (t.surligne) continue;
-    t.visibles.color.copy(c);
-    t.cachees.color.copy(c);
-  }
+  for (const liste of traits.values()) for (const m of liste) m.color.copy(c);
 }
 
 /** Les traits épais ont besoin de la taille de l'écran (en pixels CSS : l'épaisseur est donnée en px). */
 export function majResolution(largeur: number, hauteur: number): void {
   resolution.set(largeur, hauteur);
-  for (const t of traits.values()) {
-    t.visibles.resolution.copy(resolution);
-    t.cachees.resolution.copy(resolution);
-  }
+  for (const liste of traits.values()) for (const m of liste) m.resolution.copy(resolution);
 }

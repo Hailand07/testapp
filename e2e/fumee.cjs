@@ -157,6 +157,49 @@ const dossier = path.join(__dirname, 'captures');
     verifier('la scène est mémorisée', (await nbFormes()) === total, `${total} → ${await nbFormes()}`);
     verifier('l’heure est mémorisée', (await page.getAttribute('[data-moment="soir"]', 'aria-pressed')) === 'true');
 
+    // 11. Le Marcheur, sur la scène d'exemple (pyramide à 41° au centre, trou de 2 m en z = 7)
+    await A(() => window.__axiome.exemple());
+    await page.keyboard.press('m');
+    await page.waitForTimeout(300);
+    verifier('M passe en mode Marcheur (bandeau de la loi)', await page.isVisible('#loi'));
+    const corps = () => A(() => { const c = window.__axiome.marcheur.corps; return { etat: c.etat, x: c.position.x, y: c.position.y, z: c.position.z, auSol: c.auSol, devant: c.penteDevant }; });
+    const placer = (x, y, z) => page.evaluate(([x, y, z]) => { const c = window.__axiome.marcheur.corps; c.position.set(x, y, z); c.vitesse.set(0, 0, 0); c.auSol = false; }, [x, y, z]);
+    const attendre = async (test, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (test(await corps())) return true; await page.waitForTimeout(100); } return false; };
+    const m0 = await corps();
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('KeyD');
+    const m1 = await corps();
+    verifier('il marche au clavier', Math.hypot(m1.x - m0.x, m1.z - m0.z) > 0.3, `${m0.x.toFixed(2)},${m0.z.toFixed(2)} → ${m1.x.toFixed(2)},${m1.z.toFixed(2)}`);
+    // Contre la pyramide : il pousse sans monter. On le place devant la face sud, et on avance vers elle.
+    await placer(0, 0.5, 2.6);
+    await attendre((c) => c.auSol);
+    await A(() => window.__axiome.camera.position.set(0, 3, 9));
+    await page.keyboard.down('KeyW');
+    const bute = await attendre((c) => c.etat === 'bloque', 6000);
+    const loiBute = await page.textContent('#loi');
+    await page.keyboard.up('KeyW');
+    const mb = await corps();
+    verifier('il bute sur la pyramide (41° > 31°)', bute && mb.y < 0.1 && Math.abs(mb.devant - 41.2) < 1, `${mb.etat} y=${mb.y.toFixed(2)} pente=${mb.devant.toFixed(1)}`);
+    verifier('le bandeau donne la loi de la pente', loiBute.includes('Trop raide') && loiBute.includes('μ = 0,6'), loiBute);
+    // Posé sur la face, il glisse jusqu'en bas.
+    await placer(0, 1.2, 0.8);
+    const glisse = await attendre((c) => c.etat === 'glisse', 6000);
+    const enBas = await attendre((c) => c.auSol && c.y < 0.02, 10000);
+    verifier('posé sur la pyramide, il glisse jusqu’en bas', glisse && enBas);
+    // Au-dessus du trou : il tombe au fond, à −2 m.
+    await placer(0, 0.3, 7);
+    const fond = await attendre((c) => c.auSol && Math.abs(c.y + 2) < 0.02, 6000);
+    verifier('il tombe au fond du trou (−2 m)', fond, (await corps()).y.toFixed(2));
+    await page.screenshot({ path: path.join(dossier, 'marcheur.png') });
+    // R : retour au départ.
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(300);
+    verifier('R le ramène au départ', (await corps()).y > -0.01);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    verifier('Échap revient à l’Atelier', !(await page.isVisible('#loi')));
+
     verifier('aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | '));
     await nav.close();
 

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { Atelier, chargerScene } from './atelier/atelier';
 import { brancherAtelierUI } from './interface/atelierUI';
 import { brancherPanneau } from './interface/panneauAmbiance';
+import { brancherMarcheurUI } from './interface/marcheurUI';
+import { Commandes } from './marcheur/commandes';
+import { Marcheur, MondeScene } from './marcheur/marcheur';
 import { ambiance, chargerReglages, normaliserHeure, sauverReglages, type ReglagesAmbiance } from './monde/ambiance';
 import { sceneExemple } from './monde/formes';
 import { dispositionVille } from './monde/ville';
@@ -11,9 +14,9 @@ import { Sol } from './rendu/sol';
 import { couleurDesTraits, majResolution, objetVectoriel } from './rendu/vectoriel';
 
 /**
- * AXIOME — étape 2, l'Atelier.
- * Environnement « Fil de fer » de la Flotte, lumière qui suit l'heure,
- * et les formes de l'utilisateur : créer, choisir, déplacer, tourner, étirer, creuser, équations.
+ * AXIOME — étape 3, le Marcheur.
+ * Environnement « Fil de fer » de la Flotte, lumière qui suit l'heure, l'Atelier des formes,
+ * et un bonhomme bâton qui marche, grimpe ou glisse selon la pente, saute et tombe dans les trous.
  */
 
 const toile = document.getElementById('toile') as HTMLCanvasElement;
@@ -51,6 +54,32 @@ try {
 // --- Atelier ---
 const atelier = new Atelier(scene, vue.camera, toile, vue.controles, sol, stockage, chargerScene(stockage) ?? sceneExemple());
 brancherAtelierUI(atelier, () => ({ x: vue.controles.target.x, z: vue.controles.target.z }));
+
+// --- Le Marcheur ---
+const monde = new MondeScene(scene, sol.objet);
+monde.rafraichir();
+const marcheur = new Marcheur(monde, new THREE.Vector3(1.2, 0, 3.6));
+scene.add(marcheur.objet);
+const commandes = new Commandes();
+const jeu = brancherMarcheurUI(marcheur, (actif) => {
+  commandes.actif = actif;
+  commandes.vider();
+  vue.clavier = !actif;
+  atelier.actif = !actif;
+  if (actif) atelier.selectionner(null);
+});
+
+/** En mode Marcheur, la caméra le suit en douceur et garde l'angle choisi à la souris. */
+const suivre = (dt: number) => {
+  const cible = marcheur.corps.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+  const k = 1 - Math.exp(-dt * 6);
+  const delta = cible.sub(vue.controles.target).multiplyScalar(k);
+  vue.controles.target.add(delta);
+  vue.camera.position.add(delta);
+  const recul = vue.camera.position.clone().sub(vue.controles.target);
+  const d = recul.length();
+  if (d > 9) vue.camera.position.copy(vue.controles.target).addScaledVector(recul.normalize(), d + (6 - d) * k);
+};
 
 // --- Heure et ambiance ---
 let reglages: ReglagesAmbiance = chargerReglages(stockage);
@@ -93,6 +122,11 @@ function image(maintenant: number) {
       derniereSauvegarde = maintenant;
     }
   }
+  monde.rafraichir();
+  if (commandes.prendreRetour()) marcheur.corps.reapparaitre();
+  marcheur.avancer(dt, commandes.lire(vue.camera, vue.controles.target), vue.camera);
+  if (jeu.actif) suivre(dt);
+  jeu.afficher();
   vue.avancer(dt);
   atelier.avancer();
   appliquerHeure();
@@ -108,4 +142,7 @@ requestAnimationFrame(image);
   camera: vue.camera,
   scene,
   atelier,
+  marcheur,
+  commandes,
+  exemple: () => atelier.remplacerScene(sceneExemple()),
 };
