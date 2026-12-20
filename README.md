@@ -24,7 +24,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 ## État
 
 - ✅ Étape 0 — fondations : outils, tests, intégration continue, rendu vectoriel transparent, loi des pentes.
-- ✅ Étape 1 — Le Vide : grille infinie qui s'efface au loin (axes X rouge, Z bleu), caméra libre souris + clavier, traits épais avec lueur, panneau « Style des traits » mémorisé dans le navigateur.
+- ✅ Étape 1 — Le Vide, refaite selon la référence du fondateur (style « Fil de fer » de la Flotte Hailand, ambiance façon *Sky : les enfants de la lumière*) : environnement gris foncé, sol uni sans grille, volumes voilés à arêtes grises fines, lumière qui suit l'heure (aube, après-midi, soir, nuit) avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse ; caméra libre souris + clavier.
 - Prochaine : étape 2 — L'Atelier (créer et modifier ses propres formes).
 
 ## Commandes dans l'espace
@@ -38,3 +38,5 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Monter, descendre | E, A (Q en QWERTY) |
 | Plus vite | Maj |
 | Revenir au centre | F |
+
+Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le soir ou la nuit, règle l'heure à la minute près, ou laisse passer le temps (une journée en 6 minutes).

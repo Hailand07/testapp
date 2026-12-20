@@ -7,6 +7,7 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 
 ## Décisions prises
 - Appareil principal : **ordinateur** (clavier + souris). Le téléphone n'est pas visé pour l'instant.
+- Style (choisi le 2026-12-20) : celui du design « Fil de fer » de la Flotte Hailand (`packages/ui/src/designs3d.ts` du dépôt HailandX_Scorpion, lu seulement) : fond gris foncé, volumes voilés, arêtes grises fines, pas de grille ni de lueur néon. Lumière douce et atmosphérique façon *Sky : les enfants de la lumière*, qui suit l'heure. Priorité à la fluidité.
 - Pile : TypeScript, Vite, Three.js ; Rapier (physique) et math.js (équations) arrivent aux étapes 3 et 5.
 - Les formules saisies par l'utilisateur ne sont **jamais** exécutées comme du code (`eval`, `Function` interdits) : elles passent par un analyseur mathématique.
 

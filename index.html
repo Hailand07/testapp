@@ -4,42 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AXIOME</title>
-  <meta name="claude:search" content="Un espace noir infini en 3D où des formes (pyramide, cube, sphère, cylindre) sont dessinées en traits lumineux transparents, arêtes cachées en pointillés. On tourne autour à la souris et on se déplace au clavier au-dessus d'une grille qui s'efface au loin. Un panneau règle la couleur, l'épaisseur, la lueur et la grille. Style fil de fer néon, façon plan vectoriel.">
+  <meta name="claude:search" content="Un espace 3D gris foncé où des formes et des blocs sont dessinés en fil de fer : volumes voilés semi-transparents et arêtes grises fines. La lumière suit l'heure, de l'aube à la nuit, avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse. On tourne autour à la souris et on se déplace au clavier ; un panneau règle l'heure ou laisse passer le temps.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --ink: #e8f4ff; --dim: #8696a6; --verre: #0b0f14d9; --bord: #ffffff1a; --accent: #5ce1ff; }
+    :root { --ink: #ececec; --dim: #9a9a9a; --verre: #161616cc; --bord: #ffffff17; --accent: #c8f25a; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: #000; color: var(--ink); font: 15px/1.5 "Inter Tight", system-ui, sans-serif; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #1c1c1c; color: var(--ink); font: 15px/1.5 "Inter Tight", system-ui, sans-serif; overflow: hidden; }
     #toile { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-    header { position: fixed; left: 24px; top: 20px; pointer-events: none; }
+    header { position: fixed; left: 24px; top: 20px; pointer-events: none; text-shadow: 0 1px 10px #0006; }
     h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: .04em; }
     header p { margin: 2px 0 0; color: var(--dim); font-size: 14px; }
-
-    #etat { position: fixed; left: 24px; bottom: 20px; color: #b8c6d4; font-size: 14px; pointer-events: none; max-width: 60ch; }
-
-    #aide { position: fixed; left: 24px; top: 96px; color: var(--dim); font-size: 13px; line-height: 1.8; pointer-events: none; }
+    #etat { position: fixed; left: 24px; bottom: 20px; padding: 8px 14px; border-radius: 12px; background: var(--verre); border: 1px solid var(--bord); color: #d0d0d0; font-size: 14px; pointer-events: none; backdrop-filter: blur(12px); }
+    #aide { position: fixed; left: 24px; top: 96px; padding: 10px 14px; border-radius: 12px; background: var(--verre); border: 1px solid var(--bord); color: var(--dim); font-size: 13px; line-height: 1.8; pointer-events: none; backdrop-filter: blur(12px); }
     #aide b { color: var(--ink); font-weight: 500; }
     kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid #ffffff2e; border-radius: 5px; font: 500 12px/18px "Inter Tight", sans-serif; text-align: center; color: var(--ink); }
-
-    #panneau { position: fixed; right: 18px; top: 18px; width: 280px; padding: 14px 16px 16px; border-radius: 16px; background: var(--verre); border: 1px solid var(--bord); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    #panneau { position: fixed; right: 18px; top: 18px; width: 300px; padding: 14px 16px 16px; border-radius: 18px; background: var(--verre); border: 1px solid var(--bord); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
     #panneau[data-ouvert="non"] .corps { display: none; }
-    .tete { display: flex; align-items: center; justify-content: space-between; }
+    .tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tete h2 { margin: 0; font-size: 15px; font-weight: 600; }
     .corps { margin-top: 12px; display: grid; gap: 14px; }
-    .palettes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-    .palettes button { display: grid; justify-items: center; gap: 4px; padding: 8px 2px 6px; height: auto; font-size: 12px; }
-    .palettes i { width: 18px; height: 18px; border-radius: 50%; display: block; }
-    button { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--bord); background: #ffffff0d; color: var(--ink); font: 500 13px "Inter Tight", sans-serif; cursor: pointer; }
-    button:hover { background: #ffffff1c; }
-    button[aria-pressed="true"] { border-color: var(--accent); background: #5ce1ff1f; }
+    .moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    button { height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--bord); background: #ffffff0d; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; cursor: pointer; }
+    button:hover { background: #ffffff1a; }
+    button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #c8f25a14; }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     label { display: grid; gap: 2px; font-size: 13px; color: var(--dim); }
     label span { display: flex; justify-content: space-between; }
-    label output { color: var(--ink); font-variant-numeric: tabular-nums; }
-    input[type=range] { width: 100%; margin: 0; height: 22px; accent-color: var(--accent); }
-    .sous { font-size: 12px; color: var(--dim); margin: 0 0 6px; }
-    #reinit { justify-self: start; }
+    label output { color: var(--ink); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; margin: 0; height: 24px; accent-color: var(--accent); }
+    #replier { height: 32px; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -58,27 +52,20 @@
     <div><b>Plus vite</b> : <kbd>Maj</kbd> · <b>Revenir au centre</b> : <kbd>F</kbd></div>
   </div>
 
-  <section id="panneau" data-ouvert="oui" aria-label="Réglages du style">
+  <section id="panneau" data-ouvert="oui" aria-label="Ambiance">
     <div class="tete">
-      <h2>Style des traits</h2>
-      <button id="replier" aria-expanded="true" aria-controls="corps-style">Replier</button>
+      <h2>Ambiance</h2>
+      <button id="replier" aria-expanded="true" aria-controls="corps-ambiance">Replier</button>
     </div>
-    <div class="corps" id="corps-style">
-      <div>
-        <p class="sous">Couleur</p>
-        <div class="palettes">
-          <button data-palette="blanc" aria-pressed="false"><i style="background:#e8f4ff"></i>Blanc</button>
-          <button data-palette="cyan" aria-pressed="false"><i style="background:#5ce1ff"></i>Cyan</button>
-          <button data-palette="ambre" aria-pressed="false"><i style="background:#ffc46b"></i>Ambre</button>
-          <button data-palette="parType" aria-pressed="false"><i style="background:conic-gradient(#ffc46b 0 25%,#5ce1ff 0 50%,#ff7a9c 0 75%,#7cf2a6 0)"></i>Par forme</button>
-        </div>
+    <div class="corps" id="corps-ambiance">
+      <div class="moments">
+        <button data-moment="aube" aria-pressed="false">Aube</button>
+        <button data-moment="apresMidi" aria-pressed="false">Après-midi</button>
+        <button data-moment="soir" aria-pressed="false">Soir</button>
+        <button data-moment="nuit" aria-pressed="false">Nuit</button>
       </div>
-      <label><span>Épaisseur <output id="v-epaisseur"></output></span><input id="r-epaisseur" type="range" min="0.5" max="4" step="0.1"></label>
-      <label><span>Arêtes cachées <output id="v-cachees"></output></span><input id="r-cachees" type="range" min="0" max="1" step="0.01"></label>
-      <label><span>Voile des faces <output id="v-voile"></output></span><input id="r-voile" type="range" min="0" max="0.2" step="0.005"></label>
-      <label><span>Lueur <output id="v-lueur"></output></span><input id="r-lueur" type="range" min="0" max="2" step="0.05"></label>
-      <label><span>Grille au sol <output id="v-grille"></output></span><input id="r-grille" type="range" min="0" max="1" step="0.01"></label>
-      <button id="reinit">Réglages d'origine</button>
+      <label><span>Heure <output id="v-heure"></output></span><input id="r-heure" type="range" min="0" max="23.99" step="0.05" aria-label="Heure du jour"></label>
+      <button id="passe" aria-pressed="false">Laisser passer le temps</button>
     </div>
   </section>
 

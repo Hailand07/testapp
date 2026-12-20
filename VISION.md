@@ -82,7 +82,7 @@ Assembler poutres, poteaux et dalles, puis voir les efforts : **compression en b
 
 - **Application web** : s'ouvre sur ordinateur et téléphone, sans installation.
 - **TypeScript + Vite** : code solide et rapide à recharger.
-- **Three.js** : rendu 3D en traits lumineux, transparence, lueur.
+- **Three.js** : rendu 3D « fil de fer » (volumes voilés, arêtes fines), ciel, brume et ombres douces.
 - **Rapier** (moteur physique en WebAssembly) : collisions et déplacement du Marcheur (il gère déjà « grimper si la pente fait moins de X° »).
 - **Noyau des lois** (écrit par nous) : à chaque pas de temps, il calcule les forces écrites par l'utilisateur et les applique aux objets. L'intégration est précise, à pas fixe.
 - **math.js** : lit et calcule les formules, **sans exécuter de code arbitraire**.
@@ -131,10 +131,11 @@ Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivan
 2. ~~L'appareil principal~~ → ✅ **ordinateur** (décidé le 2026-12-20).
 3. ~~Le contenu actuel du dépôt~~ → ✅ rangé dans `archive/boutique-flask/`.
 4. La mise en ligne : Vercel ou GitHub Pages.
-5. Le style : traits d'une seule couleur, ou une couleur par type d'objet et de force.
+5. ~~Le style~~ → ✅ style « Fil de fer » de la Flotte Hailand + lumière atmosphérique façon *Sky : les enfants de la lumière*, qui varie avec l'heure (décidé le 2026-12-20).
 
 ## Journal
 
 - 2026-12-20 — Création de la vision et du plan.
 - 2026-12-20 — Étape 0 terminée : Vite + TypeScript + Three.js, rendu vectoriel transparent (arêtes cachées en pointillés), loi des pentes `tan θ ≤ μ` codée et testée, test de bout en bout dans Chromium, intégration continue GitHub Actions. Mise en ligne automatique : en attente du choix Vercel / GitHub Pages.
-- 2026-12-20 — Étape 1 terminée : grille infinie à fondu (lignes 1 m et 10 m, axes colorés), caméra libre (souris + Z Q S D / flèches, A/E, Maj, F), traits épais avec lueur, panneau de style (4 palettes dont « par forme », épaisseur, arêtes cachées, voile, lueur, grille) mémorisé dans le navigateur. Style à valider par le fondateur.
+- 2026-12-20 — Étape 1 terminée : grille infinie à fondu (lignes 1 m et 10 m, axes colorés), caméra libre (souris + Z Q S D / flèches, A/E, Maj, F), traits épais avec lueur, panneau de style (4 palettes dont « par forme », épaisseur, arêtes cachées, voile, lueur, grille) mémorisé dans le navigateur. Style refusé par le fondateur (néon sur noir) : remplacé le jour même, voir ligne suivante.
+- 2026-12-20 — Étape 1 refaite : style « Fil de fer » de la Flotte (fond gris foncé, volumes voilés, arêtes grises fines, sol uni sans grille) et cycle du jour façon *Sky* (aube, après-midi, soir, nuit ; ciel en dégradé, brume, soleil puis lune avec ombres douces, étoiles, poussière lumineuse ; temps qui passe en option). Grille et panneau de style retirés. 20 tests unitaires, 9 vérifications dans le navigateur.

@@ -2,94 +2,96 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { PALETTES, STYLE_DEFAUT, type Style, type TypeForme } from './style';
 
 /**
- * Rendu vectoriel : un objet = ses arêtes lumineuses.
- * - arêtes visibles : trait plein ;
- * - arêtes cachées : pointillés atténués, dessinés seulement derrière une face (on « voit à travers ») ;
- * - faces : un voile presque invisible qui donne le volume.
- * Tous les objets sont enregistrés pour que le style change en direct.
+ * Style « Fil de fer » de la Flotte Hailand (packages/ui/src/designs3d.ts du dépôt HailandX_Scorpion) :
+ * volumes voilés (opacité 0,55), arêtes grises fines (≈ 0,9 px, opacité 0,75).
+ * Ici les volumes sont éclairés (soleil ou lune) : leur teinte de base est un peu plus claire que le #262626
+ * de la carte, pour garder le même contraste avec le sol une fois la lumière appliquée.
+ * Les arêtes cachées restent visibles, très atténuées : on voit à travers.
  */
 
-interface Materiaux {
-  type: TypeForme;
-  visibles: LineMaterial;
-  cachees: LineMaterial;
-  voile: THREE.MeshBasicMaterial;
-}
+export const FIL_DE_FER = {
+  volume: 0x4a4a4a,
+  opaciteVolume: 0.55,
+  epaisseur: 0.9,
+  opaciteTrait: 0.75,
+  opaciteCachee: 0.16,
+} as const;
 
-const registre: Materiaux[] = [];
-let styleCourant: Style = { ...STYLE_DEFAUT };
+const traits: { visibles: LineMaterial; cachees: LineMaterial }[] = [];
 const resolution = new THREE.Vector2(1, 1);
+const couleurTrait = new THREE.Color(0x7d7d7d);
 
-export function objetVectoriel(geo: THREE.BufferGeometry, type: TypeForme = 'autre'): THREE.Group {
+export function objetVectoriel(geo: THREE.BufferGeometry, nom = 'forme', angleAretes = 20): THREE.Group {
   const groupe = new THREE.Group();
-  groupe.name = type;
-  const aretes = new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(geo, 15));
+  groupe.name = nom;
+  const aretes = new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(geo, angleAretes));
 
-  // 1. Le volume remplit le tampon de profondeur sans rien dessiner : il sert à savoir ce qui est caché.
+  // 1. Le volume écrit la profondeur (pour savoir ce qui est caché) et projette l'ombre, sans dessiner de couleur.
   const masque = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false }));
+  masque.castShadow = true;
   masque.renderOrder = 1;
 
-  // 2. Le voile des faces.
-  const voile = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const maille = new THREE.Mesh(geo, voile);
-  maille.renderOrder = 2;
+  // 2. Le voile : le volume éclairé, semi-transparent.
+  const voile = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      color: FIL_DE_FER.volume,
+      roughness: 0.95,
+      metalness: 0,
+      transparent: true,
+      opacity: FIL_DE_FER.opaciteVolume,
+      depthWrite: false,
+    }),
+  );
+  voile.receiveShadow = true;
+  voile.renderOrder = 2;
 
-  // 3. Arêtes visibles.
-  const visibles = new LineMaterial({ worldUnits: false });
-  const traitsVisibles = new LineSegments2(aretes, visibles);
-  traitsVisibles.renderOrder = 3;
-
-  // 4. Arêtes cachées, en pointillés.
+  // 3. Arêtes visibles, 4. arêtes cachées (seulement derrière une face).
+  const visibles = new LineMaterial({
+    worldUnits: false,
+    linewidth: FIL_DE_FER.epaisseur,
+    transparent: true,
+    opacity: FIL_DE_FER.opaciteTrait,
+  });
   const cachees = new LineMaterial({
     worldUnits: false,
-    dashed: true,
-    dashSize: 0.12,
-    gapSize: 0.1,
+    linewidth: FIL_DE_FER.epaisseur,
     transparent: true,
+    opacity: FIL_DE_FER.opaciteCachee,
     depthWrite: false,
     depthFunc: THREE.GreaterDepth,
   });
-  const traitsCaches = new LineSegments2(aretes, cachees);
-  traitsCaches.computeLineDistances();
-  traitsCaches.renderOrder = 4;
+  for (const m of [visibles, cachees]) {
+    m.color.copy(couleurTrait);
+    m.resolution.copy(resolution);
+  }
+  const a = new LineSegments2(aretes, visibles);
+  a.renderOrder = 3;
+  const b = new LineSegments2(aretes, cachees);
+  b.renderOrder = 4;
 
-  groupe.add(masque, maille, traitsVisibles, traitsCaches);
-  const m: Materiaux = { type, visibles, cachees, voile };
-  registre.push(m);
-  styler(m);
+  groupe.add(masque, voile, a, b);
+  traits.push({ visibles, cachees });
   return groupe;
 }
 
-function styler(m: Materiaux): void {
-  const s = styleCourant;
-  const couleur = PALETTES[s.palette].couleur(m.type);
-  for (const l of [m.visibles, m.cachees]) {
-    l.color.setHex(couleur);
-    l.linewidth = s.epaisseur;
-    l.resolution.copy(resolution);
+/** Couleur des traits, qui suit l'heure (plus clairs la nuit, plus sombres le jour). */
+export function couleurDesTraits(c: THREE.Color): void {
+  couleurTrait.copy(c);
+  for (const t of traits) {
+    t.visibles.color.copy(c);
+    t.cachees.color.copy(c);
   }
-  m.cachees.opacity = s.cachees;
-  m.cachees.visible = s.cachees > 0;
-  m.cachees.linewidth = Math.max(0.5, s.epaisseur * 0.8);
-  m.voile.color.setHex(couleur);
-  m.voile.opacity = s.voile;
-  m.voile.visible = s.voile > 0;
 }
 
-export function appliquerStyle(style: Style): void {
-  styleCourant = style;
-  registre.forEach(styler);
-}
-
-/** Les traits épais ont besoin de connaître la taille de l'écran. */
+/** Les traits épais ont besoin de la taille de l'écran (en pixels CSS : l'épaisseur est donnée en px). */
 export function majResolution(largeur: number, hauteur: number): void {
   resolution.set(largeur, hauteur);
-  for (const m of registre) {
-    m.visibles.resolution.copy(resolution);
-    m.cachees.resolution.copy(resolution);
+  for (const t of traits) {
+    t.visibles.resolution.copy(resolution);
+    t.cachees.resolution.copy(resolution);
   }
 }
 

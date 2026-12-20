@@ -9,7 +9,7 @@ const PORT = 4173;
 const racine = path.join(__dirname, '..');
 
 (async () => {
-  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: racine, stdio: 'ignore' });
+  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: racine, stdio: 'ignore', detached: true });
   let code = 1;
   try {
     const url = `http://localhost:${PORT}/`;
@@ -24,9 +24,9 @@ const racine = path.join(__dirname, '..');
     page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
     await page.goto(url);
     await page.waitForTimeout(1500);
-
     const etat = await page.textContent('#etat');
-    const pixels = await page.evaluate(() => {
+    // Mesure de la scène : écart de luminosité (des formes et un ciel sont dessinés, pas un aplat)
+    const mesure = () => page.evaluate(() => {
       const c = document.getElementById('toile');
       window.__axiome.redessiner();
       const t = document.createElement('canvas');
@@ -34,18 +34,24 @@ const racine = path.join(__dirname, '..');
       const g = t.getContext('2d');
       g.drawImage(c, 0, 0, 64, 40);
       const d = g.getImageData(0, 0, 64, 40).data;
-      let clairs = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 120) clairs++;
-      return clairs;
+      let min = 255, max = 0, somme = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        min = Math.min(min, l); max = Math.max(max, l); somme += l;
+      }
+      return { ecart: max - min, moyenne: somme / (d.length / 4) };
     });
-    fs.mkdirSync(path.join(__dirname, 'captures'), { recursive: true });
-    await page.screenshot({ path: path.join(__dirname, 'captures', 'vide-blanc.png') });
+    const dossier = path.join(__dirname, 'captures');
+    fs.mkdirSync(dossier, { recursive: true });
 
-    // Le panneau de style : choisir « Par forme »
-    await page.click('[data-palette="parType"]');
-    const palettePressee = await page.getAttribute('[data-palette="parType"]', 'aria-pressed');
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(__dirname, 'captures', 'vide-par-forme.png') });
+    const lumieres = {};
+    for (const m of ['aube', 'apresMidi', 'soir', 'nuit']) {
+      await page.click(`[data-moment="${m}"]`);
+      await page.waitForTimeout(500);
+      lumieres[m] = await mesure();
+      await page.screenshot({ path: path.join(dossier, `ambiance-${m}.png`) });
+    }
+    const heureNuit = await page.textContent('#v-heure');
 
     // La caméra se déplace au clavier (touche physique Z/W)
     const avant = await page.evaluate(() => window.__axiome.camera.position.toArray());
@@ -56,27 +62,37 @@ const racine = path.join(__dirname, '..');
     const apres = await page.evaluate(() => window.__axiome.camera.position.toArray());
     const deplacement = Math.hypot(apres[0] - avant[0], apres[2] - avant[2]);
 
-    // Le style est mémorisé après rechargement
+    // Le temps qui passe fait avancer l'heure
+    await page.click('#passe');
+    await page.waitForTimeout(1500);
+    const heureApres = await page.textContent('#v-heure');
+    await page.click('#passe');
+
+    // L'heure est mémorisée après rechargement
+    await page.click('[data-moment="soir"]');
     await page.reload();
     await page.waitForTimeout(800);
-    const memorise = await page.getAttribute('[data-palette="parType"]', 'aria-pressed');
-    await page.click('#reinit');
+    const memorise = await page.getAttribute('[data-moment="soir"]', 'aria-pressed');
     await nav.close();
 
     const verifs = [
       ['aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | ')],
       ['la loi de la pente est affichée', /Pente de la pyramide/.test(etat || ''), etat],
-      ['la scène dessine des traits', pixels > 5, `${pixels} zones claires`],
-      ['la palette « Par forme » se sélectionne', palettePressee === 'true', palettePressee],
+      ['la scène dessine des formes', lumieres.apresMidi.ecart > 25, `écart ${lumieres.apresMidi.ecart.toFixed(0)}`],
+      ['l’après-midi est plus lumineux que la nuit', lumieres.apresMidi.moyenne > lumieres.nuit.moyenne + 20,
+        `${lumieres.apresMidi.moyenne.toFixed(0)} contre ${lumieres.nuit.moyenne.toFixed(0)}`],
+      ['la nuit reste gris foncé, pas noire', lumieres.nuit.moyenne > 12, `moyenne ${lumieres.nuit.moyenne.toFixed(0)}`],
+      ['le bouton Nuit règle l’heure', heureNuit === '23 h 00', heureNuit],
       ['la caméra avance au clavier', deplacement > 0.5, `déplacement ${deplacement.toFixed(2)}`],
-      ['le style est mémorisé', memorise === 'true', memorise],
+      ['le temps passe tout seul', heureApres !== heureNuit, `${heureNuit} → ${heureApres}`],
+      ['l’heure est mémorisée', memorise === 'true', memorise],
     ];
     for (const [nom, ok, detail] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ' — ' + detail}`);
     code = verifs.every((v) => v[1]) ? 0 : 1;
   } catch (e) {
     console.error(e);
   } finally {
-    serveur.kill();
+    try { process.kill(-serveur.pid); } catch { /* déjà arrêté */ }
     process.exit(code);
   }
 })();
