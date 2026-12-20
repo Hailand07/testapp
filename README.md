@@ -96,4 +96,4 @@ Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le so
 
 ## Mise en ligne (Vercel)
 
-En ligne : **https://axiome-amber.vercel.app** (projet Vercel `axiome`, compte « hailand07's projects », relié au dépôt `Hailand07/testapp` ; framework Vite, `npm run build`, dossier `dist`). La branche de production de Vercel est `main` : un envoi sur une autre branche donne une préversion, pas le site principal.
+En ligne : **https://axiome-univers.vercel.app** — suit la branche de travail `claude/inspiring-euler-a9mpbt` : chaque envoi la met à jour automatiquement (1 à 2 minutes). Projet Vercel `axiome` (compte « hailand07's projects »), relié au dépôt `Hailand07/testapp` ; Vite, `npm run build`, dossier `dist`. L'adresse https://axiome-amber.vercel.app est celle de la branche de production de Vercel (`main`) : elle garde la version de l'étape 7 tant que `main` n'est pas mise à jour.
