@@ -192,6 +192,30 @@ const dossier = path.join(__dirname, 'captures');
     const fond = await attendre((c) => c.auSol && Math.abs(c.y + 2) < 0.02, 6000);
     verifier('il tombe au fond du trou (−2 m)', fond, (await corps()).y.toFixed(2));
     await page.screenshot({ path: path.join(dossier, 'marcheur.png') });
+    // Étape 4 : voir l'invisible.
+    verifier('les outils du Marcheur remplacent ceux de l’Atelier', (await page.isVisible('#t-pause')) && !(await page.isVisible('[data-mode="rotate"]')));
+    await placer(0, 1.2, 0.8);
+    await attendre((c) => c.etat === 'glisse', 6000);
+    const textes = await A(() => [...document.querySelectorAll('.etiquette')].filter((e) => !e.hidden).map((e) => e.textContent));
+    verifier('les forces sont étiquetées (P, N, f)', ['P = 589 N', 'N = ', 'f = '].every((t) => textes.some((x) => x.startsWith(t))), textes.join(' / '));
+    verifier('les mesures donnent les énergies', /Ec = ½ m v² = \d+ J/.test(await page.textContent('#loi-mesures')));
+    await page.keyboard.press('KeyP');
+    const g0 = await corps();
+    await page.waitForTimeout(600);
+    const g1 = await corps();
+    verifier('Pause arrête le temps', Math.abs(g1.y - g0.y) < 1e-6 && (await page.textContent('#loi-temps')).startsWith('Pause'));
+    await page.keyboard.press('KeyP');
+    await page.waitForTimeout(500);
+    const r0 = await corps();
+    await page.keyboard.down('KeyB');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('KeyB');
+    const r1 = await corps();
+    verifier('Retour remonte le temps (il remonte la pente)', r1.y > r0.y + 0.02, `${r0.y.toFixed(2)} → ${r1.y.toFixed(2)}`);
+    await page.click('#v-courbes');
+    verifier('Courbes affiche v(t) et h(t)', await page.isVisible('#courbes'));
+    await page.click('#v-courbes');
+
     // R : retour au départ.
     await page.keyboard.press('KeyR');
     await page.waitForTimeout(300);
@@ -246,6 +270,7 @@ const dossier = path.join(__dirname, 'captures');
     await mob.waitForTimeout(400);
     await mob.tap('#sauter');
     await mob.waitForTimeout(120);
+    verifier('paysage : maître du temps et forces au doigt', (await mob.isVisible('#t-pause')) && (await mob.isVisible('#v-forces')));
     verifier('paysage : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
     await mob.screenshot({ path: path.join(dossier, 'telephone.png') });
     verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));

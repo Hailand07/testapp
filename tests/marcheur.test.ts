@@ -78,6 +78,8 @@ describe('contrôleur du Marcheur', () => {
     expect(c.etat).toBe('glisse');
     expect(c.vitesseGlisse).toBeCloseTo(accelerationGlissement(41) * 1, 1);
     expect(c.vitesse.x).toBeLessThan(0); // vers le bas de la pente
+    expect(c.vitesse.length()).toBeCloseTo(c.vitesseGlisse, 6); // la vitesse suit la pente (part verticale comprise)
+    expect(c.vitesse.y).toBeLessThan(0);
   });
 
   it('il saute à 1 m de haut', () => {

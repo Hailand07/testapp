@@ -83,7 +83,15 @@
     #loi { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; max-width: min(720px, calc(100vw - 480px)); padding: 10px 18px; border-radius: 14px; text-align: center; pointer-events: none; }
     #loi-titre { font-size: 15px; font-weight: 600; color: var(--ink); }
     #loi-texte { margin-top: 2px; font-size: 13.5px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
-    body.jeu #etat, body.jeu #formes { display: none; }
+    body.jeu #etat, body.jeu #formes, body.jeu #inspecteur, body.jeu .atelier-seul, body:not(.jeu) .jeu-seul { display: none; }
+    #loi-temps { font-size: 15px; font-weight: 600; color: var(--accent); }
+    #loi-mesures i { font-style: normal; }
+    #loi-mesures { margin-top: 4px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+    #section-courbes { display: none; padding: 8px 10px; }
+    body.jeu.courbes #section-courbes { display: block; }
+    #courbes { display: block; width: 100%; height: 110px; }
+    #etiquettes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    .etiquette { position: absolute; left: 0; top: 0; font: 500 12px "Inter Tight", sans-serif; color: #dcdcdc; text-shadow: 0 1px 6px #000c; white-space: nowrap; font-variant-numeric: tabular-nums; }
     #bouton-aide { position: fixed; left: 18px; bottom: 16px; width: 44px; padding: 0; font-weight: 600; }
     #aide { position: fixed; left: 18px; bottom: 68px; padding: 12px 16px; border-radius: 14px; color: var(--dim); font-size: 13px; line-height: 1.85; }
     #aide b { color: var(--ink); font-weight: 500; }
@@ -176,9 +184,11 @@
       .groupe { margin-top: 8px; }
       body.jeu #inspecteur { display: none; }
       #etat { display: none; }
-      #loi { top: 48px; bottom: auto; max-width: min(520px, calc(100vw - 340px)); padding: 6px 12px; }
-      #loi-titre { font-size: 13px; }
-      #loi-texte { font-size: 12px; }
+      #loi { top: 48px; bottom: auto; width: max-content; max-width: min(560px, calc(100vw - 300px)); padding: 5px 12px; border-radius: 12px; }
+      #loi-titre, #loi-temps { font-size: 12.5px; }
+      #loi-texte { font-size: 11px; margin-top: 0; }
+      #loi-mesures { font-size: 10.5px; margin-top: 1px; }
+      #loi-mesures i { display: none; }
       #bouton-aide, #aide { display: none; }
       #manette { width: 124px; height: 124px; left: calc(18px + env(safe-area-inset-left)); bottom: 16px; }
       #sauter { width: 80px; height: 80px; right: calc(22px + env(safe-area-inset-right)); bottom: 22px; }
@@ -204,26 +214,34 @@
 
   <header>
     <h1>AXIOME</h1>
-    <p>Étape 3 — Le Marcheur</p>
+    <p>Étape 4 — Voir l'invisible</p>
   </header>
 
   <nav id="formes" class="verre" aria-label="Ajouter une forme"></nav>
 
   <div id="outils" class="verre" role="toolbar" aria-label="Outils">
     <button id="marcher" aria-pressed="false" title="Jouer le Marcheur (touche M)">Marcher</button>
-    <span class="sep"></span>
-    <button data-mode="translate" aria-pressed="true" title="Déplacer (touche 1)">Déplacer</button>
-    <button data-mode="rotate" aria-pressed="false" title="Tourner (touche 2)">Tourner</button>
-    <button data-mode="scale" aria-pressed="false" title="Étirer (touche 3)">Étirer</button>
-    <span class="sep"></span>
-    <button id="annuler" title="Annuler (Ctrl + Z)">Annuler</button>
-    <button id="retablir" title="Rétablir (Ctrl + Maj + Z)">Rétablir</button>
-    <span class="sep"></span>
-    <button id="copier" title="Copier la scène dans le presse-papiers">Copier</button>
-    <button id="coller" title="Coller une scène copiée">Coller</button>
-    <button id="exemple" title="Remplacer par la scène d'exemple">Exemple</button>
-    <button id="effacer" title="Retirer toutes les formes">Effacer</button>
-    <span id="compte"></span>
+    <span class="sep atelier-seul"></span>
+    <button class="atelier-seul" data-mode="translate" aria-pressed="true" title="Déplacer (touche 1)">Déplacer</button>
+    <button class="atelier-seul" data-mode="rotate" aria-pressed="false" title="Tourner (touche 2)">Tourner</button>
+    <button class="atelier-seul" data-mode="scale" aria-pressed="false" title="Étirer (touche 3)">Étirer</button>
+    <span class="sep atelier-seul"></span>
+    <button class="atelier-seul" id="annuler" title="Annuler (Ctrl + Z)">Annuler</button>
+    <button class="atelier-seul" id="retablir" title="Rétablir (Ctrl + Maj + Z)">Rétablir</button>
+    <span class="sep atelier-seul"></span>
+    <button class="atelier-seul" id="copier" title="Copier la scène dans le presse-papiers">Copier</button>
+    <button class="atelier-seul" id="coller" title="Coller une scène copiée">Coller</button>
+    <button class="atelier-seul" id="exemple" title="Remplacer par la scène d'exemple">Exemple</button>
+    <button class="atelier-seul" id="effacer" title="Retirer toutes les formes">Effacer</button>
+    <span id="compte" class="atelier-seul"></span>
+    <span class="sep jeu-seul"></span>
+    <button class="jeu-seul" id="v-forces" aria-pressed="true" title="Flèches des forces">Forces</button>
+    <button class="jeu-seul" id="v-trace" aria-pressed="true" title="Trace du chemin et trajectoire prévue">Trace</button>
+    <button class="jeu-seul" id="v-courbes" aria-pressed="false" title="Courbes v(t) et h(t)">Courbes</button>
+    <span class="sep jeu-seul"></span>
+    <button class="jeu-seul" id="t-pause" aria-pressed="false" title="Arrêter le temps (touche P)">Pause</button>
+    <button class="jeu-seul" id="t-ralenti" aria-pressed="false" title="Temps ralenti ×¼ (touche L)">Ralenti</button>
+    <button class="jeu-seul" id="t-retour" title="Remonter le temps tant qu'on appuie (touche B)">Retour</button>
   </div>
 
   <div id="colonne">
@@ -243,6 +261,8 @@
         <button id="passe" aria-pressed="false">Laisser passer le temps</button>
       </div>
     </section>
+
+    <section id="section-courbes" class="verre" aria-label="Courbes"><canvas id="courbes" aria-label="Vitesse et hauteur des 10 dernières secondes"></canvas></section>
 
     <section id="inspecteur" class="verre" aria-label="Forme choisie" data-actif="non">
       <div class="tete"><h2>Forme choisie</h2></div>
@@ -270,7 +290,8 @@
   <button id="revenir" class="verre" title="Revenir au départ">Départ</button>
 
   <div id="etat" class="verre" role="status"></div>
-  <div id="loi" class="verre" role="status" hidden><div id="loi-titre"></div><div id="loi-texte"></div></div>
+  <div id="loi" class="verre" role="status" hidden><div><span id="loi-temps"></span><span id="loi-titre"></span></div><div id="loi-texte"></div><div id="loi-mesures"></div></div>
+  <div id="etiquettes" aria-hidden="true"></div>
 
   <button id="bouton-aide" class="verre" aria-expanded="false" aria-controls="aide" title="Commandes">?</button>
   <div id="aide" class="verre" hidden>
@@ -278,6 +299,7 @@
     <div><b>Avancer, reculer</b> : molette · <b>Revenir au centre</b> : <kbd>F</kbd></div>
     <div><b>Se déplacer</b> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches · <kbd>A</kbd><kbd>E</kbd> descendre, monter · <kbd>Maj</kbd> plus vite</div>
     <div><b>Jouer le Marcheur</b> : <kbd>M</kbd> · <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>R</kbd> revenir · <kbd>Échap</kbd> construire</div>
+    <div><b>Voir l'invisible</b> (en marchant) : <kbd>P</kbd> pause · <kbd>L</kbd> ralenti · <kbd>B</kbd> maintenu : retour en arrière</div>
     <div><b>Choisir une forme</b> : clic · <b>Lâcher</b> : <kbd>Échap</kbd></div>
     <div><b>Déplacer, tourner, étirer</b> : <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> puis tirer les poignées</div>
     <div><b>Dupliquer</b> : <kbd>Ctrl</kbd> <kbd>D</kbd> · <b>Supprimer</b> : <kbd>Suppr</kbd></div>

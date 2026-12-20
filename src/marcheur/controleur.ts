@@ -32,6 +32,20 @@ export interface Entree {
   sauter: boolean;
 }
 
+export interface Instantane {
+  p: [number, number, number];
+  v: [number, number, number];
+  n: [number, number, number];
+  cap: number;
+  auSol: boolean;
+  etat: EtatMarcheur;
+  pente: number;
+  penteDevant: number;
+  vitesseGlisse: number;
+  derniereChute: number;
+  debutChute: number;
+}
+
 export type EtatMarcheur = 'debout' | 'marche' | 'course' | 'bloque' | 'glisse' | 'air';
 
 export const VITESSE_MARCHE = 1.6;
@@ -47,6 +61,8 @@ const angleDe = (n: THREE.Vector3) => (Math.acos(Math.min(1, Math.abs(n.y))) * 1
 export class Controleur {
   readonly position = new THREE.Vector3();
   readonly vitesse = new THREE.Vector3();
+  /** Normale du sol sous ses pieds (vers le haut). */
+  readonly normale = new THREE.Vector3(0, 1, 0);
   /** Direction du regard (radians, 0 = vers +z). */
   cap = Math.PI;
   auSol = false;
@@ -75,12 +91,39 @@ export class Controleur {
     return this.mu === MU ? PENTE_LIMITE : (Math.atan(this.mu) * 180) / Math.PI;
   }
 
+  /** Tout l'état du corps, pour revenir en arrière dans le temps. */
+  instantane(): Instantane {
+    return {
+      p: this.position.toArray() as [number, number, number],
+      v: this.vitesse.toArray() as [number, number, number],
+      n: this.normale.toArray() as [number, number, number],
+      cap: this.cap, auSol: this.auSol, etat: this.etat, pente: this.pente,
+      penteDevant: this.penteDevant, vitesseGlisse: this.vitesseGlisse,
+      derniereChute: this.derniereChute, debutChute: this.debutChute,
+    };
+  }
+
+  restaurer(s: Instantane): void {
+    this.position.fromArray(s.p);
+    this.vitesse.fromArray(s.v);
+    this.normale.fromArray(s.n);
+    this.cap = s.cap;
+    this.auSol = s.auSol;
+    this.etat = s.etat;
+    this.pente = s.pente;
+    this.penteDevant = s.penteDevant;
+    this.vitesseGlisse = s.vitesseGlisse;
+    this.derniereChute = s.derniereChute;
+    this.debutChute = s.debutChute;
+  }
+
   /** Revient au point de départ, posé sur ce qu'il y a dessous. */
   reapparaitre(): void {
     this.position.copy(this.depart);
     const sous = this.monde.sonder(this.position.clone().setY(this.depart.y + 40), BAS, 120);
     if (sous) this.position.y = sous.point.y;
     this.vitesse.set(0, 0, 0);
+    this.normale.set(0, 1, 0);
     this.vitesseGlisse = 0;
     this.auSol = !!sous;
     this.etat = sous ? 'debout' : 'air';
@@ -105,6 +148,7 @@ export class Controleur {
   }
 
   private pas(dt: number, e: Entree): void {
+    let vyMoyenne = 0;
     const voulu = new THREE.Vector2(e.x, e.z);
     if (voulu.lengthSq() > 1) voulu.normalize();
     const vMax = e.courir ? VITESSE_COURSE : VITESSE_MARCHE;
@@ -117,6 +161,7 @@ export class Controleur {
       } else {
         this.position.y = sous.point.y;
         this.pente = angleDe(sous.normale);
+        this.normale.copy(sous.normale).multiplyScalar(Math.sign(sous.normale.y) || 1);
         if (this.pente > this.limite + 1e-9) {
           // Trop raide pour tenir : il glisse vers le bas de la pente.
           const n = sous.normale;
@@ -136,12 +181,16 @@ export class Controleur {
           const v = Math.hypot(this.vitesse.x, this.vitesse.z);
           this.etat = v < 0.15 ? 'debout' : v > (VITESSE_MARCHE + VITESSE_COURSE) / 2 ? 'course' : 'marche';
         }
-        this.vitesse.y = 0;
+        // Au sol, la vitesse suit la surface : sa part verticale se déduit de la pente.
+        const n = sous.normale;
+        this.vitesse.y = Math.abs(n.y) > 1e-6 ? -(n.x * this.vitesse.x + n.z * this.vitesse.z) / n.y : 0;
       }
     }
 
     if (!this.auSol) {
       // En l'air : la pesanteur, et un peu de contrôle.
+      // Vitesse moyenne sur le pas : la chute libre est alors exacte (y = y₀ + v₀ t − ½ g t²).
+      vyMoyenne = this.vitesse.y - (G * dt) / 2;
       this.vitesse.y -= G * dt;
       const k = 1 - Math.exp(-dt * 1.5);
       this.vitesse.x += (voulu.x - this.vitesse.x) * k;
@@ -178,7 +227,7 @@ export class Controleur {
         this.decoller();
       }
     } else {
-      const y = this.position.y + this.vitesse.y * dt;
+      const y = this.position.y + vyMoyenne * dt;
       if (this.vitesse.y <= 0) {
         const sous = this.sol(cx, this.position.y + 0.05, cz);
         if (sous && sous.point.y >= y) {
@@ -208,6 +257,7 @@ export class Controleur {
     this.auSol = true;
     this.vitesse.y = 0;
     this.pente = angleDe(sous.normale);
+    this.normale.copy(sous.normale).multiplyScalar(Math.sign(sous.normale.y) || 1);
     this.vitesseGlisse = 0;
     this.etat = 'debout';
   }

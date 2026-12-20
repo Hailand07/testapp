@@ -28,7 +28,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Étape 2 — L'Atelier : 9 formes (cube, pyramide, sphère, cylindre, cône, rampe, escalier, trou dans le sol, surface y = f(x, z)) ; choisir d'un clic, poignées tracées comme les arêtes pour déplacer, tourner, étirer ; inspecteur chiffré (dimensions, position, rotation, nom) ; pente de chaque forme comparée à la limite de glissement ; annuler / rétablir ; dupliquer, supprimer ; copier / coller la scène ; scène mémorisée dans le navigateur.
 - ✅ Étape 3 — Le Marcheur : un bonhomme bâton façon Alan Becker, tracé avec les mêmes traits que les formes. Il marche, court, saute ; monte les pentes qu'il peut tenir (tan θ ≤ μ = 0,6, soit 31°), bute sur les pentes plus raides, glisse quand il y est posé (a = g (sin θ − μ cos θ)), enjambe les marches de moins de 45 cm, tombe dans les trous (a = g). Un bandeau montre la loi en action, chiffres compris. La caméra le suit.
 - ✅ Version téléphone, **en paysage** (format conseillé) : barre des formes à gauche, outils en haut, fiche de la forme à droite, panneau de l'heure derrière le bouton « Heure » ; tenu en hauteur, une invitation à tourner le téléphone (bouton plein écran en paysage là où le navigateur le permet, ou « Rester en hauteur ») ; Marcheur avec manette (pousser à fond pour courir), bouton Sauter et bouton Départ ; poignées plus faciles à saisir au doigt.
-- Prochaine : étape 4 — Voir l'invisible (flèches des forces, traces, mesures, maître du temps).
+- ✅ Étape 4 — Voir l'invisible (sur le Marcheur) : flèches des forces tracées comme les arêtes et étiquetées (poids P = m g, réaction N = m g cos θ, frottement f = m g sin θ qui le retient ou μ N quand il glisse) ; trace de son chemin et trajectoire prévue en pointillés pendant un saut ; mesures (v, h, Ec = ½ m v², Ep = m g h, Em) ; courbes v(t) et h(t) des 10 dernières secondes ; maître du temps : pause, ralenti ×¼, retour en arrière tant qu'on appuie.
+- Prochaine : étape 5 — Le Laboratoire des lois (écrire ses propres lois et les poser sur l'univers).
 
 ## Commandes dans l'espace
 
@@ -50,6 +51,9 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Marcher (par rapport à la caméra) | Z Q S D (W A S D en QWERTY) ou flèches |
 | Courir, sauter | Maj, Espace |
 | Revenir au départ | R |
+| Pause, ralenti | P, L (ou boutons) |
+| Remonter le temps | B maintenu (ou bouton « Retour » maintenu) |
+| Forces, trace, courbes | boutons de la barre du haut |
 | Tourner la vue | clic gauche + glisser, molette |
 
 ### Sur téléphone (tenu en paysage)
@@ -63,6 +67,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Heure | bouton « Heure » en haut à droite |
 | Marcher | bouton « Marcher », puis la manette en bas à gauche (à fond pour courir) |
 | Sauter, revenir au départ | boutons « Sauter » et « Départ » |
+| Forces, trace, courbes, pause, ralenti, retour | barre du haut (« Retour » : garder le doigt appuyé) |
 
 ### Atelier
 

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Atelier, chargerScene } from './atelier/atelier';
 import { brancherAtelierUI } from './interface/atelierUI';
 import { brancherPanneau } from './interface/panneauAmbiance';
+import { Labo } from './interface/laboUI';
 import { brancherMarcheurUI } from './interface/marcheurUI';
+import { Vues } from './visualisation/vues';
 import { brancherTactile, estTactile } from './interface/tactile';
 import { Commandes } from './marcheur/commandes';
 import { Marcheur, MondeScene } from './marcheur/marcheur';
@@ -62,6 +64,8 @@ const monde = new MondeScene(scene, sol.objet);
 monde.rafraichir();
 const marcheur = new Marcheur(monde, new THREE.Vector3(1.2, 0, 3.6));
 scene.add(marcheur.objet);
+const vues = new Vues(monde);
+scene.add(vues.objet);
 const commandes = new Commandes();
 brancherTactile(commandes);
 const jeu = brancherMarcheurUI(marcheur, (actif) => {
@@ -83,6 +87,9 @@ const suivre = (dt: number) => {
   const d = recul.length();
   if (d > 9) vue.camera.position.copy(vue.controles.target).addScaledVector(recul.normalize(), d + (6 - d) * k);
 };
+
+// --- Étape 4 : voir l'invisible (forces, trace, mesures, courbes, maître du temps) ---
+const labo = new Labo(marcheur, vues, stockage);
 
 // --- Heure et ambiance ---
 let reglages: ReglagesAmbiance = chargerReglages(stockage);
@@ -126,8 +133,11 @@ function image(maintenant: number) {
     }
   }
   monde.rafraichir();
-  if (commandes.prendreRetour()) marcheur.corps.reapparaitre();
-  marcheur.avancer(dt, commandes.lire(vue.camera, vue.controles.target), vue.camera);
+  if (commandes.prendreRetour()) {
+    marcheur.corps.reapparaitre();
+    labo.oublier();
+  }
+  labo.avancer(dt, commandes.lire(vue.camera, vue.controles.target), vue.camera, jeu.actif);
   if (jeu.actif) suivre(dt);
   jeu.afficher();
   vue.avancer(dt);
@@ -147,5 +157,7 @@ requestAnimationFrame(image);
   atelier,
   marcheur,
   commandes,
+  labo,
+  vues,
   exemple: () => atelier.remplacerScene(sceneExemple()),
 };
