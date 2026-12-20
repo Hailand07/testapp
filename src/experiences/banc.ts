@@ -82,6 +82,11 @@ export class Banc {
     this.o.loisChangees();
   }
 
+  /** Garde la scène de l'utilisateur avant de la remplacer (scène décrite, expérience). */
+  garderScene(): void {
+    this.garderAvant();
+  }
+
   private garderAvant(): void {
     if (this.avant === null) this.avant = emballer(this.paquet());
   }

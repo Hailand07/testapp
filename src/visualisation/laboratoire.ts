@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Entree, Monde, SourceRegles } from '../marcheur/controleur';
 import { Marcheur } from '../marcheur/marcheur';
 import { avancerBille, Bille, RAYON_BILLE } from '../lois/billes';
-import { equationDe, MODELES, Recueil, type Loi, type Variante } from '../lois/lois';
+import { equationDe, hauteurOnde, MODELES, Recueil, sourcesOnde, type Loi, type Variante } from '../lois/lois';
 import { TraitsVivants } from './vues';
 
 /**
@@ -181,6 +181,13 @@ export class Laboratoire {
 
     for (const l of this.recueil.lois) {
       if (!l.active) continue;
+      // Étape 8 : ce qu'on ne voit pas d'habitude se trace (lignes de champ, surface de l'onde), toujours du même trait.
+      if (l.sorte === 'onde') onde(t, l, this.temps);
+      else if (l.sorte === 'magnetique' && l.portee.type === 'zone') lignesB(f, l);
+      else if (l.sorte === 'electrique') {
+        const c = l.portee.type === 'zone' ? new THREE.Vector3(...l.portee.centre) : l.portee.type === 'forme' ? this.formes.centreDe(l.portee.forme) : null;
+        if (c) lignesE(f, c, l.portee.type === 'zone' ? l.portee.rayon : 4, l.valeurs.kq);
+      }
       if (l.portee.type === 'zone') {
         const b: Bulle = { centre: new THREE.Vector3(...l.portee.centre), rayon: l.portee.rayon };
         dome(f, b);
@@ -218,6 +225,78 @@ export class Laboratoire {
 export function titreLoi(l: Loi): string {
   const repere = MODELES[l.sorte].reperes?.find((r) => Object.entries(r.valeurs).every(([k, v]) => Math.abs(l.valeurs[k] - v) < 1e-6));
   return repere ? `${repere.nom} · ${equationDe(l)}` : equationDe(l);
+}
+
+/** La surface de l'onde : un quadrillage dont chaque point monte et descend (h = Σ A sin(k r − ω t)). */
+function onde(t: TraitsVivants, l: Loi, temps: number): void {
+  if (l.portee.type !== 'zone') return;
+  const [cx, cy, cz] = l.portee.centre;
+  const r = l.portee.rayon;
+  const n = 22;
+  const m = 36;
+  const point = (x: number, z: number) => new THREE.Vector3(x, cy + hauteurOnde(l, x, z, temps), z);
+  for (let i = 1; i < n; i++) {
+    const u = -r + (2 * r * i) / n;
+    const demi = Math.sqrt(Math.max(0, r * r - u * u));
+    for (let j = 0; j < m; j++) {
+      const a = -demi + (2 * demi * j) / m;
+      const b = -demi + (2 * demi * (j + 1)) / m;
+      t.segment(point(cx + u, cz + a), point(cx + u, cz + b));
+      t.segment(point(cx + a, cz + u), point(cx + b, cz + u));
+    }
+  }
+  // Les sources : un petit cercle sur chacune.
+  for (const [sx, sz] of sourcesOnde(l)) {
+    for (let k = 0; k < 12; k++) {
+      const a0 = (k / 12) * Math.PI * 2;
+      const a1 = ((k + 1) / 12) * Math.PI * 2;
+      t.segment(point(sx + Math.cos(a0) * 0.12, sz + Math.sin(a0) * 0.12), point(sx + Math.cos(a1) * 0.12, sz + Math.sin(a1) * 0.12));
+    }
+  }
+}
+
+/** Lignes d'un champ magnétique vertical : des verticales fléchées (vers le haut si B > 0). */
+function lignesB(t: TraitsVivants, l: Loi): void {
+  if (l.portee.type !== 'zone') return;
+  const c = new THREE.Vector3(...l.portee.centre);
+  const r = l.portee.rayon;
+  const sens = Math.sign(l.valeurs.B) || 1;
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      const x = c.x + i * r * 0.45;
+      const z = c.z + j * r * 0.45;
+      const demi = Math.sqrt(Math.max(0, r * r - (x - c.x) ** 2 - (z - c.z) ** 2)) * 0.9;
+      const bas = new THREE.Vector3(x, c.y - demi, z);
+      const haut = new THREE.Vector3(x, c.y + demi, z);
+      t.segment(bas, haut);
+      const pointe = (sens > 0 ? haut : bas).clone().addScaledVector(new THREE.Vector3(0, 1, 0), -sens * demi * 0.4);
+      const e = 0.12;
+      t.segment(pointe, pointe.clone().add(new THREE.Vector3(e, -sens * e * 1.4, 0)));
+      t.segment(pointe, pointe.clone().add(new THREE.Vector3(-e, -sens * e * 1.4, 0)));
+    }
+  }
+}
+
+/** Lignes du champ d'une charge : des rayons fléchés, vers l'extérieur si elle repousse. */
+function lignesE(t: TraitsVivants, c: THREE.Vector3, r: number, kq: number): void {
+  const sens = Math.sign(kq) || 1;
+  const dirs: THREE.Vector3[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    dirs.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    if (i % 2 === 0) dirs.push(new THREE.Vector3(Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6));
+  }
+  dirs.push(new THREE.Vector3(0, 1, 0));
+  for (const d of dirs) {
+    const a = c.clone().addScaledVector(d, 0.35);
+    const b = c.clone().addScaledVector(d, r * 0.85);
+    t.segment(a, b);
+    const m = c.clone().addScaledVector(d, r * 0.55);
+    const recul = d.clone().multiplyScalar(-sens * 0.16);
+    const cote = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(0.1);
+    t.segment(m, m.clone().add(recul).add(cote));
+    t.segment(m, m.clone().add(recul).sub(cote));
+  }
 }
 
 /** Un dôme de verre (traits atténués) : le cercle au sol, deux arcs qui se croisent au sommet, un parallèle à mi-hauteur. */

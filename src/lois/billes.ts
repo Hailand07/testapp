@@ -70,6 +70,7 @@ export function avancerBille(b: Bille, dt: number, monde: Monde, regles: SourceR
 function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
   const r = regles(b.position, b.vitesse);
   const a = r.a.clone();
+  if (r.aBille) a.add(r.aBille);
   a.y -= r.g;
 
   // Posée sur une surface : on garde seulement la part de l'accélération le long de la surface (la réaction prend le reste).
@@ -119,6 +120,7 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
     if (!roule) {
       const r1 = regles(b.position, b.vitesse);
       const a1 = r1.a.clone();
+      if (r1.aBille) a1.add(r1.aBille);
       a1.y -= r1.g;
       b.vitesse.copy(v0).addScaledVector(a.add(a1), dt / 2);
     }

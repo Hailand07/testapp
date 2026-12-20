@@ -54,6 +54,8 @@ export interface Experience {
   actions: Action[];
   recit: Recit[];
   cadre: Cadre;
+  /** Le groupe où la ranger dans le panneau (étape 8 : « Au-delà de la mécanique »). */
+  famille?: string;
 }
 
 /** Ce que le banc mesure à chaque image pendant un défi. */
@@ -255,6 +257,117 @@ export const EXPERIENCES: Experience[] = [
     cadre: { cible: [0, 0.5, 0], camera: [0, 6.5, 17] },
   },
 ];
+
+// ---------------------------------------------------------------- Au-delà (étape 8)
+
+/** Deux lunes : rayons choisis pour que la lointaine mette 2 fois plus longtemps (r₂ / r₁ = 2^(2/3)). */
+export const KEPLER = { r1: 4, r2: 4 * 2 ** (2 / 3) };
+export const periodeOrbite = (r: number) => (2 * Math.PI * r ** 1.5) / Math.sqrt(PLANETE.k);
+/** Cyclotron : ω = (q/m) B. */
+export const CYCLOTRON = { B: 1, qm: 2, centre: [0, 1.5, 0] as V3, vitesses: [2, 4, 6] };
+export const OMEGA_CYCLOTRON = CYCLOTRON.qm * CYCLOTRON.B;
+/** Archimède : billes d'acier, trois liquides. */
+export const ACIER = 7800;
+export const BASSINS = [
+  { x: -7, nom: 'Eau', rho: 1000 },
+  { x: 0, nom: 'Huile', rho: 900 },
+  { x: 7, nom: 'Mercure', rho: 13600 },
+];
+/** Fentes d'Young : deux sources. */
+export const YOUNG = { A: 0.25, lambda: 1.2, f: 0.6, ecart: 3, rayon: 6 };
+
+const AU_DELA: Experience[] = [
+  {
+    id: 'kepler',
+    nom: 'Deux lunes',
+    qui: 'Johannes Kepler, 1619 · Newton, 1687',
+    resume: 'Deux lunes autour de la même planète : la plus lointaine fait un tour pendant que l’autre en fait deux.',
+    contenu: () => {
+      const s = fabrique();
+      const [cx, cy, cz] = PLANETE.centre;
+      const p = s.forme('sphere', 'Planète', [cx, cy - PLANETE.rayon, cz], { rayon: PLANETE.rayon });
+      s.loi('pesanteur', zone(PLANETE.centre, 10), { g: 0 });
+      s.loi('attraction', { type: 'forme', forme: p.id }, { k: PLANETE.k });
+      return s.fin();
+    },
+    tirs: [KEPLER.r1, KEPLER.r2].map((r) => ({
+      t: 0.5,
+      depart: [PLANETE.centre[0], PLANETE.centre[1] + r, PLANETE.centre[2]] as V3,
+      vitesse: [Math.sqrt(PLANETE.k / r), 0, 0] as V3,
+    })),
+    actions: [],
+    recit: [
+      { t: 0, titre: 'Deux lunes, deux distances', texte: 'Lancées chacune à la vitesse de son orbite : √(k / r). La plus proche va plus vite.', chiffres: `r₁ = ${v2(KEPLER.r1)} m, r₂ = ${v2(KEPLER.r2)} m` },
+      { t: 0.5 + periodeOrbite(KEPLER.r1), titre: 'Un tour pour la proche, un demi pour l’autre', texte: 'La lointaine va moins vite et a plus de chemin à faire.', chiffres: `T₁ = ${v2(periodeOrbite(KEPLER.r1))} s` },
+      { t: 0.5 + periodeOrbite(KEPLER.r2), titre: 'Réalignées : T² grandit comme r³', texte: 'Kepler l’a trouvé dans les mesures des planètes ; Newton l’a expliqué par l’attraction en 1 / r². Ici : r³ quatre fois plus grand, T deux fois plus long.', chiffres: `(T₂ / T₁)² = (r₂ / r₁)³ = 4 · T₂ = ${v2(periodeOrbite(KEPLER.r2))} s` },
+    ],
+    cadre: { cible: PLANETE.centre, camera: [0, 20, 19] },
+  },
+  {
+    id: 'cyclotron',
+    nom: 'Le cyclotron',
+    qui: 'Ernest Lawrence, 1932',
+    resume: 'Trois billes chargées lancées à 2, 4 et 6 m/s dans un champ magnétique : trois cercles, un seul tempo.',
+    contenu: () => {
+      const s = fabrique();
+      const [cx, cy, cz] = CYCLOTRON.centre;
+      const centre: V3 = [cx, cy, cz + 2.5];
+      s.loi('pesanteur', zone(centre, 5), { g: 0 });
+      s.loi('magnetique', zone(centre, 5), { B: CYCLOTRON.B, qm: CYCLOTRON.qm });
+      return s.fin();
+    },
+    tirs: CYCLOTRON.vitesses.map((v) => ({ t: 0.5, depart: CYCLOTRON.centre, vitesse: [v, 0, 0] as V3 })),
+    actions: [],
+    recit: [
+      { t: 0, titre: 'Un champ magnétique vertical', texte: 'La force q v × B est toujours perpendiculaire à la vitesse : elle tourne la bille sans jamais la pousser plus vite.', chiffres: `B = ${v2(CYCLOTRON.B)} T, q / m = ${v2(CYCLOTRON.qm)} C/kg` },
+      { t: 1.2, titre: 'Plus vite : plus grand cercle', texte: 'Le rayon grandit avec la vitesse.', chiffres: `r = v / (q B / m) : ${CYCLOTRON.vitesses.map((v) => v2(v / OMEGA_CYCLOTRON)).join(' ; ')} m` },
+      { t: 0.5 + (2 * Math.PI) / OMEGA_CYCLOTRON, titre: 'Toutes reviennent ensemble', texte: 'La durée d’un tour ne dépend pas de la vitesse. Lawrence s’en servit : un petit coup de pouce électrique à chaque tour, et les particules vont de plus en plus vite sur des cercles de plus en plus grands.', chiffres: `T = 2π m / (q B) = ${v2((2 * Math.PI) / OMEGA_CYCLOTRON)} s` },
+    ],
+    cadre: { cible: [0, 1.5, 2.5], camera: [0, 9, 9] },
+  },
+  {
+    id: 'archimede',
+    nom: 'La bille d’acier et le mercure',
+    qui: 'Archimède, vers 250 av. J.-C.',
+    resume: 'Trois bassins, trois billes d’acier : dans l’eau et l’huile elles coulent, sur le mercure elle flotte.',
+    contenu: () => {
+      const s = fabrique();
+      for (const b of BASSINS) {
+        s.forme('trou', `Bassin (${b.nom.toLowerCase()})`, [b.x, 0, 0], { largeur: 6, longueur: 6, profondeur: 3.2 });
+        s.loi('fluide', zone([b.x, -3, 0], 3), { rho: b.rho, rhoBille: ACIER, k: 1.5 });
+      }
+      return s.fin();
+    },
+    tirs: BASSINS.map((b) => ({ t: 0.5, depart: [b.x, 2.5, 0] as V3, vitesse: [0, 0, 0] as V3 })),
+    actions: [],
+    recit: [
+      { t: 0, titre: 'Trois liquides', texte: 'De gauche à droite : de l’eau, de l’huile, du mercure. Trois billes d’acier tombent dedans.', chiffres: `acier : ${ACIER} kg/m³` },
+      { t: 2.2, titre: 'Dans l’eau et l’huile, elles coulent', texte: 'Un liquide pousse vers le haut avec le poids du liquide déplacé. L’eau déplacée pèse presque 8 fois moins que l’acier : la poussée ne suffit pas.', chiffres: 'poussée = ρ V g · eau : 1 000 kg/m³, huile : 900 kg/m³' },
+      { t: 4.5, titre: 'Sur le mercure, elle flotte', texte: 'Le mercure déplacé pèse presque deux fois plus que la bille : elle remonte et danse à la surface. Archimède l’aurait dit en sortant de son bain.', chiffres: `mercure : 13 600 kg/m³ > acier : ${ACIER} kg/m³` },
+    ],
+    cadre: { cible: [0, -0.5, 0], camera: [0, 7, 14] },
+  },
+  {
+    id: 'young',
+    nom: 'Les interférences',
+    qui: 'Thomas Young, 1801',
+    resume: 'Deux sources font onduler le sol : par endroits les vagues s’ajoutent, ailleurs elles s’effacent.',
+    contenu: () => {
+      const s = fabrique();
+      s.loi('onde', zone([0, 0, 0], YOUNG.rayon), { A: YOUNG.A, lambda: YOUNG.lambda, f: YOUNG.f, sources: 2, ecart: YOUNG.ecart });
+      return s.fin();
+    },
+    tirs: [],
+    actions: [],
+    recit: [
+      { t: 0, titre: 'Deux sources, la même onde', texte: 'Deux points battent ensemble et font partir des cercles de vagues.', chiffres: `λ = ${v2(YOUNG.lambda)} m, f = ${v2(YOUNG.f)} Hz, écart ${v2(YOUNG.ecart)} m` },
+      { t: 3, titre: 'Ici ça s’ajoute, là ça s’efface', texte: 'Où deux crêtes se rencontrent, la vague double ; où une crête rencontre un creux, le sol reste calme. Regarde les lignes immobiles qui partent entre les sources.', chiffres: 'calme quand |r₁ − r₂| = (n + ½) λ' },
+      { t: 7, titre: 'La lumière fait pareil', texte: 'En 1801, Young fit passer la lumière par deux fentes : des bandes sombres apparurent. La preuve que la lumière est une onde.' },
+    ],
+    cadre: { cible: [0, 0, 0], camera: [0, 9.5, 13] },
+  },
+];
+EXPERIENCES.push(...AU_DELA.map((e) => ({ ...e, famille: 'Au-delà de la mécanique' })));
 
 // ---------------------------------------------------------------- Défis
 

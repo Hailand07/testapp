@@ -11,7 +11,7 @@ import { compilerExpression } from '../monde/equation';
  * Pur calcul (sans dessin) : testé dans tests/lois.test.ts.
  */
 
-export type SorteLoi = 'pesanteur' | 'frottement' | 'vent' | 'attraction' | 'libre';
+export type SorteLoi = 'pesanteur' | 'frottement' | 'vent' | 'attraction' | 'libre' | 'magnetique' | 'electrique' | 'fluide' | 'onde';
 
 export type Portee =
   | { type: 'univers' }
@@ -96,6 +96,38 @@ export const MODELES: Record<SorteLoi, Modele> = {
     parametres: [p('k', 'Force du centre', 'k', 'm³/s²', -400, 400, 1, 60)],
     portees: ['forme', 'zone'],
   },
+  // --- Étape 8 : au-delà de la mécanique. Ces lois n'agissent que sur les billes (chargées, plus légères que l'eau) ;
+  // le Marcheur est neutre et ne nage pas.
+  magnetique: {
+    nom: 'Champ magnétique',
+    description: 'Un champ vertical courbe la route des billes chargées, sans les accélérer : F = q v × B.',
+    parametres: [p('B', 'Champ', 'B', 'T', -5, 5, 0.1, 1), p('qm', 'Charge des billes (par kg)', 'q/m', 'C/kg', -10, 10, 0.1, 2)],
+    portees: ['zone', 'univers'],
+  },
+  electrique: {
+    nom: 'Charge électrique',
+    description: 'Une charge au centre repousse (ou attire, si négative) les billes chargées : a = k / r², vers l’extérieur.',
+    parametres: [p('kq', 'Force de la charge', 'k', 'm³/s²', -400, 400, 1, 60)],
+    portees: ['zone', 'forme'],
+  },
+  fluide: {
+    nom: 'Fluide',
+    description: 'Plongée dans un liquide, une bille est poussée vers le haut par le poids du liquide déplacé (Archimède) et freinée.',
+    parametres: [p('rho', 'Masse volumique du fluide', 'ρ', 'kg/m³', 0, 13600, 10, 1000), p('rhoBille', 'Masse volumique des billes', 'ρ_b', 'kg/m³', 50, 12000, 10, 500), p('k', 'Freinage', 'k', 's⁻¹', 0, 10, 0.1, 1.5)],
+    portees: ['zone', 'univers'],
+    reperes: [
+      { nom: 'Eau', valeurs: { rho: 1000 } },
+      { nom: 'Huile', valeurs: { rho: 900 } },
+      { nom: 'Eau de mer', valeurs: { rho: 1025 } },
+      { nom: 'Mercure', valeurs: { rho: 13600 } },
+    ],
+  },
+  onde: {
+    nom: 'Onde',
+    description: 'Une ou deux sources font vibrer le sol de la bulle : h = A sin(2π r / λ − 2π f t). Deux sources interfèrent.',
+    parametres: [p('A', 'Amplitude', 'A', 'm', 0.05, 1.5, 0.05, 0.3), p('lambda', 'Longueur d’onde', 'λ', 'm', 0.3, 10, 0.1, 1.5), p('f', 'Fréquence', 'f', 'Hz', 0.1, 3, 0.05, 0.6), p('sources', 'Sources', 'n', '', 1, 2, 1, 2), p('ecart', 'Écart des sources', 'd', 'm', 0.5, 12, 0.1, 3)],
+    portees: ['zone'],
+  },
   libre: {
     nom: 'Loi écrite',
     description: 'Écris toi-même l’accélération en chaque point (x, y, z, vx, vy, vz, t).',
@@ -121,6 +153,8 @@ export interface Milieu {
   mu: number;
   /** Accélération en plus de la pesanteur (m/s²). */
   a: THREE.Vector3;
+  /** Ce qui n'agit que sur les billes (champs électrique et magnétique, fluide), m/s². */
+  aBille: THREE.Vector3;
 }
 
 /** Un univers parallèle : la même scène, une seule loi qui change. */
@@ -200,7 +234,30 @@ export function equationDe(loi: Loi): string {
       const f = loi.formules ?? { ax: '0', ay: '0', az: '0' };
       return `a = (${f.ax} ; ${f.ay} ; ${f.az})`;
     }
+    case 'magnetique':
+      return `a = ${n(v.qm, 1)} v × B, B = ${n(v.B, 1)} T`;
+    case 'electrique':
+      return `a = ${n(v.kq, 0)} / r²`;
+    case 'fluide':
+      return `a = g ρ / ρ_b − k v, ρ = ${n(v.rho, 0)} kg/m³`;
+    case 'onde':
+      return `h = ${n(v.A)} sin(2π r / ${n(v.lambda, 1)} − 2π · ${n(v.f)} t)`;
   }
+}
+
+/** Sources d'une onde : au centre de la bulle, ou deux sources écartées de d le long de x. */
+export function sourcesOnde(l: Loi): [number, number][] {
+  if (l.portee.type !== 'zone') return [];
+  const [cx, , cz] = l.portee.centre;
+  return l.valeurs.sources >= 2 ? [[cx - l.valeurs.ecart / 2, cz], [cx + l.valeurs.ecart / 2, cz]] : [[cx, cz]];
+}
+
+/** Hauteur de l'onde au point (x, z) à l'instant t : somme des ondes de chaque source (superposition). */
+export function hauteurOnde(l: Loi, x: number, z: number, t: number): number {
+  const { A, lambda, f } = l.valeurs;
+  let h = 0;
+  for (const [sx, sz] of sourcesOnde(l)) h += A * Math.sin((2 * Math.PI * Math.hypot(x - sx, z - sz)) / lambda - 2 * Math.PI * f * t);
+  return h;
 }
 
 type Fonction = (...v: number[]) => number;
@@ -227,7 +284,7 @@ export type CentreDeForme = (id: string) => THREE.Vector3 | null;
 /**
  * Le recueil des lois de la scène. Il dit, en tout point, ce qui s'y applique.
  * Règles : une loi de zone l'emporte sur la loi de l'univers de même sorte (la plus petite bulle gagne) ;
- * vent, attraction et lois écrites s'additionnent.
+ * vent, attraction, lois écrites et champs s'additionnent ; pour un fluide, la plus petite bulle gagne.
  */
 export class Recueil {
   lois: Loi[] = [];
@@ -269,6 +326,9 @@ export class Recueil {
     let rayonG = Infinity;
     let rayonMu = Infinity;
     const a = new THREE.Vector3();
+    const aBille = new THREE.Vector3();
+    let fluide: Loi | null = null;
+    let rayonFluide = Infinity;
     for (const l of this.lois) {
       if (!l.active) continue;
       const r = l.portee.type === 'zone' ? Recueil.dans(l, p) : null;
@@ -304,6 +364,31 @@ export class Recueil {
           a.addScaledVector(d.normalize(), l.valeurs.k / r2);
           break;
         }
+        case 'magnetique': {
+          // B vertical : v × B = (−v_z B, 0, v_x B).
+          const k = l.valeurs.qm * l.valeurs.B;
+          aBille.x += -v.z * k;
+          aBille.z += v.x * k;
+          break;
+        }
+        case 'electrique': {
+          const centre =
+            l.portee.type === 'zone' ? new THREE.Vector3(...l.portee.centre) : l.portee.type === 'forme' ? this.centreDeForme(l.portee.forme) : null;
+          if (!centre) break;
+          const d = p.clone().sub(centre);
+          if (d.lengthSq() < 1e-9) break;
+          const r2 = Math.max(RAYON_MIN * RAYON_MIN, d.lengthSq());
+          aBille.addScaledVector(d.normalize(), l.valeurs.kq / r2);
+          break;
+        }
+        case 'fluide':
+          if (taille <= rayonFluide) {
+            fluide = l;
+            rayonFluide = taille;
+          }
+          break;
+        case 'onde':
+          break;
         case 'libre': {
           const f = this.compilee(l);
           if (!f) break;
@@ -322,7 +407,12 @@ export class Recueil {
     }
     // Univers parallèle : seule la pesanteur de l'univers change (les bulles restent ce qu'elles sont).
     if (variante.g !== undefined && rayonG === Infinity) g = variante.g;
-    return { g, mu, a };
+    if (fluide) {
+      // Archimède : la poussée vaut le poids du fluide déplacé, soit g ρ / ρ_b par kilo de bille ; puis le freinage.
+      aBille.y += (g * fluide.valeurs.rho) / fluide.valeurs.rhoBille;
+      aBille.addScaledVector(v, -fluide.valeurs.k);
+    }
+    return { g, mu, a, aBille };
   }
 }
 

@@ -1,6 +1,7 @@
 import { DEFIS, EXPERIENCES } from '../experiences/catalogue';
 import type { Banc } from '../experiences/banc';
 import { deballer, lienDe } from '../experiences/partage';
+import { decrire } from '../experiences/description';
 
 /**
  * Le panneau « Expériences » (étape 7) :
@@ -31,7 +32,7 @@ export function brancherExperiences(banc: Banc, o: { fermerSurEssai: () => boole
   $('exp-fermer').addEventListener('click', () => basculer(false));
 
   liste.innerHTML = EXPERIENCES.map(
-    (e) => `<article class="carte-exp">
+    (e, i) => `${e.famille && e.famille !== EXPERIENCES[i - 1]?.famille ? `<h3 class="sous-titre">${echapper(e.famille)}</h3>` : ''}<article class="carte-exp">
       <div class="ligne-titre"><b>${echapper(e.nom)}</b><button class="mini" data-exp="${e.id}">Lancer</button></div>
       <p class="qui">${echapper(e.qui)}</p>
       <p class="desc">${echapper(e.resume)}</p>
@@ -89,6 +90,31 @@ export function brancherExperiences(banc: Banc, o: { fermerSurEssai: () => boole
     // Sur un petit écran, on dégage la vue pour regarder l'essai.
     if (o.fermerSurEssai()) basculer(false);
   });
+
+  // --- Décrire une scène en français (étape 8) ---
+  const texte = $('decrire-texte') as HTMLTextAreaElement;
+  const lu = $('decrire-lu');
+  $('decrire-construire').addEventListener('click', () => {
+    const r = decrire(texte.value);
+    if (r.paquet.formes.length === 0 && r.paquet.lois.length === 0) {
+      lu.innerHTML = `<p class="desc">Je n’ai rien reconnu. Essaie : « un ravin de 6 m avec un pont en balsa, et la pesanteur de la Lune ».</p>`;
+      return;
+    }
+    banc.arreter();
+    banc.garderScene();
+    banc.poser(r.paquet);
+    banc.dire('Scène décrite', r.compris.slice(0, 3).join(' · ') + (r.compris.length > 3 ? ' …' : ''), 6);
+    lu.innerHTML =
+      `<ul class="lu">${r.compris.map((c) => `<li>${echapper(c)}</li>`).join('')}</ul>` +
+      (r.ignores.length ? `<p class="desc">Pas compris : ${r.ignores.map((c) => `« ${echapper(c)} »`).join(', ')}</p>` : '');
+    $('partage-revenir').hidden = !banc.peutRevenir;
+  });
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-phrase]')) {
+    b.addEventListener('click', () => {
+      texte.value = b.dataset.phrase!;
+      $('decrire-construire').click();
+    });
+  }
 
   // --- Partager ---
   $('partage-creer').addEventListener('click', async () => {

@@ -7,6 +7,8 @@ export interface Regles {
   mu: number;
   /** Accélération en plus de la pesanteur (vent, attraction, loi écrite), m/s². */
   a: THREE.Vector3;
+  /** Ce qui n'agit que sur les billes (étape 8 : champs, fluide). Le Marcheur l'ignore. */
+  aBille?: THREE.Vector3;
 }
 export type SourceRegles = (position: THREE.Vector3, vitesse: THREE.Vector3) => Regles;
 
