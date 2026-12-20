@@ -72,6 +72,7 @@ function redimensionner() {
   const h = toile.clientHeight;
   rendu.setSize(l, h, false);
   majResolution(l, h);
+  atelier.redimensionner(l, h);
   vue.redimensionner(l, h);
 }
 new ResizeObserver(redimensionner).observe(toile);
@@ -93,6 +94,7 @@ function image(maintenant: number) {
     }
   }
   vue.avancer(dt);
+  atelier.avancer();
   appliquerHeure();
   ciel.avancer(dt, vue.camera);
   rendu.render(scene, vue.camera);

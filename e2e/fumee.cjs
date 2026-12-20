@@ -79,13 +79,14 @@ const dossier = path.join(__dirname, 'captures');
     verifier('la pente de la pyramide est affichée (41,2°)', /41,2°/.test(pente || ''), pente);
     await page.screenshot({ path: path.join(dossier, 'atelier-pyramide.png') });
 
-    // 3 bis. Tirer la poignée rouge (axe X) déplace la pyramide
+    // 3 bis. Tirer la poignée de l'axe X déplace la pyramide
     const poignee = await A(() => {
       const cam = window.__axiome.camera;
       const V = cam.position.constructor;
-      const f = (Math.min(1.9 * Math.tan((Math.PI * cam.fov) / 360) / cam.zoom, 7) * cam.position.length()) / 4 * 0.9;
+      // Échelle des poignées : distance × tan(fov / 2) × 0,32 ; la tige X va de 0,15 à 1,05.
+      const f = cam.position.length() * Math.tan((Math.PI * cam.fov) / 360) * 0.32;
       const proj = (x) => { const v = new V(x, 0, 0).project(cam); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; };
-      return { a: proj(0.45 * f), b: proj(0.45 * f + 2) };
+      return { a: proj(0.6 * f), b: proj(0.6 * f + 2) };
     });
     await page.mouse.move(poignee.a.x, poignee.a.y);
     await page.mouse.down();
@@ -95,6 +96,7 @@ const dossier = path.join(__dirname, 'captures');
     await page.mouse.up();
     await page.waitForTimeout(150);
     const deplacee = (await choisie())?.position;
+    await page.screenshot({ path: path.join(dossier, 'atelier-poignees.png') });
     verifier('tirer la poignée X déplace la pyramide', deplacee && Math.abs(deplacee[0] - 2) < 0.3 && deplacee[2] === 0, JSON.stringify(deplacee));
 
     // 4. Ajouter un cube et changer sa largeur dans l'inspecteur

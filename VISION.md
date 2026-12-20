@@ -36,7 +36,7 @@ Chaque loi (gravité, frottement, ressort, attraction, champ électrique, fluide
 L'équation s'affiche **sur la loi elle-même**, joliment écrite, et ses paramètres se règlent par curseur ou se réécrivent à la main.
 
 ### 3.2 Voir l'invisible 💡
-- **Forces** en flèches, de couleur différente par type (poids, réaction, frottement, ressort).
+- **Forces** en flèches de simples traits blancs (façon Alan Becker), distinguées par la forme du trait et une étiquette (poids, réaction, frottement, ressort), pas par la couleur.
 - **Champs de vecteurs** : une forêt de petites flèches qui montre la direction de la gravité ou du vent en chaque point.
 - **Lignes de champ** et **surfaces d'égale énergie**, en transparence.
 - **Trajectoire prédictive** : avant de sauter, le Marcheur voit en pointillés où il atterrira.
@@ -140,3 +140,4 @@ Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivan
 - 2026-12-20 — Étape 1 terminée : grille infinie à fondu (lignes 1 m et 10 m, axes colorés), caméra libre (souris + Z Q S D / flèches, A/E, Maj, F), traits épais avec lueur, panneau de style (4 palettes dont « par forme », épaisseur, arêtes cachées, voile, lueur, grille) mémorisé dans le navigateur. Style refusé par le fondateur (néon sur noir) : remplacé le jour même, voir ligne suivante.
 - 2026-12-20 — Étape 1 refaite : style « Fil de fer » de la Flotte (fond gris foncé, volumes voilés, arêtes grises fines, sol uni sans grille) et cycle du jour façon *Sky* (aube, après-midi, soir, nuit ; ciel en dégradé, brume, soleil puis lune avec ombres douces, étoiles, poussière lumineuse ; temps qui passe en option). Grille et panneau de style retirés. 20 tests unitaires, 9 vérifications dans le navigateur.
 - 2026-12-20 — Étape 2 terminée : l'Atelier. 9 formes dont le trou (le sol est percé) et la surface par équation (mathjs sécurisé, messages d'erreur en français, exemples en un clic, pente la plus forte mesurée) ; sélection au clic, poignées déplacer / tourner / étirer avec pas, inspecteur chiffré, pente de chaque forme vs limite du Marcheur ; annuler / rétablir, dupliquer, supprimer, copier / coller la scène, sauvegarde automatique. 43 tests unitaires, 17 vérifications dans le navigateur. Reste à voir plus tard : soustraire une forme d'une autre (creuser un cube), aujourd'hui seul le sol se creuse.
+- 2026-12-20 — Correction du style : plus aucune flèche de couleur. Les poignées sont redessinées en simples traits blancs (flèches ouvertes, cercles, petits cubes en fil de fer), comme les arêtes des formes, façon animations d'Alan Becker ; la forme choisie s'éclaire en blanc. 43 tests unitaires, 17 vérifications dans le navigateur.

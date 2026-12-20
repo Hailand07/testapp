@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import {
   DEFINITIONS, appliquerEchelle, creerForme, dupliquerForme, normaliserForme, normaliserScene,
   type Forme, type Scene, type TypeForme,
 } from '../monde/formes';
 import { Historique } from '../monde/historique';
 import { construire } from '../rendu/geometries';
+import { Poignees } from '../rendu/poignees';
 import type { Sol } from '../rendu/sol';
 import { liberer, objetVectoriel, surligner } from '../rendu/vectoriel';
 
@@ -31,7 +31,7 @@ export class Atelier {
   readonly historique: Historique<Scene>;
   readonly racine = new THREE.Group();
   private readonly reflets = new Map<string, Reflet>();
-  private readonly poignees: TransformControls;
+  private readonly poignees: Poignees;
   private readonly ecouteurs = new Set<() => void>();
   private selection: string | null = null;
   private modeCourant: Mode = 'translate';
@@ -39,7 +39,7 @@ export class Atelier {
 
   constructor(
     scene: THREE.Scene,
-    private readonly camera: THREE.Camera,
+    private readonly camera: THREE.PerspectiveCamera,
     private readonly dom: HTMLElement,
     private readonly orbite: OrbitControls,
     private readonly sol: Sol,
@@ -50,18 +50,15 @@ export class Atelier {
     this.racine.name = 'atelier';
     scene.add(this.racine);
 
-    this.poignees = new TransformControls(camera, dom);
-    this.poignees.setSize(0.9);
-    this.poignees.setTranslationSnap(0.1);
-    this.poignees.setRotationSnap(5 * RAD);
-    const aide = this.poignees.getHelper();
-    aide.name = 'poignees';
-    scene.add(aide);
-    this.poignees.addEventListener('dragging-changed', (e) => {
-      this.orbite.enabled = !e.value;
-      if (!e.value) this.validerGlissement();
-    });
-    this.poignees.addEventListener('objectChange', () => this.suivreGlissement());
+    // Poignées en traits blancs (déplacer, tourner, étirer), pas de 10 cm, 5° et 5 %.
+    this.poignees = new Poignees(camera, dom);
+    scene.add(this.poignees.racine);
+    this.poignees.surDebut = () => (this.orbite.enabled = false);
+    this.poignees.surMouvement = () => this.suivreGlissement();
+    this.poignees.surFin = () => {
+      this.orbite.enabled = true;
+      this.validerGlissement();
+    };
 
     this.brancherSouris();
     this.synchroniser();
@@ -155,6 +152,15 @@ export class Atelier {
     this.prevenir();
   }
 
+  /** À chaque image : les poignées suivent la forme et gardent leur taille à l'écran. */
+  avancer(): void {
+    this.poignees.mettreAJour();
+  }
+
+  redimensionner(largeur: number, hauteur: number): void {
+    this.poignees.setResolution(largeur, hauteur);
+  }
+
   exporter(): string {
     return JSON.stringify(this.historique.courant, null, 1);
   }
@@ -226,16 +232,10 @@ export class Atelier {
   private reglerPoignees(): void {
     const f = this.selectionnee;
     const plat = f ? !DEFINITIONS[f.type].tourne : false;
-    const p = this.poignees;
-    p.showX = true;
-    p.showY = true;
-    p.showZ = true;
-    if (plat && this.modeCourant === 'translate') p.showY = false;
-    if (plat && this.modeCourant === 'rotate') {
-      p.showX = false;
-      p.showZ = false;
-    }
-    p.setSpace(this.modeCourant === 'scale' ? 'local' : 'world');
+    if (!plat) this.poignees.montrer(['x', 'y', 'z', 'sol', 'tout']);
+    else if (this.modeCourant === 'translate') this.poignees.montrer(['x', 'z', 'sol']);
+    else if (this.modeCourant === 'rotate') this.poignees.montrer(['y']);
+    else this.poignees.montrer(['x', 'y', 'z', 'tout']);
   }
 
   private suivreGlissement(): void {
@@ -285,7 +285,7 @@ export class Atelier {
       const bouge = Math.hypot(e.clientX - depart.x, e.clientY - depart.y);
       depart = null;
       if (bouge > 5) return; // c'était un glissement de caméra
-      if ((this.poignees as unknown as { axis: string | null }).axis) return; // clic sur une poignée
+      if (this.poignees.survol) return; // clic sur une poignée
       const rect = this.dom.getBoundingClientRect();
       pointeur.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       lanceur.setFromCamera(pointeur, this.camera);

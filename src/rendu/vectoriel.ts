@@ -19,8 +19,8 @@ export const FIL_DE_FER = {
   opaciteCachee: 0.16,
 } as const;
 
-/** Vert citron des éléments actifs, comme dans la Flotte. */
-export const ACCENT = 0xc8f25a;
+/** Forme choisie : traits blancs purs, plus épais (comme le reste du monde, sans couleur). */
+export const ACCENT = 0xffffff;
 
 interface Traits {
   visibles: LineMaterial;
@@ -98,7 +98,7 @@ export function objetVectoriel(geo: THREE.BufferGeometry, o: OptionsVectoriel = 
   return groupe;
 }
 
-/** Met une forme en avant (sélection) : arêtes vert citron, plus épaisses. */
+/** Met une forme en avant (sélection) : arêtes blanches, plus épaisses. */
 export function surligner(groupe: THREE.Object3D, actif: boolean): void {
   const t = traits.get(groupe);
   if (!t) return;
