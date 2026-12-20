@@ -4,7 +4,7 @@ import { Marcheur } from '../marcheur/marcheur';
 import { avancerBille, Bille, RAYON_BILLE } from '../lois/billes';
 import { equationDe, hauteurOnde, MODELES, Recueil, sourcesOnde, type Loi, type Variante } from '../lois/lois';
 import { TraitsVivants } from './vues';
-import { FlechesCorps, forcesBille, type ForceAffichee } from './flechesCorps';
+import { FlechesCorps, forcesBille, mouvementBille, TENUE_REPOS, type ForceAffichee } from './flechesCorps';
 import { forces as forcesMarcheur, MASSE } from './forces';
 
 /**
@@ -27,6 +27,7 @@ export interface EtiquetteLabo {
   /** Fondu (les forces qui s'estompent) ; 1 s'il manque. */
   alpha?: number;
   gauche?: boolean;
+  rang?: number;
 }
 
 /** On écrit le nom des forces sur les dernières billes lancées seulement (les autres gardent leurs flèches). */
@@ -61,6 +62,8 @@ export class Laboratoire {
   readonly forces = new FlechesCorps(1);
   readonly forcesDoubles = new FlechesCorps(0.42);
   private centres = new Map<string, THREE.Vector3>();
+  /** Depuis combien de temps chaque corps est au repos (s) : passé TENUE_REPOS, ses flèches s'estompent. */
+  private readonly repos = new Map<string, number>();
 
   constructor(
     private readonly monde: Monde,
@@ -232,12 +235,28 @@ export class Laboratoire {
     this.dessinerForces(camera, dt, voirForces);
   }
 
-  /** Toutes les forces de chaque corps, pendant qu'elles agissent, avec leur nom au bout. */
+  /**
+   * Les forces de chaque corps pendant qu'il se passe quelque chose (il bouge, il rebondit, une force change),
+   * avec sa vitesse v et son accélération a ; au repos, comme le Marcheur immobile, elles s'estompent après un moment.
+   */
   private dessinerForces(camera: THREE.Camera, dt: number, voir: boolean): void {
+    const vus = new Set<string>();
+    const tenue = (id: string, bouge: boolean, liste: ForceAffichee[]): ForceAffichee[] => {
+      vus.add(id);
+      const r = bouge ? 0 : (this.repos.get(id) ?? 0) + dt;
+      this.repos.set(id, r);
+      return r > TENUE_REPOS ? [] : liste;
+    };
+    const vecteurs = (b: Bille, variante?: Variante) => {
+      const f = forcesBille(b, this.recueil, this.temps, variante);
+      return [...f, ...mouvementBille(b, f)];
+    };
+    const bouge = (b: Bille) => b.vitesse.length() > 0.08 || b.depuisChoc < 0.3;
     const n = this.billes.length;
     this.billes.forEach((b, i) => {
       if (b.morte) return;
-      this.forces.corps(`b${b.id}`, b.position, RAYON_BILLE, forcesBille(b, this.recueil, this.temps), {
+      const id = `b${b.id}`;
+      this.forces.corps(id, b.position, RAYON_BILLE, tenue(id, bouge(b), vecteurs(b)), {
         sol: b.contact ? b.position.y - RAYON_BILLE : undefined,
         etiqueter: i >= n - BILLES_ETIQUETEES,
       });
@@ -245,7 +264,8 @@ export class Laboratoire {
     if (this.variante) {
       for (const b of this.paralleles) {
         if (b.morte) continue;
-        this.forcesDoubles.corps(`b${b.id}`, b.position, RAYON_BILLE, forcesBille(b, this.recueil, this.temps, this.variante), {
+        const id = `p${b.id}`;
+        this.forcesDoubles.corps(id, b.position, RAYON_BILLE, tenue(id, bouge(b), vecteurs(b, this.variante)), {
           sol: b.contact ? b.position.y - RAYON_BILLE : undefined,
         });
       }
@@ -254,11 +274,12 @@ export class Laboratoire {
       const c = this.fantome.corps;
       const liste: ForceAffichee[] = forcesMarcheur(c).map((f) => ({ cle: f.cle, nom: `${f.cle} (${this.nomVariante})`, a: f.vecteur.clone().divideScalar(MASSE) }));
       if (c.poussee.lengthSq() > 1e-6) liste.push({ cle: 'F', nom: `F (${this.nomVariante})`, a: c.poussee.clone() });
-      this.forcesDoubles.corps('fantome', c.position.clone().add(new THREE.Vector3(0, 0.72, 0)), 0.3, liste, {
+      this.forcesDoubles.corps('fantome', c.position.clone().add(new THREE.Vector3(0, 0.72, 0)), 0.3, tenue('fantome', c.vitesse.length() > 0.15 || !c.auSol, liste), {
         sol: c.auSol ? c.position.y : undefined,
         etiqueter: true,
       });
     }
+    for (const id of this.repos.keys()) if (!vus.has(id)) this.repos.delete(id);
     this.forces.dessiner(dt, camera, voir);
     this.forcesDoubles.dessiner(dt, camera, voir);
     this.etiquettes.push(...this.forces.etiquettes, ...this.forcesDoubles.etiquettes);

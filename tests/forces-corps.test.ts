@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Monde } from '../src/marcheur/controleur';
 import { Bille, avancerBille, ROULEMENT } from '../src/lois/billes';
 import { creerLoi, G_TERRE, Recueil, type Loi } from '../src/lois/lois';
-import { departCorps, DUREE_CHOC, FlechesCorps, forcesBille, ECHELLE_ACCELERATION } from '../src/visualisation/flechesCorps';
+import { departCorps, DUREE_CHOC, FlechesCorps, forcesBille, ECHELLE_ACCELERATION, mouvementBille } from '../src/visualisation/flechesCorps';
 
 /**
  * Règle d'AXIOME : pour tout corps, toutes les forces qui s'appliquent sur lui se voient, pendant qu'elles s'appliquent.
@@ -72,8 +72,9 @@ describe('les forces d’une bille', () => {
     let vu = false;
     for (let i = 0; i < 60 && !vu; i++) {
       avancerBille(b, 1 / 60, plat, regles(r));
-      vu = forcesBille(b, r, 0).some((f) => f.cle === 'choc' && f.a.y > 0);
+      vu = forcesBille(b, r, 0).some((f) => f.cle === 'choc' && f.a.y > 0 && f.nom === 'N');
     }
+    // Le choc est la réaction normale N de la surface : forte et brève.
     expect(vu).toBe(true);
     for (let t = 0; t < DUREE_CHOC + 0.05; t += 1 / 60) avancerBille(b, 1 / 60, plat, regles(r));
     expect(forcesBille(b, r, 0).some((f) => f.cle === 'choc')).toBe(false);
@@ -96,6 +97,36 @@ describe('les forces d’une bille', () => {
     const avec = r.milieu(p, new THREE.Vector3(), 0, {}, parts);
     expect(avec.a.equals(sans.a)).toBe(true);
     expect(avec.g).toBe(sans.g);
+  });
+});
+
+describe('le mouvement d’une bille : vitesse et accélération', () => {
+  it('en vol : v suit la vitesse, a = g vers le bas (la somme des forces)', () => {
+    const r = new Recueil();
+    const b = new Bille(new THREE.Vector3(0, 5, 0), new THREE.Vector3(3, 4, 0));
+    const m = mouvementBille(b, forcesBille(b, r, 0));
+    const v = m.find((x) => x.cle === 'v')!;
+    const a = m.find((x) => x.cle === 'a')!;
+    expect(v.nom).toBe('v = 5,0 m/s');
+    expect(v.a.equals(b.vitesse)).toBe(true);
+    expect(a.a.y).toBeCloseTo(-G_TERRE, 9);
+    expect(a.nom).toBe('a = 9,8 m/s²');
+  });
+
+  it('dans le vent : a penche, c’est la somme du poids et du vent', () => {
+    const r = new Recueil([loi('vent', { type: 'univers' }, { a: 3, cap: 90, monte: 0 })]);
+    const b = new Bille(new THREE.Vector3(0, 5, 0), new THREE.Vector3(1, 0, 0));
+    const a = mouvementBille(b, forcesBille(b, r, 0)).find((x) => x.cle === 'a')!;
+    expect(a.a.x).toBeCloseTo(3, 9);
+    expect(a.a.y).toBeCloseTo(-G_TERRE, 9);
+  });
+
+  it('posée, immobile : ni vitesse ni accélération (P et N s’annulent)', () => {
+    const r = new Recueil();
+    const b = new Bille(new THREE.Vector3(0, 0.12, 0), new THREE.Vector3());
+    b.contact = true;
+    for (let i = 0; i < 30; i++) avancerBille(b, 1 / 60, plat, regles(r));
+    expect(mouvementBille(b, forcesBille(b, r, 0))).toEqual([]);
   });
 });
 

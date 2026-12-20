@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Controleur, type Entree, type Monde } from '../src/marcheur/controleur';
-import { forcesPermanentes, Narrateur, type Note } from '../src/visualisation/narrateur';
+import { Narrateur, type Note } from '../src/visualisation/narrateur';
 
 const DEG = Math.PI / 180;
 const plat: Monde = {
@@ -81,43 +81,5 @@ describe('le narrateur ne montre que ce qui concerne l’action', () => {
     const notes = jouer(c, n, 0.5, rien);
     const g = notes.find((x) => x?.id === 'glisse')!;
     expect(cles(g)).toBe('NPRf');
-  });
-});
-
-describe('règle d’AXIOME : toutes les forces du Marcheur, en permanence', () => {
-  const avance = (c: Controleur, s: number, e: Entree = rien) => {
-    for (let t = 0; t < s; t += 1 / 60) c.avancer(1 / 60, e);
-  };
-  const noms = (c: Controleur) => forcesPermanentes(c).map((f) => f.cle).sort().join('');
-
-  it('debout : P et N, longtemps après que le narrateur s’est tu', () => {
-    const c = new Controleur(plat, new THREE.Vector3());
-    avance(c, 20);
-    expect(noms(c)).toBe('NP');
-    const [N, P] = ['N', 'P'].map((k) => forcesPermanentes(c).find((f) => f.cle === k)!);
-    expect(N.vecteur.clone().add(P.vecteur).length()).toBeLessThan(1);
-  });
-
-  it('en l’air : le poids seul', () => {
-    const c = new Controleur(plat, new THREE.Vector3());
-    avance(c, 0.5);
-    c.avancer(1 / 60, { ...rien, sauter: true });
-    avance(c, 0.15);
-    expect(c.auSol).toBe(false);
-    expect(noms(c)).toBe('P');
-  });
-
-  it('sur une pente trop raide : P, N et le frottement', () => {
-    const c = new Controleur(pente41, new THREE.Vector3(2, 2 * Math.tan(41 * DEG), 0));
-    avance(c, 1);
-    expect(noms(c)).toBe('NPf');
-  });
-
-  it('dans le vent : la poussée F des lois du lieu s’ajoute', () => {
-    const c = new Controleur(plat, new THREE.Vector3());
-    c.regles = () => ({ g: 9.81, mu: 0.6, a: new THREE.Vector3(3, 0, 0) });
-    avance(c, 1);
-    expect(noms(c)).toContain('F');
-    expect(forcesPermanentes(c).find((f) => f.cle === 'F')!.etiquette).toBe('F = 180 N');
   });
 });

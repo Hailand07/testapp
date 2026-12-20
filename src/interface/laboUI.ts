@@ -54,7 +54,7 @@ export class Labo {
   /** Hors du mode Marcheur, le bandeau du narrateur parle quand même si ceci est vrai (expériences, défis : étape 7). */
   recitHorsJeu: () => boolean = () => false;
   private recitAffiche = false;
-  readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3; alpha?: number; gauche?: boolean }[])[] = [];
+  readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3; alpha?: number; gauche?: boolean; rang?: number }[])[] = [];
 
   constructor(
     private readonly marcheur: Marcheur,
@@ -159,7 +159,7 @@ export class Labo {
   private afficher(camera: THREE.Camera, jeu: boolean): void {
 
     // Étiquettes des forces, posées au bout des flèches.
-    const vues: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche?: boolean }[] = [
+    const vues: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche?: boolean; rang?: number }[] = [
       ...(jeu && this.options.forces ? this.vues.etiquettes : []),
       ...(this.laboratoire?.etiquettes ?? []).map((e) => ({ ...e, alpha: e.alpha ?? 1 })),
       ...this.etiquettesExternes.flatMap((f) => f()).map((e) => ({ ...e, alpha: e.alpha ?? 1 })),
@@ -181,7 +181,7 @@ export class Labo {
       if (el.textContent !== e.texte) el.textContent = e.texte;
       el.style.opacity = String(e.alpha);
       const x = ((p.x + 1) / 2) * innerWidth;
-      const y = ((1 - p.y) / 2) * innerHeight - 8;
+      const y = ((1 - p.y) / 2) * innerHeight - 8 + (e.rang ?? 0) * 15;
       el.style.transform = e.gauche ? `translate(${x - 6}px, ${y}px) translateX(-100%)` : `translate(${x + 6}px, ${y}px)`;
       vus.add(e.cle);
     }

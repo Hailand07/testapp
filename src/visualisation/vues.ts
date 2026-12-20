@@ -5,11 +5,10 @@ import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { Controleur, Monde, SourceRegles } from '../marcheur/controleur';
 import { G } from '../marcheur/lois';
 import { enregistrerTraits, FIL_DE_FER, materiauxTraits } from '../rendu/vectoriel';
-import { forcesPermanentes, type CleFleche, type Note } from './narrateur';
+import type { CleFleche, Note } from './narrateur';
 
 /**
- * Voir l'invisible : flèches des forces (toutes celles qui agissent, en permanence ; elles se dessinent quand une force
- * commence et s'estompent quand elle cesse ; le narrateur y ajoute la vitesse et la résultante dont il parle),
+ * Voir l'invisible : flèches des forces (celles dont parle le narrateur, qui se dessinent puis s'estompent),
  * trace du chemin, trajectoire prévue pendant un saut.
  * Tout est tracé avec les mêmes traits que les arêtes des formes (aucune couleur, aucun trait épaissi) ;
  * les forces se distinguent par leur étiquette, la trajectoire prévue par ses pointillés.
@@ -235,10 +234,8 @@ export class Vues {
       poitrine: c.position.clone().add(new THREE.Vector3(0, HAUTEUR_POITRINE, 0)),
     };
     this.etiquettes = [];
-    // Toutes ses forces, tout le temps (règle d'AXIOME) ; le narrateur précise ou ajoute ce dont il parle.
-    const permanentes = o.forces ? forcesPermanentes(c) : [];
     for (const [cle, f] of this.fleches) {
-      const n = o.forces ? note?.fleches.find((x) => x.cle === cle) ?? permanentes.find((x) => x.cle === cle) : undefined;
+      const n = o.forces ? note?.fleches.find((x) => x.cle === cle) : undefined;
       const cible = n && {
         vecteur: n.vecteur.clone().multiplyScalar(cle === 'v' ? ECHELLE_VITESSE : ECHELLE_FORCE),
         ancre: n.depart,

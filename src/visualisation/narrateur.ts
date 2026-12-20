@@ -60,22 +60,6 @@ const n1 = (x: number, d = 1) => x.toFixed(d).replace('.', ',');
 const deg = (x: number) => `${Math.round(x)}°`;
 const N = (x: number) => `${Math.round(x)} N`;
 
-/**
- * Règle d'AXIOME : toutes les forces qui agissent sur le Marcheur en ce moment, montrées en permanence
- * (le narrateur y ajoute ce dont il parle : la vitesse, la résultante, le frottement qui le fait démarrer…).
- * Poids P ; au sol, réaction N et frottement f qui le retient sur une pente ; poussée F des lois du lieu.
- */
-export function forcesPermanentes(c: Controleur): FlecheNote[] {
-  const liste: FlecheNote[] = [];
-  for (const f of forces(c)) {
-    if (f.vecteur.length() < 8) continue;
-    liste.push({ cle: f.cle, vecteur: f.vecteur.clone(), depart: f.cle === 'P' ? 'centre' : 'pieds', etiquette: `${f.cle} = ${N(f.vecteur.length())}` });
-  }
-  const F = c.poussee.clone().multiplyScalar(MASSE);
-  if (F.length() >= 8) liste.push({ cle: 'F', vecteur: F, depart: 'poitrine', etiquette: `F = ${N(F.length())}` });
-  return liste;
-}
-
 export class Narrateur {
   situation: Situation = 'immobile';
   /** Temps passé dans la situation (s). */
