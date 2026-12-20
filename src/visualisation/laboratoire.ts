@@ -4,6 +4,8 @@ import { Marcheur } from '../marcheur/marcheur';
 import { avancerBille, Bille, RAYON_BILLE } from '../lois/billes';
 import { equationDe, hauteurOnde, MODELES, Recueil, sourcesOnde, type Loi, type Variante } from '../lois/lois';
 import { TraitsVivants } from './vues';
+import { FlechesCorps, forcesBille, type ForceAffichee } from './flechesCorps';
+import { forces as forcesMarcheur, MASSE } from './forces';
 
 /**
  * Le Laboratoire des lois, dans l'espace (étape 5) :
@@ -22,7 +24,13 @@ export interface EtiquetteLabo {
   cle: string;
   texte: string;
   point: THREE.Vector3;
+  /** Fondu (les forces qui s'estompent) ; 1 s'il manque. */
+  alpha?: number;
+  gauche?: boolean;
 }
+
+/** On écrit le nom des forces sur les dernières billes lancées seulement (les autres gardent leurs flèches). */
+const BILLES_ETIQUETEES = 3;
 
 interface Bulle {
   centre: THREE.Vector3;
@@ -49,6 +57,9 @@ export class Laboratoire {
   nomVariante = '';
   temps = 0;
   etiquettes: EtiquetteLabo[] = [];
+  /** Les forces de chaque corps, pendant qu'elles agissent (règle d'AXIOME) ; celles des doubles sont plus pâles. */
+  readonly forces = new FlechesCorps(1);
+  readonly forcesDoubles = new FlechesCorps(0.42);
   private centres = new Map<string, THREE.Vector3>();
 
   constructor(
@@ -59,7 +70,7 @@ export class Laboratoire {
   ) {
     this.objet.name = 'laboratoire';
     this.fondus.alpha = 0.42;
-    this.objet.add(this.traits.objet, this.fondus.objet);
+    this.objet.add(this.traits.objet, this.fondus.objet, this.forces.objet, this.forcesDoubles.objet);
     this.recueil.centreDeForme = (id) => this.centres.get(id)?.clone() ?? null;
     this.marcheur.corps.regles = this.regles();
   }
@@ -170,7 +181,7 @@ export class Laboratoire {
   }
 
   /** Les bulles, les billes, leurs traînées ; les étiquettes à poser par l'interface. */
-  dessiner(camera: THREE.Camera, voirTraces: boolean): void {
+  dessiner(camera: THREE.Camera, voirTraces: boolean, dt = 1 / 60, voirForces = true): void {
     const t = this.traits;
     const f = this.fondus;
     t.vider();
@@ -218,6 +229,39 @@ export class Laboratoire {
       const tete = this.fantome.corps.position.clone().add(new THREE.Vector3(0, 2.05, 0));
       this.etiquettes.push({ cle: 'fantome', texte: `Univers parallèle · ${this.nomVariante}`, point: tete });
     }
+    this.dessinerForces(camera, dt, voirForces);
+  }
+
+  /** Toutes les forces de chaque corps, pendant qu'elles agissent, avec leur nom au bout. */
+  private dessinerForces(camera: THREE.Camera, dt: number, voir: boolean): void {
+    const n = this.billes.length;
+    this.billes.forEach((b, i) => {
+      if (b.morte) return;
+      this.forces.corps(`b${b.id}`, b.position, RAYON_BILLE, forcesBille(b, this.recueil, this.temps), {
+        sol: b.contact ? b.position.y - RAYON_BILLE : undefined,
+        etiqueter: i >= n - BILLES_ETIQUETEES,
+      });
+    });
+    if (this.variante) {
+      for (const b of this.paralleles) {
+        if (b.morte) continue;
+        this.forcesDoubles.corps(`b${b.id}`, b.position, RAYON_BILLE, forcesBille(b, this.recueil, this.temps, this.variante), {
+          sol: b.contact ? b.position.y - RAYON_BILLE : undefined,
+        });
+      }
+    }
+    if (this.fantome?.objet.visible) {
+      const c = this.fantome.corps;
+      const liste: ForceAffichee[] = forcesMarcheur(c).map((f) => ({ cle: f.cle, nom: `${f.cle} (${this.nomVariante})`, a: f.vecteur.clone().divideScalar(MASSE) }));
+      if (c.poussee.lengthSq() > 1e-6) liste.push({ cle: 'F', nom: `F (${this.nomVariante})`, a: c.poussee.clone() });
+      this.forcesDoubles.corps('fantome', c.position.clone().add(new THREE.Vector3(0, 0.72, 0)), 0.3, liste, {
+        sol: c.auSol ? c.position.y : undefined,
+        etiqueter: true,
+      });
+    }
+    this.forces.dessiner(dt, camera, voir);
+    this.forcesDoubles.dessiner(dt, camera, voir);
+    this.etiquettes.push(...this.forces.etiquettes, ...this.forcesDoubles.etiquettes);
   }
 }
 

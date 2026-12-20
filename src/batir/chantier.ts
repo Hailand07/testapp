@@ -5,6 +5,7 @@ import type { Recueil } from '../lois/lois';
 import { MASSE } from '../visualisation/forces';
 import type { Note } from '../visualisation/narrateur';
 import { TraitsVivants } from '../visualisation/vues';
+import { FlechesCorps, type ForceAffichee } from '../visualisation/flechesCorps';
 import { treillisDe } from './modele';
 import { Calcul, capacite, MATERIAUX, modeDeRupture, section, taux, type Capacite, type Resultat, type Rupture, type Treillis, type V3 } from './treillis';
 
@@ -133,13 +134,16 @@ export class Chantier {
   readonly objet = new THREE.Group();
   private readonly traits = new TraitsVivants(16000);
   private readonly gravats = new TraitsVivants(2400);
+  /** Le poids de chaque gravat, tant qu'il tombe (règle d'AXIOME : on voit les forces pendant qu'elles agissent). */
+  readonly forcesGravats = new FlechesCorps(1, 700);
+  private derniereImage = 0;
   private structures = new Map<string, Structure>();
   private debris: Debris[] = [];
   /** Voir les efforts (pointes, fissures, déformée). */
   efforts = true;
   /** Mode « couper une barre » (dans l'Atelier). */
   couper = false;
-  etiquettes: { cle: string; texte: string; point: THREE.Vector3 }[] = [];
+  etiquettes: { cle: string; texte: string; point: THREE.Vector3; alpha?: number; gauche?: boolean }[] = [];
   private annonce: (Note & { reste: number }) | null = null;
   private majTexte = 0;
 
@@ -154,7 +158,7 @@ export class Chantier {
     private readonly recueil: Recueil,
   ) {
     this.objet.name = 'chantier';
-    this.objet.add(this.traits.objet, this.gravats.objet);
+    this.objet.add(this.traits.objet, this.gravats.objet, this.forcesGravats.objet);
   }
 
   /** La structure (si c'en est une) et son dernier bilan. */
@@ -173,6 +177,7 @@ export class Chantier {
   reparer(id: string): void {
     this.structures.delete(id);
     this.debris = [];
+    this.forcesGravats.vider();
   }
 
   /** Retire une barre (coupée à la main). */
@@ -400,7 +405,7 @@ export class Chantier {
   }
 
   /** Barres (déformées), pointes d'effort, fissures, flambement, gravats ; une étiquette par structure. */
-  dessiner(camera: THREE.Camera): void {
+  dessiner(camera: THREE.Camera, voirForces = true): void {
     const t = this.traits;
     t.vider();
     this.etiquettes = [];
@@ -480,6 +485,23 @@ export class Chantier {
     g.vider();
     for (const x of this.debris) g.segment(x.a, x.b);
     g.envoyer();
+
+    // Un gravat qui tombe ne subit que son poids : une flèche P par morceau (les 200 derniers), nommée sur un seul.
+    const maintenant = performance.now();
+    const dt = this.derniereImage ? Math.min(0.1, (maintenant - this.derniereImage) / 1000) : 1 / 60;
+    this.derniereImage = maintenant;
+    let nomme = false;
+    const debut = Math.max(0, this.debris.length - 200);
+    for (let i = debut; i < this.debris.length; i++) {
+      const x = this.debris[i];
+      if (x.pose[0] && x.pose[1]) continue;
+      const m = x.a.clone().add(x.b).multiplyScalar(0.5);
+      const P: ForceAffichee = { cle: 'P', nom: 'P = m g', a: new THREE.Vector3(0, -this.recueil.milieu(m, x.va).g, 0) };
+      this.forcesGravats.corps(`g${i}`, m, 0.05, [P], { etiqueter: !nomme });
+      nomme = true;
+    }
+    this.forcesGravats.dessiner(dt, camera, voirForces);
+    for (const e of this.forcesGravats.etiquettes) this.etiquettes.push(e);
   }
 
   /** Le texte du panneau de la structure choisie (au plus quelques fois par seconde). */

@@ -16,6 +16,7 @@ export const RESTITUTION = 0.6;
 export const ROULEMENT = 0.04;
 const PAS = 1 / 120;
 const VIE = 45;
+let numero = 0;
 
 export class Bille {
   readonly position = new THREE.Vector3();
@@ -26,6 +27,14 @@ export class Bille {
   rebonds = 0;
   /** Posée et roulant sur une surface. */
   contact = false;
+  /** Numéro unique, pour que ses flèches la suivent d'une image à l'autre. */
+  readonly id = ++numero;
+  /** Forces de contact du dernier pas, par kilo (m/s²) : réaction de la surface et frottement de roulement. */
+  readonly reaction = new THREE.Vector3();
+  readonly roulement = new THREE.Vector3();
+  /** Dernier choc : variation de vitesse (m/s) et temps écoulé depuis (s). */
+  readonly choc = new THREE.Vector3();
+  depuisChoc = Infinity;
 
   constructor(position: THREE.Vector3, vitesse: THREE.Vector3) {
     this.position.copy(position);
@@ -46,6 +55,9 @@ export class Bille {
     this.age = s[6];
     this.rebonds = s[7];
     this.contact = s[8] === 1;
+    this.reaction.set(0, 0, 0);
+    this.roulement.set(0, 0, 0);
+    this.depuisChoc = Infinity;
   }
 }
 
@@ -54,6 +66,9 @@ const BAS = new THREE.Vector3(0, -1, 0);
 /** Avance une bille de dt secondes. */
 export function avancerBille(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
   let reste = Math.min(dt, 0.1);
+  b.reaction.set(0, 0, 0);
+  b.roulement.set(0, 0, 0);
+  b.depuisChoc += dt;
   while (reste > 1e-6) {
     const h = Math.min(PAS, reste);
     pas(b, h, monde, regles);
@@ -81,13 +96,15 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
     const an = a.dot(n);
     if (an < 0) {
       a.addScaledVector(n, -an);
+      b.reaction.copy(n).multiplyScalar(-an);
       // Frottement de roulement : il s'oppose au mouvement, proportionnel à l'appui (−an = g cos θ sur une pente).
       const vt = b.vitesse.clone().addScaledVector(n, -b.vitesse.dot(n));
       const l = vt.length();
       if (l > 1e-6) {
         const freine = Math.min(l / dt, ROULEMENT * -an);
         a.addScaledVector(vt, -freine / l);
-      }
+        b.roulement.copy(vt).multiplyScalar(-freine / l);
+      } else b.roulement.set(0, 0, 0);
     }
   }
 
@@ -109,7 +126,11 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
       if (vn < 0) {
         const e = -vn > 0.6 ? RESTITUTION : 0; // un choc trop faible ne rebondit plus : elle se pose
         b.vitesse.addScaledVector(n, -(1 + e) * vn);
-        if (e > 0) b.rebonds += 1;
+        if (e > 0) {
+          b.rebonds += 1;
+          b.choc.copy(n).multiplyScalar(-(1 + e) * vn);
+          b.depuisChoc = 0;
+        }
       }
       b.contact = n.y > 0.2;
       return;

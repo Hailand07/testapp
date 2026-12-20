@@ -157,6 +157,17 @@ export interface Milieu {
   aBille: THREE.Vector3;
 }
 
+/**
+ * Une force du lieu, prise à part (par kilo : m/s²), pour la dessiner pendant qu'elle agit.
+ * La somme des parts vaut a + aBille − g (vers le bas) : ce qui pousse une bille.
+ */
+export interface PartForce {
+  cle: string;
+  /** Ce qu'on écrit au bout de la flèche. */
+  nom: string;
+  a: THREE.Vector3;
+}
+
 /** Un univers parallèle : la même scène, une seule loi qui change. */
 export interface Variante {
   g?: number;
@@ -320,7 +331,10 @@ export class Recueil {
   }
 
   /** Ce qui s'applique au point p (vitesse v, instant t). La variante change une loi de l'univers. */
-  milieu(p: THREE.Vector3, v: THREE.Vector3, t = 0, variante: Variante = {}): Milieu {
+  milieu(p: THREE.Vector3, v: THREE.Vector3, t = 0, variante: Variante = {}, parts?: PartForce[]): Milieu {
+    const part = (cle: string, nom: string, a: THREE.Vector3) => {
+      if (parts && a.lengthSq() > 1e-12) parts.push({ cle, nom, a });
+    };
     let g = G_TERRE;
     let mu = MU_DEFAUT;
     let rayonG = Infinity;
@@ -349,9 +363,9 @@ export class Recueil {
           break;
         case 'vent': {
           const c = (l.valeurs.cap * Math.PI) / 180;
-          a.x += Math.sin(c) * l.valeurs.a;
-          a.z += Math.cos(c) * l.valeurs.a;
-          a.y += l.valeurs.monte;
+          const w = new THREE.Vector3(Math.sin(c) * l.valeurs.a, l.valeurs.monte, Math.cos(c) * l.valeurs.a);
+          a.add(w);
+          part(l.id, 'Vent', w);
           break;
         }
         case 'attraction': {
@@ -361,14 +375,17 @@ export class Recueil {
           const d = centre.sub(p);
           const r2 = Math.max(RAYON_MIN * RAYON_MIN, d.lengthSq());
           if (d.lengthSq() < 1e-9) break;
-          a.addScaledVector(d.normalize(), l.valeurs.k / r2);
+          const fa = d.normalize().multiplyScalar(l.valeurs.k / r2);
+          a.add(fa);
+          part(l.id, 'Attraction', fa);
           break;
         }
         case 'magnetique': {
           // B vertical : v × B = (−v_z B, 0, v_x B).
           const k = l.valeurs.qm * l.valeurs.B;
-          aBille.x += -v.z * k;
-          aBille.z += v.x * k;
+          const fm = new THREE.Vector3(-v.z * k, 0, v.x * k);
+          aBille.add(fm);
+          part(l.id, 'F = q v × B', fm);
           break;
         }
         case 'electrique': {
@@ -378,7 +395,9 @@ export class Recueil {
           const d = p.clone().sub(centre);
           if (d.lengthSq() < 1e-9) break;
           const r2 = Math.max(RAYON_MIN * RAYON_MIN, d.lengthSq());
-          aBille.addScaledVector(d.normalize(), l.valeurs.kq / r2);
+          const fe = d.normalize().multiplyScalar(l.valeurs.kq / r2);
+          aBille.add(fe);
+          part(l.id, 'F = q E', fe);
           break;
         }
         case 'fluide':
@@ -398,9 +417,9 @@ export class Recueil {
           const az = f.az(...args);
           // Une formule sans valeur en ce point (racine d'un négatif…) n'ajoute rien ; une valeur folle est bornée.
           const s = (x: number) => (Number.isFinite(x) ? borne(x, -200, 200) : 0);
-          a.x += s(ax);
-          a.y += s(ay);
-          a.z += s(az);
+          const fl = new THREE.Vector3(s(ax), s(ay), s(az));
+          a.add(fl);
+          part(l.id, 'Loi écrite', fl);
           break;
         }
       }
@@ -409,9 +428,13 @@ export class Recueil {
     if (variante.g !== undefined && rayonG === Infinity) g = variante.g;
     if (fluide) {
       // Archimède : la poussée vaut le poids du fluide déplacé, soit g ρ / ρ_b par kilo de bille ; puis le freinage.
-      aBille.y += (g * fluide.valeurs.rho) / fluide.valeurs.rhoBille;
-      aBille.addScaledVector(v, -fluide.valeurs.k);
+      const pi = new THREE.Vector3(0, (g * fluide.valeurs.rho) / fluide.valeurs.rhoBille, 0);
+      const tr = v.clone().multiplyScalar(-fluide.valeurs.k);
+      aBille.add(pi).add(tr);
+      part('archimede', 'Π Archimède', pi);
+      part('trainee', 'Traînée', tr);
     }
+    part('P', 'P = m g', new THREE.Vector3(0, -g, 0));
     return { g, mu, a, aBille };
   }
 }

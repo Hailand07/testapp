@@ -52,7 +52,7 @@ export class Labo {
   /** Hors du mode Marcheur, le bandeau du narrateur parle quand même si ceci est vrai (expériences, défis : étape 7). */
   recitHorsJeu: () => boolean = () => false;
   private recitAffiche = false;
-  readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3 }[])[] = [];
+  readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3; alpha?: number; gauche?: boolean }[])[] = [];
 
   constructor(
     private readonly marcheur: Marcheur,
@@ -144,7 +144,7 @@ export class Labo {
     }
     this.vues.objet.visible = jeu;
     if (jeu) this.vues.dessiner(dt, c, camera, this.options, this.note);
-    this.laboratoire?.dessiner(camera, this.options.trace);
+    this.laboratoire?.dessiner(camera, this.options.trace, dt, this.options.forces);
     this.afficher(camera, jeu);
   }
 
@@ -159,8 +159,8 @@ export class Labo {
     // Étiquettes des forces, posées au bout des flèches.
     const vues: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche?: boolean }[] = [
       ...(jeu && this.options.forces ? this.vues.etiquettes : []),
-      ...(this.laboratoire?.etiquettes ?? []).map((e) => ({ ...e, alpha: 1 })),
-      ...this.etiquettesExternes.flatMap((f) => f()).map((e) => ({ ...e, alpha: 1 })),
+      ...(this.laboratoire?.etiquettes ?? []).map((e) => ({ ...e, alpha: e.alpha ?? 1 })),
+      ...this.etiquettesExternes.flatMap((f) => f()).map((e) => ({ ...e, alpha: e.alpha ?? 1 })),
     ];
     const vus = new Set<string>();
     const boite = this.$('etiquettes');
@@ -168,7 +168,7 @@ export class Labo {
       let el = this.etiquettes.get(e.cle);
       if (!el) {
         el = document.createElement('span');
-        el.className = e.cle.length > 1 ? 'etiquette etiquette-loi' : 'etiquette';
+        el.className = e.cle.length > 1 && !e.cle.startsWith('force:') ? 'etiquette etiquette-loi' : 'etiquette';
         boite.append(el);
         this.etiquettes.set(e.cle, el);
       }

@@ -124,7 +124,7 @@ const chantier = new Chantier(atelier, monde, marcheur.corps, laboratoire.recuei
 scene.add(chantier.objet);
 labo.apres.push((d) => {
   chantier.avancer(d);
-  chantier.dessiner(vue.camera);
+  chantier.dessiner(vue.camera, labo.options.forces);
 });
 labo.notesExternes.push(() => chantier.note());
 labo.etiquettesExternes.push(() => chantier.etiquettes);

@@ -365,14 +365,27 @@ const dossier = path.join(__dirname, 'captures');
     await attendreT(0.5 + Math.PI / 2);
     const cycMi = await A(() => window.__axiome.laboratoire.billes.map((b) => b.position.z));
     verifier('cyclotron : à mi-tour, les trois billes sont sur trois cercles (z ≈ 2, 4, 6 m)', cycMi.length === 3 && [2, 4, 6].every((z, i) => Math.abs(cycMi[i] - z) < 0.35), JSON.stringify(cycMi));
+    // Règle d'AXIOME : toutes les forces d'un corps se voient pendant qu'elles agissent (ici : la force magnétique seule, g = 0).
+    const fCyc = await A(() => ({
+      noms: [...new Set(window.__axiome.laboratoire.forces.liste().filter((f) => f.alpha > 0.5).map((f) => f.nom))],
+      dom: [...document.querySelectorAll('#etiquettes .etiquette:not([hidden])')].map((e) => e.textContent),
+    }));
+    verifier('forces visibles : chaque bille du cyclotron montre F = q v × B (et pas de poids : g = 0)', fCyc.noms.includes('F = q v × B') && !fCyc.noms.includes('P = m g') && fCyc.dom.includes('F = q v × B'), JSON.stringify(fCyc));
     await attendreT(0.5 + Math.PI + 0.02);
     const cyc1 = await A(() => window.__axiome.laboratoire.billes.map((b) => b.position.toArray()));
-    verifier('cyclotron : au bout d’un tour, toutes reviennent au départ', cyc1.length === 3 && cyc1.every((p) => Math.hypot(p[0], p[1] - 1.5, p[2]) < 0.4), JSON.stringify(cyc1.map((p) => p.map((x) => +x.toFixed(2)))) + JSON.stringify(cyc0.length));
+    // Même tempo : divisée par sa vitesse, la position de chaque bille est la même (même angle sur son cercle) ;
+    // et presque au départ (le navigateur de test avance par images de ~0,1 s : on tolère 0,25 s de retard).
+    const rel = cyc1.map((p, i) => [p[0] / [2, 4, 6][i], p[2] / [2, 4, 6][i]]);
+    const memeTempo = rel.length === 3 && rel.every((r) => Math.hypot(r[0] - rel[0][0], r[1] - rel[0][1]) < 0.03);
+    verifier('cyclotron : au bout d’un tour, toutes reviennent au départ, au même tempo', memeTempo && cyc1.every((p) => Math.abs(p[1] - 1.5) < 0.05) && rel.every((r) => Math.hypot(r[0], r[1]) < 0.25), JSON.stringify(cyc1.map((p) => p.map((x) => +x.toFixed(2)))) + JSON.stringify(cyc0.length));
     await page.screenshot({ path: path.join(dossier, 'cyclotron.png') });
     await page.click('[data-exp="archimede"]');
     await attendreT(6);
     const arch = await A(() => window.__axiome.laboratoire.billes.map((b) => +b.position.y.toFixed(2)));
     verifier('Archimède : l’acier coule dans l’eau et l’huile, flotte sur le mercure', arch.length === 3 && arch[0] < -2.5 && arch[1] < -2.5 && arch[2] > -1.2, JSON.stringify(arch));
+    const fArch = await A(() => [...new Set(window.__axiome.laboratoire.forces.liste().filter((f) => f.alpha > 0.5).map((f) => f.nom))]);
+    verifier('forces visibles : dans les bassins, le poids, la poussée d’Archimède et la réaction du fond', ['P = m g', 'Π Archimède', 'N'].every((n) => fArch.includes(n)), JSON.stringify(fArch));
+    await page.screenshot({ path: path.join(dossier, 'archimede-forces.png') });
     await page.click('[data-exp="young"]');
     await attendreT(3.5);
     verifier('interférences : la surface de l’onde est tracée et le narrateur explique', (await page.textContent('#loi-titre')).includes('s’efface'), await page.textContent('#loi-titre'));
