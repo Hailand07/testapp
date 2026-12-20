@@ -6,6 +6,7 @@ import { energies } from '../visualisation/forces';
 import { Narrateur, type Note } from '../visualisation/narrateur';
 import { Magnetoscope } from '../visualisation/magnetoscope';
 import type { OptionsVues, Vues } from '../visualisation/vues';
+import type { EtatLabo, Laboratoire } from '../visualisation/laboratoire';
 
 /**
  * Étape 4, « Voir l'invisible », côté interface :
@@ -20,6 +21,8 @@ const RALENTI = 0.25;
 interface Instant extends Echantillon {
   corps: Instantane;
   trace: number;
+  /** Billes et univers parallèle (étape 5). */
+  labo?: EtatLabo;
 }
 
 export interface Options extends OptionsVues {
@@ -40,6 +43,8 @@ export class Labo {
   private note: Note | null = null;
   private noteAffichee = '';
   private readonly $ = (id: string) => document.getElementById(id) as HTMLElement;
+  /** Le Laboratoire des lois (étape 5) : il vit au même temps que le Marcheur (pause, ralenti, retour). */
+  laboratoire: Laboratoire | null = null;
 
   constructor(
     private readonly marcheur: Marcheur,
@@ -103,22 +108,26 @@ export class Labo {
         c.restaurer(i.corps);
         this.temps = i.t;
         this.vues.couperTrace(i.trace);
+        if (i.labo) this.laboratoire?.restaurer(i.labo);
       }
       this.marcheur.avancer(0, { x: 0, z: 0, courir: false, sauter: false }, camera);
+      this.laboratoire?.avancer(0, entree, camera, jeu);
       this.note = this.narrateur.avancer(0, c);
     } else {
       const d = dt * this.echelle;
       this.marcheur.avancer(d, d > 0 ? entree : { ...entree, x: 0, z: 0, sauter: false }, camera);
+      this.laboratoire?.avancer(d, entree, camera, jeu);
       if (d > 0) {
         this.temps += d;
         this.vues.suivre(c.position);
         const e = energies(c.position, c.vitesse);
-        this.bande.enregistrer({ t: this.temps, v: e.v, h: e.h, corps: c.instantane(), trace: this.vues.longueurTrace });
+        this.bande.enregistrer({ t: this.temps, v: e.v, h: e.h, corps: c.instantane(), trace: this.vues.longueurTrace, labo: this.laboratoire?.instantane() });
       }
       this.note = this.narrateur.avancer(d, c);
     }
     this.vues.objet.visible = jeu;
     if (jeu) this.vues.dessiner(dt, c, camera, this.options, this.note);
+    this.laboratoire?.dessiner(camera, this.options.trace);
     this.afficher(camera, jeu);
   }
 
@@ -131,14 +140,17 @@ export class Labo {
   private afficher(camera: THREE.Camera, jeu: boolean): void {
 
     // Étiquettes des forces, posées au bout des flèches.
-    const vues = jeu && this.options.forces ? this.vues.etiquettes : [];
+    const vues: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche?: boolean }[] = [
+      ...(jeu && this.options.forces ? this.vues.etiquettes : []),
+      ...(this.laboratoire?.etiquettes ?? []).map((e) => ({ ...e, alpha: 1 })),
+    ];
     const vus = new Set<string>();
     const boite = this.$('etiquettes');
     for (const e of vues) {
       let el = this.etiquettes.get(e.cle);
       if (!el) {
         el = document.createElement('span');
-        el.className = 'etiquette';
+        el.className = e.cle.length > 1 ? 'etiquette etiquette-loi' : 'etiquette';
         boite.append(el);
         this.etiquettes.set(e.cle, el);
       }
@@ -148,7 +160,9 @@ export class Labo {
       if (!dedans) continue;
       if (el.textContent !== e.texte) el.textContent = e.texte;
       el.style.opacity = String(e.alpha);
-      el.style.transform = `translate(${((p.x + 1) / 2) * innerWidth + 6}px, ${((1 - p.y) / 2) * innerHeight - 8}px)`;
+      const x = ((p.x + 1) / 2) * innerWidth;
+      const y = ((1 - p.y) / 2) * innerHeight - 8;
+      el.style.transform = e.gauche ? `translate(${x - 6}px, ${y}px) translateX(-100%)` : `translate(${x + 6}px, ${y}px)`;
       vus.add(e.cle);
     }
     for (const [cle, el] of this.etiquettes) if (!vus.has(cle)) el.hidden = true;

@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { accelerationGlissement, G, MU, PENTE_LIMITE, vitesseSaut } from './lois';
 
+/** Ce qui s'applique en un point (étape 5, le Laboratoire des lois). */
+export interface Regles {
+  g: number;
+  mu: number;
+  /** Accélération en plus de la pesanteur (vent, attraction, loi écrite), m/s². */
+  a: THREE.Vector3;
+}
+export type SourceRegles = (position: THREE.Vector3, vitesse: THREE.Vector3) => Regles;
+
 /**
  * Le corps du Marcheur : où il est, à quelle vitesse il va, ce qui le porte.
  * Pas de moteur physique ici : des lois simples, lisibles et testées.
@@ -77,11 +86,17 @@ export class Controleur {
   derniereChute = 0;
   private debutChute = 0;
   private readonly depart = new THREE.Vector3();
+  /** Pesanteur là où il est (m/s²) : 9,81 sur Terre, autre chose dans une bulle ou un univers parallèle. */
+  g = G;
+  /** Accélération ajoutée par les lois (vent, attraction, loi écrite), là où il est. */
+  readonly poussee = new THREE.Vector3();
+  /** Les lois du lieu (étape 5) ; sans elles, la Terre et μ = 0,6. */
+  regles: SourceRegles | null = null;
 
   constructor(
     private readonly monde: Monde,
     depart: THREE.Vector3,
-    readonly mu = MU,
+    public mu = MU,
   ) {
     this.depart.copy(depart);
     this.reapparaitre();
@@ -89,6 +104,11 @@ export class Controleur {
 
   get limite(): number {
     return this.mu === MU ? PENTE_LIMITE : (Math.atan(this.mu) * 180) / Math.PI;
+  }
+
+  /** Pesanteur apparente : la pesanteur moins la poussée vers le haut. */
+  get gApparent(): number {
+    return this.g - this.poussee.y;
   }
 
   /** Tout l'état du corps, pour revenir en arrière dans le temps. */
@@ -140,7 +160,8 @@ export class Controleur {
       reste -= h;
       entree = { ...entree, sauter: false };
     }
-    if (this.position.y < -60) this.reapparaitre();
+    // Tombé dans le vide, ou parti dans le ciel sans pesanteur : il revient au départ.
+    if (this.position.y < -60 || this.position.y > 400) this.reapparaitre();
   }
 
   private sol(x: number, y: number, z: number): Impact | null {
@@ -148,15 +169,27 @@ export class Controleur {
   }
 
   private pas(dt: number, e: Entree): void {
+    if (this.regles) {
+      const r = this.regles(this.position, this.vitesse);
+      this.g = r.g;
+      this.mu = r.mu;
+      this.poussee.copy(r.a);
+    }
     let vyMoyenne = 0;
     const voulu = new THREE.Vector2(e.x, e.z);
     if (voulu.lengthSq() > 1) voulu.normalize();
     const vMax = e.courir ? VITESSE_COURSE : VITESSE_MARCHE;
     voulu.multiplyScalar(vMax);
+    // Au sol, une poussée de côté (vent…) le déporte : à l'équilibre, sa vitesse dévie de a / 12.
+    if (this.auSol) voulu.add(new THREE.Vector2(this.poussee.x, this.poussee.z).multiplyScalar(1 / 12));
 
     if (this.auSol) {
       const sous = this.sol(this.position.x, this.position.y + PAS_MAX, this.position.z);
-      if (!sous || sous.point.y < this.position.y - 0.05) {
+      // Sans pesanteur apparente (ou tiré vers le haut), plus rien ne le tient au sol : il s'envole.
+      if (this.gApparent <= 1e-6) {
+        this.vitesse.y = Math.max(this.vitesse.y, 0);
+        this.decoller();
+      } else if (!sous || sous.point.y < this.position.y - 0.05) {
         this.decoller();
       } else {
         this.position.y = sous.point.y;
@@ -167,7 +200,7 @@ export class Controleur {
           const n = sous.normale;
           const aval = new THREE.Vector2(n.x, n.z);
           if (aval.lengthSq() > 1e-9) aval.normalize();
-          this.vitesseGlisse += accelerationGlissement(this.pente, this.mu) * dt;
+          this.vitesseGlisse += accelerationGlissement(this.pente, this.mu, this.gApparent) * dt;
           const cos = Math.cos((this.pente * Math.PI) / 180);
           this.vitesse.x = aval.x * this.vitesseGlisse * cos;
           this.vitesse.z = aval.y * this.vitesseGlisse * cos;
@@ -190,11 +223,13 @@ export class Controleur {
     if (!this.auSol) {
       // En l'air : la pesanteur, et un peu de contrôle.
       // Vitesse moyenne sur le pas : la chute libre est alors exacte (y = y₀ + v₀ t − ½ g t²).
-      vyMoyenne = this.vitesse.y - (G * dt) / 2;
-      this.vitesse.y -= G * dt;
+      const ay = this.poussee.y - this.g;
+      vyMoyenne = this.vitesse.y + (ay * dt) / 2;
+      this.vitesse.y += ay * dt;
+      // Un peu de contrôle en l'air, par rapport à la vitesse acquise ; les poussées des lois s'y ajoutent.
       const k = 1 - Math.exp(-dt * 1.5);
-      this.vitesse.x += (voulu.x - this.vitesse.x) * k;
-      this.vitesse.z += (voulu.y - this.vitesse.z) * k;
+      this.vitesse.x += (voulu.x - this.vitesse.x) * k + this.poussee.x * dt;
+      this.vitesse.z += (voulu.y - this.vitesse.z) * k + this.poussee.z * dt;
       this.etat = 'air';
     }
 

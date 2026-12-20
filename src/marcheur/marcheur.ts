@@ -54,8 +54,11 @@ export class Marcheur {
   private phase = 0;
   private temps = 0;
 
-  constructor(monde: Monde, depart: THREE.Vector3) {
-    this.objet.name = 'marcheur';
+  /**
+   * @param fantome son double d'un univers parallèle : mêmes traits, atténués, sans ombre.
+   */
+  constructor(monde: Monde, depart: THREE.Vector3, fantome = false) {
+    this.objet.name = fantome ? 'fantome' : 'marcheur';
     this.corps = new Controleur(monde, depart);
 
     this.geo.setPositions(this.points);
@@ -67,18 +70,22 @@ export class Marcheur {
     for (const l of [a, b]) l.frustumCulled = false;
     this.objet.add(a, b);
     enregistrerTraits(this.objet, [visibles, cachees]);
+    if (fantome) {
+      visibles.opacity *= 0.42;
+      cachees.opacity *= 0.42;
+    }
 
     // Des volumes invisibles qui ne servent qu'à projeter son ombre.
     const invisible = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     const membre = new THREE.CylinderGeometry(0.035, 0.035, 1, 6);
     for (let i = 0; i < SEGMENTS.length; i++) {
       const m = new THREE.Mesh(membre, invisible);
-      m.castShadow = true;
+      m.castShadow = !fantome;
       this.ombres.push(m);
       this.objet.add(m);
     }
     this.teteOmbre = new THREE.Mesh(new THREE.SphereGeometry(CORPS.tete, 12, 8), invisible);
-    this.teteOmbre.castShadow = true;
+    this.teteOmbre.castShadow = !fantome;
     this.objet.add(this.teteOmbre);
   }
 

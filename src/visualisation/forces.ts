@@ -33,15 +33,21 @@ export function aval(n: THREE.Vector3): THREE.Vector3 {
   return t.lengthSq() < 1e-12 ? t.set(0, 0, 0) : t.normalize();
 }
 
-export function forces(c: Pick<Controleur, 'auSol' | 'etat' | 'normale' | 'mu'>, m = MASSE): Force[] {
-  const poids: Force = { cle: 'P', nom: 'Poids', vecteur: new THREE.Vector3(0, -m * G, 0), application: 'centre' };
+/** L'état du corps utile aux forces ; g et la poussée (étape 5) valent la Terre et zéro s'ils manquent. */
+export type CorpsForces = Pick<Controleur, 'auSol' | 'etat' | 'normale' | 'mu'> & { g?: number; poussee?: THREE.Vector3 };
+
+export function forces(c: CorpsForces, m = MASSE): Force[] {
+  const g = c.g ?? G;
+  // Une poussée vers le haut (loi du lieu) allège l'appui sur le sol.
+  const gs = Math.max(0, g - (c.poussee?.y ?? 0));
+  const poids: Force = { cle: 'P', nom: 'Poids', vecteur: new THREE.Vector3(0, -m * g, 0), application: 'centre' };
   if (!c.auSol || c.etat === 'air') return [poids];
   const n = c.normale.clone().normalize();
   const cos = Math.min(1, Math.abs(n.y));
   const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
-  const N = m * G * cos;
+  const N = m * gs * cos;
   const liste: Force[] = [poids, { cle: 'N', nom: 'Réaction du sol', vecteur: n.clone().multiplyScalar(N), application: 'pieds' }];
-  const f = c.etat === 'glisse' ? c.mu * N : m * G * sin;
+  const f = c.etat === 'glisse' ? c.mu * N : m * gs * sin;
   if (f > 1e-6) liste.push({ cle: 'f', nom: 'Frottement', vecteur: aval(n).multiplyScalar(-f), application: 'pieds' });
   return liste;
 }
@@ -64,10 +70,10 @@ export interface Energies {
   em: number;
 }
 
-export function energies(position: THREE.Vector3, vitesse: THREE.Vector3, m = MASSE): Energies {
+export function energies(position: THREE.Vector3, vitesse: THREE.Vector3, m = MASSE, g = G): Energies {
   const v = vitesse.length();
   const h = position.y;
   const ec = 0.5 * m * v * v;
-  const ep = m * G * h;
+  const ep = m * g * h;
   return { v, h, ec, ep, em: ec + ep };
 }

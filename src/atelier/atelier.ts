@@ -261,6 +261,21 @@ export class Atelier {
   }
 
   /** Lecture de la forme sous le curseur pendant un glissement (pour l'inspecteur). */
+  /** Centre de la forme dans l'espace (milieu de sa boîte), pour une loi posée sur elle. */
+  centreDe(id: string): THREE.Vector3 | null {
+    const r = this.reflets.get(id);
+    if (!r) return null;
+    return new THREE.Box3().setFromObject(r.groupe).getCenter(new THREE.Vector3());
+  }
+
+  /** Haut de la forme (pour y poser une étiquette). */
+  hautDe(id: string): THREE.Vector3 | null {
+    const r = this.reflets.get(id);
+    if (!r) return null;
+    const b = new THREE.Box3().setFromObject(r.groupe);
+    return new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2);
+  }
+
   formeEnDirect(): Forme | null {
     const f = this.selectionnee;
     const r = f && this.reflets.get(f.id);

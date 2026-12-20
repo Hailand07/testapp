@@ -5,6 +5,9 @@ import { brancherPanneau } from './interface/panneauAmbiance';
 import { Labo } from './interface/laboUI';
 import { brancherMarcheurUI } from './interface/marcheurUI';
 import { Vues } from './visualisation/vues';
+import { Laboratoire } from './visualisation/laboratoire';
+import { brancherLois } from './interface/loisUI';
+import { chargerLois, Recueil } from './lois/lois';
 import { brancherTactile, estTactile } from './interface/tactile';
 import { Commandes } from './marcheur/commandes';
 import { Marcheur, MondeScene } from './marcheur/marcheur';
@@ -17,7 +20,7 @@ import { Sol } from './rendu/sol';
 import { couleurDesTraits, majResolution, objetVectoriel } from './rendu/vectoriel';
 
 /**
- * AXIOME — étape 3, le Marcheur.
+ * AXIOME — étape 5, le Laboratoire des lois.
  * Environnement « Fil de fer » de la Flotte, lumière qui suit l'heure, l'Atelier des formes,
  * et un bonhomme bâton qui marche, grimpe ou glisse selon la pente, saute et tombe dans les trous.
  */
@@ -93,6 +96,35 @@ const suivre = (dt: number) => {
 // --- Étape 4 : voir l'invisible (forces, trace, mesures, courbes, maître du temps) ---
 const labo = new Labo(marcheur, vues, stockage);
 
+// --- Étape 5 : le Laboratoire des lois (lois posées sur l'univers, une bulle ou une forme ; billes ; univers parallèle) ---
+const laboratoire = new Laboratoire(monde, new Recueil(chargerLois(stockage)), marcheur, atelier);
+scene.add(laboratoire.objet);
+labo.laboratoire = laboratoire;
+vues.regles = laboratoire.regles();
+const lancerBille = () => {
+  const c = marcheur.corps;
+  if (jeu.actif) {
+    // Il la lance devant lui, à hauteur d'épaule.
+    const devant = new THREE.Vector3(Math.sin(c.cap), 0, Math.cos(c.cap));
+    laboratoire.lancer(c.position.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(devant, 0.35), devant.multiplyScalar(5.5).setY(3.2).add(c.vitesse));
+  } else {
+    // Depuis la caméra, droit devant.
+    const dir = new THREE.Vector3();
+    vue.camera.getWorldDirection(dir);
+    laboratoire.lancer(vue.camera.position.clone().addScaledVector(dir, 0.8), dir.multiplyScalar(9));
+  }
+};
+const lois = brancherLois(laboratoire, {
+  stockage,
+  ouPoser: () =>
+    jeu.actif ? marcheur.corps.position.clone() : new THREE.Vector3(vue.controles.target.x, 0, vue.controles.target.z),
+  formes: () => atelier.formes.map((f) => ({ id: f.id, nom: f.nom, type: f.type })),
+  formeChoisie: () => atelier.selectionnee?.id ?? null,
+  surChangementFormes: (f) => atelier.surChangement(f),
+  lancer: lancerBille,
+  scene,
+});
+
 // --- Heure et ambiance ---
 let reglages: ReglagesAmbiance = chargerReglages(stockage);
 const panneau = brancherPanneau(reglages, (r) => {
@@ -137,6 +169,7 @@ function image(maintenant: number) {
   monde.rafraichir();
   if (commandes.prendreRetour()) {
     marcheur.corps.reapparaitre();
+    laboratoire.fantome?.corps.restaurer(marcheur.corps.instantane());
     labo.oublier();
   }
   labo.avancer(dt, commandes.lire(vue.camera, vue.controles.target), vue.camera, jeu.actif);
@@ -160,5 +193,7 @@ requestAnimationFrame(image);
   commandes,
   labo,
   vues,
+  laboratoire,
+  lois,
   exemple: () => atelier.remplacerScene(sceneExemple()),
 };

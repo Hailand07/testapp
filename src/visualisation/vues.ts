@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import type { Controleur, Monde } from '../marcheur/controleur';
+import type { Controleur, Monde, SourceRegles } from '../marcheur/controleur';
 import { G } from '../marcheur/lois';
 import { enregistrerTraits, FIL_DE_FER, materiauxTraits } from '../rendu/vectoriel';
 import type { CleFleche, Note } from './narrateur';
@@ -28,7 +28,7 @@ export interface OptionsVues {
 }
 
 /** Des segments qui changent à chaque image, dans une seule géométrie. */
-class TraitsVivants {
+export class TraitsVivants {
   readonly objet = new THREE.Group();
   private readonly geo = new LineSegmentsGeometry();
   private readonly donnees: Float32Array;
@@ -83,6 +83,8 @@ export interface Etiquette {
   point: THREE.Vector3;
   /** Fondu de 0 à 1. */
   alpha: number;
+  /** La flèche finit à gauche du corps (vu de la caméra) : l'étiquette s'écrit vers la gauche, sans traverser le corps. */
+  gauche?: boolean;
 }
 
 type Ancre = 'centre' | 'pieds' | 'poitrine';
@@ -173,10 +175,13 @@ export class Vues {
   private readonly fleches = new Map<CleFleche, FlecheVivante>();
   etiquettes: Etiquette[] = [];
 
+  /** Les lois du lieu (étape 5), pour prévoir la trajectoire. */
+  regles: SourceRegles | null = null;
+
   constructor(private readonly monde: Monde) {
     this.objet.name = 'visualisation';
     this.objet.add(this.traits.objet);
-    for (const cle of ['P', 'N', 'f', 'v', 'R'] as CleFleche[]) {
+    for (const cle of ['P', 'N', 'f', 'v', 'R', 'F'] as CleFleche[]) {
       const f = new FlecheVivante(cle);
       this.fleches.set(cle, f);
       this.objet.add(f.traits.objet);
@@ -237,7 +242,10 @@ export class Vues {
         etiquette: n.etiquette,
       };
       f.avancer(dt, cible ?? null, points, droite, vue);
-      if (f.alpha > 0.02) this.etiquettes.push({ cle, texte: f.etiquette, point: f.bout, alpha: f.alpha });
+      if (f.alpha > 0.02) {
+        const bout = f.bout;
+        this.etiquettes.push({ cle, texte: f.etiquette, point: bout, alpha: f.alpha, gauche: bout.clone().sub(points.centre).dot(droite) < -0.05 });
+      }
     }
   }
 
@@ -249,7 +257,12 @@ export class Vues {
     const bas = new THREE.Vector3(0, -1, 0);
     for (let i = 0; i < 120; i++) {
       const suivant = p.clone().addScaledVector(v, dt);
-      v.y -= G * dt;
+      // La pesanteur du lieu et les poussées des lois (vent, attraction…) courbent la trajectoire prévue.
+      if (this.regles) {
+        const r = this.regles(p, v);
+        v.addScaledVector(r.a, dt);
+        v.y -= r.g * dt;
+      } else v.y -= G * dt;
       // Le sol sous le point suivant : on s'arrête dès que la parabole passe dessous.
       const sol = this.monde.sonder(new THREE.Vector3(suivant.x, p.y + 0.05, suivant.z), bas, 200);
       if (sol && sol.point.y >= suivant.y) {

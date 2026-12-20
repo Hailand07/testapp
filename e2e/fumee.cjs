@@ -226,6 +226,46 @@ const dossier = path.join(__dirname, 'captures');
     verifier('Courbes affiche v(t) et h(t)', await page.isVisible('#courbes'));
     await page.click('#v-courbes');
 
+    // Étape 5 : le Laboratoire des lois.
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(400);
+    await page.click('#b-lois');
+    verifier('le bouton Lois ouvre le panneau', await page.isVisible('#lois-ajout'));
+    await page.click('#lois-ajout [data-sorte="pesanteur"]');
+    await page.waitForTimeout(400);
+    const gBulle = await A(() => window.__axiome.marcheur.corps.g);
+    verifier('une bulle « Lune » posée sur lui : g = 1,62 m/s²', Math.abs(gBulle - 1.62) < 1e-9, String(gBulle));
+    verifier('le narrateur annonce la nouvelle pesanteur', (await page.textContent('#loi-titre')).includes('1,62'), await page.textContent('#loi-titre'));
+    verifier('la bulle porte son équation dans l’espace', await A(() => [...document.querySelectorAll('.etiquette-loi')].some((e) => !e.hidden && e.textContent.includes('Lune · g = 1,62'))));
+    await page.click('#lois-liste [data-act="portee"][data-portee="univers"]');
+    await page.click('#lois-parallele button:has-text("Jupiter")');
+    await page.waitForTimeout(300);
+    verifier('univers parallèle : un double sur Jupiter', await A(() => Math.abs(window.__axiome.laboratoire.fantome?.corps.g - 24.79) < 1e-9));
+    await page.keyboard.press('Space');
+    let hauts = { m: 0, f: 0 };
+    for (let i = 0; i < 25; i++) {
+      await page.waitForTimeout(100);
+      const h = await A(() => [window.__axiome.marcheur.corps.position.y, window.__axiome.laboratoire.fantome.corps.position.y]);
+      hauts = { m: Math.max(hauts.m, h[0]), f: Math.max(hauts.f, h[1]) };
+    }
+    verifier('même saut : bien plus haut sur la Lune que sur Jupiter', hauts.m > 2.5 && hauts.f < 0.6, JSON.stringify(hauts));
+    await page.click('#lois-ajout [data-sorte="libre"]');
+    await page.fill('#lois-liste [data-formule="ay"]', 'masse * 2');
+    verifier('une loi écrite fausse est refusée, avec la raison', (await page.textContent('#lois-liste [data-message]')).includes('Variable inconnue'));
+    await page.click('#lois-liste [data-act="retirer"]');
+    await page.keyboard.press('KeyK');
+    await page.waitForTimeout(250);
+    verifier('K lance une bille (et son double)', await A(() => window.__axiome.laboratoire.billes.length === 1 && window.__axiome.laboratoire.paralleles.length === 1));
+    await page.waitForTimeout(400);
+    verifier('les lois sont gardées en mémoire', await A(() => JSON.parse(localStorage.getItem('axiome.lois.v1')).length === 1));
+    await page.screenshot({ path: path.join(dossier, 'lois.png') });
+    await page.click('#lois-parallele button:has-text("Aucun")');
+    await page.click('#lois-liste [data-act="retirer"]');
+    await page.click('#effacer-billes');
+    await page.waitForTimeout(200);
+    verifier('sans loi, la Terre revient (g = 9,81)', await A(() => window.__axiome.marcheur.corps.g === 9.81 && !window.__axiome.laboratoire.fantome));
+    await page.click('#lois-fermer');
+
     // R : retour au départ.
     await page.keyboard.press('KeyR');
     await page.waitForTimeout(300);
@@ -304,6 +344,14 @@ const dossier = path.join(__dirname, 'captures');
     verifier('paysage : maître du temps et forces au doigt', (await mob.isVisible('#t-pause')) && (await mob.isVisible('#v-forces')));
     verifier('paysage : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
     await mob.screenshot({ path: path.join(dossier, 'telephone.png') });
+    await mob.tap('#b-lois');
+    verifier('paysage : le panneau des lois s’ouvre au doigt, Sauter s’efface', (await mob.isVisible('#lois-ajout')) && !(await mob.isVisible('#sauter')));
+    await mob.tap('#lois-ajout [data-sorte="vent"]');
+    verifier('paysage : on pose une loi au doigt', (await mob.evaluate(() => window.__axiome.laboratoire.recueil.lois.length)) === 1);
+    await mob.screenshot({ path: path.join(dossier, 'telephone-lois.png') });
+    await mob.tap('#lois-liste [data-act="retirer"]');
+    await mob.tap('#lois-fermer');
+    verifier('paysage : fermer le panneau rend Sauter', await mob.isVisible('#sauter'));
     verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 

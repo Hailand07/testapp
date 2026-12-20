@@ -29,7 +29,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Étape 3 — Le Marcheur : un bonhomme bâton façon Alan Becker, tracé avec les mêmes traits que les formes. Il marche, court, saute ; monte les pentes qu'il peut tenir (tan θ ≤ μ = 0,6, soit 31°), bute sur les pentes plus raides, glisse quand il y est posé (a = g (sin θ − μ cos θ)), enjambe les marches de moins de 45 cm, tombe dans les trous (a = g). Un bandeau montre la loi en action, chiffres compris. La caméra le suit.
 - ✅ Version téléphone, **en paysage** (format conseillé) : barre des formes à gauche, outils en haut, fiche de la forme à droite, panneau de l'heure derrière le bouton « Heure » ; tenu en hauteur, une invitation à tourner le téléphone (bouton plein écran en paysage là où le navigateur le permet, ou « Rester en hauteur ») ; Marcheur avec manette (pousser à fond pour courir), bouton Sauter et bouton Départ ; poignées plus faciles à saisir au doigt.
 - ✅ Étape 4 — Voir l'invisible (sur le Marcheur), racontée façon Alan Becker : un narrateur ne montre que ce qui concerne l'action du moment, qui se dessine puis s'estompe — immobile : P et N qui s'annulent ; il démarre : v et le frottement qui le pousse (f = m a) ; il marche : v seule ; il s'arrête : le frottement qui le freine ; pente : P, N, f qui le retient ; glissade : P, N, f = μ N et ΣF ; saut et chute : P, v et les énergies ; atterrissage : v = √(2 g h). Trace du chemin et trajectoire prévue en pointillés pendant un saut ; courbes v(t) et h(t) des 10 dernières secondes ; maître du temps : pause, ralenti ×¼, retour en arrière tant qu'on appuie.
-- Prochaine : étape 5 — Le Laboratoire des lois (écrire ses propres lois et les poser sur l'univers).
+- ✅ Étape 5 — Le Laboratoire des lois : bouton « Lois ». Chaque loi est une carte, son équation écrite en grand avec ses valeurs : pesanteur (Terre, Lune, Mars, Jupiter, aucune), frottement (glace, bois, béton, caoutchouc), vent, attraction a = k / r², ou loi écrite à la main (accélération aₓ, aᵧ, a_z en fonction de x, y, z, vx, vy, vz, t ; lue par l'analyseur sûr, jamais exécutée comme du code). On la pose **partout**, dans une **bulle** (dôme de verre, son équation au-dessus) ou sur une **forme** ; la plus petite bulle l'emporte. Le Marcheur, sa trajectoire prévue et les **billes** (touche K ou bouton « Bille » : rebonds e = 0,6, roulement) obéissent aux lois du lieu ; le narrateur dit quand la loi change (« même masse, autre poids : P = 97 N au lieu de 589 N »). **Univers parallèle** : un double atténué du Marcheur et des billes vit la même chose avec une autre pesanteur (Lune, Mars, Jupiter, sans pesanteur). Les lois sont gardées dans le navigateur ; tout suit le maître du temps.
+- Prochaine : étape 6 — Bâtir (structures, efforts, rupture).
 
 ## Commandes dans l'espace
 
@@ -54,6 +55,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Pause, ralenti | P, L (ou boutons) |
 | Remonter le temps | B maintenu (ou bouton « Retour » maintenu) |
 | Forces, trace, courbes | boutons de la barre du haut |
+| Lois, univers parallèle | bouton « Lois » |
+| Lancer une bille | K ou bouton « Bille » (devant lui en marchant, depuis la caméra en construisant) |
 | Tourner la vue | clic gauche + glisser, molette |
 
 ### Sur téléphone (tenu en paysage)

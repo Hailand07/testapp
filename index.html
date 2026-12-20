@@ -32,7 +32,7 @@
     #formes svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 
     /* Barre d'outils */
-    #outils { position: fixed; left: calc(50% - 116px); top: 16px; transform: translateX(-50%); max-width: calc(100vw - 480px); flex-wrap: wrap; justify-content: center; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; }
+    #outils { position: fixed; left: calc(50% - 46px); top: 16px; transform: translateX(-50%); max-width: calc(100vw - 600px); flex-wrap: wrap; justify-content: center; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; }
     #outils .sep { width: 1px; height: 26px; background: var(--bord); margin: 0 4px; }
     #outils button { height: 38px; font-size: 13px; }
     #compte { color: var(--dim); font-size: 13px; padding: 0 8px; }
@@ -55,6 +55,30 @@
     #passe { height: 36px; }
 
     #inspecteur { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+    /* Le Laboratoire des lois (étape 5) */
+    #lois { display: none; flex: 0 1 auto; min-height: 0; max-height: 64vh; overflow-y: auto; scrollbar-width: thin; }
+    body.lois-ouvertes #lois { display: block; }
+    body.lois-ouvertes:not(.jeu) #inspecteur[data-actif="non"] { display: none; }
+    button.mini { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+    #lois-ajout { margin-top: 10px; }
+    .carte-loi { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--bord); display: grid; gap: 8px; }
+    .carte-loi .ligne-titre b { flex: 1; font-size: 14px; font-weight: 600; }
+    .carte-loi.eteinte > :not(.ligne-titre) { opacity: .4; }
+    .eq { margin: 0; font: 500 16px/1.35 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); overflow-wrap: anywhere; }
+    .desc { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.4; }
+    .vide { margin: 12px 0 0; font-size: 13px; color: var(--dim); }
+    .portees { display: flex; gap: 4px; }
+    .portees button { flex: 1; height: 30px; font-size: 12.5px; border-radius: 9px; }
+    .grille.quatre { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grille.quatre .champ input { padding-right: 18px; }
+    .mini-large { height: 30px; font-size: 12.5px; }
+    .formule { grid-template-columns: 34px 1fr; align-items: center; gap: 6px; }
+    .formule span { font: 500 14px ui-monospace, Menlo, monospace; color: var(--ink); }
+    .formule .equation { height: 34px; font-size: 14px; }
+    select { width: 100%; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--bord); background: #1e1e1e; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; }
+    #lois-parallele button { height: 30px; }
+    .etiquette-loi { color: #bdbdbd; font-size: 11.5px; letter-spacing: .01em; }
     #inspecteur-vide { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
     .ligne-titre { display: flex; align-items: center; gap: 8px; }
     .nom { flex: 1; min-width: 0; font: 600 16px "Inter Tight", sans-serif; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
@@ -202,6 +226,9 @@
       #loi-mesures i { display: none; }
       #bouton-aide, #aide { display: none; }
       #manette { width: 124px; height: 124px; left: calc(18px + env(safe-area-inset-left)); bottom: 16px; }
+      #lois { max-height: none; }
+      body.lois-ouvertes #sauter, body.lois-ouvertes #revenir { display: none !important; }
+      .eq { font-size: 14px; }
       #sauter { width: 80px; height: 80px; right: calc(22px + env(safe-area-inset-right)); bottom: 22px; }
       #revenir { right: calc(30px + env(safe-area-inset-right)); bottom: 116px; }
     }
@@ -222,16 +249,20 @@
 </head>
 <body>
   <canvas id="toile" tabindex="0" aria-label="Espace 3D d'AXIOME"></canvas>
+  <!-- Étiquettes posées dans l'espace : sous les panneaux, qui restent lisibles. -->
+  <div id="etiquettes" aria-hidden="true"></div>
 
   <header>
     <h1>AXIOME</h1>
-    <p>Étape 4 — Voir l'invisible</p>
+    <p>Étape 5 — Le Laboratoire des lois</p>
   </header>
 
   <nav id="formes" class="verre" aria-label="Ajouter une forme"></nav>
 
   <div id="outils" class="verre" role="toolbar" aria-label="Outils">
     <button id="marcher" aria-pressed="false" title="Jouer le Marcheur (touche M)">Marcher</button>
+    <button id="b-lois" aria-pressed="false" aria-controls="lois" title="Le Laboratoire des lois : poser ses lois">Lois</button>
+    <button id="b-bille" title="Lancer une bille (touche K)">Bille</button>
     <span class="sep atelier-seul"></span>
     <button class="atelier-seul" data-mode="translate" aria-pressed="true" title="Déplacer (touche 1)">Déplacer</button>
     <button class="atelier-seul" data-mode="rotate" aria-pressed="false" title="Tourner (touche 2)">Tourner</button>
@@ -275,6 +306,20 @@
 
     <section id="section-courbes" class="verre" aria-label="Courbes"><canvas id="courbes" aria-label="Vitesse et hauteur des 10 dernières secondes"></canvas></section>
 
+    <section id="lois" class="verre" aria-label="Lois">
+      <div class="tete"><h2>Lois</h2><button id="lois-fermer" class="mini">Fermer</button></div>
+      <div id="lois-ajout" class="exemples" role="group" aria-label="Ajouter une loi">
+        <button data-sorte="pesanteur">+ Pesanteur</button><button data-sorte="frottement">+ Frottement</button><button data-sorte="vent">+ Vent</button><button data-sorte="attraction">+ Attraction</button><button data-sorte="libre">+ Écrire</button>
+      </div>
+      <div id="lois-liste"></div>
+      <div class="groupe">
+        <p class="sous">Univers parallèle</p>
+        <div id="lois-parallele" class="exemples" role="group" aria-label="Univers parallèle"></div>
+        <p id="lois-parallele-aide" class="desc">Ouvre un univers où seule la pesanteur change : un double du Marcheur et des billes y vit la même chose, en traits atténués (les bulles gardent leurs lois).</p>
+      </div>
+      <div class="actions"><button id="lancer-bille">Lancer une bille <kbd class="clavier-seul">K</kbd></button><button id="effacer-billes">Effacer les billes</button></div>
+    </section>
+
     <section id="inspecteur" class="verre" aria-label="Forme choisie" data-actif="non">
       <div class="tete"><h2>Forme choisie</h2></div>
       <p id="inspecteur-vide">Aucune. Clique sur une forme dans l'espace, ou ajoutes-en une avec la barre de gauche.</p>
@@ -303,7 +348,6 @@
 
   <div id="etat" class="verre" role="status"></div>
   <div id="loi" class="verre" role="status" hidden><div><span id="loi-temps"></span><span id="loi-titre"></span></div><div id="loi-texte"></div><div id="loi-mesures"></div></div>
-  <div id="etiquettes" aria-hidden="true"></div>
 
   <button id="bouton-aide" class="verre" aria-expanded="false" aria-controls="aide" title="Commandes">?</button>
   <div id="aide" class="verre" hidden>
@@ -312,6 +356,7 @@
     <div><b>Se déplacer</b> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches · <kbd>A</kbd><kbd>E</kbd> descendre, monter · <kbd>Maj</kbd> plus vite</div>
     <div><b>Jouer le Marcheur</b> : <kbd>M</kbd> · <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>R</kbd> revenir · <kbd>Échap</kbd> construire</div>
     <div><b>Voir l'invisible</b> (en marchant) : <kbd>P</kbd> pause · <kbd>L</kbd> ralenti · <kbd>B</kbd> maintenu : retour en arrière</div>
+    <div><b>Lois</b> : bouton « Lois » · <b>Lancer une bille</b> : <kbd>K</kbd></div>
     <div><b>Choisir une forme</b> : clic · <b>Lâcher</b> : <kbd>Échap</kbd></div>
     <div><b>Déplacer, tourner, étirer</b> : <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> puis tirer les poignées</div>
     <div><b>Dupliquer</b> : <kbd>Ctrl</kbd> <kbd>D</kbd> · <b>Supprimer</b> : <kbd>Suppr</kbd></div>
