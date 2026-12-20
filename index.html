@@ -4,36 +4,93 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AXIOME</title>
-  <meta name="claude:search" content="Un espace 3D gris foncé où des formes et des blocs sont dessinés en fil de fer : volumes voilés semi-transparents et arêtes grises fines. La lumière suit l'heure, de l'aube à la nuit, avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse. On tourne autour à la souris et on se déplace au clavier ; un panneau règle l'heure ou laisse passer le temps.">
+  <meta name="claude:search" content="Un atelier 3D gris foncé en fil de fer : on ajoute des cubes, pyramides, sphères, cylindres, cônes, rampes, escaliers, trous dans le sol et surfaces définies par une équation, puis on les choisit, déplace, tourne et étire avec des poignées ou des champs chiffrés. La pente de chaque forme est comparée à la limite de glissement. Annuler, copier et coller la scène ; lumière qui suit l'heure, de l'aube à la nuit, façon modeleur 3D.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --ink: #ececec; --dim: #9a9a9a; --verre: #161616cc; --bord: #ffffff17; --accent: #c8f25a; }
+    :root { --ink: #ececec; --dim: #9a9a9a; --verre: #161616d9; --bord: #ffffff17; --accent: #c8f25a; --danger: #ff8a7a; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #1c1c1c; color: var(--ink); font: 15px/1.5 "Inter Tight", system-ui, sans-serif; overflow: hidden; }
     #toile { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-    header { position: fixed; left: 24px; top: 20px; pointer-events: none; text-shadow: 0 1px 10px #0006; }
-    h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: .04em; }
-    header p { margin: 2px 0 0; color: var(--dim); font-size: 14px; }
-    #etat { position: fixed; left: 24px; bottom: 20px; padding: 8px 14px; border-radius: 12px; background: var(--verre); border: 1px solid var(--bord); color: #d0d0d0; font-size: 14px; pointer-events: none; backdrop-filter: blur(12px); }
-    #aide { position: fixed; left: 24px; top: 96px; padding: 10px 14px; border-radius: 12px; background: var(--verre); border: 1px solid var(--bord); color: var(--dim); font-size: 13px; line-height: 1.8; pointer-events: none; backdrop-filter: blur(12px); }
-    #aide b { color: var(--ink); font-weight: 500; }
-    kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid #ffffff2e; border-radius: 5px; font: 500 12px/18px "Inter Tight", sans-serif; text-align: center; color: var(--ink); }
-    #panneau { position: fixed; right: 18px; top: 18px; width: 300px; padding: 14px 16px 16px; border-radius: 18px; background: var(--verre); border: 1px solid var(--bord); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    .verre { background: var(--verre); border: 1px solid var(--bord); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    header { position: fixed; left: 24px; top: 18px; pointer-events: none; text-shadow: 0 1px 10px #0006; }
+    h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: .04em; line-height: 1.1; }
+    header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
+
+    button { height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--bord); background: #ffffff0d; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; cursor: pointer; white-space: nowrap; }
+    button:hover:not(:disabled) { background: #ffffff1a; }
+    button:disabled { opacity: .35; cursor: default; }
+    button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #c8f25a14; }
+    button.danger { color: var(--danger); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* Barre des formes */
+    #formes { position: fixed; left: 18px; top: 84px; display: grid; gap: 4px; padding: 6px; border-radius: 16px; max-height: calc(100vh - 150px); overflow-y: auto; }
+    #formes button { height: auto; width: 76px; padding: 7px 4px 6px; display: grid; justify-items: center; gap: 2px; font-size: 12px; border-color: transparent; background: none; }
+    #formes button:hover { background: #ffffff12; border-color: var(--bord); }
+    #formes svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+
+    /* Barre d'outils */
+    #outils { position: fixed; left: calc(50% - 116px); top: 16px; transform: translateX(-50%); max-width: calc(100vw - 480px); flex-wrap: wrap; justify-content: center; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; }
+    #outils .sep { width: 1px; height: 26px; background: var(--bord); margin: 0 4px; }
+    #outils button { height: 38px; font-size: 13px; }
+    #compte { color: var(--dim); font-size: 13px; padding: 0 8px; }
+
+    /* Colonne de droite */
+    #colonne { position: fixed; right: 16px; top: 16px; bottom: 16px; width: 316px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+    #colonne > * { pointer-events: auto; }
+    section { padding: 14px 16px 16px; border-radius: 18px; }
     #panneau[data-ouvert="non"] .corps { display: none; }
     .tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tete h2 { margin: 0; font-size: 15px; font-weight: 600; }
-    .corps { margin-top: 12px; display: grid; gap: 14px; }
-    .moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    button { height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--bord); background: #ffffff0d; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; cursor: pointer; }
-    button:hover { background: #ffffff1a; }
-    button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #c8f25a14; }
-    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .corps { margin-top: 12px; display: grid; gap: 12px; }
+    .moments { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .moments button { padding: 0 4px; font-size: 13px; height: 36px; }
     label { display: grid; gap: 2px; font-size: 13px; color: var(--dim); }
     label span { display: flex; justify-content: space-between; }
     label output { color: var(--ink); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
     input[type=range] { width: 100%; margin: 0; height: 24px; accent-color: var(--accent); }
-    #replier { height: 32px; font-size: 13px; }
+    #replier { height: 30px; font-size: 13px; }
+    #passe { height: 36px; }
+
+    #inspecteur { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    #inspecteur-vide { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
+    .ligne-titre { display: flex; align-items: center; gap: 8px; }
+    .nom { flex: 1; min-width: 0; font: 600 16px "Inter Tight", sans-serif; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; margin-left: -6px; }
+    .nom:hover { border-color: var(--bord); }
+    .type { font-size: 12px; color: var(--dim); }
+    .groupe { margin-top: 12px; }
+    .sous { margin: 0 0 6px; font-size: 12px; color: var(--dim); }
+    .grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .grille.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .champ { position: relative; gap: 1px; }
+    .champ span { font-size: 12px; }
+    .champ input { width: 100%; height: 34px; padding: 0 26px 0 8px; border-radius: 9px; border: 1px solid var(--bord); background: #ffffff0a; color: var(--ink); font: 500 15px "Inter Tight", sans-serif; font-variant-numeric: tabular-nums; }
+    .champ i { position: absolute; right: 8px; bottom: 8px; font-style: normal; font-size: 12px; color: var(--dim); pointer-events: none; }
+    .equation { width: 100%; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--bord); background: #ffffff0a; color: var(--ink); font: 500 15px ui-monospace, "SF Mono", Menlo, monospace; }
+    .equation.faux { border-color: var(--danger); }
+    .exemples { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .exemples button { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+    .message { margin: 6px 0 0; min-height: 0; font-size: 13px; color: var(--danger); }
+    .message:empty { display: none; }
+    .pente { margin: 12px 0 0; padding: 8px 10px; border-radius: 10px; background: #c8f25a12; color: var(--accent); font-size: 13px; }
+    .actions { display: flex; gap: 6px; margin-top: 12px; }
+    .actions button { flex: 1; }
+
+    #etat { position: fixed; left: 110px; bottom: 18px; max-width: calc(100vw - 470px); padding: 8px 14px; border-radius: 12px; color: #d0d0d0; font-size: 14px; pointer-events: none; }
+    #bouton-aide { position: fixed; left: 18px; bottom: 16px; width: 44px; padding: 0; font-weight: 600; }
+    #aide { position: fixed; left: 18px; bottom: 68px; padding: 12px 16px; border-radius: 14px; color: var(--dim); font-size: 13px; line-height: 1.85; }
+    #aide b { color: var(--ink); font-weight: 500; }
+    kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid #ffffff2e; border-radius: 5px; font: 500 12px/18px "Inter Tight", sans-serif; text-align: center; color: var(--ink); }
+
+    dialog { width: min(560px, calc(100vw - 32px)); padding: 18px; border-radius: 18px; color: var(--ink); background: #181818; border: 1px solid var(--bord); }
+    dialog::backdrop { background: #0008; }
+    dialog h2 { margin: 0 0 10px; font-size: 17px; }
+    dialog textarea { width: 100%; height: 260px; padding: 10px; border-radius: 10px; border: 1px solid var(--bord); background: #ffffff08; color: var(--ink); font: 13px/1.45 ui-monospace, Menlo, monospace; resize: vertical; }
+    dialog .actions { justify-content: flex-end; }
+    dialog .actions button { flex: 0 0 auto; }
+    #avis-scene { color: var(--danger); font-size: 13px; margin: 6px 0 0; }
+    #avis-scene:empty { display: none; }
   </style>
 </head>
 <body>
@@ -41,35 +98,74 @@
 
   <header>
     <h1>AXIOME</h1>
-    <p>Étape 1 — Le Vide</p>
+    <p>Étape 2 — L'Atelier</p>
   </header>
 
-  <div id="aide">
-    <div><b>Tourner</b> : clic gauche + glisser</div>
-    <div><b>Glisser</b> : clic droit + glisser</div>
-    <div><b>Avancer, reculer</b> : molette</div>
-    <div><b>Se déplacer</b> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches · <kbd>A</kbd><kbd>E</kbd> monter, descendre</div>
-    <div><b>Plus vite</b> : <kbd>Maj</kbd> · <b>Revenir au centre</b> : <kbd>F</kbd></div>
+  <nav id="formes" class="verre" aria-label="Ajouter une forme"></nav>
+
+  <div id="outils" class="verre" role="toolbar" aria-label="Outils">
+    <button data-mode="translate" aria-pressed="true" title="Déplacer (touche 1)">Déplacer</button>
+    <button data-mode="rotate" aria-pressed="false" title="Tourner (touche 2)">Tourner</button>
+    <button data-mode="scale" aria-pressed="false" title="Étirer (touche 3)">Étirer</button>
+    <span class="sep"></span>
+    <button id="annuler" title="Annuler (Ctrl + Z)">Annuler</button>
+    <button id="retablir" title="Rétablir (Ctrl + Maj + Z)">Rétablir</button>
+    <span class="sep"></span>
+    <button id="copier" title="Copier la scène dans le presse-papiers">Copier</button>
+    <button id="coller" title="Coller une scène copiée">Coller</button>
+    <button id="exemple" title="Remplacer par la scène d'exemple">Exemple</button>
+    <button id="effacer" title="Retirer toutes les formes">Effacer</button>
+    <span id="compte"></span>
   </div>
 
-  <section id="panneau" data-ouvert="oui" aria-label="Ambiance">
-    <div class="tete">
-      <h2>Ambiance</h2>
-      <button id="replier" aria-expanded="true" aria-controls="corps-ambiance">Replier</button>
-    </div>
-    <div class="corps" id="corps-ambiance">
-      <div class="moments">
-        <button data-moment="aube" aria-pressed="false">Aube</button>
-        <button data-moment="apresMidi" aria-pressed="false">Après-midi</button>
-        <button data-moment="soir" aria-pressed="false">Soir</button>
-        <button data-moment="nuit" aria-pressed="false">Nuit</button>
+  <div id="colonne">
+    <section id="panneau" class="verre" data-ouvert="oui" aria-label="Ambiance">
+      <div class="tete">
+        <h2>Ambiance</h2>
+        <button id="replier" aria-expanded="true" aria-controls="corps-ambiance">Replier</button>
       </div>
-      <label><span>Heure <output id="v-heure"></output></span><input id="r-heure" type="range" min="0" max="23.99" step="0.05" aria-label="Heure du jour"></label>
-      <button id="passe" aria-pressed="false">Laisser passer le temps</button>
-    </div>
-  </section>
+      <div class="corps" id="corps-ambiance">
+        <div class="moments">
+          <button data-moment="aube" aria-pressed="false">Aube</button>
+          <button data-moment="apresMidi" aria-pressed="false">Midi</button>
+          <button data-moment="soir" aria-pressed="false">Soir</button>
+          <button data-moment="nuit" aria-pressed="false">Nuit</button>
+        </div>
+        <label><span>Heure <output id="v-heure"></output></span><input id="r-heure" type="range" min="0" max="23.99" step="0.05" aria-label="Heure du jour"></label>
+        <button id="passe" aria-pressed="false">Laisser passer le temps</button>
+      </div>
+    </section>
 
-  <div id="etat"></div>
+    <section id="inspecteur" class="verre" aria-label="Forme choisie" data-actif="non">
+      <div class="tete"><h2>Forme choisie</h2></div>
+      <p id="inspecteur-vide">Aucune. Clique sur une forme dans l'espace, ou ajoutes-en une avec la barre de gauche.</p>
+      <div id="inspecteur-corps" hidden></div>
+    </section>
+  </div>
+
+  <div id="etat" class="verre" role="status"></div>
+
+  <button id="bouton-aide" class="verre" aria-expanded="false" aria-controls="aide" title="Commandes">?</button>
+  <div id="aide" class="verre" hidden>
+    <div><b>Tourner la vue</b> : clic gauche + glisser · <b>Glisser la vue</b> : clic droit</div>
+    <div><b>Avancer, reculer</b> : molette · <b>Revenir au centre</b> : <kbd>F</kbd></div>
+    <div><b>Se déplacer</b> : <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches · <kbd>A</kbd><kbd>E</kbd> descendre, monter · <kbd>Maj</kbd> plus vite</div>
+    <div><b>Choisir une forme</b> : clic · <b>Lâcher</b> : <kbd>Échap</kbd></div>
+    <div><b>Déplacer, tourner, étirer</b> : <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> puis tirer les poignées</div>
+    <div><b>Dupliquer</b> : <kbd>Ctrl</kbd> <kbd>D</kbd> · <b>Supprimer</b> : <kbd>Suppr</kbd></div>
+    <div><b>Annuler, rétablir</b> : <kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>Z</kbd></div>
+  </div>
+
+  <dialog id="dialogue-scene">
+    <h2 id="titre-scene">Scène</h2>
+    <textarea id="texte-scene" spellcheck="false" aria-label="Texte de la scène"></textarea>
+    <p id="avis-scene" role="alert"></p>
+    <div class="actions">
+      <button id="fermer-scene">Fermer</button>
+      <button id="importer" aria-pressed="true">Importer</button>
+    </div>
+  </dialog>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

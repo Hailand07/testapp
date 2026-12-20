@@ -13,6 +13,7 @@
     "test:e2e": "npm run build && node e2e/fumee.cjs"
   },
   "dependencies": {
+    "mathjs": "^15.3.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

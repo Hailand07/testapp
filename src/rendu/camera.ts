@@ -37,8 +37,9 @@ export class CameraLibre {
     this.controles.update();
 
     addEventListener('keydown', (e) => {
-      // Les curseurs du panneau gardent leurs flèches.
-      if (e.target instanceof HTMLInputElement) return;
+      // Les champs gardent leurs touches, et Ctrl/Cmd + touche est un raccourci, pas un déplacement.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyF') this.recentrer();
       if (e.code in DIRECTIONS) {
         this.appuyees.add(e.code);

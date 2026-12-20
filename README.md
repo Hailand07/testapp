@@ -25,7 +25,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 
 - ✅ Étape 0 — fondations : outils, tests, intégration continue, rendu vectoriel transparent, loi des pentes.
 - ✅ Étape 1 — Le Vide, refaite selon la référence du fondateur (style « Fil de fer » de la Flotte Hailand, ambiance façon *Sky : les enfants de la lumière*) : environnement gris foncé, sol uni sans grille, volumes voilés à arêtes grises fines, lumière qui suit l'heure (aube, après-midi, soir, nuit) avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse ; caméra libre souris + clavier.
-- Prochaine : étape 2 — L'Atelier (créer et modifier ses propres formes).
+- ✅ Étape 2 — L'Atelier : 9 formes (cube, pyramide, sphère, cylindre, cône, rampe, escalier, trou dans le sol, surface y = f(x, z)) ; choisir d'un clic, poignées pour déplacer, tourner, étirer ; inspecteur chiffré (dimensions, position, rotation, nom) ; pente de chaque forme comparée à la limite de glissement ; annuler / rétablir ; dupliquer, supprimer ; copier / coller la scène ; scène mémorisée dans le navigateur.
+- Prochaine : étape 3 — Le Marcheur (marcher, sauter, grimper ou glisser, tomber).
 
 ## Commandes dans l'espace
 
@@ -38,5 +39,20 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Monter, descendre | E, A (Q en QWERTY) |
 | Plus vite | Maj |
 | Revenir au centre | F |
+
+### Atelier
+
+| Action | Commande |
+|---|---|
+| Ajouter une forme | barre de gauche (elle apparaît au centre de la vue) |
+| Choisir une forme | clic ; Échap pour lâcher |
+| Déplacer, tourner, étirer | 1, 2, 3 puis tirer les poignées (pas de 10 cm et de 5°) |
+| Valeurs exactes | panneau « Forme choisie » |
+| Dupliquer, supprimer | Ctrl + D, Suppr |
+| Annuler, rétablir | Ctrl + Z, Ctrl + Maj + Z (ou Ctrl + Y) |
+
+Les surfaces acceptent une équation y = f(x, z) en écriture courante (`0,5 × x²`, `sin(x) * cos(z)`, `exp`, `sqrt`, `pi`…). Une formule fausse est signalée en clair, rien n'est exécuté comme du code.
+
+### Ambiance
 
 Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le soir ou la nuit, règle l'heure à la minute près, ou laisse passer le temps (une journée en 6 minutes).
