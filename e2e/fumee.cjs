@@ -202,27 +202,38 @@ const dossier = path.join(__dirname, 'captures');
 
     verifier('aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | '));
 
-    // 12. Sur téléphone (écran tactile en hauteur)
-    const tel = await nav.newContext({ ...devices['iPhone 13'] });
+    // 12. Sur téléphone tenu en hauteur : on invite à le tourner
+    const telH = await nav.newContext({ ...devices['iPhone 13'] });
+    const pageH = await telH.newPage();
+    await pageH.goto(url);
+    await pageH.waitForTimeout(800);
+    verifier('téléphone en hauteur : invitation à tourner', await pageH.isVisible('#tourner'));
+    await pageH.tap('#rester-portrait');
+    verifier('téléphone en hauteur : on peut rester ainsi', !(await pageH.isVisible('#tourner')));
+    await telH.close();
+
+    // 13. Sur téléphone en paysage (format conseillé)
+    const tel = await nav.newContext({ ...devices['iPhone 13 landscape'] });
     const mob = await tel.newPage();
     const erreursMob = [];
     mob.on('pageerror', (e) => erreursMob.push(e.message));
     await mob.goto(url);
     await mob.waitForTimeout(1500);
     await mob.evaluate(() => window.__axiome.exemple());
-    verifier('téléphone : commandes tactiles activées', (await mob.evaluate(() => document.body.className)).includes('tactile'));
+    verifier('paysage : commandes tactiles activées', (await mob.evaluate(() => document.body.className)).includes('tactile'));
     const vp = mob.viewportSize();
     const barre = await mob.locator('#formes').boundingBox();
-    verifier('téléphone : barre des formes en bas de l’écran', barre && barre.y > vp.height * 0.8, JSON.stringify(barre));
+    verifier('paysage : pas d’invitation à tourner', !(await mob.isVisible('#tourner')));
+    verifier('paysage : barre des formes à gauche', barre && barre.x < 40 && barre.width < 90, JSON.stringify(barre));
     await mob.tap('#toile', { position: { x: vp.width / 2, y: vp.height * 0.55 } });
     await mob.waitForTimeout(300);
-    verifier('téléphone : toucher la pyramide la choisit', (await mob.evaluate(() => window.__axiome.atelier.selectionnee?.type)) === 'pyramide');
+    verifier('paysage : toucher la pyramide la choisit', (await mob.evaluate(() => window.__axiome.atelier.selectionnee?.type)) === 'pyramide');
     await mob.tap('#bouton-heure');
-    verifier('téléphone : le bouton Heure ouvre le panneau', await mob.isVisible('#r-heure'));
+    verifier('paysage : le bouton Heure ouvre le panneau', await mob.isVisible('#r-heure'));
     await mob.tap('#bouton-heure');
     await mob.tap('#marcher');
     await mob.waitForTimeout(300);
-    verifier('téléphone : manette et bouton Sauter visibles', (await mob.isVisible('#manette')) && (await mob.isVisible('#sauter')));
+    verifier('paysage : manette et bouton Sauter visibles', (await mob.isVisible('#manette')) && (await mob.isVisible('#sauter')));
     const mb0 = await mob.evaluate(() => window.__axiome.marcheur.corps.position.toArray());
     const zone = await mob.locator('#manette').boundingBox();
     await mob.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2);
@@ -231,13 +242,13 @@ const dossier = path.join(__dirname, 'captures');
     await mob.waitForTimeout(900);
     await mob.mouse.up();
     const mb1 = await mob.evaluate(() => window.__axiome.marcheur.corps.position.toArray());
-    verifier('téléphone : la manette fait marcher', Math.hypot(mb1[0] - mb0[0], mb1[2] - mb0[2]) > 0.3);
+    verifier('paysage : la manette fait marcher', Math.hypot(mb1[0] - mb0[0], mb1[2] - mb0[2]) > 0.3);
     await mob.waitForTimeout(400);
     await mob.tap('#sauter');
     await mob.waitForTimeout(120);
-    verifier('téléphone : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
+    verifier('paysage : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
     await mob.screenshot({ path: path.join(dossier, 'telephone.png') });
-    verifier('téléphone : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
+    verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 
     for (const [nom, ok, detail] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ' — ' + detail}`);

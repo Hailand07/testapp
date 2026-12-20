@@ -67,6 +67,19 @@ export function brancherTactile(commandes: Commandes): void {
   });
   $('revenir').addEventListener('click', () => commandes.demanderRetour());
 
+  // --- Paysage conseillé : plein écran puis blocage en paysage, là où le navigateur le permet ---
+  $('plein-ecran').addEventListener('click', async () => {
+    try {
+      await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      await o.lock?.('landscape');
+    } catch {
+      // iPhone : ni plein écran ni blocage possibles depuis une page ; il suffit de tourner le téléphone.
+    }
+  });
+  if (!document.documentElement.requestFullscreen) $('plein-ecran').hidden = true;
+  $('rester-portrait').addEventListener('click', () => document.body.classList.add('portrait-ok'));
+
   // --- Panneau de l'heure (sur petit écran, il est replié derrière un bouton) ---
   const heure = $('bouton-heure');
   heure.addEventListener('click', () => {

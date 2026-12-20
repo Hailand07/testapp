@@ -128,7 +128,7 @@ Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivan
 ## 7. Décisions à prendre
 
 1. Le nom : AXIOME ou un autre.
-2. ~~L'appareil principal~~ → ✅ **ordinateur** (décidé le 2026-12-20), puis **téléphone aussi** (décidé le même jour).
+2. ~~L'appareil principal~~ → ✅ **ordinateur** (décidé le 2026-12-20), puis **téléphone en paysage aussi** (décidé le même jour).
 3. ~~Le contenu actuel du dépôt~~ → ✅ rangé dans `archive/boutique-flask/`.
 4. La mise en ligne : Vercel ou GitHub Pages.
 5. ~~Le style~~ → ✅ style « Fil de fer » de la Flotte Hailand + lumière atmosphérique façon *Sky : les enfants de la lumière*, qui varie avec l'heure (décidé le 2026-12-20).
@@ -144,3 +144,4 @@ Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivan
 - 2026-12-20 — Correction : les poignées et la forme choisie n'ont plus aucune surbrillance ni trait épaissi ; tout est tracé exactement comme les arêtes des formes (même épaisseur, même teinte qui suit l'heure).
 - 2026-12-20 — Étape 3 terminée : le Marcheur, bonhomme bâton façon Alan Becker (tête ronde, membres d'un seul trait, mêmes traits que les formes, visible en atténué derrière les volumes, ombre douce). Marche, course, saut à 1 m ; monte si tan θ ≤ μ = 0,6 (31°), bute au-delà, glisse posé sur une pente raide avec a = g (sin θ − μ cos θ), enjambe les marches < 45 cm, tombe dans les trous ; attitudes fluides (marche, course, poussée, glissade, saut, chute aux bras qui battent). Bandeau de la loi en direct ; caméra qui le suit ; touche M, R pour revenir. Choix technique : contrôleur maison par rayons au lieu de Rapier pour lui (Rapier gardé pour les objets). 55 tests unitaires, 25 vérifications dans le navigateur.
 - 2026-12-20 — Version téléphone : mise en page sous 760 px (barres qui défilent au doigt, panneau de l'heure replié derrière un bouton, fiche de la forme en bas), champ de vue élargi en écran vertical, résolution limitée à 1,5 pour la fluidité ; Marcheur à la manette tactile (vitesse selon la poussée, course à fond), boutons Sauter et Départ ; prises des poignées élargies au doigt. 35 vérifications dans le navigateur, dont 8 sur un iPhone simulé.
+- 2026-12-20 — Téléphone : le format **paysage** devient la référence (demande du fondateur). Formes à gauche, outils en haut, fiche à droite, manette et Sauter sous les pouces ; tenu en hauteur, invitation à tourner (plein écran et blocage en paysage là où le navigateur le permet). 38 vérifications dans le navigateur, dont 11 sur iPhone simulé (hauteur et paysage).
