@@ -67,11 +67,13 @@ scene.add(marcheur.objet);
 const vues = new Vues(monde);
 scene.add(vues.objet);
 const commandes = new Commandes();
-brancherTactile(commandes);
+brancherTactile(commandes, vue);
 const jeu = brancherMarcheurUI(marcheur, (actif) => {
   commandes.actif = actif;
   commandes.vider();
   vue.clavier = !actif;
+  // Au doigt, en marchant, la vue a ses propres gestes (indépendants de la manette) : on coupe ceux de la souris.
+  vue.controles.enabled = !(actif && document.body.classList.contains('tactile'));
   atelier.actif = !actif;
   if (actif) atelier.selectionner(null);
 });

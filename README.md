@@ -65,7 +65,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Choisir une forme | toucher ; toucher le vide pour lâcher |
 | Ajouter une forme | barre de gauche |
 | Heure | bouton « Heure » en haut à droite |
-| Marcher | bouton « Marcher », puis la manette en bas à gauche (à fond pour courir) |
+| Marcher | bouton « Marcher », puis le pouce gauche n'importe où sur la moitié gauche : la manette se place dessous (à fond pour courir) |
+| Pendant la marche | l'autre doigt, ailleurs sur l'écran, tourne la vue ; deux doigts zooment — indépendant de la manette |
 | Sauter, revenir au départ | boutons « Sauter » et « Départ » |
 | Forces, trace, courbes, pause, ralenti, retour | barre du haut (« Retour » : garder le doigt appuyé) |
 

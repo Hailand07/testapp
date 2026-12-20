@@ -60,6 +60,23 @@ export class CameraLibre {
     return this.camera.position.distanceTo(this.controles.target);
   }
 
+  /** Tourner la vue autour du point regardé (radians), comme un glissement de souris. */
+  orbiter(dAzimut: number, dPolaire: number): void {
+    const decalage = this.camera.position.clone().sub(this.controles.target);
+    const s = new THREE.Spherical().setFromVector3(decalage);
+    s.theta -= dAzimut;
+    s.phi = Math.min(this.controles.maxPolarAngle, Math.max(0.12, s.phi - dPolaire));
+    this.camera.position.copy(this.controles.target).add(new THREE.Vector3().setFromSpherical(s));
+    this.camera.lookAt(this.controles.target);
+  }
+
+  /** Rapprocher (facteur < 1) ou éloigner (> 1) la vue. */
+  zoomer(facteur: number): void {
+    const decalage = this.camera.position.clone().sub(this.controles.target);
+    const d = Math.min(this.controles.maxDistance, Math.max(this.controles.minDistance, decalage.length() * facteur));
+    this.camera.position.copy(this.controles.target).add(decalage.setLength(d));
+  }
+
   recentrer(): void {
     const vers = new THREE.Vector3(0, 0.8, 0);
     const decalage = this.camera.position.clone().sub(this.controles.target);

@@ -116,7 +116,10 @@
 
     /* --- Commandes tactiles (téléphone, tablette) --- */
     html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-    #bouton-heure, #manette, #sauter, #revenir { display: none; }
+    #bouton-heure, #manette, #sauter, #revenir, #zone-manette { display: none; }
+    body.tactile.jeu #zone-manette { display: block; position: fixed; left: 0; bottom: 0; width: 45vw; top: 96px; touch-action: none; }
+    #manette { pointer-events: none; transition: opacity .2s; opacity: .75; }
+    #manette.active { opacity: 1; }
     .tactile-seul { display: none; }
     body.tactile .tactile-seul { display: block; }
     body.tactile .clavier-seul { display: none; }
@@ -293,6 +296,7 @@
 
   <button id="bouton-heure" class="verre" aria-pressed="false" aria-controls="panneau">Heure</button>
 
+  <div id="zone-manette" aria-hidden="true"></div>
   <div id="manette" class="verre" aria-label="Manette : pousser pour marcher, à fond pour courir"><div id="manette-bouton"></div></div>
   <button id="sauter" class="verre">Sauter</button>
   <button id="revenir" class="verre" title="Revenir au départ">Départ</button>

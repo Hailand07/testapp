@@ -85,28 +85,60 @@ export interface Etiquette {
   alpha: number;
 }
 
-/** Une flèche qui se dessine en grandissant, suit sa valeur en douceur, puis s'estompe. */
+type Ancre = 'centre' | 'pieds' | 'poitrine';
+/** Écart entre le corps et le départ d'une flèche (m) : elle part de son contour, jamais à travers lui. */
+const ECART_AVANT = 0.3;
+const ECART_COTE = 0.34;
+
+/**
+ * Où faire partir une flèche pour qu'elle ne traverse pas le bonhomme :
+ *  - plutôt horizontale (vitesse, frottement, résultante) : depuis le bord du corps, dans sa direction ;
+ *  - plutôt verticale (poids, réaction) : à côté du corps, P d'un côté et N de l'autre, vus depuis la caméra.
+ */
+export function departHorsCorps(cle: CleFleche, ancre: THREE.Vector3, vecteur: THREE.Vector3, droite: THREE.Vector3, sol = -Infinity): THREE.Vector3 {
+  const l = vecteur.length();
+  const horiz = Math.hypot(vecteur.x, vecteur.z);
+  if (l > 1e-6 && horiz / l > 0.6) return ancre.clone().add(new THREE.Vector3(vecteur.x / horiz, 0, vecteur.z / horiz).multiplyScalar(ECART_AVANT));
+  const cote = cle === 'N' ? -1 : 1;
+  const d = ancre.clone().addScaledVector(droite, cote * ECART_COTE);
+  // Le poids, dessiné à côté du corps, s'arrête juste au-dessus du sol au lieu de s'y enfoncer.
+  if (cle === 'P' && vecteur.y < 0 && Number.isFinite(sol)) d.y = Math.max(d.y, sol + l + 0.04);
+  return d;
+}
+
+/** Une flèche qui se dessine en grandissant, suit sa valeur en douceur, puis s'estompe ; elle colle au corps. */
 class FlecheVivante {
   readonly traits = new TraitsVivants(3);
   alpha = 0;
   private readonly affiche = new THREE.Vector3();
   private readonly depart = new THREE.Vector3();
+  private ancre: Ancre = 'centre';
+  private direction = new THREE.Vector3(0, 1, 0);
   etiquette = '';
 
-  avancer(dt: number, cible: { vecteur: THREE.Vector3; depart: THREE.Vector3; etiquette: string } | null, vue: THREE.Vector3): void {
+  constructor(private readonly cle: CleFleche) {}
+
+  avancer(
+    dt: number,
+    cible: { vecteur: THREE.Vector3; ancre: Ancre; etiquette: string } | null,
+    points: Record<Ancre, THREE.Vector3>,
+    droite: THREE.Vector3,
+    vue: THREE.Vector3,
+  ): void {
     if (cible) {
-      if (this.alpha < 0.02) {
-        // Elle naît : elle part de zéro et grandit jusqu'à sa valeur.
-        this.affiche.set(0, 0, 0);
-        this.depart.copy(cible.depart);
-      }
+      // Elle naît : elle part de zéro et grandit jusqu'à sa valeur.
+      if (this.alpha < 0.02) this.affiche.set(0, 0, 0);
       this.alpha = Math.min(1, this.alpha + dt / 0.25);
       this.affiche.lerp(cible.vecteur, 1 - Math.exp(-dt * 9));
-      this.depart.lerp(cible.depart, 1 - Math.exp(-dt * 30));
+      this.ancre = cible.ancre;
+      if (cible.vecteur.lengthSq() > 1e-8) this.direction.copy(cible.vecteur);
       this.etiquette = cible.etiquette;
     } else {
       this.alpha = Math.max(0, this.alpha - dt / 0.6);
     }
+    // Le départ est recalculé à chaque image depuis le corps : la flèche ne traîne jamais derrière lui.
+    const sens = this.affiche.lengthSq() > 1e-6 ? this.affiche : this.direction;
+    this.depart.copy(departHorsCorps(this.cle, points[this.ancre], sens.clone().setLength(Math.max(this.affiche.length(), 1e-3)), droite, points.pieds.y));
     this.traits.alpha = this.alpha;
     this.traits.vider();
     if (this.alpha > 0) fleche(this.traits, this.depart, this.depart.clone().add(this.affiche), vue);
@@ -145,7 +177,7 @@ export class Vues {
     this.objet.name = 'visualisation';
     this.objet.add(this.traits.objet);
     for (const cle of ['P', 'N', 'f', 'v', 'R'] as CleFleche[]) {
-      const f = new FlecheVivante();
+      const f = new FlecheVivante(cle);
       this.fleches.set(cle, f);
       this.objet.add(f.traits.objet);
     }
@@ -190,7 +222,8 @@ export class Vues {
     t.envoyer();
 
     const vue = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
-    const points = {
+    const droite = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    const points: Record<Ancre, THREE.Vector3> = {
       pieds: c.position.clone(),
       centre: c.position.clone().add(new THREE.Vector3(0, HAUTEUR_CENTRE, 0)),
       poitrine: c.position.clone().add(new THREE.Vector3(0, HAUTEUR_POITRINE, 0)),
@@ -200,10 +233,10 @@ export class Vues {
       const n = o.forces ? note?.fleches.find((x) => x.cle === cle) : undefined;
       const cible = n && {
         vecteur: n.vecteur.clone().multiplyScalar(cle === 'v' ? ECHELLE_VITESSE : ECHELLE_FORCE),
-        depart: points[n.depart],
+        ancre: n.depart,
         etiquette: n.etiquette,
       };
-      f.avancer(dt, cible ?? null, vue);
+      f.avancer(dt, cible ?? null, points, droite, vue);
       if (f.alpha > 0.02) this.etiquettes.push({ cle, texte: f.etiquette, point: f.bout, alpha: f.alpha });
     }
   }

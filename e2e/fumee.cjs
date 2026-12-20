@@ -280,6 +280,27 @@ const dossier = path.join(__dirname, 'captures');
     await mob.waitForTimeout(400);
     await mob.tap('#sauter');
     await mob.waitForTimeout(120);
+    // Deux pouces indépendants : la manette tenue à gauche, un autre doigt tourne la vue à droite.
+    const deuxPouces = await mob.evaluate(async () => {
+      const a = window.__axiome;
+      const ev = (cible, type, id, x, y) => cible.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, isPrimary: id === 11 }));
+      const zone = document.getElementById('zone-manette');
+      const toile = document.getElementById('toile');
+      const w = innerWidth, h = innerHeight;
+      ev(zone, 'pointerdown', 11, w * 0.2, h * 0.7);
+      ev(zone, 'pointermove', 11, w * 0.2, h * 0.7 - 40);
+      const cam0 = a.camera.position.clone().sub(a.vue?.controles?.target ?? a.camera.position);
+      const az0 = Math.atan2(a.camera.position.x - a.marcheur.corps.position.x, a.camera.position.z - a.marcheur.corps.position.z);
+      ev(toile, 'pointerdown', 12, w * 0.75, h * 0.5);
+      for (let i = 1; i <= 6; i++) ev(toile, 'pointermove', 12, w * 0.75 + i * 20, h * 0.5);
+      const az1 = Math.atan2(a.camera.position.x - a.marcheur.corps.position.x, a.camera.position.z - a.marcheur.corps.position.z);
+      const manette = { ...a.commandes.manette };
+      ev(toile, 'pointerup', 12, w * 0.75 + 120, h * 0.5);
+      ev(zone, 'pointerup', 11, w * 0.2, h * 0.7 - 40);
+      void cam0;
+      return { tourne: Math.abs(az1 - az0), avance: manette.av };
+    });
+    verifier('paysage : la manette et la vue sont indépendantes', deuxPouces.tourne > 0.05 && deuxPouces.avance > 0.3, JSON.stringify(deuxPouces));
     verifier('paysage : maître du temps et forces au doigt', (await mob.isVisible('#t-pause')) && (await mob.isVisible('#v-forces')));
     verifier('paysage : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
     await mob.screenshot({ path: path.join(dossier, 'telephone.png') });
