@@ -3,6 +3,7 @@ import { Atelier, chargerScene } from './atelier/atelier';
 import { brancherAtelierUI } from './interface/atelierUI';
 import { brancherPanneau } from './interface/panneauAmbiance';
 import { brancherMarcheurUI } from './interface/marcheurUI';
+import { brancherTactile, estTactile } from './interface/tactile';
 import { Commandes } from './marcheur/commandes';
 import { Marcheur, MondeScene } from './marcheur/marcheur';
 import { ambiance, chargerReglages, normaliserHeure, sauverReglages, type ReglagesAmbiance } from './monde/ambiance';
@@ -22,7 +23,8 @@ import { couleurDesTraits, majResolution, objetVectoriel } from './rendu/vectori
 const toile = document.getElementById('toile') as HTMLCanvasElement;
 
 const rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, powerPreference: 'high-performance' });
-rendu.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Sur téléphone, une résolution un peu plus basse garde l'image fluide.
+rendu.setPixelRatio(Math.min(devicePixelRatio, estTactile() ? 1.5 : 2));
 rendu.shadowMap.enabled = true;
 rendu.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -61,6 +63,7 @@ monde.rafraichir();
 const marcheur = new Marcheur(monde, new THREE.Vector3(1.2, 0, 3.6));
 scene.add(marcheur.objet);
 const commandes = new Commandes();
+brancherTactile(commandes);
 const jeu = brancherMarcheurUI(marcheur, (actif) => {
   commandes.actif = actif;
   commandes.vider();

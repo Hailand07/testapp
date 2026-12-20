@@ -6,7 +6,7 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 - [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence.
 
 ## Décisions prises
-- Appareil principal : **ordinateur** (clavier + souris). Le téléphone n'est pas visé pour l'instant.
+- Appareils : **ordinateur** (clavier + souris) d'abord, et **téléphone** aussi depuis le 2026-12-20 (demande du fondateur) : mise en page adaptée sous 760 px, commandes tactiles (`src/interface/tactile.ts`, classe `tactile` sur `body`). Toute nouvelle commande doit avoir son équivalent au doigt, et le test de bout en bout vérifie aussi un iPhone.
 - Style (choisi le 2026-12-20) : celui du design « Fil de fer » de la Flotte Hailand (`packages/ui/src/designs3d.ts` du dépôt HailandX_Scorpion, lu seulement) : fond gris foncé, volumes voilés, arêtes grises fines, pas de grille ni de lueur néon. Lumière douce et atmosphérique façon *Sky : les enfants de la lumière*, qui suit l'heure. Priorité à la fluidité.
 - Tout ce qui est dessiné dans la 3D (poignées, sélection, Marcheur, futures flèches de forces) est tracé **exactement comme les arêtes des formes**, façon Alan Becker : même épaisseur, même opacité, même teinte (qui suit l'heure), **aucune surbrillance, aucun trait épaissi, aucune couleur** (refusé par le fondateur). Utiliser `materiauxTraits()` / `enregistrerTraits()` de `src/rendu/vectoriel.ts`.
 - Pile : TypeScript, Vite, Three.js, math.js (équations des surfaces, depuis l'étape 2) ; le Marcheur a un contrôleur maison par rayons (`src/marcheur/`), Rapier est gardé pour les objets (étapes 4 et 6).

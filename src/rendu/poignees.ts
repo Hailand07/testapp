@@ -20,6 +20,8 @@ const AXES: Record<Axe, THREE.Vector3> = {
   z: new THREE.Vector3(0, 0, 1),
 };
 const RAD = Math.PI / 180;
+/** Épaisseur des zones de prise (invisibles) : plus large au doigt qu'à la souris. */
+const PRISE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 0.16 : 0.07;
 
 interface Poignee {
   prise: Prise;
@@ -175,7 +177,7 @@ export class Poignees {
   }
 
   private construire(): void {
-    const tige = (l0: number, l1: number) => new THREE.CylinderGeometry(0.07, 0.07, l1 - l0, 8).rotateZ(-Math.PI / 2).translate((l0 + l1) / 2, 0, 0);
+    const tige = (l0: number, l1: number) => new THREE.CylinderGeometry(PRISE, PRISE, l1 - l0, 8).rotateZ(-Math.PI / 2).translate((l0 + l1) / 2, 0, 0);
     const tourne = (g: THREE.BufferGeometry, axe: Axe) => (axe === 'y' ? g.rotateZ(Math.PI / 2).scale(-1, 1, 1) : axe === 'z' ? g.rotateY(-Math.PI / 2) : g);
 
     for (const axe of ['x', 'y', 'z'] as Axe[]) {
@@ -183,7 +185,7 @@ export class Poignees {
       const fleche = [0.18, 0, 0, 1, 0, 0, 1, 0, 0, 0.88, 0.055, 0, 1, 0, 0, 0.88, -0.055, 0, 1, 0, 0, 0.88, 0, 0.055, 1, 0, 0, 0.88, 0, -0.055];
       this.ajouter('translate', axe, versAxe(fleche, axe), tourne(tige(0.15, 1.05), axe));
       // Tourner : un cercle autour de l'axe.
-      this.ajouter('rotate', axe, cercle(axe), new THREE.TorusGeometry(1, 0.07, 6, 48).rotateX(axe === 'y' ? Math.PI / 2 : 0).rotateY(axe === 'x' ? Math.PI / 2 : 0));
+      this.ajouter('rotate', axe, cercle(axe), new THREE.TorusGeometry(1, PRISE, 6, 48).rotateX(axe === 'y' ? Math.PI / 2 : 0).rotateY(axe === 'x' ? Math.PI / 2 : 0));
       // Étirer : une tige terminée par un petit cube.
       this.ajouter('scale', axe, versAxe([0.18, 0, 0, 0.86, 0, 0, ...cube([0.92, 0, 0], 0.06)], axe), tourne(tige(0.15, 1), axe));
     }

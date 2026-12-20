@@ -68,6 +68,9 @@ export class CameraLibre {
 
   redimensionner(largeur: number, hauteur: number): void {
     this.camera.aspect = largeur / hauteur;
+    // Écran en hauteur (téléphone) : on élargit le champ vertical pour garder assez de largeur visible.
+    const base = 45;
+    this.camera.fov = this.camera.aspect >= 1 ? base : Math.min(78, (2 * Math.atan(Math.tan((base * Math.PI) / 360) / Math.sqrt(this.camera.aspect)) * 180) / Math.PI);
     this.camera.updateProjectionMatrix();
   }
 

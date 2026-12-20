@@ -3,7 +3,7 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 const PORT = 4173;
 const racine = path.join(__dirname, '..');
@@ -201,6 +201,43 @@ const dossier = path.join(__dirname, 'captures');
     verifier('Échap revient à l’Atelier', !(await page.isVisible('#loi')));
 
     verifier('aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | '));
+
+    // 12. Sur téléphone (écran tactile en hauteur)
+    const tel = await nav.newContext({ ...devices['iPhone 13'] });
+    const mob = await tel.newPage();
+    const erreursMob = [];
+    mob.on('pageerror', (e) => erreursMob.push(e.message));
+    await mob.goto(url);
+    await mob.waitForTimeout(1500);
+    await mob.evaluate(() => window.__axiome.exemple());
+    verifier('téléphone : commandes tactiles activées', (await mob.evaluate(() => document.body.className)).includes('tactile'));
+    const vp = mob.viewportSize();
+    const barre = await mob.locator('#formes').boundingBox();
+    verifier('téléphone : barre des formes en bas de l’écran', barre && barre.y > vp.height * 0.8, JSON.stringify(barre));
+    await mob.tap('#toile', { position: { x: vp.width / 2, y: vp.height * 0.55 } });
+    await mob.waitForTimeout(300);
+    verifier('téléphone : toucher la pyramide la choisit', (await mob.evaluate(() => window.__axiome.atelier.selectionnee?.type)) === 'pyramide');
+    await mob.tap('#bouton-heure');
+    verifier('téléphone : le bouton Heure ouvre le panneau', await mob.isVisible('#r-heure'));
+    await mob.tap('#bouton-heure');
+    await mob.tap('#marcher');
+    await mob.waitForTimeout(300);
+    verifier('téléphone : manette et bouton Sauter visibles', (await mob.isVisible('#manette')) && (await mob.isVisible('#sauter')));
+    const mb0 = await mob.evaluate(() => window.__axiome.marcheur.corps.position.toArray());
+    const zone = await mob.locator('#manette').boundingBox();
+    await mob.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2);
+    await mob.mouse.down();
+    await mob.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2 - 40, { steps: 4 });
+    await mob.waitForTimeout(900);
+    await mob.mouse.up();
+    const mb1 = await mob.evaluate(() => window.__axiome.marcheur.corps.position.toArray());
+    verifier('téléphone : la manette fait marcher', Math.hypot(mb1[0] - mb0[0], mb1[2] - mb0[2]) > 0.3);
+    await mob.waitForTimeout(400);
+    await mob.tap('#sauter');
+    await mob.waitForTimeout(120);
+    verifier('téléphone : Sauter le fait sauter', (await mob.evaluate(() => window.__axiome.marcheur.corps.etat)) === 'air');
+    await mob.screenshot({ path: path.join(dossier, 'telephone.png') });
+    verifier('téléphone : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 
     for (const [nom, ok, detail] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ' — ' + detail}`);
