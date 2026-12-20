@@ -137,6 +137,13 @@ export class Controleur {
     this.debutChute = s.debutChute;
   }
 
+  /** Change le point de départ (et la direction du regard), puis y revient. Pour les expériences et défis (étape 7). */
+  placer(depart: THREE.Vector3, cap = this.cap): void {
+    this.depart.copy(depart);
+    this.reapparaitre();
+    this.cap = cap;
+  }
+
   /** Revient au point de départ, posé sur ce qu'il y a dessous. */
   reapparaitre(): void {
     this.position.copy(this.depart);

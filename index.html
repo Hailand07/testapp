@@ -79,6 +79,22 @@
     select { width: 100%; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--bord); background: #1e1e1e; color: var(--ink); font: 500 14px "Inter Tight", sans-serif; }
     #lois-parallele button { height: 30px; }
     .etiquette-loi { color: #bdbdbd; font-size: 11.5px; letter-spacing: .01em; }
+    /* Expériences et défis (étape 7) */
+    #experiences { display: none; flex: 0 1 auto; min-height: 0; max-height: 64vh; overflow-y: auto; scrollbar-width: thin; }
+    body.exp-ouvertes #experiences { display: block; }
+    body.exp-ouvertes:not(.jeu) #inspecteur[data-actif="non"] { display: none; }
+    .carte-exp { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bord); display: grid; gap: 4px; }
+    .carte-exp .ligne-titre b { flex: 1; font-size: 14px; font-weight: 600; }
+    .qui { margin: 0; font-size: 12px; color: var(--dim); font-style: italic; }
+    #exp-encours { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 12px; display: grid; gap: 6px; }
+    #exp-encours[hidden] { display: none; }
+    #exp-titre { font-size: 14px; font-weight: 600; color: var(--ink); }
+    #exp-etat { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.4; }
+    #exp-etat[data-etat="reussi"] { color: var(--ink); }
+    #exp-encours .actions button, #partage .actions button { height: 30px; font-size: 12.5px; }
+    #partage-lien { width: 100%; height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--bord); background: #ffffff0a; color: var(--ink); font: 500 12px ui-monospace, Menlo, monospace; }
+    #partage-avis { margin: 4px 0 0; font-size: 12px; color: var(--dim); min-height: 1em; }
+    h3.sous-titre { margin: 16px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
     /* Bâtir (étape 6) */
     .structure { font-size: 12.5px; line-height: 1.55; color: var(--dim); font-variant-numeric: tabular-nums; }
     .structure b { color: var(--ink); font-weight: 600; }
@@ -111,6 +127,7 @@
     #loi { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; max-width: min(720px, calc(100vw - 480px)); padding: 10px 18px; border-radius: 14px; text-align: center; pointer-events: none; }
     #loi-titre { font-size: 15px; font-weight: 600; color: var(--ink); }
     #loi-texte { margin-top: 2px; font-size: 13.5px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
+    body.recit #etat { display: none; }
     body.jeu #etat, body.jeu #formes, body.jeu #inspecteur, body.jeu .atelier-seul, body:not(.jeu) .jeu-seul { display: none; }
     #loi-temps { font-size: 15px; font-weight: 600; color: var(--accent); }
     #loi-mesures i { font-style: normal; }
@@ -224,6 +241,8 @@
       body.jeu #inspecteur { display: none; }
       #etat { display: none; }
       #loi { top: 48px; bottom: auto; width: max-content; max-width: min(560px, calc(100vw - 300px)); padding: 5px 12px; border-radius: 12px; }
+      /* Un panneau ouvert à droite : le bandeau se range entre la barre des formes et le panneau. */
+      body.exp-ouvertes #loi, body.lois-ouvertes #loi { left: calc(50% - 85px); max-width: calc(100vw - 410px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
       #loi-titre, #loi-temps { font-size: 12.5px; }
       #loi-texte { font-size: 11px; margin-top: 0; }
       #loi-mesures { font-size: 10.5px; margin-top: 1px; }
@@ -231,7 +250,8 @@
       #bouton-aide, #aide { display: none; }
       #manette { width: 124px; height: 124px; left: calc(18px + env(safe-area-inset-left)); bottom: 16px; }
       #lois { max-height: none; }
-      body.lois-ouvertes #sauter, body.lois-ouvertes #revenir { display: none !important; }
+      body.lois-ouvertes #sauter, body.lois-ouvertes #revenir, body.exp-ouvertes #sauter, body.exp-ouvertes #revenir { display: none !important; }
+      #experiences { max-height: none; }
       .eq { font-size: 14px; }
       #sauter { width: 80px; height: 80px; right: calc(22px + env(safe-area-inset-right)); bottom: 22px; }
       #revenir { right: calc(30px + env(safe-area-inset-right)); bottom: 116px; }
@@ -258,7 +278,7 @@
 
   <header>
     <h1>AXIOME</h1>
-    <p>Étape 6 — Bâtir</p>
+    <p>Étape 7 — Expériences et défis</p>
   </header>
 
   <nav id="formes" class="verre" aria-label="Ajouter une forme"></nav>
@@ -266,6 +286,7 @@
   <div id="outils" class="verre" role="toolbar" aria-label="Outils">
     <button id="marcher" aria-pressed="false" title="Jouer le Marcheur (touche M)">Marcher</button>
     <button id="b-lois" aria-pressed="false" aria-controls="lois" title="Le Laboratoire des lois : poser ses lois">Lois</button>
+    <button id="b-experiences" aria-pressed="false" aria-controls="experiences" title="Expériences célèbres, défis et partage de scènes">Expériences</button>
     <button id="b-bille" title="Lancer une bille (touche K)">Bille</button>
     <button id="v-efforts" aria-pressed="true" title="Efforts dans les structures : pointes vers l'extérieur = barre tirée, vers l'intérieur = barre poussée">Efforts</button>
     <span class="sep atelier-seul"></span>
@@ -310,6 +331,25 @@
     </section>
 
     <section id="section-courbes" class="verre" aria-label="Courbes"><canvas id="courbes" aria-label="Vitesse et hauteur des 10 dernières secondes"></canvas></section>
+
+    <section id="experiences" class="verre" aria-label="Expériences et défis">
+      <div class="tete"><h2>Expériences</h2><button id="exp-fermer" class="mini">Fermer</button></div>
+      <div id="exp-encours" hidden>
+        <div id="exp-titre"></div>
+        <p id="exp-etat"></p>
+        <div class="actions"><button id="exp-essayer" hidden>Essayer</button><button id="exp-rejouer">Rejouer</button><button id="exp-arreter">Arrêter</button></div>
+      </div>
+      <div id="exp-liste"></div>
+      <h3 class="sous-titre">Défis</h3>
+      <div id="exp-defis"></div>
+      <h3 class="sous-titre">Partager la scène</h3>
+      <div id="partage">
+        <p class="desc">Les formes, les lois et les structures tiennent dans un lien. Colle un lien reçu ici pour l’ouvrir.</p>
+        <input id="partage-lien" type="text" spellcheck="false" placeholder="Lien ou code d’une scène" aria-label="Lien de la scène">
+        <div class="actions"><button id="partage-creer">Créer le lien</button><button id="partage-ouvrir">Ouvrir</button><button id="partage-revenir" hidden>Revenir à ma scène</button></div>
+        <p id="partage-avis" role="status"></p>
+      </div>
+    </section>
 
     <section id="lois" class="verre" aria-label="Lois">
       <div class="tete"><h2>Lois</h2><button id="lois-fermer" class="mini">Fermer</button></div>
@@ -362,6 +402,7 @@
     <div><b>Jouer le Marcheur</b> : <kbd>M</kbd> · <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>R</kbd> revenir · <kbd>Échap</kbd> construire</div>
     <div><b>Voir l'invisible</b> (en marchant) : <kbd>P</kbd> pause · <kbd>L</kbd> ralenti · <kbd>B</kbd> maintenu : retour en arrière</div>
     <div><b>Lois</b> : bouton « Lois » · <b>Lancer une bille</b> : <kbd>K</kbd></div>
+    <div><b>Expériences, défis, partage</b> : bouton « Expériences »</div>
     <div><b>Bâtir</b> : Pont, Tour, Charpente (barre de gauche) · pointes vers l'extérieur = tirée, vers l'intérieur = poussée</div>
     <div><b>Choisir une forme</b> : clic · <b>Lâcher</b> : <kbd>Échap</kbd></div>
     <div><b>Déplacer, tourner, étirer</b> : <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> puis tirer les poignées</div>

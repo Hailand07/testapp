@@ -162,6 +162,13 @@ export class Chantier {
     return this.structures.get(id)?.bilan ?? null;
   }
 
+  /** Barres restantes, total et effondrement d'une structure (pour les défis, étape 7). */
+  compte(id: string): { actives: number; total: number; effondree: boolean } | null {
+    const s = this.structures.get(id);
+    if (!s) return null;
+    return { actives: s.actives.filter(Boolean).length, total: s.actives.length, effondree: s.effondree };
+  }
+
   /** Reconstruit une structure intacte. */
   reparer(id: string): void {
     this.structures.delete(id);

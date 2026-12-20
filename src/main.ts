@@ -10,6 +10,9 @@ import { brancherLois } from './interface/loisUI';
 import { chargerLois, Recueil } from './lois/lois';
 import { brancherChantier } from './interface/chantierUI';
 import { Chantier } from './batir/chantier';
+import { Banc } from './experiences/banc';
+import { brancherExperiences } from './interface/experiencesUI';
+import { sauverLois } from './lois/lois';
 import { brancherTactile, estTactile } from './interface/tactile';
 import { Commandes } from './marcheur/commandes';
 import { Marcheur, MondeScene } from './marcheur/marcheur';
@@ -22,7 +25,7 @@ import { Sol } from './rendu/sol';
 import { couleurDesTraits, majResolution, objetVectoriel } from './rendu/vectoriel';
 
 /**
- * AXIOME — étape 6, Bâtir.
+ * AXIOME — étape 7, Expériences et défis.
  * Environnement « Fil de fer » de la Flotte, lumière qui suit l'heure, l'Atelier des formes,
  * et un bonhomme bâton qui marche, grimpe ou glisse selon la pente, saute et tombe dans les trous.
  */
@@ -138,6 +141,34 @@ const lois = brancherLois(laboratoire, {
   scene,
 });
 
+// --- Étape 7 : expériences célèbres, défis, partage de scènes ---
+const banc = new Banc({
+  atelier,
+  recueil: laboratoire.recueil,
+  laboratoire,
+  marcheur: marcheur.corps,
+  chantier,
+  jeu,
+  stockage,
+  cadrer: (c) => {
+    vue.controles.target.set(...c.cible);
+    vue.camera.position.set(...c.camera);
+    vue.camera.lookAt(vue.controles.target);
+  },
+  loisChangees: () => {
+    sauverLois(laboratoire.recueil.lois, stockage);
+    lois.rafraichir();
+  },
+});
+labo.apres.push((d) => banc.avancer(d));
+labo.notesExternes.unshift(() => banc.note());
+labo.recitHorsJeu = () => banc.note() !== null;
+const experiences = brancherExperiences(banc, { fermerSurEssai: () => document.body.classList.contains('tactile') || innerWidth < 900 });
+// Une scène reçue par lien (#s=…) : on l'ouvre, puis on retire le code de l'adresse.
+if (location.hash.startsWith('#s=') && experiences.ouvrirLien(location.hash)) {
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
 // --- Heure et ambiance ---
 let reglages: ReglagesAmbiance = chargerReglages(stockage);
 const panneau = brancherPanneau(reglages, (r) => {
@@ -210,5 +241,6 @@ requestAnimationFrame(image);
   lois,
   chantier,
   vue,
+  banc,
   exemple: () => atelier.remplacerScene(sceneExemple()),
 };

@@ -31,7 +31,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Étape 4 — Voir l'invisible (sur le Marcheur), racontée façon Alan Becker : un narrateur ne montre que ce qui concerne l'action du moment, qui se dessine puis s'estompe — immobile : P et N qui s'annulent ; il démarre : v et le frottement qui le pousse (f = m a) ; il marche : v seule ; il s'arrête : le frottement qui le freine ; pente : P, N, f qui le retient ; glissade : P, N, f = μ N et ΣF ; saut et chute : P, v et les énergies ; atterrissage : v = √(2 g h). Trace du chemin et trajectoire prévue en pointillés pendant un saut ; courbes v(t) et h(t) des 10 dernières secondes ; maître du temps : pause, ralenti ×¼, retour en arrière tant qu'on appuie.
 - ✅ Étape 5 — Le Laboratoire des lois : bouton « Lois ». Chaque loi est une carte, son équation écrite en grand avec ses valeurs : pesanteur (Terre, Lune, Mars, Jupiter, aucune), frottement (glace, bois, béton, caoutchouc), vent, attraction a = k / r², ou loi écrite à la main (accélération aₓ, aᵧ, a_z en fonction de x, y, z, vx, vy, vz, t ; lue par l'analyseur sûr, jamais exécutée comme du code). On la pose **partout**, dans une **bulle** (dôme de verre, son équation au-dessus) ou sur une **forme** ; la plus petite bulle l'emporte. Le Marcheur, sa trajectoire prévue et les **billes** (touche K ou bouton « Bille » : rebonds e = 0,6, roulement) obéissent aux lois du lieu ; le narrateur dit quand la loi change (« même masse, autre poids : P = 97 N au lieu de 589 N »). **Univers parallèle** : un double atténué du Marcheur et des billes vit la même chose avec une autre pesanteur (Lune, Mars, Jupiter, sans pesanteur). Les lois sont gardées dans le navigateur ; tout suit le maître du temps.
 - ✅ Étape 6 — Bâtir : trois structures en treillis dans la barre des formes — **pont** (Warren, tablier où l'on marche), **tour** (pylône), **charpente** (fermes et pannes). Chaque barre est calculée à chaque image (méthode des déplacements, K u = F) sous son poids propre (avec la pesanteur et le vent du lieu, étape 5), le poids du Marcheur quand il est dessus et une charge réglable. Sans couleur : aux bouts de chaque barre, des pointes **vers l'extérieur = tirée**, **vers l'intérieur = poussée**, de taille selon l'effort ; déformée exagérée ; fissures au-delà de 70 % ; une barre comprimée qui va flamber se courbe. Rupture en traction (N > f A), par écrasement ou par flambement (F = π² E I / L²), effort repris par les autres barres ; s'il manque un triangle, tout s'effondre et le Marcheur tombe. Matériaux : balsa (maquette), bois, acier ; section des barres. Fiche de la structure : charges, réactions ΣR, barre la plus chargée, « Couper une barre » (clic ou toucher), « Réparer ». L'exemple a un ravin franchi par un pont.
-- Prochaine : étape 7 — Expériences et défis.
+- ✅ Étape 7 — Expériences et défis : bouton « Expériences ». **Cinq expériences célèbres** en un clic, racontées par le narrateur au bon moment (même hors du mode Marcheur) : la plume et le marteau (chute dans le vide et dans l'air épais, t = √(2h/g), vitesse limite g/k), le plan incliné de Galilée (d = ½ a t²), le canon de Newton (jusqu'à l'orbite, v = √(k/r)), l'oscillateur de Hooke (même période quelle que soit l'amplitude), même pont en balsa et en acier sous 2 kN. **Deux défis** : « Dans le trou, avec une seule loi » (bouton « Tirer ») et « Le pont le plus léger » (couper des barres d'un pont de 10 m en balsa puis le traverser ; le meilleur score est gardé). **Partager la scène** : formes, lois et structures dans un lien (`#s=…`), qu'on rouvre en le collant ou en l'ouvrant ; « Revenir à ma scène » rend la scène d'avant les expériences. Le pendule de Foucault n'y est pas : il faudrait faire tourner la Terre, ce que l'univers ne fait pas.
+- Prochaine : étape 8 — Finitions (sons, performances, accessibilité, mise en ligne).
 
 ## Commandes dans l'espace
 
@@ -58,6 +59,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Forces, trace, courbes | boutons de la barre du haut |
 | Lois, univers parallèle | bouton « Lois » |
 | Efforts dans les structures | bouton « Efforts » |
+| Expériences, défis, partage | bouton « Expériences » |
 | Lancer une bille | K ou bouton « Bille » (devant lui en marchant, depuis la caméra en construisant) |
 | Tourner la vue | clic gauche + glisser, molette |
 
@@ -91,3 +93,7 @@ Les surfaces acceptent une équation y = f(x, z) en écriture courante (`0,5 × 
 ### Ambiance
 
 Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le soir ou la nuit, règle l'heure à la minute près, ou laisse passer le temps (une journée en 6 minutes).
+
+## Mise en ligne (Vercel)
+
+En attente : le compte Vercel n'est relié à aucun compte GitHub, et Vercel refuse de lier le dépôt `Hailand07/testapp` (« repo_no_access »). Pour débloquer : sur vercel.com, **Add New → Project → Import Git Repository**, relier GitHub et autoriser l'application Vercel sur le dépôt `testapp`. Réglages : framework **Vite**, commande `npm run build`, dossier `dist`. Le projet s'appellera `axiome` (adresse gratuite `axiome-….vercel.app`).

@@ -289,7 +289,7 @@ const dossier = path.join(__dirname, 'captures');
     let p0 = await pont();
     verifier('le pont de l’exemple tient sous son poids propre', p0.b && p0.b.stable && p0.b.tauxMax < 0.5, JSON.stringify(p0.b));
     await placer(-8, 0.6, 6);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1500);
     p0 = await pont();
     verifier('le Marcheur traverse le ravin sur le pont, qui porte son poids', (await corps()).y > -0.1 && p0.b.marcheur > 500, `${(await corps()).y.toFixed(2)} · ${p0.b.marcheur}`);
     verifier('le pont renvoie toute sa charge aux appuis (ΣR = ΣP)', Math.abs(p0.b.reactions - (p0.b.poidsPropre + p0.b.marcheur)) < 1, `${p0.b.reactions} / ${p0.b.poidsPropre + p0.b.marcheur}`);
@@ -329,6 +329,76 @@ const dossier = path.join(__dirname, 'captures');
     verifier('le Marcheur tombe dans le ravin', (await corps()).y < -1, (await corps()).y.toFixed(2));
     await page.screenshot({ path: path.join(dossier, 'batir.png') });
     await A(() => window.__axiome.exemple());
+    await page.waitForTimeout(200);
+
+    // Étape 7 : expériences, défis, partage.
+    // Le navigateur de test est plus lent que le temps réel : on attend le temps de la simulation.
+    const attendreT = async (t, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await A(() => window.__axiome.banc.courant?.t ?? 0)) >= t) return true; await page.waitForTimeout(100); } return false; };
+    const attendreEtat = async (etat, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await page.getAttribute('#exp-etat', 'data-etat')) === etat) return true; await page.waitForTimeout(150); } return false; };
+    await page.click('#b-experiences');
+    verifier('le bouton Expériences ouvre le panneau (5 expériences, 2 défis)', (await page.isVisible('#exp-liste')) && (await page.locator('[data-exp]').count()) === 5 && (await page.locator('[data-defi]').count()) === 2);
+    await page.click('[data-exp="newton"]');
+    verifier('canon de Newton : la scène et ses lois sont posées', await A(() => window.__axiome.atelier.formes.length === 1 && window.__axiome.laboratoire.recueil.lois.length === 2));
+    await attendreT(8.5);
+    const orbite = await A(() => {
+      const a = window.__axiome;
+      const c = a.atelier.centreDe(a.atelier.formes[0].id);
+      return { n: a.laboratoire.billes.length, r: a.laboratoire.billes[2]?.position.distanceTo(c) ?? 0 };
+    });
+    verifier('canon de Newton : le 3e boulet est en orbite (r ≈ 3,35 m)', orbite.n >= 3 && Math.abs(orbite.r - 3.35) < 0.35, JSON.stringify(orbite));
+    verifier('le narrateur raconte l’expérience hors du mode Marcheur', (await page.isVisible('#loi')) && (await page.textContent('#loi-titre')).includes('sans fin'), await page.textContent('#loi-titre'));
+    await page.screenshot({ path: path.join(dossier, 'newton.png') });
+    await page.click('[data-exp="ponts"]');
+    await attendreT(5);
+    const ponts = await A(() => {
+      const a = window.__axiome;
+      const p = (nom) => a.chantier.bilan(a.atelier.formes.find((f) => f.nom === nom).id);
+      return { balsa: p('Pont en balsa')?.effondree, acier: p('Pont en acier')?.effondree, chargeAcier: p('Pont en acier')?.charge };
+    });
+    verifier('même pont : le balsa s’effondre sous 2 kN, l’acier tient', ponts.balsa === true && ponts.acier === false && ponts.chargeAcier === 2000, JSON.stringify(ponts));
+    await page.screenshot({ path: path.join(dossier, 'ponts.png') });
+
+    await page.click('[data-defi="trou"]');
+    await page.click('#exp-essayer');
+    await attendreT(4.5);
+    verifier('défi du trou : sans loi, la bille ne tombe pas dedans', (await page.getAttribute('#exp-etat', 'data-etat')) === 'en-cours', await page.textContent('#exp-etat'));
+    await A(() => {
+      const a = window.__axiome;
+      a.laboratoire.recueil.remplacer([{ id: 'lune', sorte: 'pesanteur', portee: { type: 'univers' }, valeurs: { g: 1.62 }, active: true }]);
+      a.lois.rafraichir();
+    });
+    await page.click('#exp-essayer');
+    verifier('défi du trou : avec la Lune pour seule loi, réussi', (await attendreEtat('reussi')) && (await A(() => window.__axiome.banc.records.trou?.reussi)) === true, await page.textContent('#exp-etat'));
+    verifier('la réussite est inscrite sur la carte du défi', (await page.textContent('#exp-defis')).includes('Réussi'));
+
+    await page.click('[data-defi="pont"]');
+    await page.click('#exp-essayer');
+    await page.waitForTimeout(400);
+    verifier('défi du pont : « Traverser » passe en mode Marcheur, au bout du ravin', await A(() => window.__axiome.marcheur.corps.position.x < -6 && document.body.classList.contains('jeu')));
+    await A(() => { const c = window.__axiome.marcheur.corps; c.position.set(0, 0.6, 0); c.vitesse.set(0, 0, 0); c.auSol = false; });
+    await page.waitForTimeout(1500);
+    const porte = await A(() => { const a = window.__axiome; return a.chantier.bilan(a.atelier.formes.find((f) => f.type === 'pont').id); });
+    verifier('défi du pont : le pont porte le Marcheur', porte && porte.marcheur > 500 && !porte.effondree, JSON.stringify(porte && { m: porte.marcheur, e: porte.effondree }));
+    await A(() => { const c = window.__axiome.marcheur.corps; c.position.set(6.2, 0.2, 0); c.vitesse.set(0, 0, 0); });
+    await attendreEtat('reussi', 8000);
+    verifier('défi du pont : traversé, le score compte les barres', (await A(() => window.__axiome.banc.records.pont?.meilleur)) === 96, String(await A(() => window.__axiome.banc.records.pont?.meilleur)));
+    await page.keyboard.press('Escape');
+
+    await page.click('#partage-creer');
+    const lien = await page.inputValue('#partage-lien');
+    verifier('partager : un lien contient la scène', lien.includes('#s=') && lien.length < 6000, String(lien.length));
+    await page.click('#partage-revenir');
+    verifier('revenir à sa scène après les expériences', (await nbFormes()) === 8, String(await nbFormes()));
+    await page.fill('#partage-lien', lien);
+    await page.click('#partage-ouvrir');
+    verifier('ouvrir un lien partagé rend la scène du défi', (await nbFormes()) === 2 && (await page.textContent('#partage-avis')).includes('ouverte'));
+    const autre = await nav.newPage();
+    await autre.goto(lien.replace(/^[^#]*/, url));
+    await autre.waitForTimeout(1200);
+    verifier('un lien ouvert dans une page neuve charge la scène, puis s’efface de l’adresse', (await autre.evaluate(() => window.__axiome.atelier.formes.length)) === 2 && !(await autre.evaluate(() => location.hash)), await autre.evaluate(() => location.href));
+    await autre.close();
+    await page.click('#exp-fermer');
+    await A(() => { window.__axiome.exemple(); window.__axiome.laboratoire.recueil.remplacer([]); window.__axiome.lois.rafraichir(); });
     await page.waitForTimeout(200);
 
     verifier('aucune erreur dans la page', erreurs.length === 0, erreurs.join(' | '));
@@ -414,6 +484,18 @@ const dossier = path.join(__dirname, 'captures');
     await mob.tap('#formes [data-ajout="tour"]');
     await mob.waitForTimeout(400);
     verifier('paysage : on pose une tour au doigt, sa fiche donne ses efforts', (await mob.isVisible('#i-structure')) && (await mob.textContent('#i-structure')).includes('ΣR'));
+    await mob.tap('#b-experiences');
+    verifier('paysage : le panneau des expériences s’ouvre au doigt', await mob.isVisible('[data-exp="galilee"]'));
+    await mob.tap('[data-exp="galilee"]');
+    await mob.waitForTimeout(2200);
+    verifier('paysage : plan incliné lancé, le narrateur raconte', (await mob.isVisible('#loi')) && (await mob.evaluate(() => window.__axiome.laboratoire.billes.length)) === 1);
+    await mob.screenshot({ path: path.join(dossier, 'telephone-experiences.png') });
+    await mob.tap('[data-defi="trou"]');
+    await mob.tap('#exp-essayer');
+    verifier('paysage : « Tirer » dégage la vue (panneau fermé)', !(await mob.isVisible('#exp-liste')) && (await mob.evaluate(() => window.__axiome.laboratoire.billes.length)) === 1);
+    await mob.tap('#b-experiences');
+    await mob.tap('#partage-revenir');
+    await mob.tap('#exp-fermer');
     verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 

@@ -74,6 +74,7 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
 
   // Posée sur une surface : on garde seulement la part de l'accélération le long de la surface (la réaction prend le reste).
   const sous = monde.sonder(b.position, BAS, RAYON_BILLE * 1.6);
+  const roule = !!sous && b.contact;
   if (sous && b.contact) {
     const n = sous.normale;
     const an = a.dot(n);
@@ -90,6 +91,7 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
   }
 
   // Vitesse moyenne sur le pas : la chute libre est exacte.
+  const v0 = b.vitesse.clone();
   const vMoy = b.vitesse.clone().addScaledVector(a, dt / 2);
   b.vitesse.addScaledVector(a, dt);
   const depl = vMoy.multiplyScalar(dt);
@@ -112,6 +114,14 @@ function pas(b: Bille, dt: number, monde: Monde, regles: SourceRegles): void {
       return;
     }
     b.position.add(depl);
+    // En vol, l'accélération est reprise au point d'arrivée (Verlet) : une orbite garde son énergie
+    // (étape 7, canon de Newton). Avec une pesanteur constante, rien ne change : la chute reste exacte.
+    if (!roule) {
+      const r1 = regles(b.position, b.vitesse);
+      const a1 = r1.a.clone();
+      a1.y -= r1.g;
+      b.vitesse.copy(v0).addScaledVector(a.add(a1), dt / 2);
+    }
   }
   // Toujours au contact par-dessous ? (elle roule)
   const dessous = monde.sonder(b.position, BAS, RAYON_BILLE * 1.6);

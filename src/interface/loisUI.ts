@@ -37,7 +37,7 @@ const n2 = (x: number, pas: number) => {
 };
 const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export function brancherLois(labo: Laboratoire, o: OptionsLois): { ouvert: boolean; basculer(v?: boolean): void } {
+export function brancherLois(labo: Laboratoire, o: OptionsLois): { ouvert: boolean; basculer(v?: boolean): void; rafraichir(): void } {
   const $ = (id: string) => document.getElementById(id) as HTMLElement;
   const liste = $('lois-liste');
   const bouton = $('b-lois');
@@ -268,5 +268,6 @@ export function brancherLois(labo: Laboratoire, o: OptionsLois): { ouvert: boole
       return etat.ouvert;
     },
     basculer,
+    rafraichir: dessiner,
   };
 }

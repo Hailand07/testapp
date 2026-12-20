@@ -49,6 +49,9 @@ export class Labo {
   readonly apres: ((d: number) => void)[] = [];
   /** Notes prioritaires sur celles du narrateur (rupture, effondrement…). */
   readonly notesExternes: (() => Note | null)[] = [];
+  /** Hors du mode Marcheur, le bandeau du narrateur parle quand même si ceci est vrai (expériences, défis : étape 7). */
+  recitHorsJeu: () => boolean = () => false;
+  private recitAffiche = false;
   readonly etiquettesExternes: (() => { cle: string; texte: string; point: THREE.Vector3 }[])[] = [];
 
   constructor(
@@ -182,7 +185,20 @@ export class Labo {
     }
     for (const [cle, el] of this.etiquettes) if (!vus.has(cle)) el.hidden = true;
 
-    if (!jeu) return;
+    if (!jeu) {
+      const r = this.recitHorsJeu();
+      const bandeau = this.$('loi');
+      if (r) {
+        bandeau.hidden = false;
+        this.$('loi-temps').textContent = '';
+        this.raconter(false);
+      } else if (this.recitAffiche) bandeau.hidden = true;
+      if (r !== this.recitAffiche) document.body.classList.toggle('recit', r);
+      this.recitAffiche = r;
+      return;
+    }
+    if (this.recitAffiche) document.body.classList.remove('recit');
+    this.recitAffiche = false;
     const temps = this.recule ? 'Retour en arrière' : this.pause ? 'Pause' : this.ralenti ? 'Ralenti ×¼' : '';
     this.$('loi-temps').textContent = temps;
     this.raconter(temps !== '');
