@@ -5,7 +5,8 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 ## Lire d'abord
 - [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence (v2, 2026-12-21 : monde ouvert, système solaire, vie). L'ancienne vision et son journal sont dans [`docs/VISION-v1.md`](./docs/VISION-v1.md).
 - Trois questions avant tout ajout : quelle loi le produit ? peut-on la modifier ? la voit-on à l'œil nu ? Une conséquence ne se règle jamais directement.
-- Les points 💡 de VISION.md sont proposés, pas encore validés par le fondateur. Les décisions ci-dessous décrivent le code actuel (v1).
+- Les points 💡 de VISION.md sont proposés, pas encore validés par le fondateur. Les décisions ci-dessous valent pour la v1 (`atelier.html`) ; le style et la règle des forces valent partout.
+- **L'univers** (`index.html`, `src/noyau/`, `src/univers/`) : les constantes, les lois et la chaîne des conséquences sont dans `src/univers/lois.ts` (registre) ; calculs sans aucun affichage (testé) dans `gravitation.ts`, `climat.ts`, `univers.ts` ; `vue.ts` (repères et zoom, tout en double précision autour du point regardé), `dessin.ts`, `gestes.ts`, `oeil.ts`, `main.ts`. Toute nouvelle conséquence se déclare avec ses causes. Aucun bouton permanent ; chaque geste a son équivalent souris et clavier. On s'inspire du fonctionnement d'autres jeux, jamais de leur apparence ni de leur contenu.
 
 ## Décisions prises
 - Appareils : **ordinateur** (clavier + souris) d'abord, et **téléphone en paysage** depuis le 2026-12-20 (demande du fondateur : meilleur pour l'interactivité) : mise en page « paysage » (hauteur ≤ 500 px) ; tenu en hauteur, une invitation à tourner le téléphone (on peut rester en hauteur, mise en page de secours) ; commandes tactiles (`src/interface/tactile.ts`, classe `tactile` sur `body`). Toute nouvelle commande doit avoir son équivalent au doigt, et le test de bout en bout vérifie aussi un iPhone.
@@ -25,6 +26,6 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 - Langue : **français** (interface, code, commentaires, commits).
 - Commits au format conventionnel (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`).
 - Chaque loi physique a son test (`tests/`) qui la compare à un résultat connu.
-- Avant de pousser : `npm run lint`, `npm test`, `npm run test:e2e`.
+- Avant de pousser : `npm run lint`, `npm test`, `npm run test:e2e` (univers, puis atelier).
 - À chaque étape terminée : mettre à jour l'état dans `README.md` et le journal de `VISION.md`.
 - Une dépendance installée avec npm passe par `.npmrc` (`legacy-peer-deps=true`, contourne une erreur de npm sur les dépendances facultatives de Vitest).

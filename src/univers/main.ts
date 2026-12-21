@@ -1,0 +1,294 @@
+import * as THREE from 'three';
+import { ASTRES, DEG, JOUR, type V3 } from './astres';
+import { Dessin } from './dessin';
+import { brancherGestes } from './gestes';
+import { Oeil } from './oeil';
+import { texteDistance, texteTemps, Univers } from './univers';
+import { nomDe, Vue } from './vue';
+
+/** La page de l'univers : le temps passe, les lois agissent, le regard suit. */
+const $ = (id: string) => document.getElementById(id)!;
+const toile = $('toile') as HTMLCanvasElement;
+const u = new Univers();
+const vue = new Vue();
+const dessin = new Dessin(toile);
+let jumeau: Univers | null = null;
+let choisi: string | null = null;
+/** Le temps choisi au geste : multiplie l'allure qui convient à l'échelle. */
+let facteur = 1;
+let pause = false;
+let temps = 0;
+const saut = { y: 0, vy: 0, pousse: false };
+
+// --- La parole : un sous-titre, jamais une carte ---
+const sous = $('sous');
+let finSous = 0;
+function dire(titre: string, texte: string, duree = 3 + (titre.length + texte.length) / 16): void {
+  const b = document.createElement('b');
+  b.textContent = titre;
+  sous.replaceChildren(b, texte ? ` ${texte}` : '');
+  sous.classList.add('la');
+  finSous = temps + duree;
+}
+
+/** On apprend en faisant : chaque geste n'est rappelé que tant qu'il n'a pas servi. */
+const doigt = matchMedia('(pointer: coarse)').matches;
+const APPRENDRE: [string, string, string][] = [
+  ['echelle', 'Plonge.', doigt ? 'Pince l’écran pour changer d’échelle, du système solaire au sol.' : 'Molette : change d’échelle, du système solaire au sol.'],
+  ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
+  ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
+  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer ou le ralentir, Espace pour l’arrêter.'],
+];
+const appris = new Set<string>();
+let prochainConseil = 2;
+
+const oeil = new Oeil($('lois'), $('effets'), u, {
+  avantChangement: () => { jumeau ??= u.jumeau(); },
+  apresChangement: () => { dits.clear(); },
+  revenir: () => {
+    if (jumeau) u.reprendre(jumeau);
+    jumeau = null;
+    dits.clear();
+    dire('Le monde réel.', 'Les lois et les astres sont revenus comme si de rien n’était.');
+  },
+});
+
+// --- Ce qu'on touche ---
+const auSol = () => vue.foyer === 'terre' && vue.D < 1.5e5;
+function astreSous(x: number, y: number): string | null {
+  if (auSol()) return null;
+  let r: string | null = null;
+  let meilleur = Infinity;
+  for (const p of dessin.projetes) {
+    if (!p.devant) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d > Math.max(p.rayon, 26)) continue;
+    // À égalité, la Terre et les grands astres passent avant leurs voisins.
+    const score = d - (p.id === vue.foyer ? 12 : 0) + (p.id === 'lune' && p.rayon < 4 ? 14 : 0);
+    if (score < meilleur) [meilleur, r] = [score, p.id];
+  }
+  return r;
+}
+
+/** Le lieu de la Terre sous le doigt, si on la voit d'assez près. */
+function lieuSous(x: number, y: number) {
+  if (vue.foyer !== 'terre' || u.terreAbsorbee) return null;
+  const rayon = new THREE.Raycaster();
+  rayon.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), dessin.camera);
+  const c = vue.versImage(u.systeme.position(u.systeme.de('terre')));
+  const centre = new THREE.Vector3(...c);
+  const i = rayon.ray.intersectSphere(new THREE.Sphere(centre, u.systeme.de('terre').rayon * vue.echelle), new THREE.Vector3());
+  if (!i) return null;
+  const d = i.sub(centre);
+  const [X, Y, Z] = vue.repere;
+  return u.lieuSous([0, 1, 2].map((k) => d.x * X[k] + d.y * Y[k] + d.z * Z[k]) as V3);
+}
+
+const angle = (rad: number, plus: string, moins: string) => `${Math.abs(rad / DEG).toFixed(0)}° ${rad >= 0 ? plus : moins}`;
+function direLieu(l: { latitude: number; longitude: number }): void {
+  const quoi = dessin.terre(l.latitude, l.longitude) ? 'terre ferme' : 'mer';
+  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.climat.a(l.latitude) - 273.15).toFixed(0)} °C en moyenne.`);
+}
+
+function sauter(): void {
+  if (!dessin.tient(u, vue)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
+  if (saut.y > 0) return;
+  saut.vy = u.registre.valeur('v0');
+  saut.y = 1e-6;
+}
+
+brancherGestes(toile, {
+  toucher(x, y) {
+    if (oeil.sujet) return this.fermer();
+    if (auSol()) return sauter();
+    const id = astreSous(x, y);
+    choisi = id === choisi ? null : id;
+    if (id === 'terre' && vue.foyer === 'terre') {
+      const l = lieuSous(x, y);
+      if (l && vue.D < 6e7) {
+        choisi = null;
+        vue.choisirLieu(l);
+        direLieu(l);
+        return;
+      }
+    }
+    if (choisi) presenter(choisi);
+  },
+  double(x, y) {
+    appris.add('double');
+    const id = astreSous(x, y);
+    const R = (i: string) => u.systeme.de(i).rayon;
+    if (vue.foyer === 'terre' && (id === 'terre' || auSol())) {
+      const l = !auSol() && lieuSous(x, y);
+      if (l) vue.choisirLieu(l);
+      return vue.aller('terre', vue.D > 60 ? 7 : R('terre') * 3.4, u);
+    }
+    choisi = null;
+    if (id) return vue.aller(id, id === 'soleil' && vue.foyer === 'soleil' && vue.D < 1e11 ? 8e11 : R(id) * 4.5, u);
+    vue.aller('soleil', vue.D < 3e12 ? 8e11 : 1.2e13, u);
+  },
+  appuiLong(x, y) {
+    appris.add('long');
+    const id = astreSous(x, y);
+    choisi = auSol() ? null : id ?? vue.foyer;
+    oeil.ouvrir(auSol() ? 'sol' : choisi!);
+    sous.classList.remove('la');
+  },
+  glisser: (dx, dy) => vue.tourner(dx, dy),
+  echelle(k) {
+    appris.add('echelle');
+    vue.zoomer(k, u);
+  },
+  temps(k) {
+    appris.add('temps');
+    pause = false;
+    facteur = Math.min(20, Math.max(1 / 60, facteur * k));
+  },
+  pause: () => { pause = !pause; },
+  oeil() {
+    appris.add('long');
+    if (oeil.sujet) this.fermer();
+    else oeil.ouvrir(auSol() ? 'sol' : choisi ?? vue.foyer);
+  },
+  fermer() {
+    oeil.fermer();
+    choisi = null;
+  },
+});
+
+function presenter(id: string): void {
+  if (id === 'soleil') return dire('Soleil.', 'Il tient 99,8 % de la masse du système : tout tourne autour de lui.');
+  const autour = ASTRES.find((a) => a.id === id)!.autour ?? 'soleil';
+  const o = u.systeme.orbite(id, autour);
+  dire(`${nomDe(id)}.`, o.liee ? `Un tour en ${o.periode < 1000 * JOUR ? `${Math.round(o.periode / JOUR)} jours` : `${(o.periode / JOUR / 365.25).toFixed(1).replace('.', ',')} ans`}. La force F la courbe sans cesse vers ${autour === 'soleil' ? 'le Soleil' : 'la Terre'}, la vitesse v l’empêche d’y tomber.` : 'Plus rien ne la retient : elle s’en va.');
+}
+
+// --- Ce qui arrive : dit une fois, quand ça arrive ---
+const dits = new Set<string>();
+function surveiller(): void {
+  const une = (cle: string, si: boolean, titre: string, texte: string) => {
+    if (!si || dits.has(cle)) return;
+    dits.add(cle);
+    dire(titre, texte, 7);
+  };
+  for (const c of u.systeme.corps) une(`fin:${c.id}`, !!c.absorbe, `${nomDe(c.id)} n’existe plus.`, `Sa matière a rejoint ${nomDe(c.absorbe ?? '')}.`);
+  if (!jumeau || u.terreAbsorbee) return;
+  une('libre', !u.systeme.orbite('terre').liee, 'La Terre s’échappe.', 'Le Soleil ne l’attire plus assez pour la retenir.');
+  une('lune', !u.systeme.de('lune').absorbe && !u.systeme.orbite('lune', 'terre').liee, 'La Lune s’en va.', 'La Terre ne la retient plus.');
+  une('gel', u.climat.glace >= 0.99, 'Tout a gelé.', 'La glace renvoie la lumière, donc il fait encore plus froid.');
+  une('fonte', u.climat.glace === 0, 'Plus aucune glace.', 'Même les pôles ont fondu.');
+  une('ebullition', u.climat.moyenne > 373.15, 'Les océans bouent.', 'Il n’y a plus d’eau liquide : plus de vie possible.');
+}
+
+// --- Les noms des astres et des forces ---
+const noms = new Map<string, HTMLElement>();
+function ecrireNoms(): void {
+  const vus = new Set<string>();
+  const mettre = (cle: string, texte: string, x: number, y: number, alpha: number, gauche = false) => {
+    let e = noms.get(cle);
+    if (!e) {
+      e = document.createElement('span');
+      $('noms').append(e);
+      noms.set(cle, e);
+    }
+    vus.add(cle);
+    if (e.textContent !== texte) e.textContent = texte;
+    e.style.opacity = String(alpha);
+    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${gauche ? ' translateX(-100%)' : ''}`;
+  };
+  const places: { x: number; y: number; l: number }[] = [];
+  const libre = (x: number, y: number, l: number) => !places.some((q) => x < q.x + q.l && q.x < x + l && Math.abs(q.y - y) < 17);
+  const v = new THREE.Vector3();
+  // Les forces d'abord ; deux étiquettes qui se couvriraient se rangent l'une sous l'autre.
+  for (const e of dessin.etiquettes) {
+    v.copy(e.point).project(dessin.camera);
+    if (v.z > 1) continue;
+    const x = ((v.x + 1) / 2) * innerWidth + (e.gauche ? -8 : 8);
+    let y = ((1 - v.y) / 2) * innerHeight - 9;
+    const l = e.texte.length * 7;
+    const x0 = e.gauche ? x - l : x;
+    while (!libre(x0, y, l)) y += 6;
+    places.push({ x: x0, y, l });
+    mettre(e.cle, e.texte, x, y, e.alpha, e.gauche);
+  }
+  const rang = (id: string) => (id === choisi ? 0 : id === 'soleil' ? 1 : id === 'terre' ? 2 : id === 'lune' ? 99 : 3 + ASTRES.findIndex((a) => a.id === id));
+  if (!auSol()) for (const p of [...dessin.projetes].sort((a, b) => rang(a.id) - rang(b.id))) {
+    if (!p.devant || p.rayon > 90 || (p.id === 'lune' && vue.D > 1.5e10) || p.x < 0 || p.x > innerWidth || p.y < 0 || p.y > innerHeight) continue;
+    // Deux noms ne se couvrent jamais : le moins important s'efface, il revient en s'approchant.
+    const [x, y, l] = [p.x + Math.max(8, p.rayon + 6), p.y - 9, nomDe(p.id).length * 7.5];
+    if (!libre(x, y, l)) continue;
+    places.push({ x, y, l });
+    mettre(p.id, nomDe(p.id), x, y, 0.85);
+  }
+  for (const [cle, e] of noms) if (!vus.has(cle)) {
+    e.remove();
+    noms.delete(cle);
+  }
+}
+
+const allureTexte = (a: number) => {
+  if (pause) return 'temps arrêté';
+  if (a < 45) return a < 1.5 ? 'temps réel' : `1 s = ${Math.round(a)} s`;
+  if (a < 5400) return `1 s = ${Math.round(a / 60)} min`;
+  if (a < 1.5 * JOUR) return `1 s = ${Math.round(a / 3600)} h`;
+  return `1 s = ${Math.round(a / JOUR)} jours`;
+};
+let dernierTexte = -1;
+function ecrireTemps(allure: number): void {
+  if (temps - dernierTexte < 0.15) return;
+  dernierTexte = temps;
+  const pres = vue.foyer === 'terre' && vue.D < 3e7 && !u.terreAbsorbee;
+  const h = u.heureSolaire(vue.lieu);
+  const heure = `${Math.floor(h)} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+  $('temps').textContent = `${texteTemps(u.systeme.maintenant)}${pres ? `, ${heure}` : ''} · ${allureTexte(allure)}`;
+  $('ou').textContent = `${nomDe(vue.foyer)}, vu${vue.foyer === 'soleil' ? '' : 'e'} de ${texteDistance(vue.D)}`;
+}
+
+function avancer(dt: number): void {
+  temps += dt;
+  const allure = vue.allure * facteur;
+  if (!pause) {
+    u.avancer(dt * allure);
+    jumeau?.avancer(dt * allure);
+  }
+  // Le saut se vit au temps du corps, pas à celui des astres.
+  saut.pousse = false;
+  if (saut.y > 0 && !pause) {
+    const g = u.g;
+    saut.y += saut.vy * dt - (g * dt * dt) / 2;
+    saut.vy -= g * dt;
+    if (saut.y <= 0) saut.y = saut.vy = 0;
+  }
+  // Près de lui, on le regarde à hauteur de taille, et on le suit s'il monte haut.
+  vue.suivi = 0.85 * Math.min(1, Math.max(0, (60 - vue.D) / 50)) + Math.max(0, saut.y - 0.8);
+  vue.placer(dt, u);
+  surveiller();
+}
+
+function dessiner(dt: number): void {
+  dessin.dessiner(dt, u, vue, { jumeau, choisi, saut, temps });
+  document.body.classList.toggle('jour', dessin.jour);
+  ecrireNoms();
+  ecrireTemps(vue.allure * facteur);
+  oeil.suivre(temps, vue.lieu, jumeau);
+  if (temps > finSous) sous.classList.remove('la');
+  if (temps > prochainConseil && temps > finSous && !oeil.sujet) {
+    const c = APPRENDRE.find(([cle]) => !appris.has(cle));
+    if (c) dire(c[1], c[2], 6);
+    prochainConseil = temps + 13;
+  }
+}
+
+addEventListener('resize', () => dessin.redimensionner());
+let avant = performance.now();
+dessin.rendu.setAnimationLoop((t: number) => {
+  const dt = Math.min(0.1, Math.max(0, (t - avant) / 1000));
+  avant = t;
+  avancer(dt);
+  dessiner(dt);
+});
+
+declare global {
+  interface Window { __univers: unknown }
+}
+window.__univers = { u, vue, dessin, oeil, saut, etat: () => ({ choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer };

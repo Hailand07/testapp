@@ -1,0 +1,50 @@
+import { Registre, type Constante } from '../noyau/registre';
+import { ASTRES, G_REEL } from './astres';
+
+/** Les lois de l'étage « univers », ce qu'on peut y changer, et la chaîne de leurs conséquences sur la Terre. */
+export const SIGMA = 5.670374e-8;
+/** Puissance du Soleil réel (W) et élan d'un saut humain (m/s). */
+export const L_SOLEIL = 3.828e26;
+
+const rapport = (cle: string, nom: string, unite: string, reelle: number, genre: Constante['genre'], k = 100): Constante => ({ cle, nom, unite, reelle, min: reelle / k, max: reelle * k, genre, reglage: 'rapport' });
+const ajout = (cle: string, nom: string, unite: string, reelle: number, min: number, max: number, genre: Constante['genre']): Constante => ({ cle, nom, unite, reelle, min, max, genre, reglage: 'ajout' });
+
+export function creerRegistre(): Registre {
+  return new Registre(
+    [
+      rapport('G', 'constante de gravitation', 'N·m²/kg²', G_REEL, 'loi'),
+      ...ASTRES.map((a) => rapport(`m_${a.id}`, `masse de ${a.id === 'soleil' ? 'l’astre' : a.nom}`, 'kg', a.masse, 'fait', a.id === 'soleil' ? 20 : 1000)),
+      ajout('p', 'exposant masse → lumière', '', 3.5, 1, 6, 'loi'),
+      rapport('sigma', 'constante de Stefan-Boltzmann', 'W/m²/K⁴', SIGMA, 'loi', 10),
+      ajout('A', 'part de lumière renvoyée', '', 0.3, 0, 0.9, 'fait'),
+      ajout('tau', 'épaisseur de l’effet de serre', '', 0.85, 0, 20, 'fait'),
+      rapport('R', 'rayon de la Terre', 'm', 6.371e6, 'fait', 5),
+      rapport('jour', 'un tour sur elle-même', 'h', 23.93447, 'fait', 50),
+      ajout('eps', 'inclinaison de l’axe', '°', 23.4393, 0, 90, 'fait'),
+      rapport('v0', 'élan du saut', 'm/s', 3, 'fait', 5),
+    ],
+    [
+      { id: 'gravitation', etage: 1, nom: 'Tout attire tout', equation: 'F = {G} · M · m / d²', note: 'Le Soleil retient les planètes ; la Terre retient la Lune, et toi.' },
+      { id: 'rayonnement', etage: 1, nom: 'Plus une étoile est massive, plus elle brille', equation: 'L = L☉ · (M / M☉) ^ {p}', note: 'Loi observée sur les étoiles proches du Soleil.' },
+      { id: 'eclairement', etage: 1, nom: 'La lumière s’étale en s’éloignant', equation: 'S = L / (4 π d²)', note: 'Deux fois plus loin, quatre fois moins de lumière.' },
+      { id: 'rotation', etage: 1, nom: 'La Terre tourne, penchée', equation: 'un tour en {jour} · axe penché de {eps}', note: 'Le tour fait le jour et la nuit ; le penchant fait les saisons.' },
+      { id: 'pesanteur', etage: 1, nom: 'Le poids vient de la masse sous tes pieds', equation: 'g = {G} · {m_terre} / ({R})²', note: '' },
+      { id: 'saut', etage: 1, nom: 'Jusqu’où monte un saut', equation: 'h = ({v0})² / 2 g', note: 'Même élan, autre pesanteur : autre hauteur.' },
+      { id: 'chaleur', etage: 2, nom: 'La Terre rend la chaleur qu’elle reçoit', equation: 'S (1 − {A}) / 4 = {sigma} · T⁴ / (1 + ¾ {tau})', note: 'Modèle simplifié : sans nuages ni vents pour l’instant.' },
+    ],
+    [
+      { id: 'orbite', etage: 1, nom: 'Distance au Soleil', loi: 'gravitation', causes: ['G', ...ASTRES.map((a) => `m_${a.id}`)] },
+      { id: 'annee', etage: 1, nom: 'Une année', loi: 'gravitation', causes: ['orbite', 'G', 'm_soleil', 'm_terre'] },
+      { id: 'lune', etage: 1, nom: 'Distance de la Lune', loi: 'gravitation', causes: ['orbite', 'G', 'm_terre', 'm_lune', 'm_soleil'] },
+      { id: 'lumiere', etage: 1, nom: 'Lumière reçue', loi: 'eclairement', causes: ['orbite', 'm_soleil', 'p'] },
+      { id: 'jourSolaire', etage: 1, nom: 'De midi à midi', loi: 'rotation', causes: ['jour', 'annee'] },
+      { id: 'dureeJour', etage: 1, nom: 'Durée du jour ici', loi: 'rotation', causes: ['jourSolaire', 'eps', 'orbite'] },
+      { id: 'g', etage: 1, nom: 'Pesanteur', loi: 'pesanteur', causes: ['G', 'm_terre', 'R'] },
+      { id: 'hauteurSaut', etage: 1, nom: 'Hauteur d’un saut', loi: 'saut', causes: ['g', 'v0'] },
+      { id: 'temperature', etage: 2, nom: 'Température de la Terre', loi: 'chaleur', causes: ['lumiere', 'A', 'tau', 'sigma', 'eps'] },
+      { id: 'ici', etage: 2, nom: 'Température ici', loi: 'chaleur', causes: ['temperature'] },
+      { id: 'glace', etage: 2, nom: 'Terre prise par la glace', loi: 'chaleur', causes: ['temperature'] },
+      { id: 'eau', etage: 2, nom: 'L’eau, là où tu es', loi: 'chaleur', causes: ['ici'] },
+    ],
+  );
+}

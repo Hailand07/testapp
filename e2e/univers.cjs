@@ -1,0 +1,140 @@
+// Bout en bout de l'univers : ordinateur et iPhone en paysage, avec de vrais gestes. Suppose le site construit (dist/).
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const { chromium, devices } = require('playwright');
+
+const PORT = 4174;
+const racine = path.join(__dirname, '..');
+const dossier = path.join(__dirname, 'captures');
+const verifs = [];
+const verifier = (nom, ok, detail = '') => verifs.push([nom, !!ok, detail]);
+const erreurs = [];
+
+async function ouvrir(nav, options) {
+  const page = await (await nav.newContext(options)).newPage();
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
+  await page.goto(`http://localhost:${PORT}/`);
+  await page.waitForFunction(() => window.__univers?.dessin.projetes.length > 0);
+  await page.waitForTimeout(400);
+  return page;
+}
+const attendre = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 20000 }).then(() => true, () => false);
+const ou = (page, id) => page.evaluate((i) => { const p = window.__univers.dessin.projetes.find((x) => x.id === i); return { x: p.x, y: p.y }; }, id);
+const valeur = (page, id) => page.textContent(`#effets [data-id=${id}] b`);
+
+async function bureau(nav) {
+  const page = await ouvrir(nav, { viewport: { width: 1280, height: 760 } });
+  const A = (f) => page.evaluate(f);
+  await page.keyboard.press('Space');
+  verifier('Espace arrête le temps', await A(() => window.__univers.etat().pause));
+  verifier('aucun bouton permanent', await A(() => [...document.querySelectorAll('button')].every((b) => !b.checkVisibility({ visibilityProperty: true }))));
+
+  const t = await ou(page, 'terre');
+  await page.mouse.click(t.x, t.y);
+  verifier('un clic sur la Terre montre sa force et sa vitesse', await attendre(page, () => ['F = ', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
+  await page.screenshot({ path: path.join(dossier, 'univers-forces.png') });
+
+  // L'œil des lois : changer la masse du Soleil en glissant le nombre
+  const s = await ou(page, 'soleil');
+  await page.mouse.click(s.x, s.y, { button: 'right' });
+  await page.waitForSelector('[data-cle=m_soleil]');
+  await page.waitForTimeout(500);
+  const avant = await valeur(page, 'annee');
+  const b = await page.locator('[data-cle=m_soleil]').first().boundingBox();
+  await page.mouse.move(b.x + 20, b.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(b.x - 100, b.y + 12, { steps: 6 });
+  await page.mouse.up();
+  verifier('Soleil allégé : la Terre s’échappe, dit en direct', await attendre(page, () => document.querySelector('#effets [data-id=annee] b').textContent.includes('s’échappe')), `${avant} → ${await valeur(page, 'annee')}`);
+  verifier('l’écart avec le monde réel est écrit', (await page.textContent('#effets [data-id=lumiere] small')).startsWith('réel :'));
+  verifier('ce qui n’en dépend pas ne bouge pas (pesanteur)', (await page.textContent('#effets [data-id=g] small')) === '');
+  await A(() => { const { u } = window.__univers; for (let i = 0; i < 160; i++) { u.avancer(10 * 86400); window.__univers.jumeau().avancer(10 * 86400); } });
+  verifier('quatre ans plus tard, tout a gelé', await attendre(page, () => document.querySelector('#effets [data-id=glace] b').textContent.startsWith('100')), await valeur(page, 'glace'));
+  await page.screenshot({ path: path.join(dossier, 'univers-lois.png') });
+  await page.click('#effets [data-id=glace] button');
+  verifier('toucher un effet dit d’où il vient', (await page.textContent('#effets [data-id=glace] p')).includes('température de la terre'));
+  await page.click('#revenir');
+  verifier('revenir au monde réel', await attendre(page, () => !window.__univers.etat().jumeau && document.querySelector('#effets [data-id=annee] b').textContent.startsWith('36')), await valeur(page, 'annee'));
+  await page.locator('[data-cle=G]').focus();
+  await page.keyboard.press('ArrowRight');
+  verifier('une loi se change aussi au clavier', await A(() => window.__univers.u.registre.modifiees.includes('G')));
+  await page.click('#revenir');
+  await page.mouse.click(640, 700);
+  verifier('un clic ailleurs ferme l’œil', await attendre(page, () => !document.body.classList.contains('oeil')));
+
+  // Descendre sur Terre, puis sauter
+  const t2 = await ou(page, 'terre');
+  await page.mouse.dblclick(t2.x, t2.y);
+  verifier('double-clic : voyage vers la Terre', await attendre(page, () => window.__univers.vue.foyer === 'terre' && !window.__univers.vue.enVoyage));
+  await A(() => { const { u, vue } = window.__univers; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600); });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(dossier, 'univers-terre.png') });
+  for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -120);
+  verifier('la molette mène jusqu’au sol', await attendre(page, () => window.__univers.vue.D < 5), String(await A(() => window.__univers.vue.D)));
+  await page.keyboard.press('Space');
+  await page.mouse.click(640, 380);
+  verifier('un clic : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
+  await page.screenshot({ path: path.join(dossier, 'univers-saut.png') });
+  verifier('il retombe et les flèches s’effacent', await attendre(page, () => window.__univers.saut.y === 0 && document.getElementById('noms').textContent === ''));
+}
+
+async function telephone(nav) {
+  const page = await ouvrir(nav, devices['iPhone 13 landscape']);
+  const cdp = await page.context().newCDPSession(page);
+  const [cx, cy] = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
+  const doigts = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const geste = async (f, n = 14) => {
+    await doigts('touchStart', f(0));
+    for (let i = 1; i <= n; i++) await doigts('touchMove', f(i / n));
+    await doigts('touchEnd', []);
+  };
+  const etat = () => page.evaluate(() => ({ D: window.__univers.vue.D, f: window.__univers.etat().facteur, c: window.__univers.vue.camera[0] }));
+
+  const e0 = await etat();
+  await geste((k) => [[cx - 40 - 120 * k, cy], [cx + 40 + 120 * k, cy]]);
+  const e1 = await etat();
+  verifier('iPhone : écarter les doigts rapproche, sans toucher au temps', e1.D < e0.D * 0.5 && e1.f === e0.f, `${e0.D.toExponential(1)} → ${e1.D.toExponential(1)}`);
+  await geste((k) => { const a = k * 1.4; return [[cx - 90 * Math.cos(a), cy - 90 * Math.sin(a)], [cx + 90 * Math.cos(a), cy + 90 * Math.sin(a)]]; });
+  const e2 = await etat();
+  verifier('iPhone : tourner deux doigts accélère le temps, sans changer l’échelle', e2.f > 2 && e2.D === e1.D, `× ${e2.f.toFixed(1)}`);
+  await geste((k) => [[cx - 80 + 160 * k, cy + 60]]);
+  await page.waitForTimeout(200);
+  verifier('iPhone : glisser tourne la vue', Math.abs((await etat()).c - e2.c) > 1);
+
+  await doigts('touchStart', [[cx, cy]]);
+  await page.waitForTimeout(800);
+  await doigts('touchEnd', []);
+  verifier('iPhone : appui long ouvre l’œil des lois', await attendre(page, () => document.body.classList.contains('oeil')));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(dossier, 'univers-iphone.png') });
+  verifier('iPhone : les deux volets laissent le monde visible et rien ne déborde', await page.evaluate(() => {
+    const [a, b] = ['lois', 'effets'].map((i) => document.getElementById(i));
+    return a.getBoundingClientRect().right < b.getBoundingClientRect().left + 40 && [a, b].every((x) => x.scrollWidth <= x.clientWidth + 1) && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  const b = await page.locator('[data-cle=m_soleil]').first().boundingBox();
+  await geste((k) => [[b.x + 30 + 90 * k, b.y + 12]]);
+  verifier('iPhone : glisser un nombre change la loi', await page.evaluate(() => window.__univers.u.registre.valeur('m_soleil') > 3e30));
+}
+
+(async () => {
+  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* pas encore prêt */ }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    fs.mkdirSync(dossier, { recursive: true });
+    const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    for (const r of await Promise.allSettled([bureau(nav), telephone(nav)])) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
+    await nav.close();
+  } finally {
+    try { process.kill(-serveur.pid); } catch { /* déjà arrêté */ }
+  }
+  for (const [nom, ok, d] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${d ? ` (${d})` : ''}`);
+  const rates = verifs.filter((v) => !v[1]).length;
+  console.log(`${verifs.length - rates}/${verifs.length}`);
+  process.exit(rates ? 1 : 0);
+})();

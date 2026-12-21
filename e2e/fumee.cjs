@@ -10,12 +10,12 @@ const racine = path.join(__dirname, '..');
 const dossier = path.join(__dirname, 'captures');
 
 (async () => {
-  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: racine, stdio: 'ignore', detached: true });
+  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   let code = 1;
   const verifs = [];
   const verifier = (nom, ok, detail = '') => verifs.push([nom, !!ok, detail]);
   try {
-    const url = `http://localhost:${PORT}/`;
+    const url = `http://localhost:${PORT}/atelier.html`;
     for (let i = 0; i < 50; i++) {
       try { if ((await fetch(url)).ok) break; } catch { /* pas encore prêt */ }
       await new Promise((r) => setTimeout(r, 200));

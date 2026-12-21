@@ -81,7 +81,9 @@ Une vie humaine et une orbite ne se regardent pas à la même vitesse. Le temps 
 | Allure | Ce qu'on voit |
 |---|---|
 | × 1 | un geste, une chute, une chasse |
-| × 60 (un jour en 24 min) | la vie d'un clan ; **allure par défaut** |
+| × 60 (un jour en 24 min) | la vie d'un clan ; **allure par défaut au sol** |
+| un jour toutes les 40 à 70 s | le globe |
+| 20 jours par seconde | le système solaire |
 | un an par minute | saisons, naissances, vieillesse, orbites |
 | plus vite | population, civilisations |
 
@@ -195,23 +197,34 @@ Chaque phase est jouable, validée par toi avant la suivante, et **rend ses prop
 
 | # | Phase | Ce que tu peux faire | Terminé quand… |
 |---|---|---|---|
-| **1** | **Le Grand Zoom** : noyau, registre, gestes, Soleil et planètes | Plonger du système solaire au sol terrestre ; changer G ou la masse du Soleil et voir les orbites répondre | périodes à 1 % près ; zoom sans saut ni tremblement ; aucun bouton |
-| **2** | **Marcher sur les mondes** | Marcher sur les planètes solides, flotter dans les gazeuses ; jour, nuit, saisons | poids exact partout ; durée du jour issue de la rotation |
-| **3** | **La Terre** : relief, eau, climat | Suivre une rivière de sa source à la mer, entrer dans une grotte | l'eau descend toujours ; désert et neige bien placés |
-| **4** | **Le végétal** | Voir une graine devenir arbre, une forêt avancer | les paysages apparaissent sans être dessinés |
-| **5** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
-| **6** | **L'humain** | Vivre dans un clan : manger, apprendre, élever, vieillir | un savoir se transmet ou se perd |
-| **7** | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
+| **1** ✅ | **L'univers et ses lois** (construite le 2026-12-21) | Plonger du système solaire au sol terrestre ; changer une loi ou une masse et voir l'effet en direct sur la Terre | périodes justes ; zoom continu ; aucun bouton |
+| **2** | **Le sol vivant** : relief, eau, climat, premières plantes | Suivre une rivière de sa source à la mer, voir une graine devenir arbre | l'eau descend toujours ; la forêt apparaît sans être dessinée |
+| **3** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
+| **4** | **L'humain** | Vivre dans un clan : manger, apprendre, élever, vieillir | un savoir se transmet ou se perd |
+| **5** | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
+| **6** | **Marcher sur les autres mondes** | Marcher sur les planètes solides, flotter dans les gazeuses | poids exact partout |
 
-La phase 1 est la plus importante : si les fondations sont justes, le reste s'ajoute sans tout refaire. Les phases 5 à 7 sont les plus incertaines et demanderont beaucoup de réglages.
+Ordre ✅ du fondateur (2026-12-21) : « d'abord le système solaire ainsi que les lois, leurs conséquences en direct sur la Terre, et on se concentre sur les habitants de la Terre ». Les autres mondes passent donc à la fin 💡. Les phases 3 à 5 sont les plus incertaines et demanderont beaucoup de réglages.
 
-### Phase 1 en détail
-1. Noyau : temps, unités, repères en double précision, registre des lois, tests.
-2. Soleil, neuf planètes, Lune : vraies positions de départ en 3D, gravitation entre tous.
-3. Affichage : orbites en traits, planètes qui prennent forme, zoom continu jusqu'au sol.
-4. Gestes : toucher, glisser, pincer, tourner, appui long ; équivalents à la souris.
-5. L'œil des lois : toucher l'équation de la gravitation et la changer.
-6. Mesure de la fluidité sur téléphone, avant d'aller plus loin.
+### Phase 1 : ce qui est construit, ce qui manque
+- **Construit** : registre des lois (`src/noyau/`), gravitation entre les onze astres depuis leurs vraies positions du 1er janvier 2000, rotation et saisons, climat par bande de latitude, zoom continu, gestes, œil des lois, univers jumeau tracé en pâle, événements racontés.
+- **Simplifié, et dit comme tel** : climat sans nuages, vents ni différence entre terre et mer ; sol nu et plat jusqu'à la phase 2 ; ni marées ni éclipses.
+- ⚠️ **À vérifier** : la fluidité sur un vrai téléphone (non mesurable ici).
+
+### Ce qu'on prend aux autres jeux
+On reprend des idées de fonctionnement, jamais une apparence, un personnage ou un contenu.
+
+| Jeu | Ce qui y marche | Ce qu'AXIOME en fait |
+|---|---|---|
+| **Minecraft** | Peu d'éléments, qui se combinent ; un monde né d'une graine et créé morceau par morceau autour du joueur ; aucun but imposé ; la nuit change la façon de vivre | Peu de lois, qui se combinent ; relief créé à la demande depuis une graine (phase 2) ; aucune mission ; jour, nuit et saisons donnent le rythme. **Différence** : là-bas les règles sont fixes et on change les blocs ; ici on change les règles |
+| **Universe Sandbox** | On change une masse, on voit la suite | Fait en phase 1, avec les effets poussés jusqu'au sol, et le monde réel tracé en pâle pour comparer |
+| **SpaceEngine** | Un seul zoom, à l'échelle vraie | Fait en phase 1, jusqu'aux pieds du bonhomme |
+| **Everything** | On peut être n'importe quoi, avec la même prise en main | Mêmes gestes pour tous les corps (phase 3) |
+| **Spore** | De la cellule à la galaxie | Sa leçon : ses étapes sont presque des jeux séparés. Ici, un seul monde et une seule chaîne |
+| **WorldBox** | On regarde des peuples vivre d'en haut | Vue d'en haut et vue d'un habitant dans le même zoom |
+| **Dwarf Fortress** | Des histoires naissent de règles simples | Chaque événement garde ses causes, qu'on peut remonter |
+| **Ancestors** | Un savoir s'apprend, se transmet, se perd | Phase 4 : le feu ou l'outil disparaît si personne ne l'enseigne |
+| **Black & White** | Le geste remplace le menu | Fait en phase 1 : aucun bouton permanent |
 
 ## 12. Les risques
 
@@ -227,10 +240,11 @@ La phase 1 est la plus importante : si les fondations sont justes, le reste s'aj
 | 1 | La Terre : vraie ou inventée ? | **Vraie** : on reconnaît le monde, et les lois se vérifient |
 | 2 | Sur une planète mortelle, l'être meurt-il ? | **Oui pour un vivant.** Le Marcheur, lui, est un explorateur protégé qui va partout |
 | 3 | Que se passe-t-il quand l'être qu'on incarne meurt ? | On redevient regard, libre d'en choisir un autre ; le monde continue |
-| 4 | L'atelier et les expériences actuels ? | Conservés à part, plus dans le monde |
+| 4 | L'atelier et les expériences actuels ? | Conservés à part, plus dans le monde (**fait** : `atelier.html`) |
 
 ---
 
 ## Journal
 
 - 2026-12-21 — Nouvelle définition donnée par le fondateur ; vision et plan réécrits (v2). Essais de faisabilité : orbites des neuf planètes, coût de décision des êtres vivants, précision des nombres. Aucun code du jeu modifié.
+- 2026-12-21 — Feu vert du fondateur ; ordre fixé (univers et lois, puis habitants de la Terre). **Phase 1 construite** : nouvelle page d'accueil `index.html`, l'atelier de la v1 passe sur `atelier.html`. Mesuré : périodes des neuf planètes comptées sur le mouvement réel, à 1 % (géantes 2 %, Pluton 3 %) ; Terre à 147 millions de km du Soleil au départ ; −18 °C sans effet de serre, 12 à 18 °C avec. Soleil deux fois moins massif : la Terre s'échappe, puis gèle entièrement. Ajout de ce qu'on retient des autres jeux.

@@ -1,6 +1,6 @@
 # AXIOME
 
-Un univers noir et vectoriel où l'on construit des formes en 3D, où un petit personnage, le Marcheur, interagit avec elles, et où chaque loi de la physique devient **visible, modifiable et écrite en équation**.
+Un monde ouvert où les lois de l'univers se voient à l'œil nu : le système solaire à l'échelle vraie, qu'on parcourt d'un seul zoom jusqu'au sol de la Terre. Chaque loi est **visible, modifiable et écrite en équation**, et ses effets sur la Terre se voient en direct.
 
 - Vision et plan : [`VISION.md`](./VISION.md)
 - Règles de travail : [`CLAUDE.md`](./CLAUDE.md)
@@ -23,7 +23,26 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 
 ## État
 
-> Depuis le 2026-12-21, AXIOME change d'échelle (système solaire, nature, vie) : voir le nouveau plan dans [`VISION.md`](./VISION.md). La liste ci-dessous décrit la version actuelle (v1).
+### L'univers (page d'accueil)
+
+- ✅ Phase 1 — L'univers et ses lois : Soleil, neuf planètes et Lune qui s'attirent tous ; zoom continu du système solaire au sol ; œil des lois (nombres à glisser dans l'équation) ; effets sur la Terre en direct (année, lumière, saisons, température, glace, pesanteur, saut), comparés au monde réel.
+- Suite : le sol vivant, l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+
+| Action | Au doigt | À la souris | Au clavier |
+|---|---|---|---|
+| Changer d'échelle | pincer | molette | + et − |
+| Tourner la vue | un doigt qui glisse | glisser | flèches |
+| Voir les forces d'un astre, choisir un lieu, sauter | toucher | clic | |
+| Aller sur un astre, descendre au sol | double toucher | double-clic | |
+| L'œil des lois | appui long | clic droit | Entrée |
+| Régler le temps | tourner deux doigts | Maj + molette | , et . |
+| Arrêter le temps | | | Espace |
+| Changer une loi | glisser un nombre souligné ; deux touchers : valeur réelle | idem | flèches ; Début : valeur réelle |
+
+Données : orbites du JPL (J2000), côtes Natural Earth (domaine public, via `world-atlas`), étoiles Hipparcos (via `d3-celestial`, licence BSD) ; préparées par `scripts/donnees-univers.mjs`.
+
+### L'atelier de la v1 (`/atelier.html`)
+
 
 - ✅ Étape 0 — fondations : outils, tests, intégration continue, rendu vectoriel transparent, loi des pentes.
 - ✅ Étape 1 — Le Vide, refaite selon la référence du fondateur (style « Fil de fer » de la Flotte Hailand, ambiance façon *Sky : les enfants de la lumière*) : environnement gris foncé, sol uni sans grille, volumes voilés à arêtes grises fines, lumière qui suit l'heure (aube, après-midi, soir, nuit) avec ciel en dégradé, brume, ombres douces, étoiles et poussière lumineuse ; caméra libre souris + clavier.
@@ -39,7 +58,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Narrateur en **sous-titre** : plus de carte, le texte posé sur la scène avec une ombre douce ; après le temps de lire, il se replie et seul le titre reste. La vue reste dégagée.
 - Le plan des 8 étapes est terminé. Pistes : sons, performances sur les vieux téléphones, accessibilité, nouvelles expériences.
 
-## Commandes dans l'espace
+## Commandes de l'atelier (v1)
 
 | Action | Commande |
 |---|---|
