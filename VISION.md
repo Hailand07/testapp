@@ -1,159 +1,236 @@
-# AXIOME — l'univers des lois
+# AXIOME — l'univers vectoriel
 
-> Nom de travail, à valider.
-> Un monde noir et vectoriel où l'on construit des formes, où l'on fait vivre un petit personnage, et où chaque loi de la physique devient **visible, modifiable et écrite en équation**.
+> **« Axiome, c'est un monde ouvert où désormais toutes les lois du monde et de l'univers ne passent plus inaperçues à l'œil nu. »**
+> (définition du fondateur, 2026-12-21)
 
-Légende : ✅ décidé · 💡 proposé · ⚠️ à vérifier
+Légende : ✅ décidé par le fondateur · 📏 mesuré · 💡 proposé, à valider · ⚠️ à vérifier
+
+La vision précédente (atelier de formes et laboratoire, étapes 0 à 8) est archivée dans [`docs/VISION-v1.md`](./docs/VISION-v1.md).
 
 ---
 
-## 1. La vision en une phrase
+## 1. Ce que la définition impose
 
-**Écrire une loi, et voir l'univers lui obéir. Ou regarder un mouvement, et voir l'équation qui le décrit.**
+Toute chose ajoutée à AXIOME doit répondre oui à trois questions. Sinon, elle n'entre pas.
 
-AXIOME n'est ni un jeu ni un simulateur scolaire : c'est un **laboratoire où l'on marche**. La physique n'y est plus cachée dans un moteur ; c'est un matériau qu'on manipule comme on manipule des formes.
+1. **Quelle loi la produit ?** Rien n'est décoratif : la nuit vient de la rotation, la rivière de la pente, la chasse de la faim.
+2. **Peut-on changer cette loi ?** Et voir les conséquences se propager, sans rien programmer de plus.
+3. **La voit-on à l'œil nu ?** Dans le monde lui-même, en traits, pas dans un panneau à côté.
 
-## 2. Ce que tu as demandé (le socle)
+## 2. Ce qui change
 
-| Demande | Traduction dans AXIOME |
+| Avant (v1) | Maintenant ✅ |
 |---|---|
-| Espace noir, vectoriel | Vide infini, objets en traits lumineux (fil de fer), lueur douce |
-| Voir à travers | Tout est transparent : arêtes cachées en pointillés, intérieur visible |
-| Créer n'importe quelle forme 3D | Atelier : primitives, trous (soustraction), surfaces définies par une équation |
-| Un bonhomme qui marche | Le **Marcheur**, personnage articulé en fil de fer |
-| Il escalade si la pente le permet, tombe dans un trou | Contact réel avec les formes : angle, frottement, gravité |
-| Voir les lois qui s'appliquent | Flèches des forces, trajectoires, mesures, explication de la loi en direct |
-| Entrer une équation et voir le résultat | **Laboratoire des lois** : on tape une formule, le monde obéit |
+| Une scène vide où l'on pose des formes | Un monde ouvert déjà là : le Soleil et neuf planètes |
+| Un sol plat, un « bas » fixe | Des planètes rondes ; le bas est la direction où la masse attire |
+| Des lois ajoutées par l'utilisateur | Des lois qui font tenir le monde, et que l'utilisateur modifie |
+| Un seul personnage, le Marcheur | On peut être n'importe quel être vivant |
+| 44 boutons dans la page 📏 | Des gestes ; presque rien à l'écran |
 
-## 3. Ce que je propose en plus (la version « grande »)
+## 3. Le cœur : la chaîne des lois 💡
 
-### 3.1 Les lois sont des objets 💡
-Chaque loi (gravité, frottement, ressort, attraction, champ électrique, fluide…) est une **carte** que l'on pose :
-- **sur tout l'univers** : g = 9,81 partout ;
-- **sur une zone** : une bulle où g = 3,71 (Mars), une zone sans frottement, un couloir de vent ;
-- **sur un objet** : cette sphère attire tout ce qui l'entoure selon `F = G·m₁·m₂ / r²`.
+### 3.1 Quatre étages
+Les lois sont rangées par dépendance. Chacune lit les étages du dessous, jamais ceux du dessus.
 
-L'équation s'affiche **sur la loi elle-même**, joliment écrite, et ses paramètres se règlent par curseur ou se réécrivent à la main.
-
-### 3.2 Voir l'invisible 💡
-- **Forces** en flèches de simples traits blancs (façon Alan Becker), distinguées par la forme du trait et une étiquette (poids, réaction, frottement, ressort), pas par la couleur.
-- **Champs de vecteurs** : une forêt de petites flèches qui montre la direction de la gravité ou du vent en chaque point.
-- **Lignes de champ** et **surfaces d'égale énergie**, en transparence.
-- **Trajectoire prédictive** : avant de sauter, le Marcheur voit en pointillés où il atterrira.
-- **Traces** : chaque objet peut laisser derrière lui le dessin de son mouvement.
-
-### 3.3 Maître du temps 💡
-Pause, ralenti ×0,1, accéléré ×10, **retour en arrière**, et une ligne de temps que l'on fait glisser.
-
-### 3.4 Univers parallèles 💡
-La même scène côte à côte, avec **une seule loi qui change** : à gauche g = 9,81, à droite g = 1,62 (la Lune). On lance, et on compare.
-
-### 3.5 Le pont équation ↔ monde 💡
-- **Dans un sens** : tu écris `z = sin(x)·cos(y)` et la surface apparaît ; tu écris `F = −k·x` et le ressort existe.
-- **Dans l'autre sens** : tu touches un objet en mouvement, et AXIOME affiche ses équations (position, vitesse, énergie) **avec les vraies valeurs**, et trace ses courbes x(t), v(t), E(t).
-
-### 3.6 Le Marcheur a un corps 💡
-Il a une masse, une force, une endurance. Il pousse une caisse (frottement), porte un objet (son centre de gravité bouge), lance une balle (trajectoire), et il **dit pourquoi** il ne peut pas monter : « pente 38° > limite 31° (μ = 0,6) ».
-
-### 3.7 Bâtir et faire tenir (lien direct avec l'architecture) 💡
-Assembler poutres, poteaux et dalles, puis voir les efforts : sans couleur ni trait épaissi (décision du fondateur), des pointes aux bouts des barres — vers l'extérieur : tirée, vers l'intérieur : poussée —, de taille selon l'intensité. Au-delà de la résistance du matériau, ça fissure et ça s'effondre. C'est la statique de tes cours, en 3D et en direct.
-
-### 3.8 Expériences et défis 💡
-- **Bibliothèque d'expériences célèbres**, ouvertes en un clic : plan incliné de Galilée, canon de Newton (jusqu'à l'orbite), pendule de Foucault, chute dans le vide (plume et marteau).
-- **Défis** : « amène la bille dans le trou avec un seul ressort », « construis un pont de 10 m qui porte le Marcheur ».
-
-### 3.9 Plus tard : décrire en français 💡
-« Mets une pyramide de 5 m, une gravité lunaire, et une balle qui rebondit dessus » → la scène se construit. Cela demande un accès à une IA (clé d'API) : à décider le moment venu.
-
-## 4. Ce qui est possible, honnêtement
-
-| Domaine | Niveau |
-|---|---|
-| Mécanique : chute, pentes, frottement, chocs, ressorts, pendules, orbites | ✅ Complet, temps réel |
-| Forces et champs écrits par l'utilisateur | ✅ Le cœur du moteur |
-| Surfaces et formes définies par équation | ✅ |
-| Statique des structures (efforts, rupture) | 💡 Faisable, simplifié (treillis et poutres) |
-| Ondes, électromagnétisme, fluides | ⚠️ Modules dédiés, simplifiés |
-| Relativité, quantique | ⚠️ Visualisations de cas précis, pas un simulateur général |
-
-« N'importe quelle équation » veut dire : **n'importe quelle loi de mouvement** (force, champ, contrainte, paramètre). C'est déjà immense.
-
-## 5. Architecture technique 💡
-
-- **Application web** : s'ouvre sur ordinateur et téléphone, sans installation.
-- **TypeScript + Vite** : code solide et rapide à recharger.
-- **Three.js** : rendu 3D « fil de fer » (volumes voilés, arêtes fines), ciel, brume et ombres douces.
-- **Le Marcheur** : contrôleur maison par rayons (`src/marcheur/controleur.ts`), plus lisible et entièrement testé ; ses lois sont écrites en clair (`src/marcheur/lois.ts`). **Rapier** (moteur physique en WebAssembly) reste prévu pour les objets qui roulent, tombent et s'empilent (étapes 4 et 6).
-- **Noyau des lois** (écrit par nous) : à chaque pas de temps, il calcule les forces écrites par l'utilisateur et les applique aux objets. L'intégration est précise, à pas fixe.
-- **math.js** : lit et calcule les formules, **sans exécuter de code arbitraire**.
-- **KaTeX** : affiche les équations joliment.
-- **Une scène = un fichier JSON** (formes, lois, réglages) : sauvegarder, recharger, partager.
-- **Tests** : Vitest (lois et calculs vérifiés contre les résultats connus : période d'un pendule, portée d'un tir…) et Playwright (parcours réels, écran de téléphone).
-- **Mise en ligne** automatique à chaque version (Vercel ou GitHub Pages, à choisir).
-
-Organisation du code :
-
-```
-src/
-  rendu/        affichage vectoriel, caméra, style
-  monde/        formes, scène, sauvegarde
-  physique/     Rapier + noyau des lois
-  lois/         bibliothèque de lois et analyseur d'équations
-  marcheur/     personnage, animation, commandes
-  visualisation/ flèches, champs, traces, courbes
-  temps/        pause, ralenti, retour arrière
-  interface/    panneaux, atelier, laboratoire
-  experiences/  scènes prêtes et défis
-```
-
-## 6. Le plan, étape par étape
-
-Chaque étape donne quelque chose de **jouable**, que tu valides avant la suivante.
-
-| # | Étape | Ce que tu obtiens |
+| Étage | Exemples | Ce qu'il produit |
 |---|---|---|
-| 0 | **Fondations** | Dépôt propre, outils, tests, mise en ligne automatique, page noire en ligne |
-| 1 | **Le Vide** | Espace noir, grille qui s'efface au loin, caméra libre, style des traits validé |
-| 2 | **L'Atelier** | Créer, déplacer, tourner, redimensionner les formes ; trous ; surfaces par équation ; annuler ; sauvegarder |
-| 3 | **Le Marcheur** | Il marche, saute, grimpe ou glisse selon la pente, tombe dans les trous ; clavier et joystick tactile |
-| 4 | **Voir l'invisible** | Flèches des forces, traces, trajectoire prédictive, mesures, courbes, maître du temps |
-| 5 ✅ | **Le Laboratoire des lois** | Écrire ses lois, les poser sur l'univers, une zone ou un objet ; univers parallèles |
-| 6 ✅ | **Bâtir** | Structures, efforts en couleurs, rupture et effondrement |
-| 7 ✅ | **Expériences et défis** | Bibliothèque d'expériences célèbres, défis, partage de scènes |
-| 8 ✅ | **Au-delà** | Ondes, électromagnétisme, orbites, fluides ; décrire une scène en français |
+| **1. Univers** | gravitation, mouvement, rayonnement | orbites, jours, saisons, poids, lumière reçue |
+| **2. Planète** | température, pression, écoulement de l'eau, érosion | vents, pluie, rivières, neige, sols |
+| **3. Vie** | photosynthèse, dépense d'énergie, croissance, hérédité | plantes, faim, fatigue, vieillesse, espèces |
+| **4. Société** | confiance, partage, rareté, mémoire | clans, échanges, alliances, guerres |
 
-**Premier jalon impressionnant : étapes 0 à 3.**
-**Ce qui rend AXIOME unique : étapes 4 et 5.**
+### 3.2 Trois sortes de données, toujours distinguées
+- **Une loi** : une équation et ses constantes, modifiables. Exemple : `F = G m₁ m₂ / r²`.
+- **Un fait de départ** : ce qu'aucune loi simple ne donne. La masse de la Terre, l'inclinaison de son axe, la forme des continents. Modifiable aussi.
+- **Une conséquence** : tout le reste. **Elle ne se règle jamais directement.** On ne règle pas « la nuit dure 12 h » ; on change la rotation.
 
-## 7. Décisions à prendre
+Honnêteté : on ne calcule pas le monde atome par atome. Chaque loi est écrite **à l'échelle où elle se voit**. Aux étages 3 et 4, beaucoup sont des lois observées et simplifiées, et AXIOME le dira.
 
-1. Le nom : AXIOME ou un autre.
-2. ~~L'appareil principal~~ → ✅ **ordinateur** (décidé le 2026-12-20), puis **téléphone en paysage aussi** (décidé le même jour).
-3. ~~Le contenu actuel du dépôt~~ → ✅ rangé dans `archive/boutique-flask/`.
-4. ~~La mise en ligne : Vercel ou GitHub Pages.~~ Décidé le 2026-12-20 : **Vercel**, https://axiome-univers.vercel.app (suit la branche de travail à chaque envoi).
-5. ~~Le style~~ → ✅ style « Fil de fer » de la Flotte Hailand + lumière atmosphérique façon *Sky : les enfants de la lumière*, qui varie avec l'heure (décidé le 2026-12-20).
+### 3.3 Exemples de réactions en chaîne
+
+| On change… | …et il s'ensuit |
+|---|---|
+| L'inclinaison de la Terre passe à 0° | plus de saisons → climat fixe à chaque latitude → plus de migrations saisonnières |
+| La pesanteur double (Terre deux fois plus massive) | poids double → sauts deux fois moins hauts → se déplacer coûte plus → il faut manger plus → moins de grands animaux |
+| Le Soleil perd la moitié de sa masse | la Terre n'est plus retenue : à 35 UA après 20 ans 📏 → froid → l'eau gèle → les plantes meurent, puis ceux qui les mangent |
+| La photosynthèse rend moins | moins d'herbe → moins de gazelles → moins de lions → clans affamés → tensions |
+
+### 3.4 Comment c'est construit
+Un **registre des lois** unique. Chaque loi y déclare son équation, ses constantes et leurs unités, ce qu'elle lit, ce qu'elle produit, son domaine de validité et son test contre un résultat connu. Le registre sert à tout : calculer, afficher l'équation, la modifier, et **remonter la chaîne** (« pourquoi ce lion court-il ? » → il a faim → son corps a dépensé → …).
+
+L'**univers jumeau** (déjà là en v1) reste l'outil pour comparer : le même monde, une seule loi changée.
+
+## 4. L'espace : de la graine au système solaire 💡
+
+Un seul zoom continu, sans écran de chargement :
+`graine (mm) → être (m) → paysage (km) → planète (10⁴ km) → système solaire (10¹⁰ km)`
+
+- **Échelle vraie.** À cette échelle, une planète vue de loin est plus petite qu'un pixel. On trace donc son orbite et son nom, et elle prend forme quand on approche.
+- **Précision.** La carte graphique compte à environ 16 km près à la distance de la Terre au Soleil 📏 : inutilisable pour une graine. Le calcul se fera en double précision (0,03 mm à cette distance 📏), dans un repère propre à chaque planète, et l'affichage sera toujours centré sur la caméra.
+- **Détail à la demande.** Le relief se découpe en carreaux qui se précisent quand on approche.
+
+**Essai fait le 2026-12-21** 📏 (calcul en 2D, sur le serveur) : Soleil et neuf planètes s'attirant tous mutuellement, 250 ans calculés en moins d'une demi-seconde, périodes retrouvées à moins de 1 %. Leçon : avec des planètes alignées au départ, Pluton est déviée par Neptune et sa période est fausse de 34 %. Il faut donc les **vraies positions de départ, en 3D**.
+
+**Les neuf astres.** Mercure, Vénus, la Terre, Mars, Jupiter, Saturne, Uranus, Neptune, et Pluton (classée planète naine depuis 2006, gardée comme neuvième). Plus la Lune, nécessaire aux marées.
+**Jupiter, Saturne, Uranus et Neptune n'ont pas de sol** : y « être », c'est flotter ou s'enfoncer dans l'atmosphère. On le montrera tel quel.
+
+## 5. Le temps 💡
+
+Une vie humaine et une orbite ne se regardent pas à la même vitesse. Le temps s'accélère donc à volonté :
+
+| Allure | Ce qu'on voit |
+|---|---|
+| × 1 | un geste, une chute, une chasse |
+| × 60 (un jour en 24 min) | la vie d'un clan ; **allure par défaut** |
+| un an par minute | saisons, naissances, vieillesse, orbites |
+| plus vite | population, civilisations |
+
+Conséquence importante : plus le temps va vite, moins on peut simuler chaque individu. Voir §7.3.
+
+## 6. La nature 💡
+
+Tout découle du relief, du Soleil et de l'eau.
+
+- **Relief** : les vrais continents et océans (données publiques d'altitude ⚠️ source et licence à vérifier), détaillés de près par des lois d'érosion.
+- **Eau** : elle descend la pente, creuse, s'accumule. Sources, rivières, lacs et mers en résultent. Le niveau de la mer est modifiable.
+- **Climat** : lumière reçue (latitude, saison) + altitude + distance à la mer → température, vent, pluie, neige.
+- **Végétation** : chaque plante pousse là où la lumière, l'eau et la chaleur lui suffisent. Forêt, savane et désert ne sont pas dessinés : ils apparaissent.
+- **Grottes** : creusées par l'eau dans la roche qui se dissout. Elles servent d'abri.
+
+## 7. La vie 💡
+
+### 7.1 Un seul modèle d'être vivant
+Du criquet à l'humain, même structure ; seuls les chiffres changent.
+
+- **Un corps** : masse, membres, vitesse, force. Il obéit aux mêmes lois que tout le reste.
+- **Une réserve d'énergie** : manger remplit, vivre et bouger vident. À zéro, il meurt.
+- **Des sens** : il ne sait que ce qu'il voit, entend ou sent. Pas de triche.
+- **Des besoins** : faim, soif, sommeil, chaleur, sécurité, compagnie, reproduction. À chaque instant, le plus pressant l'emporte, pondéré par le danger et la distance.
+- **Un cycle** : naître, grandir, se reproduire, vieillir, mourir, puis nourrir le sol.
+- **Une hérédité** : l'enfant mélange ses parents, avec de petites variations. L'évolution en découle.
+
+Troupeau, chasse à l'affût, vie près de l'eau : ces comportements doivent **apparaître** parce qu'ils aident à survivre. ⚠️ C'est le pari le plus incertain ; certains instincts devront être donnés au départ, et on le dira.
+
+### 7.2 Les huit premières espèces
+Le plus petit ensemble qui forme une chaîne fermée, dans une savane au bord de l'eau :
+
+| Espèce | Rôle |
+|---|---|
+| Herbe | base de tout |
+| Arbre à fruits | nourriture, ombre, bois ; a besoin de l'abeille |
+| Abeille | insecte : pollinise, vit en société |
+| Criquet | insecte herbivore, prolifère vite |
+| Poisson | vie dans l'eau |
+| Gazelle | herbivore, vit en troupeau |
+| Lion | carnivore, vit en groupe |
+| Humain | omnivore, apprend et transmet |
+
+### 7.3 Trois niveaux de simulation
+Mesure 📏 : 10 000 êtres qui regardent leurs voisins et décident = 7 ms sur le serveur (50 000 = 34 ms). Un téléphone sera plus lent ⚠️ à mesurer. On ne simulera donc pas une planète entière être par être.
+
+1. **Près de toi** : chaque être, son corps, ses décisions.
+2. **Dans la région** : des groupes (un troupeau, un clan).
+3. **Ailleurs** : des populations, par équations.
+
+Règle stricte : passer d'un niveau à l'autre **ne crée ni ne supprime personne**. Un être que tu as suivi garde son identité.
+
+### 7.4 Les humains
+Époque préhistorique : pas de ville, de petites communautés dispersées. En plus du modèle commun :
+
+- **Mémoire** des lieux et des personnes ; **confiance** qui monte (partage, aide) ou descend (vol, violence).
+- **Savoirs** découverts puis transmis : feu, outils, pêche, abri, soin. Un savoir se perd si personne ne l'apprend.
+- **Clans** : nés de la parenté et de la confiance. **Alliances, échanges, guerres** : issus de la rareté, de la mémoire et de la confiance, jamais d'un tirage au sort.
+- **Langage** : gestes et signes tracés, pas de phrases.
+
+Leur intelligence est faite de règles lisibles, pas d'une IA externe : on doit pouvoir demander « pourquoi ? » à tout moment. Ce sera crédible et parfois surprenant, mais pas égal à un vrai esprit humain. Naissances, chasse et guerre sont montrées avec sobriété.
+
+## 8. La prise en main 💡
+
+Aucun bouton permanent. **Les mêmes gestes pour tous les êtres** ; c'est le corps qui leur donne leur sens.
+
+| Geste | Effet | Exemples |
+|---|---|---|
+| **Toucher** | y aller, ou agir dessus | marcher, boire, cueillir, saluer |
+| **Poser et glisser** | se diriger ; plus loin = plus vite | marcher, courir, nager, voler |
+| **Balayer d'un coup** | un élan dans cette direction | humain : sauter, lancer · lion : bondir · abeille : décoller |
+| **Appui long** | **l'œil des lois** : forces, équations, le pourquoi | sur un être, une rivière, une planète |
+| **Double toucher** | devenir cet être | un lion, un criquet, un humain |
+| **Deux doigts : glisser** | tourner la vue | |
+| **Deux doigts : pincer** | changer d'échelle | de la graine au système solaire |
+| **Deux doigts : tourner** | tourner le temps, comme une montre | ralentir, accélérer, revenir |
+
+- **Modifier une loi** : dans l'œil des lois, on fait glisser un nombre **dans l'équation elle-même**. Le monde réagit aussitôt. Un geste inverse rend la valeur réelle.
+- **Apprendre** : un geste est montré une seule fois, au moment où il sert.
+- **État du corps** : visible sur le corps (posture, souffle, démarche), pas dans des jauges.
+- **Ordinateur** : chaque geste a son équivalent à la souris et au clavier.
+- Retour en arrière : limité aux derniers instants ; un monde vivant entier est trop lourd à rembobiner loin.
+
+## 9. Le style ✅ (inchangé)
+
+Fil de fer, volumes voilés, arêtes fines ; lumière façon *Sky* ; personnages façon Alan Becker ; aucune couleur, surbrillance ni trait épaissi pour signaler quelque chose. Forces visibles au moment où elles agissent, puis elles s'effacent. Narrateur en sous-titre. L'eau, le vent et la chaleur se disent par le mouvement des traits.
+
+## 10. Architecture 💡
+
+- **Noyau** (`src/noyau/`) : temps, unités, registre des lois, repères, hasard reproductible. Aucun affichage dedans, donc testable à fond.
+- **Univers, planète, vie, société** : un dossier par étage de lois. Un étage n'importe jamais celui du dessus (vérifié par un test).
+- **Calcul séparé de l'affichage** (Web Worker) : l'image reste fluide même si la simulation peine.
+- **Même départ + mêmes actions = même monde.** On sauvegarde la graine et les changements, pas le monde entier.
+- Toujours une application web, Three.js, TypeScript, téléphone en paysage et ordinateur.
+
+### Ce que devient le code actuel
+
+| Partie | Sort |
+|---|---|
+| Style des traits, ciel, ambiance, flèches des forces, narrateur, analyseur d'équations | **Gardé** |
+| Marcheur : pose et animation | **Gardé**, premier corps du modèle commun |
+| Marcheur, billes, gravats : déplacement | **À reprendre** : « le bas » y est écrit en dur, le sol est supposé plat |
+| Caméra | **À reprendre** : elle s'arrête à 2 km 📏 |
+| Lois : recueil, unités, univers parallèle | **À généraliser** en registre |
+| Treillis (ponts, tours) | **Gardé de côté** : servira quand les humains bâtiront |
+| Panneaux, barre de boutons, atelier de formes, expériences | **Retirés du monde**, conservés à part |
+
+## 11. Le plan d'attaque 💡
+
+Chaque phase est jouable, validée par toi avant la suivante, et **rend ses propres lois visibles et modifiables**.
+
+| # | Phase | Ce que tu peux faire | Terminé quand… |
+|---|---|---|---|
+| **1** | **Le Grand Zoom** : noyau, registre, gestes, Soleil et planètes | Plonger du système solaire au sol terrestre ; changer G ou la masse du Soleil et voir les orbites répondre | périodes à 1 % près ; zoom sans saut ni tremblement ; aucun bouton |
+| **2** | **Marcher sur les mondes** | Marcher sur les planètes solides, flotter dans les gazeuses ; jour, nuit, saisons | poids exact partout ; durée du jour issue de la rotation |
+| **3** | **La Terre** : relief, eau, climat | Suivre une rivière de sa source à la mer, entrer dans une grotte | l'eau descend toujours ; désert et neige bien placés |
+| **4** | **Le végétal** | Voir une graine devenir arbre, une forêt avancer | les paysages apparaissent sans être dessinés |
+| **5** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
+| **6** | **L'humain** | Vivre dans un clan : manger, apprendre, élever, vieillir | un savoir se transmet ou se perd |
+| **7** | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
+
+La phase 1 est la plus importante : si les fondations sont justes, le reste s'ajoute sans tout refaire. Les phases 5 à 7 sont les plus incertaines et demanderont beaucoup de réglages.
+
+### Phase 1 en détail
+1. Noyau : temps, unités, repères en double précision, registre des lois, tests.
+2. Soleil, neuf planètes, Lune : vraies positions de départ en 3D, gravitation entre tous.
+3. Affichage : orbites en traits, planètes qui prennent forme, zoom continu jusqu'au sol.
+4. Gestes : toucher, glisser, pincer, tourner, appui long ; équivalents à la souris.
+5. L'œil des lois : toucher l'équation de la gravitation et la changer.
+6. Mesure de la fluidité sur téléphone, avant d'aller plus loin.
+
+## 12. Les risques
+
+- **Fluidité sur téléphone.** Mesurée à chaque phase ; le détail baisse avant la fluidité.
+- **Équilibre de la vie.** Un écosystème simulé s'effondre facilement. D'où huit espèces seulement, et des essais automatiques sur des centaines d'années.
+- **Lois extrêmes.** Certaines modifications détruiront le monde. C'est voulu ; on doit pouvoir revenir au monde réel d'un geste.
+- **Taille du projet.** On ne commence pas une phase tant que la précédente n'est pas solide.
+
+## 13. À décider
+
+| # | Question | Recommandation |
+|---|---|---|
+| 1 | La Terre : vraie ou inventée ? | **Vraie** : on reconnaît le monde, et les lois se vérifient |
+| 2 | Sur une planète mortelle, l'être meurt-il ? | **Oui pour un vivant.** Le Marcheur, lui, est un explorateur protégé qui va partout |
+| 3 | Que se passe-t-il quand l'être qu'on incarne meurt ? | On redevient regard, libre d'en choisir un autre ; le monde continue |
+| 4 | L'atelier et les expériences actuels ? | Conservés à part, plus dans le monde |
+
+---
 
 ## Journal
 
-- 2026-12-20 — Création de la vision et du plan.
-- 2026-12-20 — Étape 0 terminée : Vite + TypeScript + Three.js, rendu vectoriel transparent (arêtes cachées en pointillés), loi des pentes `tan θ ≤ μ` codée et testée, test de bout en bout dans Chromium, intégration continue GitHub Actions. Mise en ligne automatique : en attente du choix Vercel / GitHub Pages.
-- 2026-12-20 — Étape 1 terminée : grille infinie à fondu (lignes 1 m et 10 m, axes colorés), caméra libre (souris + Z Q S D / flèches, A/E, Maj, F), traits épais avec lueur, panneau de style (4 palettes dont « par forme », épaisseur, arêtes cachées, voile, lueur, grille) mémorisé dans le navigateur. Style refusé par le fondateur (néon sur noir) : remplacé le jour même, voir ligne suivante.
-- 2026-12-20 — Étape 1 refaite : style « Fil de fer » de la Flotte (fond gris foncé, volumes voilés, arêtes grises fines, sol uni sans grille) et cycle du jour façon *Sky* (aube, après-midi, soir, nuit ; ciel en dégradé, brume, soleil puis lune avec ombres douces, étoiles, poussière lumineuse ; temps qui passe en option). Grille et panneau de style retirés. 20 tests unitaires, 9 vérifications dans le navigateur.
-- 2026-12-20 — Étape 2 terminée : l'Atelier. 9 formes dont le trou (le sol est percé) et la surface par équation (mathjs sécurisé, messages d'erreur en français, exemples en un clic, pente la plus forte mesurée) ; sélection au clic, poignées déplacer / tourner / étirer avec pas, inspecteur chiffré, pente de chaque forme vs limite du Marcheur ; annuler / rétablir, dupliquer, supprimer, copier / coller la scène, sauvegarde automatique. 43 tests unitaires, 17 vérifications dans le navigateur. Reste à voir plus tard : soustraire une forme d'une autre (creuser un cube), aujourd'hui seul le sol se creuse.
-- 2026-12-20 — Correction du style : plus aucune flèche de couleur. Les poignées sont redessinées en simples traits blancs (flèches ouvertes, cercles, petits cubes en fil de fer), comme les arêtes des formes, façon animations d'Alan Becker ; la forme choisie s'éclaire en blanc. 43 tests unitaires, 17 vérifications dans le navigateur.
-- 2026-12-20 — Correction : les poignées et la forme choisie n'ont plus aucune surbrillance ni trait épaissi ; tout est tracé exactement comme les arêtes des formes (même épaisseur, même teinte qui suit l'heure).
-- 2026-12-20 — Étape 3 terminée : le Marcheur, bonhomme bâton façon Alan Becker (tête ronde, membres d'un seul trait, mêmes traits que les formes, visible en atténué derrière les volumes, ombre douce). Marche, course, saut à 1 m ; monte si tan θ ≤ μ = 0,6 (31°), bute au-delà, glisse posé sur une pente raide avec a = g (sin θ − μ cos θ), enjambe les marches < 45 cm, tombe dans les trous ; attitudes fluides (marche, course, poussée, glissade, saut, chute aux bras qui battent). Bandeau de la loi en direct ; caméra qui le suit ; touche M, R pour revenir. Choix technique : contrôleur maison par rayons au lieu de Rapier pour lui (Rapier gardé pour les objets). 55 tests unitaires, 25 vérifications dans le navigateur.
-- 2026-12-20 — Version téléphone : mise en page sous 760 px (barres qui défilent au doigt, panneau de l'heure replié derrière un bouton, fiche de la forme en bas), champ de vue élargi en écran vertical, résolution limitée à 1,5 pour la fluidité ; Marcheur à la manette tactile (vitesse selon la poussée, course à fond), boutons Sauter et Départ ; prises des poignées élargies au doigt. 35 vérifications dans le navigateur, dont 8 sur un iPhone simulé.
-- 2026-12-20 — Téléphone : le format **paysage** devient la référence (demande du fondateur). Formes à gauche, outils en haut, fiche à droite, manette et Sauter sous les pouces ; tenu en hauteur, invitation à tourner (plein écran et blocage en paysage là où le navigateur le permet). 38 vérifications dans le navigateur, dont 11 sur iPhone simulé (hauteur et paysage).
-- 2026-12-20 — Étape 4 terminée (sur le Marcheur) : forces P, N, f en flèches tracées comme les arêtes, étiquetées en newtons (m = 60 kg) ; trace du chemin, trajectoire prévue en pointillés pendant les sauts ; mesures et énergies dans le bandeau ; courbes v(t), h(t) ; maître du temps (pause, ralenti ×¼, retour en arrière sur 25 s environ). Chute libre rendue exacte (vitesse moyenne sur le pas : l'énergie mécanique se conserve) ; au sol la vitesse suit la pente (part verticale comprise). 63 tests unitaires, 45 vérifications dans le navigateur. Les forces sur les formes elles-mêmes viendront avec Rapier (étape 6).
-- 2026-12-20 — Étape 4 revue à la demande du fondateur (« on ne comprend pas quelle action cause telle conséquence ») : plus de flèches figées ni de panneau plein de chiffres. Un narrateur (`src/visualisation/narrateur.ts`) repère l'action (immobile, démarre, marche, freine, pente, bloqué, glisse, saut, chute, atterrit) et ne montre que les forces et les chiffres qui la concernent ; les flèches naissent en grandissant, suivent leur valeur, puis s'estompent ; le bandeau apparaît et se tait en fondu. Au démarrage et au freinage, le frottement f = m a est montré (c'est lui qui pousse ou freine). 68 tests unitaires, 47 vérifications dans le navigateur.
-- 2026-12-20 — Finitions demandées par le fondateur : les flèches partent du contour du bonhomme (v et f devant lui dans leur sens, P et N à côté du corps, P s'arrête juste au-dessus du sol) et suivent le corps à chaque image, sans traverser ni traîner derrière. Au doigt, la manette (moitié gauche, elle se place sous le pouce) et la rotation de la vue (autre doigt ; deux doigts pour zoomer) sont suivies doigt par doigt, totalement indépendantes. 68 tests unitaires, 48 vérifications dans le navigateur.
-- 2026-12-20 — Étape 5 terminée : le Laboratoire des lois (`src/lois/`). Une loi = une carte (pesanteur, frottement, vent, attraction a = k/r², loi écrite aₓ aᵧ a_z) posée partout, dans une bulle (dôme de verre, la plus petite gagne) ou sur une forme ; équation affichée avec ses valeurs, réglages célèbres en un clic. Le Marcheur lit la pesanteur, le frottement et les poussées du lieu (même poussée des jambes : il saute 6 fois plus haut sur la Lune) ; billes qui rebondissent (e = 0,6) et roulent ; narrateur qui annonce le changement de loi ; univers parallèle : un double atténué du Marcheur et des billes avec une autre pesanteur. KaTeX non ajouté (équations en texte soigné, sans dépendance). Les objets lourds et empilés viendront avec Rapier (étape 6). 87 tests unitaires.
-- 2026-12-20 — Étape 6 terminée : Bâtir (`src/batir/`). Pont Warren, tour, charpente en treillis spatial, formes de l'Atelier (déplacer, tourner, étirer) ; calcul par la méthode des déplacements (Cholesky, refait seulement quand la structure change) sous poids propre (lois du lieu), poids du Marcheur posé sur un plancher et charge réglable. Efforts sans couleur : pointes vers l'extérieur (traction) ou l'intérieur (compression), déformée exagérée, fissures, barre qui se courbe avant de flamber ; ruptures (traction, écrasement, flambement d'Euler) en cascade, mécanisme → effondrement. Matériaux balsa, bois, acier. Rapier n'a pas été nécessaire. 97 tests unitaires, 70 vérifications dans le navigateur.
-- 2026-12-20 — Étape 7 terminée : `src/experiences/` (catalogue : données et règles pures, testées ; banc : pose la scène, tire les billes, fait lire le récit, vérifie les défis ; partage : la scène en lien `#s=…`, relue par `normaliserScene` et `normaliserLoi`). Cinq expériences (plume et marteau, plan incliné, canon de Newton, oscillateur, même pont balsa / acier) et deux défis (le trou avec une seule loi, le pont le plus léger, score gardé dans le navigateur). Le narrateur parle aussi hors du mode Marcheur pendant une expérience. Les billes sont désormais avancées par la méthode de Verlet (accélération reprise au point d'arrivée) : une orbite garde son altitude (±3 % sur un tour, au lieu de +17 %) ; la chute libre reste exacte. Pendule de Foucault écarté (la Terre ne tourne pas dans l'univers). Mise en ligne Vercel : le compte Vercel n'est relié à aucun compte GitHub, le lien du dépôt est refusé ; à faire par le fondateur (voir README, « Mise en ligne »). 113 tests unitaires, 88 vérifications dans le navigateur.
-- 2026-12-20 — Mise en ligne : projet Vercel `axiome` relié au dépôt, première version (étape 7) sur https://axiome-amber.vercel.app, ouverte à tous, sans erreur au chargement.
-- 2026-12-20 — Adresse https://axiome-univers.vercel.app liée à la branche de travail : chaque envoi la met à jour (le connecteur Vercel ne permet pas de changer la branche de production, restée `main`).
-- 2026-12-20 — Étape 8 terminée : lois `magnetique` (q v × B, B vertical), `electrique` (k / r², d'une bulle ou d'une forme), `fluide` (Archimède + freinage, la plus petite bulle gagne), `onde` (une ou deux sources, superposition) ; elles agissent sur les billes seulement (`Regles.aBille`), le Marcheur les ignore. Tracés : quadrillage de l'onde, lignes de champ fléchées (traits des arêtes). Quatre expériences : deux lunes (Kepler), cyclotron, acier et mercure (Archimède), interférences (Young). Description en français (`src/experiences/description.ts`) : lecteur de phrases sans IA, testé ; ce qui n'est pas compris est rendu à l'utilisateur. Écarté : électromagnétisme complet (induction, courants), fluides qui coulent (Navier-Stokes), le Marcheur qui nage. 129 tests unitaires, 96 vérifications dans le navigateur.
-- 2026-12-20 — Règle d'AXIOME posée par le fondateur : pour tout corps, toutes les forces qui s'appliquent sur lui se voient pendant qu'elles s'appliquent, comme pour le Marcheur. `src/visualisation/flechesCorps.ts` (flèches qui naissent, suivent et s'estompent ; rangées par paliers d'opacité pour rester fluides) ; `Recueil.milieu` donne chaque force à part ; les billes gardent leurs forces de contact (réaction, roulement, choc). Appliqué aux billes, à leurs doubles et au double du Marcheur (plus pâles), aux gravats (poids). Vérifié : la somme des flèches d'une bille est son accélération réelle. Les formes posées immobiles n'ont pas de flèches (rien ne bouge ; leurs efforts internes sont déjà dessinés sur les structures).
-- 2026-12-20 — Demande du fondateur : le Marcheur montre toutes ses forces **en permanence** (`forcesPermanentes` dans `narrateur.ts` : P, N, f, F ; le narrateur précise ou ajoute v, R, le frottement du démarrage). La carte du narrateur gênait la vue : elle devient un sous-titre sans fond, qui se replie au titre après le temps de lire (≈ 45 ms par lettre, entre 2,5 et 9 s). 142 tests unitaires, 97 vérifications dans le navigateur.
-- 2026-12-20 — Correction du fondateur : les forces du Marcheur ne restent pas figées (retour au narrateur, qui les montre puis les estompe) ; la règle se lit « au moment où elles agissent ». Billes : vitesse v et accélération a ajoutées ; au repos depuis 2,5 s, leurs flèches s'estompent ; le choc d'un rebond est nommé N (réaction normale) ; les flèches parallèles (une force et l'accélération qu'elle donne) se rangent côte à côte. Le sous-titre du narrateur est gardé.
+- 2026-12-21 — Nouvelle définition donnée par le fondateur ; vision et plan réécrits (v2). Essais de faisabilité : orbites des neuf planètes, coût de décision des êtres vivants, précision des nombres. Aucun code du jeu modifié.

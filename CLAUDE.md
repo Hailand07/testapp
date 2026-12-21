@@ -3,7 +3,9 @@
 Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabase ni aux autres dépôts.
 
 ## Lire d'abord
-- [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence.
+- [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence (v2, 2026-12-21 : monde ouvert, système solaire, vie). L'ancienne vision et son journal sont dans [`docs/VISION-v1.md`](./docs/VISION-v1.md).
+- Trois questions avant tout ajout : quelle loi le produit ? peut-on la modifier ? la voit-on à l'œil nu ? Une conséquence ne se règle jamais directement.
+- Les points 💡 de VISION.md sont proposés, pas encore validés par le fondateur. Les décisions ci-dessous décrivent le code actuel (v1).
 
 ## Décisions prises
 - Appareils : **ordinateur** (clavier + souris) d'abord, et **téléphone en paysage** depuis le 2026-12-20 (demande du fondateur : meilleur pour l'interactivité) : mise en page « paysage » (hauteur ≤ 500 px) ; tenu en hauteur, une invitation à tourner le téléphone (on peut rester en hauteur, mise en page de secours) ; commandes tactiles (`src/interface/tactile.ts`, classe `tactile` sur `body`). Toute nouvelle commande doit avoir son équivalent au doigt, et le test de bout en bout vérifie aussi un iPhone.
