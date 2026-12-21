@@ -168,7 +168,10 @@ Le double toucher change de sens quand il y aura des êtres : sur un astre, on y
 - **Ordinateur** : chaque geste a son équivalent à la souris et au clavier.
 - Retour en arrière : limité aux derniers instants ; un monde vivant entier est trop lourd à rembobiner loin.
 
-## 9. Le style ✅ (inchangé)
+## 9. Le style ✅ (en révision, 2026-12-21)
+
+💡 Proposé : la couleur vient d'une loi (lumière diffusée, chaleur, matière), jamais d'un code ou d'une décoration ; trait et aplats sourds, façon « ligne claire ». Créatures : un squelette, une enveloppe tracée en contour, détail selon la distance. À valider.
+
 
 Fil de fer, volumes voilés, arêtes fines ; lumière façon *Sky* ; personnages façon Alan Becker ; aucune couleur, surbrillance ni trait épaissi pour signaler quelque chose. Forces visibles au moment où elles agissent, puis elles s'effacent. Narrateur en sous-titre. L'eau, le vent et la chaleur se disent par le mouvement des traits.
 
@@ -312,6 +315,8 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 | 4 | L'atelier et les expériences de la v1 ? | Conservés à part (`atelier.html`) |
 | 5 | Double toucher | Sur un astre : y aller ; sur un être : le devenir |
 | 6 | Le plan (§11, §11 bis) | Validé : phase 2, le sol vivant |
+| 7 | Le relief | **Dessin d'architecte** : courbes de niveau, hachures des pentes, profils ; l'eau en traits qui coulent |
+| 8 | La couleur, les créatures | En discussion (2026-12-21) : voir §9 |
 
 ---
 
@@ -321,3 +326,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-21 — Feu vert du fondateur ; ordre fixé (univers et lois, puis habitants de la Terre). **Phase 1 construite** : nouvelle page d'accueil `index.html`, l'atelier de la v1 passe sur `atelier.html`. Mesuré : périodes des neuf planètes comptées sur le mouvement réel, à 1 % (géantes 2 %, Pluton 3 %) ; Terre à 147 millions de km du Soleil au départ ; −18 °C sans effet de serre, 12 à 18 °C avec. Soleil deux fois moins massif : la Terre s'échappe, puis gèle entièrement. Ajout de ce qu'on retient des autres jeux.
 - 2026-12-21 — Revue du plan avec le fondateur. Ajout du §11 bis (méthodes de génération de Minecraft et des jeux voisins, ce qu'on garde et ce qu'on refuse), de la phase 2 en détail, et des gestes tels que construits.
 - 2026-12-21 — Le fondateur valide le plan et les propositions du §13. Discussion ouverte sur le style.
+- 2026-12-21 — Relief en dessin d'architecte validé. Le fondateur demande de revoir le style : couleur possible ? créatures au-delà du bâton ? coût sur téléphone.
