@@ -160,7 +160,7 @@ Aucun bouton permanent. **Les mêmes gestes pour tous les êtres** ; c'est le co
 | **Pincer** | changer d'échelle, du système solaire au sol | idem |
 | **Tourner deux doigts** | régler le temps, comme une montre | idem |
 
-Le double toucher change de sens quand il y aura des êtres : sur un astre, on y va ; sur un être, on le devient. ⚠️ À valider à l'usage.
+Le double toucher change de sens quand il y aura des êtres : sur un astre, on y va ; sur un être, on le devient ✅.
 
 - **Modifier une loi** : dans l'œil des lois, on fait glisser un nombre **dans l'équation elle-même**. Le monde réagit aussitôt. Un geste inverse rend la valeur réelle.
 - **Apprendre** : un geste est montré une seule fois, au moment où il sert.
@@ -192,7 +192,7 @@ Fil de fer, volumes voilés, arêtes fines ; lumière façon *Sky* ; personnages
 | Treillis (ponts, tours) | **Gardé de côté** : servira quand les humains bâtiront |
 | Panneaux, barre de boutons, atelier de formes, expériences | **Retirés du monde**, conservés à part |
 
-## 11. Le plan d'attaque 💡
+## 11. Le plan d'attaque ✅
 
 Chaque phase est jouable, validée par toi avant la suivante, et **rend ses propres lois visibles et modifiables**.
 
@@ -300,14 +300,18 @@ Explication donnée au fondateur le 2026-12-21. Chiffres de Minecraft d'après l
 - **Lois extrêmes.** Certaines modifications détruiront le monde. C'est voulu ; on doit pouvoir revenir au monde réel d'un geste.
 - **Taille du projet.** On ne commence pas une phase tant que la précédente n'est pas solide.
 
-## 13. À décider
+## 13. Décisions du 2026-12-21 ✅
 
-| # | Question | Recommandation |
+Validées par le fondateur (« je suis d'accord avec tes propositions »).
+
+| # | Question | Décision |
 |---|---|---|
-| 1 | La Terre : vraie ou inventée ? | **Vraie** : on reconnaît le monde, et les lois se vérifient |
+| 1 | La Terre : vraie ou inventée ? | **La vraie** : on reconnaît le monde, et les lois se vérifient |
 | 2 | Sur une planète mortelle, l'être meurt-il ? | **Oui pour un vivant.** Le Marcheur, lui, est un explorateur protégé qui va partout |
-| 3 | Que se passe-t-il quand l'être qu'on incarne meurt ? | On redevient regard, libre d'en choisir un autre ; le monde continue |
-| 4 | L'atelier et les expériences actuels ? | Conservés à part, plus dans le monde (**fait** : `atelier.html`) |
+| 3 | Quand l'être qu'on incarne meurt ? | On redevient regard, libre d'en choisir un autre ; le monde continue |
+| 4 | L'atelier et les expériences de la v1 ? | Conservés à part (`atelier.html`) |
+| 5 | Double toucher | Sur un astre : y aller ; sur un être : le devenir |
+| 6 | Le plan (§11, §11 bis) | Validé : phase 2, le sol vivant |
 
 ---
 
@@ -316,3 +320,4 @@ Explication donnée au fondateur le 2026-12-21. Chiffres de Minecraft d'après l
 - 2026-12-21 — Nouvelle définition donnée par le fondateur ; vision et plan réécrits (v2). Essais de faisabilité : orbites des neuf planètes, coût de décision des êtres vivants, précision des nombres. Aucun code du jeu modifié.
 - 2026-12-21 — Feu vert du fondateur ; ordre fixé (univers et lois, puis habitants de la Terre). **Phase 1 construite** : nouvelle page d'accueil `index.html`, l'atelier de la v1 passe sur `atelier.html`. Mesuré : périodes des neuf planètes comptées sur le mouvement réel, à 1 % (géantes 2 %, Pluton 3 %) ; Terre à 147 millions de km du Soleil au départ ; −18 °C sans effet de serre, 12 à 18 °C avec. Soleil deux fois moins massif : la Terre s'échappe, puis gèle entièrement. Ajout de ce qu'on retient des autres jeux.
 - 2026-12-21 — Revue du plan avec le fondateur. Ajout du §11 bis (méthodes de génération de Minecraft et des jeux voisins, ce qu'on garde et ce qu'on refuse), de la phase 2 en détail, et des gestes tels que construits.
+- 2026-12-21 — Le fondateur valide le plan et les propositions du §13. Discussion ouverte sur le style.
