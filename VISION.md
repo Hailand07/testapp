@@ -150,16 +150,17 @@ Leur intelligence est faite de règles lisibles, pas d'une IA externe : on doit 
 
 Aucun bouton permanent. **Les mêmes gestes pour tous les êtres** ; c'est le corps qui leur donne leur sens.
 
-| Geste | Effet | Exemples |
+| Geste | Effet aujourd'hui (phase 1) ✅ | Effet prévu avec les êtres vivants 💡 |
 |---|---|---|
-| **Toucher** | y aller, ou agir dessus | marcher, boire, cueillir, saluer |
-| **Poser et glisser** | se diriger ; plus loin = plus vite | marcher, courir, nager, voler |
-| **Balayer d'un coup** | un élan dans cette direction | humain : sauter, lancer · lion : bondir · abeille : décoller |
-| **Appui long** | **l'œil des lois** : forces, équations, le pourquoi | sur un être, une rivière, une planète |
-| **Double toucher** | devenir cet être | un lion, un criquet, un humain |
-| **Deux doigts : glisser** | tourner la vue | |
-| **Deux doigts : pincer** | changer d'échelle | de la graine au système solaire |
-| **Deux doigts : tourner** | tourner le temps, comme une montre | ralentir, accélérer, revenir |
+| **Toucher** | voir les forces d'un astre ; choisir un lieu sur le globe ; au sol : sauter | agir : boire, cueillir, saluer |
+| **Double toucher** | aller sur un astre, descendre au sol | **devenir** l'être touché |
+| **Appui long** | **l'œil des lois** | idem, sur un être, une rivière, un arbre |
+| **Un doigt qui glisse** | tourner la vue | se diriger quand on incarne un être ; plus loin = plus vite |
+| **Balayer d'un coup** | — | un élan : sauter, lancer, bondir, décoller |
+| **Pincer** | changer d'échelle, du système solaire au sol | idem |
+| **Tourner deux doigts** | régler le temps, comme une montre | idem |
+
+Le double toucher change de sens quand il y aura des êtres : sur un astre, on y va ; sur un être, on le devient. ⚠️ À valider à l'usage.
 
 - **Modifier une loi** : dans l'œil des lois, on fait glisser un nombre **dans l'équation elle-même**. Le monde réagit aussitôt. Un geste inverse rend la valeur réelle.
 - **Apprendre** : un geste est montré une seule fois, au moment où il sert.
@@ -211,6 +212,15 @@ Ordre ✅ du fondateur (2026-12-21) : « d'abord le système solaire ainsi que l
 - **Simplifié, et dit comme tel** : climat sans nuages, vents ni différence entre terre et mer ; sol nu et plat jusqu'à la phase 2 ; ni marées ni éclipses.
 - ⚠️ **À vérifier** : la fluidité sur un vrai téléphone (non mesurable ici).
 
+### Phase 2 en détail : le sol vivant 💡
+1. **Le globe en carreaux** : la Terre découpée en carreaux qui se divisent quand on approche ; calculés hors de l'image (Web Worker) pour rester fluides.
+2. **Le vrai relief** : altitudes et fonds marins de données publiques ⚠️ source et licence à vérifier (ETOPO de la NOAA est une piste) ; de près, du détail ajouté par bruit **et** par érosion, depuis une graine.
+3. **L'eau** : elle suit la pente ; rivières là où elle s'accumule ; lacs dans les creux ; niveau de la mer modifiable.
+4. **Un climat plus vrai** : différence terre et mer, altitude qui refroidit, grands vents simplifiés, pluie. Les déserts et les forêts en découlent.
+5. **Herbe et arbre** : poussent par tic aléatoire selon lumière, eau et chaleur ; le paysage apparaît sans être dessiné.
+6. **Le Marcheur marche** : sur le relief, avec la pesanteur du lieu ; le contrôleur de la v1 repris avec un « bas » qui vient de la gravitation.
+7. **Œil des lois** sur le sol : pente, écoulement, pluie, croissance.
+
 ### Ce qu'on prend aux autres jeux
 On reprend des idées de fonctionnement, jamais une apparence, un personnage ou un contenu.
 
@@ -225,6 +235,63 @@ On reprend des idées de fonctionnement, jamais une apparence, un personnage ou 
 | **Dwarf Fortress** | Des histoires naissent de règles simples | Chaque événement garde ses causes, qu'on peut remonter |
 | **Ancestors** | Un savoir s'apprend, se transmet, se perd | Phase 4 : le feu ou l'outil disparaît si personne ne l'enseigne |
 | **Black & White** | Le geste remplace le menu | Fait en phase 1 : aucun bouton permanent |
+
+## 11 bis. Les méthodes : comment les jeux génèrent le monde, et ce qu'on en fait
+
+Explication donnée au fondateur le 2026-12-21. Chiffres de Minecraft d'après la version 1.18 et suivantes ⚠️ (ils varient selon les versions).
+
+### Ce que fait Minecraft
+| Mécanisme | Comment ça marche |
+|---|---|
+| **Graine** | un seul nombre ; une fonction (graine, position) → toujours le même bloc. Rien n'est stocké d'avance, seuls les morceaux visités ou modifiés sont enregistrés |
+| **Tronçons** | colonnes de 16 × 16 blocs, préparées autour du joueur (distance d'affichage) ; une distance plus courte où le monde « vit » (distance de simulation) |
+| **Étapes d'un tronçon** | structures → biomes → relief → surface → grottes → décor (arbres, minerais) → lumière → créatures ; le décor attend que les voisins soient prêts |
+| **Bruit de Perlin à octaves** | un hasard lisse, superposé à plusieurs tailles (continents, collines, bosses) |
+| **Cinq cartes de bruit** | continentalité, érosion, pics et vallées → forme du terrain ; température, humidité → biome |
+| **Densité en 3D** | pierre si la densité est positive, air sinon : surplombs et arches possibles |
+| **Biomes** | chaque biome a une « adresse » dans ces cartes ; on prend le plus proche. Le climat est **imité**, jamais simulé |
+| **Grottes** | trois bruits 3D (grandes cavités, tunnels, tunnels fins) ; nappes d'eau à niveaux différents |
+| **Décor** | règles de placement (« tant d'essais par tronçon, sur l'herbe, en forêt ») ; hasard tiré de la graine et de la position |
+| **Villages** | pièces qui s'emboîtent (place → rues → maisons), sur une grille cachée tirée de la graine |
+| **Tic aléatoire** | 20 tics par seconde ; à chacun, 3 blocs au hasard par cube de 16³ près du joueur sont réveillés : une pousse grandit, l'herbe s'étend, la glace fond, le feu se propage |
+| **Eau** | une source et des niveaux de 1 à 7 qui s'étalent : une règle, pas de la physique |
+| **Apparition des créatures** | à plus de 24 blocs du joueur, selon le biome ; monstres seulement dans le noir ; plafond (≈ 70 monstres) |
+| **Disparition** | au-delà de 128 blocs, aussitôt ; entre 32 et 128, au hasard. Aucune population n'existe loin du joueur |
+| **Intelligence** | des buts rangés par priorité (fuir > suivre la nourriture > brouter > errer), chemin cherché sur la grille (A*) ; villageois avec mémoire et emploi du temps |
+| **Reproduction** | deux animaux nourris → un petit, adulte en 20 min ; ni hérédité ni évolution |
+
+### Les jeux voisins
+| Jeu | Méthode |
+|---|---|
+| **Terraria** | tout le monde créé au départ, en une centaine de passes successives |
+| **No Man's Sky** | une graine de 64 bits, ≈ 18 milliards de milliards de planètes ; relief par bruits sur la carte graphique ; créatures assemblées de pièces |
+| **Valheim** | biomes selon la distance au centre : une règle simple qui crée une progression |
+| **Dwarf Fortress** | relief puis **simulation** : pluie, rivières, érosion, températures ; les biomes en découlent ; puis des siècles d'histoire consignés |
+| **Spore** | la démarche d'une créature est **calculée** à partir de son corps |
+| **Rain World** | créatures avec faim, peur, préférences ; l'écosystème tourne hors de la vue |
+| **Elite** (1984) | huit galaxies dans quelques kilo-octets, grâce à une graine |
+
+### Ce qu'AXIOME garde et ce qu'il refuse
+**Règle :** Minecraft *imite* les effets ; AXIOME doit les *causer*. Un désert est là parce qu'il y pleut peu, et il y pleut peu à cause de la latitude et des vents ; sinon on ne voit plus les lois, on voit du bruit.
+
+| ✅ On garde | Où |
+|---|---|
+| Graine et calcul à la demande | relief fin de la Terre, identique à chaque visite (phase 2) |
+| Tronçons, détail qui baisse avec la distance | carreaux du globe (phase 2) ; déjà le cas pour le zoom |
+| Bruit à octaves | **seulement pour le petit détail** ; les grandes formes viennent des vraies données et de l'érosion |
+| Étapes ordonnées, le voisin attend | relief → eau → sol → plantes, dans l'ordre de la chaîne des lois |
+| Tic aléatoire | croissance des plantes, mais soumise aux lois : sans eau ni lumière, rien ne pousse |
+| Buts par priorité, chemin sur grille | base des animaux ; les priorités viennent de besoins réels (faim, soif, peur, fatigue) |
+| Pièces qui s'emboîtent | abris des clans (phase 4) |
+| Simulation et chronique (Dwarf Fortress) | les peuples : chaque événement garde ses causes |
+| Démarche calculée (Spore) | la démarche suit le corps et la pesanteur |
+
+| ❌ On refuse | Pourquoi | À la place |
+|---|---|---|
+| Biomes choisis par bruit | ce serait une conséquence réglée directement | biomes issus du climat simulé |
+| Eau par niveaux | ce n'est pas une loi | l'eau suit la pente et s'accumule |
+| Populations qui n'existent qu'autour du joueur | l'équilibre lions / gazelles n'aurait aucun sens | trois niveaux de simulation (§7.3), sans créer ni supprimer personne |
+| Reproduction sans hérédité | pas d'évolution possible | l'enfant mélange ses parents, avec de petites variations |
 
 ## 12. Les risques
 
@@ -248,3 +315,4 @@ On reprend des idées de fonctionnement, jamais une apparence, un personnage ou 
 
 - 2026-12-21 — Nouvelle définition donnée par le fondateur ; vision et plan réécrits (v2). Essais de faisabilité : orbites des neuf planètes, coût de décision des êtres vivants, précision des nombres. Aucun code du jeu modifié.
 - 2026-12-21 — Feu vert du fondateur ; ordre fixé (univers et lois, puis habitants de la Terre). **Phase 1 construite** : nouvelle page d'accueil `index.html`, l'atelier de la v1 passe sur `atelier.html`. Mesuré : périodes des neuf planètes comptées sur le mouvement réel, à 1 % (géantes 2 %, Pluton 3 %) ; Terre à 147 millions de km du Soleil au départ ; −18 °C sans effet de serre, 12 à 18 °C avec. Soleil deux fois moins massif : la Terre s'échappe, puis gèle entièrement. Ajout de ce qu'on retient des autres jeux.
+- 2026-12-21 — Revue du plan avec le fondateur. Ajout du §11 bis (méthodes de génération de Minecraft et des jeux voisins, ce qu'on garde et ce qu'on refuse), de la phase 2 en détail, et des gestes tels que construits.
