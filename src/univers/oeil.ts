@@ -32,7 +32,7 @@ export function ecart(c: Constante, v: number): string {
 
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
-  if (sujet === 'sol') return { lois: ['photosynthese', 'arbre', 'vagues', 'nuages', 'tempetes', 'ecoulement', 'crues', 'pluie', 'vents', 'altitude', 'mer', 'pesanteur', 'saut', 'rotation', 'chaleur'], masse: null };
+  if (sujet === 'sol') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'photosynthese', 'arbre', 'vagues', 'nuages', 'tempetes', 'ecoulement', 'crues', 'pluie', 'vents', 'altitude', 'mer', 'rotation', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
   if (sujet === 'terre') return { lois: ['mer', 'pluie', 'nuages', 'vents', 'tempetes', 'vagues', 'photosynthese', 'arbre', 'ecoulement', 'crues', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
@@ -131,7 +131,7 @@ export class Oeil {
       const p = document.createElement('p');
       // Les onze masses des astres se résument.
       const courts = noms.length > 6 ? ['la constante de gravitation', 'la masse de tous les astres'] : noms;
-      p.textContent = `${r.lois.get(c.loi)!.nom}. Dépend de : ${courts.join(', ')}.`;
+      p.textContent = courts.length ? `${r.lois.get(c.loi)!.nom}. Dépend de : ${courts.join(', ')}.` : 'C’est la forme du terrain : un fait, qu’aucune loi d’ici ne change encore.';
       l.li.append(p);
     }
   }

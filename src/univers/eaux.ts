@@ -353,11 +353,11 @@ export class Eaux {
   }
 
   /** La rivière la plus proche de ce point, à quelques kilomètres près : niveau de l'eau, distance à la rive (m), débit ; `dedans` : ce point est dans son lit. */
-  rive(d: V3, flots: Flots, moment?: Moment): { dedans: boolean; surface: number; loin: number; debit: number } {
+  rive(d: V3, flots: Flots, moment?: Moment): { dedans: boolean; surface: number; loin: number; debit: number; sens: V3 } {
     const x = Math.floor(((Math.atan2(-d[2], d[0]) + Math.PI) / (2 * Math.PI)) * LF);
     const y = Math.floor(((Math.PI / 2 - Math.asin(Math.max(-1, Math.min(1, d[1])))) / Math.PI) * HF);
     const rx = Math.min(6, Math.ceil(1.1 / Math.max(0.15, Math.hypot(d[0], d[2]))));
-    const r = { dedans: false, surface: A_SEC, loin: Infinity, debit: 0 };
+    const r = { dedans: false, surface: A_SEC, loin: Infinity, debit: 0, sens: [0, 0, 0] as V3 };
     for (let j = y - 1; j <= y + 1; j++) for (let i = x - rx; i <= x + rx; i++) {
       const n = j < 0 || j >= HF ? -1 : this.trouver(i, j);
       if (n < 0 || this.aval[n] < 0 || flots.debit[n] < 0.4) continue;
@@ -376,7 +376,10 @@ export class Eaux {
         const loin = Math.hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t) - large * 1.3;
         const surface = flots.surface[n] * (1 - T) + flots.surface[v] * T + plus;
         // Dans deux lits à la fois, l'eau la plus haute compte ; hors de l'eau, la rive la plus proche.
-        if (loin < 0 ? !r.dedans || surface > r.surface : !r.dedans && loin < r.loin) [r.dedans, r.surface, r.loin, r.debit] = [loin < 0, surface, Math.max(0, loin), debit];
+        if (loin < 0 ? !r.dedans || surface > r.surface : !r.dedans && loin < r.loin) {
+          [r.dedans, r.surface, r.loin, r.debit] = [loin < 0, surface, Math.max(0, loin), debit];
+          r.sens = u as V3;
+        }
         [P[0], P[1], P[2]] = Q;
       }
     }

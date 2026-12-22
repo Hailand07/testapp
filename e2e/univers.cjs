@@ -35,7 +35,7 @@ async function surTerre(nav, ecran = ECRAN) {
   const A = (f) => page.evaluate(f);
   const venu = (f) => page.waitForFunction(f, null, { timeout: 40000 }).then(() => true, () => false);
   const lieu = () => A(() => { const l = window.__univers.vue.lieu; return [l.latitude, l.longitude]; });
-  await page.keyboard.press('Space');
+  await page.keyboard.press('p');
   await A(() => { const { u, vue } = window.__univers; vue.foyer = 'terre'; vue.D = 2.2e7; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600); });
   await venu(() => window.__univers.dessin.terrain.rubans.mailles > 100);
   return { page, A, venu, lieu };
@@ -45,8 +45,8 @@ const angle = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0]));
 async function lois(nav) {
   const page = await ouvrir(nav, ECRAN);
   const A = (f) => page.evaluate(f);
-  await page.keyboard.press('Space');
-  verifier('Espace arrête le temps', await A(() => window.__univers.etat().pause));
+  await page.keyboard.press('p');
+  verifier('P arrête le temps', await A(() => window.__univers.etat().pause));
   verifier('aucun bouton permanent', await A(() => [...document.querySelectorAll('button')].every((b) => !b.checkVisibility({ visibilityProperty: true }))));
 
   const t = await ou(page, 'terre');
@@ -119,6 +119,8 @@ async function explorer(nav) {
   await page.mouse.move(500, 400);
   await page.mouse.down();
   await page.mouse.move(760, 460, { steps: 12 });
+  // On s'arrête avant de lâcher : sinon le globe file sur son élan pendant la mesure.
+  await page.waitForTimeout(200);
   await page.mouse.up();
   const apresGlisse = await sous(760, 460);
   verifier('glisser : le sol suit la souris', angle(avantGlisse, apresGlisse) < 0.02, `écart ${(angle(avantGlisse, apresGlisse) * 6371).toFixed(0)} km`);
@@ -137,9 +139,9 @@ async function explorer(nav) {
   const p0 = await phase();
   await page.waitForTimeout(400);
   verifier('temps arrêté : la mer aussi', await phase() === p0);
-  await page.keyboard.press('Space');
+  await page.keyboard.press('p');
   verifier('le temps repart : les vagues avancent', await venu(`window.__univers.dessin.terrain.matiere.uniforms.houle.value[4].w !== ${p0}`));
-  await page.keyboard.press('Space');
+  await page.keyboard.press('p');
   verifier('des nuages dans le ciel', await venu(() => window.__univers.dessin.nuees.nombre > 20), String(await A(() => window.__univers.dessin.nuees.nombre)));
   verifier('la mer se plie finement sous le regard', await venu(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.visibles.some((x) => x.n.l >= 16); }));
   await page.screenshot({ path: path.join(dossier, 'univers-mer.png') });
@@ -163,11 +165,11 @@ async function sol(nav) {
   verifier('le regard est posé sur le relief, à la vraie altitude', await attendre(page, () => { const { u, vue } = window.__univers; return Math.abs(vue.altitude - Math.max(u.niveauEau(vue.lieu), u.altitude(vue.lieu))) < 0.1 && u.altitude(vue.lieu) > 1000; }), `${await A(() => Math.round(window.__univers.vue.altitude))} m`);
   verifier('le sol arrive à la taille des pas', await page.waitForFunction(() => window.__univers.dessin.terrain.visibles.some((x) => x.n.l === 18), null, { timeout: 60000 }).then(() => true, () => false));
   await page.screenshot({ path: path.join(dossier, 'univers-sol.png') });
-  await page.keyboard.press('a');
+  await page.keyboard.press('q');
   verifier('la touche A : le monde devient traits', await attendre(page, () => window.__univers.vue.axiome === 1));
   await page.screenshot({ path: path.join(dossier, 'univers-sol-axiome.png') });
-  await page.keyboard.press('a');
-  await page.keyboard.press('Space');
+  await page.keyboard.press('q');
+  await page.keyboard.press('p');
   // Au ras du sol, le regard reste libre ; le Marcheur, lui, n'a jamais bougé.
   const ras = await lieu();
   await page.mouse.move(400, 420);
@@ -185,7 +187,79 @@ async function sol(nav) {
   await page.mouse.click(...lui);
   verifier('un clic : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
   await page.screenshot({ path: path.join(dossier, 'univers-saut.png') });
-  verifier('il retombe et les flèches s’effacent', await attendre(page, () => window.__univers.saut.y === 0 && document.getElementById('noms').textContent === ''));
+  verifier('il retombe et les flèches s’effacent', await attendre(page, () => window.__univers.marcheur.auSol && document.getElementById('noms').textContent === ''));
+}
+
+/** Le Marcheur dans le Sahara, à dix heures : pas un arbre, donc des images rapides. */
+async function auDesert(page) {
+  await page.evaluate(() => {
+    const { u, vue, marcheur } = window.__univers;
+    vue.foyer = 'terre'; vue.D = 7; vue.lieu = { latitude: 0.4, longitude: 0.17 };
+    marcheur.poser(vue.lieu);
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.waitForFunction(() => { const { dessin } = window.__univers; const t = dessin.terrain; return dessin.marcheurVu && t.mesure.manque === 0 && t.partis.size === 0 && t.visibles.some((x) => x.n.l === 18); }, null, { timeout: 40000 });
+}
+
+/** Il marche, court, saute au clavier et à la souris ; le regard ne le suit que si on est allé le retrouver. */
+async function marche(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await auDesert(page);
+  const chemin = (a, b) => angle(a, b) * 6.371e6;
+  const lui = () => A(() => { const l = window.__univers.marcheur.lieu; return [l.latitude, l.longitude]; });
+  const regard = () => A(() => { const l = window.__univers.vue.lieu; return [l.latitude, l.longitude]; });
+  const etat = (e) => page.waitForFunction((x) => window.__univers.marcheur.etat === x, e, { timeout: 30000 }).then(() => true, () => false);
+  await page.keyboard.press('p');
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => !window.__univers.vue.route, null, { timeout: 20000 });
+  const [a, va] = [await lui(), await regard()];
+  await page.keyboard.down('KeyD');
+  verifier('D : il marche', await etat('marche'));
+  await page.keyboard.down('Shift');
+  verifier('avec Maj : il court', await etat('course'));
+  await page.screenshot({ path: path.join(dossier, 'univers-course.png') });
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('Shift');
+  verifier('on lâche : il s’arrête', await etat('debout'));
+  const [b, vb] = [await lui(), await regard()];
+  verifier('il a avancé vers la droite de l’image', b[1] > a[1] && chemin(a, b) > 0.5, `${chemin(a, b).toFixed(1)} m`);
+  verifier('on est allé le retrouver : le regard l’accompagne', Math.abs(chemin(va, vb) - chemin(a, b)) < 0.05);
+  await page.keyboard.press('Space');
+  verifier('Espace, près de lui : il saute, le temps ne s’arrête pas', await etat('air') && !(await A(() => window.__univers.etat().pause)));
+  await etat('debout');
+  // On repart explorer : il ne nous retient plus.
+  await page.mouse.move(120, 350);
+  await page.mouse.down();
+  await page.mouse.move(150, 345, { steps: 3 });
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  const vc = await regard();
+  const m = await A(() => { const w = window.__univers.dessin.marcheurVu; return [w.x, w.y]; });
+  await page.mouse.move(...m);
+  await page.mouse.down();
+  await page.mouse.move(m[0] - 100, m[1], { steps: 4 });
+  verifier('pris par la main et mené vers la gauche, il y va', await page.waitForFunction((x) => window.__univers.marcheur.lieu.longitude < x - 5e-8, b[1], { timeout: 30000 }).then(() => true, () => false));
+  await page.mouse.up();
+  verifier('le regard, lui, n’a pas bougé', chemin(vc, await regard()) < 0.01);
+}
+
+/** Au doigt : on le prend par la main, un second doigt le fait sauter. */
+async function doigt(nav) {
+  const page = await ouvrir(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const cdp = await page.context().newCDPSession(page);
+  const doigts = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  await auDesert(page);
+  const [x, y] = await page.evaluate(() => { const m = window.__univers.dessin.marcheurVu; return [m.x, m.y]; });
+  const lon = await page.evaluate(() => window.__univers.marcheur.lieu.longitude);
+  await doigts('touchStart', [[x, y]]);
+  for (let i = 1; i <= 6; i++) await doigts('touchMove', [[x + 18 * i, y]]);
+  verifier('iPhone : le doigt le prend et le mène vers la droite', await attendre(page, (l) => window.__univers.marcheur.lieu.longitude > l + 5e-8 && window.__univers.marcheur.etat === 'marche', lon));
+  await doigts('touchStart', [[x + 108, y], [80, 300]]);
+  verifier('iPhone : un second doigt le fait sauter', await attendre(page, () => window.__univers.marcheur.etat === 'air'));
+  await page.screenshot({ path: path.join(dossier, 'univers-iphone-marche.png') });
+  await doigts('touchEnd', []);
+  verifier('iPhone : on lève les doigts, il s’arrête', await attendre(page, () => window.__univers.marcheur.etat === 'debout'));
 }
 
 async function telephone(nav) {
@@ -239,7 +313,7 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

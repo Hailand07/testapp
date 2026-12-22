@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
 import { Pliage } from '../style/pliage';
 import type { V3 } from './astres';
-import { dureeVie, forme, hauteurArbre, TAILLE, type Reglage, type Vert } from './plantes';
+import { dureeVie, forme, hauteurArbre, taille, TAILLE, type Reglage, type Vert } from './plantes';
 import { direction, PAS, R0 } from './relief';
 import type { Univers } from './univers';
 
@@ -69,6 +69,8 @@ const SOMMET = /* glsl */ `
       vec2 b = vec2(dot(oeil - pied, est), dot(oeil - pied, sud));
       float k = clamp(dot(a, b) / max(dot(b, b), 1e-3), 0.0, 1.0);
       float s = mix(1.0, smoothstep(L + 0.6, L + 1.4, length(a - b * k)), ecarte);
+      // Ce qui est derrière lui ne le cache pas : ces arbres-là restent (repris dans troncs()).
+      s = max(s, smoothstep(0.0, 1.5, -dot(a, b) / max(length(b), 1e-3)));
       // Et rien ne se colle à l'œil.
       s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte);
       H *= s; L *= s;
@@ -244,6 +246,7 @@ export class Verdure {
 
   maj(dt: number, u: Univers, s: Scene): void {
     this.temps += dt;
+    this.regard = s;
     const { D, cible } = s;
     this.objet.visible = D < D_ARBRES && !!u.pluies && !!u.relief;
     if (!this.objet.visible) return;
@@ -277,6 +280,36 @@ export class Verdure {
     this.placer([...this.complets, this.souples], this.centre, s);
     this.placer([this.herbes], this.centreH, s);
     this.herbes.objet.visible = this.herbes.n > 0 && D < D_HERBE;
+  }
+
+  private proches: Plante[] = [];
+  private regard: Pick<Scene, 'oeil' | 'cible' | 'D'> | null = null;
+  /** Les troncs à moins de six mètres d'un lieu, tels qu'on les voit : vers l'est, vers le nord, rayon (m). Un arbre qui s'est écarté du regard ne gêne pas. */
+  troncs(l: { latitude: number; longitude: number }, ans: number): { e: number; n: number; r: number }[] {
+    const s = this.regard;
+    if (!s || !this.objet.visible) return [];
+    const d = direction(l.latitude, l.longitude);
+    const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
+    const local = (x: number, y: number, z: number): [number, number] => [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
+    const w = Math.min(1, Math.max(0, (160 - s.D) / 60));
+    const lisse = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const r: { e: number; n: number; r: number }[] = [];
+    for (const p of this.proches) {
+      const R = Math.hypot(p.x, p.y, p.z);
+      const [e, n] = local(p.x - d[0] * R, p.y - d[1] * R, p.z - d[2] * R);
+      if (e * e + n * n > 36) continue;
+      const t = p.vie > 0 ? taille(ans, p.phase, p.vie) : 0.86;
+      const L = p.l * (t + (Math.sqrt(t) - t) * 0.5);
+      const a = local(p.x - s.cible[0], p.y - s.cible[1], p.z - s.cible[2]);
+      const b = local(s.oeil[0] - s.cible[0], s.oeil[1] - s.cible[1], s.oeil[2] - s.cible[2]);
+      const [ab, lb] = [a[0] * b[0] + a[1] * b[1], Math.hypot(...b) || 1e-3];
+      const k = Math.min(1, Math.max(0, ab / lb / lb));
+      let vu = 1 + (lisse(L + 0.6, L + 1.4, Math.hypot(a[0] - b[0] * k, a[1] - b[1] * k)) - 1) * w;
+      vu = Math.max(vu, lisse(0, 1.5, -ab / lb));
+      if (vu * t < 0.15) continue;
+      r.push({ e, n, r: 0.023 * p.h * t * vu });
+    }
+    return r;
   }
 
   private placer(l: Peuple[], c: V3, { cible, axes: [X, Y, Z], echelle: e }: Scene): void {
@@ -358,6 +391,7 @@ export class Verdure {
       }
     }
     this.centre.splice(0, 3, ...c);
+    this.proches = pres.flat();
     pres.forEach((l, i) => this.complets[i].remplir(l, c));
     this.souples.remplir(reste, c);
   }

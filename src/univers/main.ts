@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ASTRES, DEG, JOUR } from './astres';
 import { Dessin } from './dessin';
 import { brancherGestes } from './gestes';
+import { Facettes, IMMOBILE, Marche, milieuDe, tient, type Ordre } from './marche';
 import { altitudesClimat, cleClimat, Meteo } from './meteo';
 import { nombre, Oeil } from './oeil';
 import { texteDebit, texteDistance, texteTemps, Univers } from './univers';
@@ -70,8 +71,20 @@ function passer(dt: number): number {
 }
 let temps = 0;
 /** Le Marcheur vit sa vie à sa place ; le regard, lui, va où il veut. */
-const marcheur = { lieu: { ...vue.lieu } };
-const saut = { y: 0, vy: 0, pousse: false };
+const marcheur = new Marche({ ...vue.lieu });
+const facettes = new Facettes(dessin.terrain.relief);
+/** Le regard l'accompagne seulement si on est allé le retrouver, et jusqu'à ce qu'on reparte explorer. */
+let accompagne = false;
+let veutSauter = false;
+/** Où le doigt le mène, dans l'image. */
+let main: { x: number; y: number } | null = null;
+let versionSol = -1;
+let chutes = 0;
+/** Assez près pour le mener, et il est dans l'image. */
+const aPortee = (): boolean => {
+  const m = dessin.marcheurVu;
+  return vue.foyer === 'terre' && vue.D < 400 && !!m && m.x > -40 && m.x < innerWidth + 40 && m.y > -40 && m.y < innerHeight + 40;
+};
 
 // --- La parole : un sous-titre, jamais une carte ---
 const sous = $('sous');
@@ -91,10 +104,11 @@ const APPRENDRE: [string, string, string][] = [
   ['echelle', 'Plonge.', doigt ? 'Pince l’écran pour changer d’échelle, du système solaire au sol.' : 'Molette : change d’échelle, du système solaire au sol.'],
   ['glisser', 'Explore.', doigt ? 'Glisse le doigt : le sol suit. Pince là où tu veux descendre.' : 'Glisse : le sol suit la souris. La molette descend là où elle pointe, le bouton droit fait tourner la vue.'],
   ['marcheur', 'Le Marcheur t’attend.', doigt ? 'Touche « Retrouver le Marcheur », en haut à droite, quand tu veux revenir à lui.' : 'Touche M : retrouver le Marcheur, là où tu l’as laissé.'],
+  ['marcher', 'Mène-le.', doigt ? 'Pose le doigt sur le Marcheur et glisse : il va de ce côté, il court si tu vas plus loin. Un second doigt : il saute.' : 'Z Q S D : il marche. Avec Maj, il court. Espace : il saute. Ou prends-le avec la souris et mène-le.'],
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
   ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
   ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
-  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres. Espace pour l’arrêter.'],
+  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres. P pour l’arrêter.'],
 ];
 const appris = new Set<string>();
 let prochainConseil = 2;
@@ -123,13 +137,13 @@ function retrouver(ici = false): void {
   if (u.terreAbsorbee) return;
   if (ici) {
     if (vue.foyer !== 'terre' || vue.D >= D_GLOBE) return dire('Où le poser ?', 'Va d’abord sur la Terre, là où tu veux le voir.');
-    if (!dessin.tient(u, vue.lieu)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
-    marcheur.lieu = { ...vue.lieu };
-    saut.y = saut.vy = 0;
+    if (!tient(u, vue.lieu)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
+    marcheur.poser(vue.lieu);
   }
   choisi = null;
+  accompagne = true;
   vue.voler(marcheur.lieu, ici ? Math.min(vue.D, 7) : 7, u);
-  if (!ici && !dessin.tient(u, marcheur.lieu)) dire('Il n’est plus là.', 'L’eau a couvert l’endroit où il se tenait. Fais-le venir ailleurs.');
+  if (!ici && !tient(u, marcheur.lieu)) dire('Il flotte.', 'L’eau est montée là où il se tenait. Mène-le vers la terre, ou fais-le venir ailleurs.');
 }
 function astreSous(x: number, y: number): string | null {
   if (auSol()) return null;
@@ -166,17 +180,63 @@ function direLieu(l: { latitude: number; longitude: number }): void {
 }
 
 function sauter(): void {
-  if (!dessin.tient(u, marcheur.lieu)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
-  if (saut.y > 0) return;
-  saut.vy = u.registre.valeur('v0');
-  saut.y = 1e-6;
+  if (marcheur.auSol && !pause) veutSauter = true;
 }
 
-brancherGestes(toile, {
+/** Ce qu'on demande au Marcheur : le doigt ou les touches parlent dans l'image, lui comprend est et nord. */
+function ordre(): Ordre {
+  let [x, y, courir] = [0, 0, false];
+  const t = touches.direction();
+  const m = dessin.marcheurVu;
+  if (t) {
+    if (!aPortee()) {
+      if (vue.foyer === 'terre' && temps > finSous) dire('Le Marcheur est loin.', 'Touche M pour le retrouver, puis mène-le.');
+      return IMMOBILE;
+    }
+    const l = Math.hypot(t.x, t.y);
+    [x, y, courir] = [t.x / l, t.y / l, t.courir];
+  } else if (main && m) {
+    // Le sol est vu de biais : un petit écart vers le haut de l'image est un grand pas vers le fond.
+    const biais = Math.max(0.35, vue.camera[1] / Math.hypot(...vue.camera));
+    const [dx, dy] = [main.x - m.x, (m.y - main.y) / biais];
+    const l = Math.hypot(dx, dy);
+    if (l > 24) [x, y, courir] = [(dx / l) * Math.min(1, l / 80), (dy / l) * Math.min(1, l / 80), l > 170];
+  }
+  const sauter = veutSauter;
+  veutSauter = false;
+  if (x || y) appris.add('marcher');
+  const [c, s] = [Math.cos(vue.azimut), Math.sin(vue.azimut)];
+  return { est: x * c - y * s, nord: x * s + y * c, courir, sauter };
+}
+
+/** Il vit au temps du corps, pas à celui des astres. */
+function marcher(dt: number): void {
+  if (u.terreAbsorbee || !dessin.terrain.pret) return;
+  const o = ordre();
+  const calmeLa = marcheur.etat === 'debout' && !o.est && !o.nord && !o.sauter;
+  if (pause || (calmeLa && (vue.foyer !== 'terre' || vue.D > 2000))) return;
+  // Le relief vient de s'affiner sous lui : il se repose dessus, il n'en tombe pas.
+  const v = dessin.terrain.relief.version;
+  if (v !== versionSol && marcheur.auSol) marcheur.y = NaN;
+  versionSol = v;
+  const avant = marcheur.lieu;
+  marcheur.avancer(dt, o, milieuDe(u, facettes, avant, (l) => dessin.verdure.troncs(l, u.systeme.maintenant / (365.25 * JOUR))));
+  if (accompagne) vue.porter(avant, marcheur.lieu);
+  une('marche:eau', marcheur.devantEau, 'Trop profond.', 'Il entre dans l’eau jusqu’à la taille, pas plus loin : il ne sait pas encore nager.');
+  une('marche:glisse', marcheur.etat === 'glisse', 'Il glisse.', 'Ce qui l’entraîne dépasse ce que le frottement f peut donner.');
+  une('marche:chute', marcheur.chute.numero !== chutes && marcheur.chute.hauteur > 3, 'Une chute.', `${marcheur.chute.hauteur.toFixed(0)} m de haut : il a touché le sol à ${marcheur.chute.vitesse.toFixed(0)} m/s.`);
+  chutes = marcheur.chute.numero;
+  une('marche:nage', marcheur.etat === 'nage', 'Il flotte.', 'La poussée de l’eau porte son poids : le sol ne le touche plus.');
+}
+
+const touches = brancherGestes(toile, {
   toucher(x, y) {
     if (oeil.sujet) return this.fermer();
     if (surMarcheur(x, y)) {
-      if (vue.D < 400) return sauter();
+      if (vue.D < 400) {
+        if (!tient(u, marcheur.lieu)) return dire('Il flotte.', 'Sans sol sous les pieds, on ne saute pas.');
+        return sauter();
+      }
       return dire('Le Marcheur.', doigt ? 'Il t’attend ici. Touche deux fois pour le rejoindre.' : 'Il t’attend ici. Double-clic pour le rejoindre.');
     }
     // Toucher dit ce qu'il y a là, sans jamais déplacer le regard.
@@ -217,7 +277,10 @@ brancherGestes(toile, {
     sous.classList.remove('la');
   },
   glisser(dx, dy, x, y) {
-    if (vue.trainer(u, ...versEcran(x - dx, y - dy), ...versEcran(x, y), innerWidth / innerHeight)) appris.add('glisser');
+    if (vue.trainer(u, ...versEcran(x - dx, y - dy), ...versEcran(x, y), innerWidth / innerHeight)) {
+      appris.add('glisser');
+      accompagne = false;
+    }
     else vue.tourner(dx, dy);
   },
   saisir: (x, y) => vue.saisir(u, ...versEcran(x, y), innerWidth / innerHeight),
@@ -225,6 +288,13 @@ brancherGestes(toile, {
     if (!calme) vue.lancer((vx / innerWidth) * 2, (-vy / innerHeight) * 2, innerWidth / innerHeight, tourne ? false : undefined);
   },
   marcheur: (ici) => retrouver(ici),
+  prendre: (x, y) => aPortee() && !oeil.sujet && surMarcheur(x, y),
+  mener: (ou) => { main = ou; },
+  sauter,
+  espace() {
+    if (pause || !aPortee()) this.pause();
+    else sauter();
+  },
   orbite: (dx, dy) => vue.tourner(dx, dy),
   echelle(k, x, y) {
     appris.add('echelle');
@@ -268,12 +338,12 @@ function presenter(id: string): void {
 
 // --- Ce qui arrive : dit une fois, quand ça arrive ---
 const dits = new Set<string>();
+function une(cle: string, si: boolean, titre: string, texte: string): void {
+  if (!si || dits.has(cle)) return;
+  dits.add(cle);
+  dire(titre, texte, 7);
+}
 function surveiller(): void {
-  const une = (cle: string, si: boolean, titre: string, texte: string) => {
-    if (!si || dits.has(cle)) return;
-    dits.add(cle);
-    dire(titre, texte, 7);
-  };
   for (const c of u.systeme.corps) une(`fin:${c.id}`, !!c.absorbe, `${nomDe(c.id)} n’existe plus.`, `Sa matière a rejoint ${nomDe(c.absorbe ?? '')}.`);
   if (!jumeau || u.terreAbsorbee) return;
   une('libre', !u.systeme.orbite('terre').liee, 'La Terre s’échappe.', 'Le Soleil ne l’attire plus assez pour la retenir.');
@@ -371,21 +441,14 @@ function avancer(dt: number): void {
     u.avancer(t, ciel);
     jumeau?.avancer(t, ciel);
   }
-  // Le saut se vit au temps du corps, pas à celui des astres.
-  saut.pousse = false;
-  if (saut.y > 0 && !pause) {
-    const g = u.g;
-    saut.y += saut.vy * dt - (g * dt * dt) / 2;
-    saut.vy -= g * dt;
-    if (saut.y <= 0) saut.y = saut.vy = 0;
-  }
+  marcher(dt);
   vue.placer(dt, u);
   suivreClimat();
   surveiller();
 }
 
 function dessiner(dt: number): void {
-  dessin.dessiner(dt, u, vue, { jumeau, choisi, saut, marcheur: marcheur.lieu, temps, allure: pause ? 0 : allureDuTemps() });
+  dessin.dessiner(dt, u, vue, { jumeau, choisi, marcheur, temps, allure: pause ? 0 : allureDuTemps() });
   document.body.classList.toggle('jour', dessin.jour);
   ecrireNoms();
   ecrireTemps(allureDuTemps());
@@ -396,7 +459,7 @@ function dessiner(dt: number): void {
   $('retour').hidden = vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee || !!vu;
   if (temps > finSous) sous.classList.remove('la');
   if (temps > prochainConseil && temps > finSous && !oeil.sujet) {
-    const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || vue.explore) && (cle !== 'marcheur' || (vue.explore && arc(vue.lieu, marcheur.lieu) > 1e-3)));
+    const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || vue.explore) && (cle !== 'marcher' || aPortee()) && (cle !== 'marcheur' || (vue.explore && arc(vue.lieu, marcheur.lieu) > 1e-3)));
     if (c) dire(c[1], c[2], 6);
     prochainConseil = temps + 13;
   }
@@ -415,4 +478,4 @@ dessin.rendu.setAnimationLoop((t: number) => {
 declare global {
   interface Window { __univers: unknown }
 }
-window.__univers = { u, vue, dessin, oeil, saut, marcheur, etat: () => ({ choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer };
+window.__univers = { u, vue, dessin, oeil, marcheur, etat: () => ({ accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer };

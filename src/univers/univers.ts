@@ -9,6 +9,7 @@ import { agitation, couvert, type Air, type Cyclone, cyclones, depuis, humeur, s
 import { COUVERT, lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Pluies } from './pluie';
 import { boisees, nommer, vertA, type Reglage, type Vert } from './plantes';
 import { direction, type Relief } from './relief';
+import { allureMarche, vitesseCourant } from './marche';
 
 /** Un point de la Terre (radians). */
 export interface Lieu {
@@ -104,6 +105,17 @@ export class Univers {
   niveauEau(l: Lieu): number {
     if (!this.eaux || !this.flots) return this.mer;
     return Math.max(this.nappe(l), this.eaux.riviereA(direction(l.latitude, l.longitude), this.flots, this.moment(l)));
+  }
+  /** Le courant de la rivière ici, vers l'est et vers le nord (m/s) ; nul hors de son lit. */
+  courant(l: Lieu): [number, number] {
+    if (!this.eaux || !this.flots) return [0, 0];
+    const r = this.eaux.rive(direction(l.latitude, l.longitude), this.flots, this.moment(l));
+    if (!r.dedans || r.surface <= this.nappe(l)) return [0, 0];
+    const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
+    const [x, y, z] = r.sens;
+    const [e, n] = [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
+    const v = vitesseCourant(r.debit) / (Math.hypot(e, n) || 1);
+    return [e * v, n * v];
   }
   /** La mer, ou le lac dont ce lieu dépend. */
   private nappe(l: Lieu): number {
@@ -251,6 +263,13 @@ export class Univers {
     return { T: Float64Array.from(this.climat.T), S, albedo: Math.round(this.renvoi * 100) / 100, serre: v('tau'), sigma: v('sigma'), eps: this.inclinaison, gamma: v('gamma'), mer: this.mer, jour: v('jour'), R: v('R'), g: this.g, vapeur: v('vapeur'), alt };
   }
 
+  /** Pente du terrain ici, prise sur dix mètres (rad). */
+  pente(l: Lieu): number {
+    const d = 5 / this.systeme.de('terre').rayon;
+    const h = (n: number, e: number) => this.altitude({ latitude: l.latitude + n * d, longitude: l.longitude + (e * d) / Math.max(0.01, Math.cos(l.latitude)) });
+    return Math.atan(Math.hypot(h(1, 0) - h(-1, 0), h(0, 1) - h(0, -1)) / 10);
+  }
+
   /** Température moyenne du moment en un lieu : celle de sa latitude, moins ce que l'altitude enlève (K). */
   temperatureIci(l: Lieu): number {
     return Math.max(3, this.climat.a(l.latitude) - (this.registre.valeur('gamma') * Math.max(0, this.altitude(l) - this.mer)) / 1000);
@@ -389,6 +408,9 @@ export class Univers {
       jourSolaire: Number.isFinite(js) ? `${fr(js / 3600, 1)} h` : 'jamais : un midi sans fin',
       dureeJour: `${fr((demiJour(l.latitude, this.declinaison) / Math.PI) * (js / 3600), 1)} h de lumière`,
       g: `${fr(this.g, 2)} m/s²`,
+      allure: this.g > 4 * 9.81 ? 'cloué au sol' : `${fr(allureMarche(this.g) * 3.6, 1)} km/h`,
+      penteTenue: `${fr(Math.atan(this.registre.valeur(h < eau && this.climat.a(l.latitude) < T_GLACE ? 'muGlace' : 'mu')) / DEG)}°`,
+      penteIci: `${fr(this.pente(l) / DEG)}°`,
       hauteurSaut: `${fr(((v0 * v0) / (2 * this.g)) * 100)} cm`,
       temperature: Math.abs(vers - moy) > 4 ? `${celsius(moy)}, en route vers ${celsius(vers)}` : celsius(moy),
       altitudeIci: alt < 0 ? `sous ${fr(-alt)} m d’eau` : `${fr(alt)} m`,

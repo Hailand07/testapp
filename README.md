@@ -29,9 +29,10 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Phase 2, étape 1 (validée le 2026-12-22) — Le globe et le vrai relief : la Terre pliée en facettes, avec ses vraies montagnes et ses fonds marins, de l'espace jusqu'aux pieds du Marcheur ; deux regards (habillé, Axiome) ; niveau de la mer et refroidissement par l'altitude modifiables.
 - ✅ Phase 2, étape 2 (validée le 2026-12-22) — L'eau et le climat : la pluie sort des lois (air qui monte et retombe, vents tournés par la rotation, vapeur, montagnes, mousson), donc les déserts aussi ; les rivières suivent la pente du vrai relief, creusent leur vallée, remplissent les lacs ou s'assèchent. En Axiome, vents et pluie en traits ; au sol, il pleut ou il neige. Changer une loi recalcule tout en une à deux secondes. Modèle simplifié : pas de courants marins ; l'Amazone y coule trop peu, le Nil et le Murray trop fort.
 - ✅ Phase 2, étape 3 (validée le 2026-12-22) — L'herbe et les arbres : une plante est faite de lumière et d'eau ; l'arbre tient là où il gagne de quoi payer son bois et boire, sinon l'herbe garde la place. Forêts, savanes, prairies, toundra et limite des arbres en montagne sortent de là, sans être dessinées. Le temps va jusqu'à un an par seconde : on voit une graine devenir arbre. Modèle simplifié : pas de sols différents, ni feu, ni animaux, ni champs.
-- 🔨 Phase 2, étape 4 — Le ciel et la mer bougent (à valider) : le vent change d'heure en heure et soulève les vagues (hauteur, longueur et rythme calculés) ; tempêtes et cyclones naissent sur la mer chaude ; les nuages viennent du calcul de la pluie et renvoient la lumière ; les rivières montent et s'élargissent selon les saisons. Modèle simplifié : le temps qu'il fait est tiré d'un hasard fixé d'avance, réglé par les vents, la pluie et la chaleur calculés ; ce n'est pas une prévision.
+- ✅ Phase 2, étape 4 (validée le 2026-12-22) — Le ciel et la mer bougent : le vent change d'heure en heure et soulève les vagues (hauteur, longueur et rythme calculés) ; tempêtes et cyclones naissent sur la mer chaude ; les nuages viennent du calcul de la pluie et renvoient la lumière ; les rivières montent et s'élargissent selon les saisons. Modèle simplifié : le temps qu'il fait est tiré d'un hasard fixé d'avance, réglé par les vents, la pluie et la chaleur calculés ; ce n'est pas une prévision.
 - ✅ Exploration libre : la vue ne dépend plus du Marcheur. On zoome là où pointe la souris (ou les doigts), on fait glisser ou on lance le sol, jusqu'au ras du sol et par-dessus les pôles. Le Marcheur reste à sa place ; on le retrouve seulement si on le demande.
-- Suite : le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+- 🔨 Phase 2, étape 5 — Le Marcheur marche (à valider) : il marche, court et saute sur les facettes mêmes qu'on voit. À chaque instant on additionne ses forces (poids, réaction du sol, frottement, vent, eau, tronc) et le reste en découle : il glisse quand tan θ dépasse l'adhérence, tombe d'une falaise, patine sur la glace, est emporté par un cyclone, flotte si l'eau monte. Son allure vient de la pesanteur. Il s'arrête devant une eau plus haute que la taille. La vue ne l'accompagne que si on est allé le retrouver, et jusqu'à ce qu'on reparte explorer. Simplifié : il ne se blesse pas, ne se fatigue pas et ne sait pas nager (il barbote).
+- Suite : l'érosion et les courants marins, l'œil des lois sur le sol, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -45,7 +46,9 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | L'œil des lois | appui long | clic droit | Entrée |
 | Régler le temps | tourner deux doigts | Maj + molette | , et . |
 | Changer de regard (habillé ↔ traits) | glisser deux doigts de haut en bas | Alt + molette | A |
-| Arrêter le temps | | | Espace |
+| Mener le Marcheur (plus loin = plus vite) | doigt posé sur lui, puis glisser | bouton gauche sur lui, puis glisser | Z Q S D ; Maj pour courir |
+| Le faire sauter | le toucher ; ou un second doigt pendant qu'on le mène | clic sur lui | Espace, près de lui |
+| Arrêter le temps | | | P (ou Espace, loin du Marcheur) |
 | Changer une loi | glisser un nombre souligné ; deux touchers : valeur réelle | idem | flèches ; Début : valeur réelle |
 
 Données : orbites du JPL (J2000), altitudes et fonds marins ETOPO 2022 (NOAA NCEI, doi:10.25921/fd45-gt74, domaine public CC0 ; préparés par `outils/eaux.py` puis `outils/relief.py` dans `public/relief/`, 12 Mo dont seuls les carreaux regardés sont chargés), étoiles Hipparcos (via `d3-celestial`, licence BSD ; `scripts/donnees-univers.mjs`).

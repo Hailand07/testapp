@@ -2,7 +2,8 @@
  * Les gestes d'AXIOME : aucun bouton, les mêmes partout (VISION.md §8).
  * Toucher, double toucher, appui long, glisser (déplace le sol, ou tourne autour) ; à deux doigts : pincer (échelle, là où sont les doigts), tourner (temps), glisser de haut en bas (regard) ou de côté (tourner autour).
  * À la souris : clic, double-clic, clic droit ou appui long, glisser, glisser avec le bouton droit (tourner autour), molette (échelle, là où est la souris), Maj + molette (temps), Alt + molette (regard).
- * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), M (retrouver le Marcheur ; avec Maj, le faire venir ici), Entrée (œil des lois), Échap.
+ * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), P (pause), A (regard Axiome), M (retrouver le Marcheur ; avec Maj, le faire venir ici), Entrée (œil des lois), Échap.
+ * Le Marcheur : on pose le doigt (ou la souris) sur lui et on glisse, il va de ce côté, plus loin = plus vite ; un second doigt le fait sauter. Au clavier : Z Q S D (avec Maj, il court), Espace (il saute ; loin de lui, le temps s'arrête).
  */
 export interface Reactions {
   toucher(x: number, y: number): void;
@@ -15,6 +16,11 @@ export interface Reactions {
   lancer(vx: number, vy: number, tourne: boolean): void;
   /** Aller au Marcheur ; ou le faire venir ici. */
   marcheur(ici: boolean): void;
+  /** Prendre le Marcheur par la main : vrai si le geste part de lui. Puis le mener vers ce point ; null : on le lâche. */
+  prendre(x: number, y: number): boolean;
+  mener(ou: { x: number; y: number } | null): void;
+  sauter(): void;
+  espace(): void;
   /** Tourner autour de ce qu'on regarde, à toute hauteur. */
   orbite(dx: number, dy: number): void;
   /** k > 1 : on s'éloigne. Autour du point (x, y). */
@@ -34,7 +40,15 @@ const BOUGE = 9;
 const DOUBLE = 300;
 const LONG = 520;
 
-export function brancherGestes(zone: HTMLElement, r: Reactions): void {
+/** Ce que demandent les touches Z Q S D, dans l'image : vers la droite, vers le fond ; null si aucune n'est tenue. */
+export interface Touches { direction(): { x: number; y: number; courir: boolean } | null }
+
+export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
+  let mene: number | null = null;
+  const lacherMain = () => {
+    mene = null;
+    r.mener(null);
+  };
   const doigts = new Map<number, { x: number; y: number }>();
   let depart = { x: 0, y: 0 };
   let bouge = false;
@@ -77,6 +91,8 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       return;
     }
     try { zone.setPointerCapture(e.pointerId); } catch { /* doigt déjà levé */ }
+    // On mène déjà le Marcheur d'un doigt : l'autre le fait sauter.
+    if (mene !== null) return r.sauter();
     if (doigts.size >= 2) return;
     doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     clearTimeout(long);
@@ -143,9 +159,11 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     if (!bouge && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > BOUGE) {
       bouge = true;
       clearTimeout(long);
-      r.saisir(e.clientX - dx, e.clientY - dy);
+      if (r.prendre(depart.x, depart.y)) mene = e.pointerId;
+      else r.saisir(e.clientX - dx, e.clientY - dy);
     }
     if (!bouge) return;
+    if (mene !== null) return r.mener({ x: e.clientX, y: e.clientY });
     suivre(e);
     r.glisser(dx, dy, e.clientX, e.clientY);
   });
@@ -154,6 +172,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     if (!doigts.delete(e.pointerId)) return;
     clearTimeout(long);
     paire = null;
+    if (mene === e.pointerId) return lacherMain();
     if (bouge && !annule && !deuxDoigts && !faitLong) lacher(false);
     if (annule || doigts.size > 0 || bouge || faitLong || deuxDoigts) return;
     const [x, y] = [e.clientX, e.clientY];
@@ -187,10 +206,22 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     else r.echelle(Math.exp(pas * 0.0032), e.clientX, e.clientY);
   }, { passive: false });
 
+  // Les places des touches, pas leurs lettres : Z Q S D en français, W A S D en anglais.
+  const COTES: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
+  const tenues = new Set<string>();
+  let vite = false;
+  addEventListener('keyup', (e) => { tenues.delete(e.code); vite = e.shiftKey; });
+  addEventListener('blur', () => { tenues.clear(); if (mene !== null) lacherMain(); });
+
   addEventListener('keydown', (e) => {
+    vite = e.shiftKey;
     if ((e.target as HTMLElement).closest?.('[role=slider], button')) {
       if (e.key === 'Escape') r.fermer();
       return;
+    }
+    if (COTES[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      tenues.add(e.code);
+      return e.preventDefault();
     }
     const [cx, cy] = [innerWidth / 2, innerHeight / 2];
     const aller = (dx: number, dy: number) => {
@@ -201,11 +232,18 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => aller(40, 0), ArrowRight: () => aller(-40, 0), ArrowUp: () => aller(0, 40), ArrowDown: () => aller(0, -40),
       '+': () => r.echelle(0.7, cx, cy), '=': () => r.echelle(0.7, cx, cy), '-': () => r.echelle(1.43, cx, cy), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
-      ' ': r.pause, a: r.basculer, A: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), Enter: r.oeil, Escape: r.fermer,
+      ' ': r.espace, p: r.pause, P: r.pause, a: r.basculer, A: r.basculer, q: r.basculer, Q: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];
     if (!f || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     f.call(r);
   });
+  return {
+    direction() {
+      let [x, y] = [0, 0];
+      for (const c of tenues) [x, y] = [x + COTES[c][0], y + COTES[c][1]];
+      return x || y ? { x, y, courir: vite } : null;
+    },
+  };
 }

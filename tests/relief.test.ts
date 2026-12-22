@@ -119,7 +119,7 @@ describe('les lois et le relief', () => {
   });
   it('le niveau de la mer change l’altitude, la terre ferme et la chaleur ici, pas l’orbite', () => {
     const t = u.registre.touchees(['mer']);
-    expect([...t].sort()).toEqual(['altitudeIci', 'couvertTerre', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'ici', 'nuagesIci', 'plantesIci', 'pluieIci', 'pousseIci', 'riviere', 'vaguesIci']);
+    expect([...t].sort()).toEqual(['altitudeIci', 'couvertTerre', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'ici', 'nuagesIci', 'penteTenue', 'plantesIci', 'pluieIci', 'pousseIci', 'riviere', 'vaguesIci']);
     const dit = (l: { latitude: number; longitude: number }) => u.consequences(l, null).find((c) => c.id === 'altitudeIci')!.texte;
     expect(dit(everest)).toMatch(/^\S.* m$/);
     expect(dit({ latitude: 0.5, longitude: -0.8 })).toMatch(/^sous /);

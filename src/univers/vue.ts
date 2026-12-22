@@ -239,6 +239,17 @@ export class Vue {
     this.route = { de: { ...this.lieu }, vers: { ...l }, t: 0, duree, penche: this.penche, d0: this.D, d1: Math.max(D_MIN, D), haut };
   }
 
+  /** Le regard accompagne quelqu'un qui bouge : il fait le même chemin que lui, sans se centrer ni changer d'angle. */
+  porter(de: Lieu, vers: Lieu): void {
+    if (this.route) {
+      this.route.vers = { ...vers };
+      return;
+    }
+    if (!this.explore || arc(de, vers) < 1e-13) return;
+    this.ancre = null;
+    this.deplacer(this.lieu, this.azimut, tourner(this.lieu, de, vers));
+  }
+
   /** Remet le nord en haut, sans à-coup. */
   private redresser(dt: number): void {
     this.azimut = Math.atan2(Math.sin(this.azimut), Math.cos(this.azimut)) * Math.exp(-dt * 3);

@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { ambiance } from '../monde/ambiance';
+import type { EtatMarcheur } from '../marcheur/controleur';
 import { attitude, CORPS, melanger, REPOS, SEGMENTS, squelette } from '../marcheur/pose';
 import { couleurDesTraits, majResolution } from '../rendu/vectoriel';
 import { FlechesCorps, type ForceAffichee } from '../visualisation/flechesCorps';
 import { TraitsVivants } from '../visualisation/vues';
 import { ASTRES, DEG, type V3 } from './astres';
-import { T_GLACE } from './climat';
 import etoiles from './donnees/etoiles.json';
 import { moins, norme } from './gravitation';
 import { Airs } from './airs';
+import type { Marche, NomForce } from './marche';
 import { R0 } from './relief';
 import { Terrain } from './terrain';
-import type { Lieu, Univers } from './univers';
+import type { Univers } from './univers';
 import { Nuees } from './nuees';
 import { Verdure } from './verdure';
 import { TAN, type Vue } from './vue';
@@ -204,7 +205,7 @@ export class Dessin {
     for (let i = 0; i < n; i++) t.segment(p(i), p(i + 1));
   }
 
-  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; saut: { y: number; vy: number; pousse: boolean }; marcheur: Lieu; temps: number; allure: number }): void {
+  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; marcheur: Marche; temps: number; allure: number }): void {
     const cam = this.camera;
     cam.position.set(...vue.camera);
     cam.lookAt(0, 0, 0);
@@ -354,20 +355,16 @@ export class Dessin {
     this.rendu.render(this.scene, cam);
   }
 
-  /** Peut-on se tenir debout ici ? Sur la terre, ou sur la mer gelée. */
-  tient(u: Univers, l: Lieu): boolean {
-    return u.altitude(l) >= u.niveauEau(l) || u.climat.a(l.latitude) < T_GLACE;
-  }
-
   /** Ses pieds dans l'image. */
   private readonly pied = new THREE.Vector3();
   /** Le Marcheur reste où il est, quel que soit le regard. De loin, un cercle fin dit où le retrouver. */
-  private situerMarcheur(u: Univers, vue: Vue, l: Lieu): void {
+  private situerMarcheur(u: Univers, vue: Vue, m: Marche): void {
+    const l = m.lieu;
     this.marcheurVu = null;
-    if (vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee || !this.tient(u, l)) return;
+    if (vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee) return;
     const n = u.verticale(l);
     const T = u.systeme.position(u.systeme.de('terre'));
-    const R = u.systeme.de('terre').rayon + Math.max(u.altitude(l), u.niveauEau(l)) * vue.exageration;
+    const R = u.systeme.de('terre').rayon + (Number.isNaN(m.y) ? u.altitude(l) : m.y) * vue.exageration;
     const p = this.pied.set(...vue.versImage([T[0] + n[0] * R, T[1] + n[1] * R, T[2] + n[2] * R]));
     const versOeil = this.camera.position.clone().sub(p);
     const loin = versOeil.length();
@@ -439,40 +436,45 @@ export class Dessin {
     this.fleches.corps(id, p.divideScalar(U), Math.max((c.rayon * vue.echelle) / U, 0.06), liste, { etiqueter: true });
   }
 
-  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { saut: { y: number; vy: number; pousse: boolean }; marcheur: Lieu; temps: number }): void {
+  private phase = 0;
+  /** Depuis quand il est au repos, et depuis quand ses forces ont changé (s) : elles se montrent quand elles agissent, puis s'effacent. */
+  private repos = 0;
+  private calmeDepuis = 0;
+  private readonly forces = new Map<string, THREE.Vector3>();
+
+  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { marcheur: Marche; temps: number; allure: number }): void {
     this.bonhomme.alpha = f;
     this.ombre.alpha = 0;
     if (f <= 0) return;
-    const { vy, pousse } = o.saut;
+    const m = o.marcheur;
     const pied = this.pied;
-    const y = o.saut.y;
-    this.fleches.objet.scale.setScalar(1);
-    this.pose = melanger(this.pose, attitude(o.saut.y > 0.01 ? 'air' : 'debout', 0, o.temps, vy), 1 - Math.exp(-dt * 10));
-    const q = squelette(this.pose);
     const k = vue.echelle;
-    // Il fait face à la caméra, de trois quarts.
-    const cap = Math.atan2(vue.camera[0], vue.camera[2]) + 0.55;
-    const [c, s] = [Math.cos(cap), Math.sin(cap)];
-    const P = (p: readonly number[]) => new THREE.Vector3((p[0] * c + p[2] * s) * k, (p[1] + y) * k, (-p[0] * s + p[2] * c) * k).add(pied);
+    this.fleches.objet.scale.setScalar(1);
+    // Le pas avance avec le chemin parcouru : les pieds ne patinent pas.
+    const vite = Math.hypot(m.v[0], m.v[1]);
+    const etat: EtatMarcheur = m.etat === 'nage' ? 'air' : m.etat;
+    if (etat === 'marche' || etat === 'course') this.phase += ((vite * dt * (o.allure ? 1 : 0)) / (etat === 'course' ? 1.7 : 1.15)) * Math.PI * 2;
+    const voulue = attitude(etat, this.phase, o.temps, m.etat === 'nage' ? -9 : m.v[2]);
+    this.pose = melanger(this.pose, voulue, 1 - Math.exp(-dt * (etat === 'marche' || etat === 'course' ? 20 : 10)));
+    const q = squelette(this.pose);
+    const [c, s] = [Math.cos(m.cap), Math.sin(m.cap)];
+    const P = (p: readonly number[]) => new THREE.Vector3((p[0] * c + p[2] * s) * k, p[1] * k, (-p[0] * s + p[2] * c) * k).add(pied);
     this.bonhomme.vider();
     for (const [a, b] of SEGMENTS) this.bonhomme.segment(P(q[a]), P(q[b]));
     this.cercle(this.bonhomme, P(q.tete), CORPS.tete * k, 24);
     this.bonhomme.envoyer();
-    // Son ombre : la même silhouette, projetée au sol par la lumière du Soleil.
+
+    // Son ombre : la même silhouette, projetée sur la pente par la lumière du Soleil.
     const L = vue.tournerVers(u.versSoleil);
-    // Le sol penche : l'ombre se couche sur la pente, pas sur un plancher.
-    const R = u.systeme.de('terre').rayon;
-    const { latitude: la, longitude: lo } = o.marcheur;
-    const pas = 1.5 / R;
-    const eau = u.niveauEau(o.marcheur);
-    const h = (dn: number, de: number) => Math.max(eau, u.altitude({ latitude: la + dn, longitude: lo + de / Math.max(0.01, Math.cos(la)) }));
-    const [px, pz] = [(h(0, pas) - h(0, -pas)) / 3, (h(-pas, 0) - h(pas, 0)) / 3];
+    const sol = Math.max(u.niveauEau(m.lieu), m.auSol ? m.y : u.altitude(m.lieu));
+    const bas = pied.y - (m.y - sol) * k;
+    const [px, pz] = sol > m.y + 0.02 ? [0, 0] : [-m.normale[0] / m.normale[2], m.normale[1] / m.normale[2]];
     const versPente = L[1] - px * L[0] - pz * L[2];
     if (L[1] > 0.06 && versPente > 0.05) {
       this.ombre.alpha = f * 0.4;
       this.ombre.vider();
       const O = (p: THREE.Vector3) => {
-        const t = (p.y - pied.y - px * (p.x - pied.x) - pz * (p.z - pied.z)) / versPente;
+        const t = Math.max(0, (p.y - bas - px * (p.x - pied.x) - pz * (p.z - pied.z)) / versPente);
         return new THREE.Vector3(p.x - L[0] * t, p.y - L[1] * t + 0.02 * k, p.z - L[2] * t);
       };
       for (const [a, b] of SEGMENTS) this.ombre.segment(O(P(q[a])), O(P(q[b])));
@@ -482,12 +484,32 @@ export class Dessin {
       for (let i = 0; i < 24; i++) this.ombre.segment(r(i), r(i + 1));
       this.ombre.envoyer();
     }
-    if (o.saut.y > 0.001 || pousse) {
-      const g = u.g;
-      const forces: ForceAffichee[] = [{ cle: 'P', nom: `P = m g, g = ${g.toFixed(1).replace('.', ',')} m/s²`, a: new THREE.Vector3(0, -g, 0), echelle: 0.06 * k }];
-      if (Math.abs(vy) > 0.15) forces.push({ cle: 'v', nom: `v = ${Math.abs(vy).toFixed(1).replace('.', ',')} m/s`, a: new THREE.Vector3(0, vy, 0), echelle: 0.25 * k });
-      this.fleches.corps('marcheur', new THREE.Vector3(0, (0.72 + y) * k, 0).add(pied), 0.34 * k, forces, { etiqueter: true, sol: pied.y });
+    if (o.allure) this.forcesMarcheur(dt, m, k, pied);
+  }
+
+  /** Toutes ses forces, au moment où elles agissent. Un pas régulier sur le plat ne montre que la vitesse ; au repos, tout s'efface. */
+  private forcesMarcheur(dt: number, m: Marche, k: number, pied: THREE.Vector3): void {
+    const image = (x: readonly number[]) => new THREE.Vector3(x[0], x[2], -x[1]);
+    const lisse = 1 - Math.exp(-dt * 7);
+    for (const cle of new Set([...this.forces.keys(), ...Object.keys(m.parts)])) {
+      const vers = image(m.parts[cle as NomForce] ?? [0, 0, 0]);
+      const x = this.forces.get(cle);
+      if (x) x.lerp(vers, lisse);
+      else this.forces.set(cle, vers);
     }
+    const vite = Math.hypot(...m.v);
+    const long = (c: string) => this.forces.get(c)?.length() ?? 0;
+    this.repos = m.auSol && vite < 0.1 ? this.repos + dt : 0;
+    // Ce qui sort de l'ordinaire : partir, freiner, une vraie pente, l'eau, un grand vent, un tronc, le vide.
+    const agit = !m.auSol || long('f') > 1.9 || long('arbre') > 0.3 || long('vent') > 0.4 || m.trempe > 0.1 || m.etat === 'glisse';
+    this.calmeDepuis = agit ? 0 : this.calmeDepuis + dt;
+    if (this.repos > 2.5) return;
+    const n1 = (x: number) => x.toFixed(1).replace('.', ',');
+    const NOMS: Record<NomForce, string> = { P: `P = m g, g = ${n1(long('P'))} m/s²`, N: 'N', f: 'f', vent: 'vent', archimede: 'Archimède', eau: 'eau', arbre: 'N tronc', bras: 'f' };
+    const liste: ForceAffichee[] = [];
+    if (this.calmeDepuis < 0.8) for (const [cle, a] of this.forces) if (a.length() > (cle === 'P' || cle === 'N' ? 0.05 : 0.25)) liste.push({ cle, nom: NOMS[cle as NomForce], a: a.clone(), echelle: 0.06 * k });
+    if (vite > 0.15) liste.push({ cle: 'v', nom: `v = ${n1(vite)} m/s`, a: image(m.v), echelle: 0.25 * k });
+    this.fleches.corps('marcheur', new THREE.Vector3(0, 0.72 * k, 0).add(pied), 0.34 * k, liste, { etiqueter: true, sol: m.auSol ? pied.y : undefined });
   }
 }
 
