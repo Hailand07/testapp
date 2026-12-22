@@ -4,8 +4,11 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { attitude, CORPS, SEGMENTS, squelette } from '../marcheur/pose';
-import { anneau, partage, Pliage, plus, type P3, type Teinte } from './pliage';
-import { abeille, ACCROUPI, arbre, ASSIS, brin, criquet, DEBOUT, gazelle, humain, lance, LANCE, lion, montagne, touffe, type Allure } from './etres';
+import { anneau, doux, melanger, partage, Pliage, plus, souffle, type P3, type Teinte } from './pliage';
+import { arbre, brin, lance, montagne, touffe } from './decor';
+import { accroupi, assis, baisser, FOULEE, garde, humain, marche, repos, salut, type Allure } from './humain';
+import { allure4, FOULEES, gazelle, lion, repos4, rugir } from './quadrupede';
+import { abeille, abeillePosee, abeilleVol, criquet, criquetAvance, criquetMarche, criquetRepos, criquetSaut, FOULEE_A, FOULEE_C } from './insectes';
 
 /**
  * La planche de style : un monde plié. Un seul monde, deux regards qui se fondent l'un dans l'autre :
@@ -21,11 +24,16 @@ const TRAIT = new THREE.Color(0xc4c6c8);
 const regard = { axiome: 0, soir: 0 };
 const vise = { axiome: 0, soir: 0 };
 
-const rendu = new THREE.WebGLRenderer({ canvas: $('toile') as HTMLCanvasElement, antialias: true });
+const rendu = new THREE.WebGLRenderer({ canvas: $('toile') as HTMLCanvasElement, antialias: true, stencil: true });
 rendu.setPixelRatio(Math.min(2, devicePixelRatio));
 rendu.shadowMap.enabled = true;
 rendu.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
+/** Deux lieux : la savane, et le laboratoire où l'on observe un seul être. On construit toujours dans `lieu`. */
+const monde = new THREE.Group();
+const labo = new THREE.Group();
+let lieu = monde;
+scene.add(monde, labo);
 const brume = new THREE.Fog(0xffffff, 60, 640);
 scene.fog = brume;
 const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 1500);
@@ -44,32 +52,77 @@ scene.add(soleil, soleil.target, hemi, flammeLum);
 // --- Matière : une facette, une couleur ; seul son angle avec la lumière l'éclaire ou l'assombrit ---
 const uAx = { value: 0 };
 const uPapier = { value: PAPIER };
-const facettes = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.2, polygonOffsetUnits: 2 });
-const versPapier = (s: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
-  Object.assign(s.uniforms, { uAx, uPapier });
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uAx; uniform vec3 uPapier;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uPapier, uAx);\n#include <opaque_fragment>');
+const versPapier = (surface: number) => (s: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
+  Object.assign(s.uniforms, { uAx, uPapier, uSurface: { value: surface } });
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uAx; uniform vec3 uPapier; uniform float uSurface;')
+    .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uPapier + uSurface * (0.35 + min(1.4, dot(outgoingLight, vec3(0.8)))), uAx);\n#include <opaque_fragment>');
 };
-facettes.onBeforeCompile = versPapier;
-const lueur = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
-lueur.onBeforeCompile = versPapier;
+/**
+ * Chaque corps a son numéro, inscrit à l'écran là où il est devant tout le reste. En vue Axiome, on ne voit à travers lui
+ * que ses propres plis et ses os : le sol et les autres corps restent cachés derrière sa surface. Le sol porte le numéro 0.
+ */
+let numero = 0;
+const numeroter = <T extends THREE.Material>(m: T, n: number, ecrire: boolean): T => Object.assign(m, ecrire
+  ? { stencilWrite: true, stencilRef: n, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }
+  : { stencilWrite: true, stencilRef: n, stencilFunc: THREE.EqualStencilFunc });
+const peinture = (n: number): THREE.MeshLambertMaterial => {
+  const m = numeroter(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.2, polygonOffsetUnits: 2 }), n, true);
+  m.onBeforeCompile = versPapier(n ? 0.045 : 0);
+  m.customProgramCacheKey = () => (n ? 'corps' : 'sol');
+  return m;
+};
+const facettes = peinture(0);
+const lueur = numeroter(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), 0, true);
+lueur.onBeforeCompile = versPapier(0.03);
 
-/** Les familles de traits : `ax` et `hab` sont leurs opacités dans chaque regard. */
-interface Encre { ax: number; hab: number; px: number; cache?: boolean; dessus?: boolean }
+/**
+ * Les familles de traits : `ax` et `hab` sont leurs opacités dans chaque regard.
+ * `serre` : espace à l'écran (px) entre un pli et le suivant, en dessous duquel il s'efface, puis au-dessus duquel il est entier.
+ * La silhouette, elle, reste toujours. `loin` : distances (m) où le trait commence à pâlir, puis disparaît.
+ */
+interface Encre { ax: number; hab: number; px: number; serre?: [number, number]; loin?: [number, number]; cache?: boolean; dessus?: boolean; corps?: number }
 const encres: { m: LineMaterial; e: Encre }[] = [];
 function encre(e: Encre): LineMaterial {
   const m = new LineMaterial({ linewidth: e.px, transparent: true, fog: true, depthWrite: false, depthTest: !e.dessus });
   // Les traits cachés derrière une facette : on ne dessine que ce qui est derrière, en plus pâle.
   if (e.cache) m.depthFunc = THREE.GreaterDepth;
+  if (e.corps) numeroter(m, e.corps, false);
+  Object.assign(m.uniforms, { uSerre: { value: new THREE.Vector2(...(e.serre ?? [0, 1])) }, uLoin: { value: new THREE.Vector2(...(e.loin ?? [900, 1500])) } });
+  if (e.serre) m.defines.PLIS = '';
+  if (e.cache) m.defines.CACHE = '';
+  m.vertexShader = m.vertexShader.replace('attribute vec3 instanceStart;', `attribute vec3 instanceStart; attribute vec3 instanceC; attribute vec3 instanceD;
+    uniform vec2 uSerre; uniform vec2 uLoin; varying float vTri;`).replace('vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );', `vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );
+    float prof = -0.5 * (start.z + end.z);
+    vTri = 1.0 - smoothstep(uLoin.x, uLoin.y, prof);
+    #ifdef PLIS
+      // Les deux facettes de part et d'autre du pli : si l'une nous fait face et l'autre non, c'est un contour.
+      vec3 c3 = (modelViewMatrix * vec4(instanceC, 1.0)).xyz - start.xyz;
+      vec3 d3 = (modelViewMatrix * vec4(instanceD, 1.0)).xyz - start.xyz;
+      vec3 e3 = end.xyz - start.xyz;
+      vec3 n1 = cross(e3, c3); vec3 n2 = cross(d3, e3);
+      float ech = projectionMatrix[1][1] * resolution.y * 0.5 / max(0.01, prof);
+      float ecart = min(length(n1), length(n2)) / max(length(e3), 1e-5) * ech;
+      float plein = smoothstep(uSerre.x, uSerre.y, ecart);
+      #ifdef CACHE
+        vTri *= plein;
+      #else
+        bool bord = dot(n1, start.xyz) * dot(n2, start.xyz) <= 0.0;
+        vTri *= bord ? 0.45 + 0.55 * smoothstep(0.5, 5.0, max(ecart, length(e3) * ech * 0.25)) : plein * 0.6;
+      #endif
+    #endif`);
+  m.fragmentShader = m.fragmentShader.replace('void main() {', 'varying float vTri;\nvoid main() {').replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', 'gl_FragColor = vec4( diffuseColor.rgb, alpha * vTri );');
   encres.push({ m, e });
   return m;
 }
 const E = {
-  pli: encre({ ax: 0.85, hab: 0.6, px: 1.1 }), pliCache: encre({ ax: 0.26, hab: 0, px: 0.9, cache: true }),
-  sol: encre({ ax: 0.42, hab: 0.16, px: 0.9 }), solCache: encre({ ax: 0.09, hab: 0, px: 0.9, cache: true }),
-  loin: encre({ ax: 0.42, hab: 0.3, px: 0.9 }), herbe: encre({ ax: 0.38, hab: 0.42, px: 0.9 }),
-  matiere: encre({ ax: 0, hab: 0.3, px: 0.9 }), roche: encre({ ax: 0, hab: 0.32, px: 0.9 }),
-  os: encre({ ax: 0.95, hab: 0, px: 1.3, dessus: true }), force: encre({ ax: 0.9, hab: 0, px: 1.3, dessus: true }),
-  eau: encre({ ax: 0.6, hab: 0.55, px: 1 }), marcheur: encre({ ax: 0.95, hab: 0.95, px: 1.5 }),
+  pli: encre({ ax: 0.9, hab: 0.55, px: 1.1, serre: [9, 34] }),
+  sol: encre({ ax: 0.4, hab: 0.16, px: 0.9, serre: [6, 30] }),
+  loin: encre({ ax: 0.42, hab: 0.3, px: 0.9, serre: [7, 26] }),
+  dalle: encre({ ax: 0.22, hab: 0.12, px: 0.9, loin: [7, 22] }),
+  herbe: encre({ ax: 0.3, hab: 0.4, px: 0.9, serre: [5, 20], loin: [12, 30] }), brins: encre({ ax: 0.16, hab: 0.4, px: 0.9, loin: [25, 70] }),
+  matiere: encre({ ax: 0, hab: 0.28, px: 0.9, loin: [6, 16] }), roche: encre({ ax: 0, hab: 0.32, px: 0.9 }),
+  force: encre({ ax: 0.9, hab: 0, px: 1.3, dessus: true, loin: [10, 17] }),
+  eau: encre({ ax: 0.6, hab: 0.55, px: 1, loin: [30, 80] }), marcheur: encre({ ax: 0.95, hab: 0.95, px: 1.5 }),
 };
 
 const hasard = (i: number) => { const s = Math.sin(i * 91.7 + 13.1) * 43758.5453; return s - Math.floor(s); };
@@ -77,22 +130,33 @@ const hasard = (i: number) => { const s = Math.sin(i * 91.7 + 13.1) * 43758.5453
 function lignes(n: number, m: LineMaterial): LineSegments2 {
   const g = new LineSegmentsGeometry();
   g.setPositions(new Float32Array(n * 6));
+  if (m.defines.PLIS !== undefined) {
+    const b = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 6), 6, 1);
+    g.setAttribute('instanceC', new THREE.InterleavedBufferAttribute(b, 3, 0));
+    g.setAttribute('instanceD', new THREE.InterleavedBufferAttribute(b, 3, 3));
+  }
   const l = new LineSegments2(g, m);
   l.frustumCulled = false;
   l.renderOrder = m.depthTest ? 3 : 9;
   return l;
 }
-function tracer(l: LineSegments2, f: (t: Float32Array) => void): void {
-  const b = (l.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data;
+function tracer(l: LineSegments2, f: (t: Float32Array) => void, nom = 'instanceStart'): void {
+  const b = (l.geometry.attributes[nom] as THREE.InterleavedBufferAttribute).data;
   f(b.array as Float32Array);
   b.needsUpdate = true;
 }
 
+function copier(t: Float32Array, X: Float32Array, index: Uint32Array): void {
+  for (let i = 0, o = 0; i < index.length; i++) { const k = index[i] * 3; t[o++] = X[k]; t[o++] = X[k + 1]; t[o++] = X[k + 2]; }
+}
 /** Un corps affiché : les facettes d'un pliage, ses plis, sa matière, ses os et ses forces. Se remet à jour quand il bouge. */
 class Corps {
   groupe = new THREE.Group();
   private pos: THREE.BufferAttribute;
-  private plis: [number, number][];
+  private plat: Float32Array;
+  private iFacettes: Uint32Array;
+  private iPlis: Uint32Array;
+  private iVoisins: Uint32Array;
   private stries: number[][] = [];
   private lPlis: LineSegments2;
   private lCache?: LineSegments2;
@@ -100,12 +164,10 @@ class Corps {
   private lOs?: LineSegments2;
   private lForces?: LineSegments2;
   /** Jusqu'où on voit à travers (m) : au-delà, seuls les traits visibles sont dessinés. */
-  portee = 18;
-  /** Un corps vivant perd ses plis les plus plats en s'éloignant ; un décor fixe les garde. */
-  private allege = false;
+  portee = 13;
   centre = new THREE.Vector3();
 
-  constructor(p: Pliage, o: { pli?: LineMaterial; cache?: LineMaterial | null; mat?: THREE.Material; ombre?: boolean; seuil?: number; vivant?: boolean; grain?: number } = {}) {
+  constructor(p: Pliage, o: { pli?: LineMaterial; transparent?: boolean; mat?: THREE.Material; ombre?: boolean; seuil?: number; vivant?: boolean; grain?: number } = {}) {
     const n = p.facettes.length;
     const g = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 9), 3);
@@ -130,50 +192,63 @@ class Corps {
     });
     g.setAttribute('position', this.pos);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    const m = new THREE.Mesh(g, o.mat ?? facettes);
+    const m = new THREE.Mesh(g, o.mat ?? (o.transparent ? peinture(++numero) : facettes));
     m.castShadow = m.receiveShadow = o.ombre ?? true;
     m.frustumCulled = false;
     this.groupe.add(m);
-    this.plis = p.plis(o.seuil);
-    this.lPlis = lignes(this.plis.length, o.pli ?? E.pli);
+    const plis = p.plis(o.seuil);
+    this.plat = new Float32Array(p.points.length * 3);
+    this.iFacettes = Uint32Array.from(p.facettes.flatMap((f) => [f.a, f.b, f.c]));
+    this.iPlis = Uint32Array.from(plis.flatMap(([a, b]) => [a, b]));
+    this.iVoisins = Uint32Array.from(plis.flatMap(([, , c, d]) => [c, d]));
+    this.lPlis = lignes(plis.length, o.pli ?? E.pli);
     this.groupe.add(this.lPlis);
-    if (o.cache !== null) {
-      this.lCache = new LineSegments2(this.lPlis.geometry, o.cache ?? E.pliCache);
+    if (o.transparent) {
+      this.lCache = new LineSegments2(this.lPlis.geometry, encre({ ax: 0.3, hab: 0, px: 0.9, cache: true, serre: [20, 60], loin: [6, 13], corps: numero }));
       this.lCache.frustumCulled = false;
       this.lCache.renderOrder = 2;
       this.groupe.add(this.lCache);
     }
     if (this.stries.length) this.groupe.add((this.lStries = lignes(this.stries.length, p.facettes.some((f) => f.matiere === 'roche') ? E.roche : E.matiere)));
     if (o.vivant) {
-      this.allege = true;
-      this.groupe.add((this.lOs = lignes(p.os.length * 5, E.os)));
-      this.groupe.add((this.lForces = lignes(3 * 6, E.force)));
+      this.groupe.add((this.lOs = lignes(p.os.length * 5, encre({ ax: 0.8, hab: 0, px: 1.2, dessus: true, loin: [4.5, 9], corps: numero }))));
+      this.groupe.add((this.lForces = lignes(3 * 8, E.force)));
     }
     this.maj(p);
-    scene.add(this.groupe);
+    lieu.add(this.groupe);
   }
 
   maj(p: Pliage): void {
     const P = p.points;
-    const a = this.pos.array as Float32Array;
-    p.facettes.forEach((f, i) => { a.set(P[f.a], i * 9); a.set(P[f.b], i * 9 + 3); a.set(P[f.c], i * 9 + 6); });
+    // Les points à plat, puis de simples copies : c'est la boucle la plus chaude de la page.
+    const X = this.plat;
+    for (let i = 0, j = 0; i < P.length; i++) { const q = P[i]; X[j++] = q[0]; X[j++] = q[1]; X[j++] = q[2]; }
+    copier(this.pos.array as Float32Array, X, this.iFacettes);
     this.pos.needsUpdate = true;
-    tracer(this.lPlis, (t) => this.plis.forEach(([x, y], i) => { t.set(P[x], i * 6); t.set(P[y], i * 6 + 3); }));
-    if (this.lStries) tracer(this.lStries, (t) => this.stries.forEach(([x, y, z, u, v, w, q, r, s], i) => {
-      for (let j = 0; j < 3; j++) { t[i * 6 + j] = P[x][j] * u + P[y][j] * v + P[z][j] * w; t[i * 6 + 3 + j] = P[x][j] * q + P[y][j] * r + P[z][j] * s; }
-    }));
+    tracer(this.lPlis, (t) => copier(t, X, this.iPlis));
+    if (this.lPlis.geometry.attributes.instanceC) tracer(this.lPlis, (t) => copier(t, X, this.iVoisins), 'instanceC');
+    if (this.lStries?.visible) tracer(this.lStries, (t) => {
+      let o = 0;
+      for (const [x, y, z, u, v, w, q, r, s] of this.stries) {
+        const [a, b, c] = [x * 3, y * 3, z * 3];
+        for (let j = 0; j < 3; j++) { t[o + j] = X[a + j] * u + X[b + j] * v + X[c + j] * w; t[o + 3 + j] = X[a + j] * q + X[b + j] * r + X[c + j] * s; }
+        o += 6;
+      }
+    });
     if (this.lOs) tracer(this.lOs, (t) => p.os.forEach(([x, y], i) => {
-      const r = 0.013;
+      const r = 0.009;
       const l: P3[] = [plus(y, [-r, 0, 0]), plus(y, [0, r, 0]), plus(y, [r, 0, 0]), plus(y, [0, -r, 0])];
       t.set([...x, ...y, ...l[0], ...l[1], ...l[1], ...l[2], ...l[2], ...l[3], ...l[3], ...l[0]], i * 30);
     }));
-    if (this.lForces && p.centre && p.appuis.length) {
+    if (this.lForces && p.centre) {
       const s: number[] = [];
       // Longueur ∝ racine cubique du poids, pour qu'une gazelle et un lion tiennent sur la même image.
       const L = 0.155 * Math.cbrt(p.masse);
       fleche(s, p.centre, plus(p.centre, [0, -L, 0]));
       const [x0, z0] = [p.centre[0], p.centre[2]];
       const [u, w] = [this.cap[0], this.cap[1]];
+      // En vol : le poids seul, ou l'air poussé par les ailes qui le compense.
+      if (p.portance) fleche(s, p.centre, plus(p.centre, [0, L * p.portance, 0]));
       const part = partage(0, p.appuis.map((q) => (q[0] - x0) * u + (q[2] - z0) * w));
       p.appuis.forEach((q, i) => fleche(s, q, plus(q, [0, L * part[i], 0])));
       tracer(this.lForces, (t) => { t.fill(0); t.set(s.slice(0, t.length)); });
@@ -187,11 +262,10 @@ class Corps {
   /** La limite de calcul : près, on voit à travers ; loin, il ne reste que les plis visibles, sans matière. */
   limiter(): void {
     const d = this.centre.distanceTo(camera.position);
-    if (this.allege) (this.lPlis.geometry as LineSegmentsGeometry).instanceCount = Math.ceil(this.plis.length * Math.min(1, Math.max(0.3, 6.5 / d)));
     if (this.lCache) this.lCache.visible = regard.axiome > 0.02 && d < this.portee;
     if (this.lOs) this.lOs.visible = regard.axiome > 0.02 && d < this.portee;
     if (this.lForces) this.lForces.visible = regard.axiome > 0.02 && d < 20;
-    if (this.lStries) this.lStries.visible = regard.axiome < 0.98 && (d < 26 || this.lStries.material === E.roche);
+    if (this.lStries) this.lStries.visible = regard.axiome < 0.98 && (d < 16 || this.lStries.material === E.roche);
   }
 }
 /** Une flèche fine : une hampe et deux traits, qui fait face à l'œil. */
@@ -292,7 +366,7 @@ function terrain(): void {
       }
     }
   }
-  for (const [p, o] of [[proche, { pli: E.sol, cache: E.solCache }], [loin, { pli: E.sol, cache: null }]] as const) ajouter(new Corps(souder(p), { ...o, seuil: 0.035, grain: 0.09 })).portee = 1e9;
+  for (const [p, o] of [[proche, { pli: E.sol }], [loin, { pli: E.sol }]] as const) ajouter(new Corps(souder(p), { ...o, seuil: 0.035, grain: 0.09 })).portee = 1e9;
 }
 /** Réunit les sommets confondus, pour que deux facettes voisines partagent leur pli. */
 function souder(p: Pliage): Pliage {
@@ -345,10 +419,10 @@ function herbes(): void {
     if (z > -9) for (let b = 0; b < 3; b++) brin(p, [x + (alea() - 0.5) * 0.14, y - 0.01, z + (alea() - 0.5) * 0.14], alea() * 6.28, h * (0.7 + alea() * 0.5), 0.012 + 0.008 * alea(), e < 6 ? 0x7d9150 : 0xb0a05a);
     else for (let b = 0; b < 3; b++) { const d = (alea() - 0.5) * 0.2; s.push(x + d, y, z, x + d * 1.6, y + h, z); }
   }
-  ajouter(new Corps(p, { pli: E.herbe, cache: null, ombre: false }));
-  const l = lignes(s.length / 6, E.herbe);
+  ajouter(new Corps(p, { pli: E.herbe, ombre: false }));
+  const l = lignes(s.length / 6, E.brins);
   tracer(l, (t) => t.set(s));
-  scene.add(l);
+  lieu.add(l);
 }
 
 // --- Le ciel : lui aussi plié ; sa couleur dépend de l'épaisseur d'air que la lumière traverse ---
@@ -378,7 +452,7 @@ function ciel(): void {
   const m = new THREE.Mesh(g, cielM);
   m.renderOrder = -9;
   m.frustumCulled = false;
-  scene.add(m);
+  lieu.add(m);
 }
 /** Le Soleil : un octogone à pans, là d'où vient vraiment la lumière. */
 let astre: Corps;
@@ -422,7 +496,7 @@ const solDe = (x: number, z: number, cap: number, k = 1) => { const r = repere(x
 interface Vivant { c: Corps; f: (t: number) => Pliage }
 const vivants: Vivant[] = [];
 function vivre(f: (t: number) => Pliage, cap = 0): Corps {
-  const c = ajouter(new Corps(f(0), { vivant: true }));
+  const c = ajouter(new Corps(f(0), { vivant: true, transparent: true }));
   c.cap = [Math.cos(cap), -Math.sin(cap)];
   vivants.push({ c, f });
   return c;
@@ -483,16 +557,117 @@ function poserMarcheur(): void {
   l.position.set(M[0], sol(M[0], M[2]), M[2]);
   l.rotation.y = -1.1;
   tete.position.set(...s.tete).applyEuler(l.rotation).add(l.position);
-  scene.add(l, tete);
+  lieu.add(l, tete);
 }
 
 const PEAU = [0x7a4f36, 0x8a5b3d, 0x68422f, 0x966544];
 const GENS: Record<string, Allure> = {
-  chasseur: { peau: PEAU[0], cheveux: 0x2a211d, habit: 0xa67a4c, coiffure: 'courte', barbe: true, ourlet: 0.62, carrure: 1.08, masse: 64 },
+  chasseur: { peau: PEAU[0], cheveux: 0x2a211d, habit: 0xa67a4c, coiffure: 'courte', barbe: true, epauleNue: true, carrure: 1.06, masse: 64 },
   mere: { peau: PEAU[1], cheveux: 0x2f231d, habit: 0xb58a5c, coiffure: 'longue', carrure: 0.92, masse: 56 },
-  ancien: { peau: PEAU[2], cheveux: 0xb9b2a6, habit: 0x86684b, coiffure: 'courte', barbe: true, masse: 55 },
-  enfant: { peau: PEAU[3], cheveux: 0x2f231d, habit: 0xc29a68, coiffure: 'boule', ourlet: 0.58, carrure: 0.9, masse: 60 },
+  ancien: { peau: PEAU[2], cheveux: 0xb9b2a6, habit: 0x86684b, coiffure: 'courte', barbe: true, epauleNue: true, masse: 55 },
+  marcheuse: { peau: PEAU[0], cheveux: 0x2a211d, habit: 0x9d6b45, coiffure: 'boule', carrure: 0.92, masse: 55 },
+  enfant: { peau: PEAU[3], cheveux: 0x2f231d, habit: 0xc29a68, coiffure: 'boule', carrure: 0.9, masse: 60 },
 };
+
+// --- Le laboratoire : un seul être, sur un sol qui défile sous lui à la vitesse exacte de ses pas ---
+interface Mouvement { nom: string; pose: (t: number) => unknown; avance?: (t: number) => number }
+interface Sujet { nom: string; faire: (pose: never, t: number) => Pliage; de: P3; vers: P3; m: Record<string, Mouvement>; c?: Corps }
+const V = { marche: 1.3, course: 3.6, lion: 1.0, galop: 7.2, criquet: 0.26, abeille: 0.2 };
+const quatre = (q: 'lion' | 'gazelle', v: 0 | 1, vitesse: number): Mouvement => ({ nom: v ? 'Galop' : 'Marche', pose: (t) => allure4(q, (t * vitesse) / FOULEES[q][v ? 'course' : 'marche'], v, t), avance: (t) => t * vitesse });
+const SUJETS: Record<string, Sujet> = {
+  humain: { nom: 'Humain', faire: (p, t) => humain(p, GENS.chasseur) || t, de: [1.4, 1.25, 3.0], vers: [0, 0.88, 0], m: {
+    repos: { nom: 'Repos', pose: (t) => repos(t, 1.06) },
+    marche: { nom: 'Marche', pose: (t) => marche((t * V.marche) / FOULEE.marche, 0, 1.06), avance: (t) => t * V.marche },
+    course: { nom: 'Course', pose: (t) => marche((t * V.course) / FOULEE.course, 1, 1.06), avance: (t) => t * V.course },
+    baisser: { nom: 'S’accroupir', pose: baisser },
+  } },
+  femme: { nom: 'Humaine', faire: (p) => humain(p, GENS.mere), de: [1.4, 1.25, 3.0], vers: [0, 0.86, 0], m: {
+    repos: { nom: 'Repos', pose: (t) => repos(t, 0.92) },
+    marche: { nom: 'Marche', pose: (t) => marche((t * V.marche) / FOULEE.marche, 0, 0.92), avance: (t) => t * V.marche },
+    course: { nom: 'Course', pose: (t) => marche((t * V.course) / FOULEE.course, 1, 0.92), avance: (t) => t * V.course },
+    assis: { nom: 'Assise', pose: assis },
+  } },
+  lion: { nom: 'Lion', faire: (p) => lion(p), de: [1.4, 1.05, 3.3], vers: [0.1, 0.68, 0], m: {
+    repos: { nom: 'Repos', pose: (t) => repos4('lion', t) }, marche: quatre('lion', 0, V.lion), course: quatre('lion', 1, V.galop), rugir: { nom: 'Rugir', pose: rugir },
+  } },
+  criquet: { nom: 'Criquet', faire: (p, t) => criquet(p, t), de: [0.8, 0.8, 1.9], vers: [0, 0.4, 0], m: {
+    repos: { nom: 'Repos', pose: criquetRepos }, marche: { nom: 'Marche', pose: (t) => criquetMarche((t * V.criquet) / FOULEE_C, t), avance: (t) => t * V.criquet }, saut: { nom: 'Saut', pose: criquetSaut, avance: criquetAvance },
+  } },
+  abeille: { nom: 'Abeille', faire: (p, t) => abeille(p, t), de: [0.8, 0.8, 1.9], vers: [-0.05, 0.42, 0], m: {
+    vol: { nom: 'Vol', pose: abeilleVol }, marche: { nom: 'Marche', pose: (t) => abeillePosee((t * V.abeille) / FOULEE_A, t, 1), avance: (t) => t * V.abeille }, toilette: { nom: 'Toilette', pose: (t) => abeillePosee(0, t, 0) },
+  } },
+};
+let sujet = SUJETS.humain;
+let mouvement = 'repos';
+let tMouv = 0;
+let ralenti = 1;
+/** La pose au moment du changement : on passe en douceur de l'ancien mouvement au nouveau. */
+let passage: { pose: unknown; k: number } | null = null;
+let poseLa: unknown;
+let tapis: Corps;
+const MAILLE = 1.2;
+let defile = 0;
+function construireLabo(): void {
+  lieu = labo;
+  const p = new Pliage();
+  const n = 30;
+  const c = [0xa9a077, 0xb3a880, 0xa0986e, 0xaca27a];
+  const id = Array.from({ length: 2 * n + 1 }, (_, i) => Array.from({ length: 2 * n + 1 }, (_, j) => p.point([(i - n + (j % 2 ? 0.5 : 0)) * MAILLE, 0, (j - n) * MAILLE])));
+  for (let i = 0; i < 2 * n; i++) for (let j = 0; j < 2 * n; j++) {
+    const [a, b, d, e] = [id[i][j], id[i + 1][j], id[i][j + 1], id[i + 1][j + 1]];
+    if (j % 2) { p.tri(a, d, e, c[(i + j) % 4 >> 0]); p.tri(a, e, b, c[(i + j * 3 + 2) % 4]); } else { p.tri(a, d, b, c[(i + j) % 4]); p.tri(b, d, e, c[(i + j * 3 + 1) % 4]); }
+  }
+  tapis = new Corps(p, { pli: E.dalle, seuil: -1, grain: 0 });
+  for (const s of Object.values(SUJETS)) {
+    s.c = new Corps(s.faire(Object.values(s.m)[0].pose(0) as never, 0), { vivant: true, transparent: true });
+    s.c.groupe.visible = false;
+  }
+  labo.visible = false;
+  lieu = monde;
+}
+function choisirSujet(nom: string): void {
+  if (sujet.c) sujet.c.groupe.visible = false;
+  sujet = SUJETS[nom];
+  sujet.c!.groupe.visible = true;
+  passage = null;
+  poseLa = undefined;
+  $('mouvements').innerHTML = Object.entries(sujet.m).map(([k, m]) => `<button data-v="${k}">${m.nom}</button>`).join('') + '<button data-ralenti aria-pressed="false">Ralenti</button>';
+  $('mouvements').querySelector('[data-ralenti]')!.setAttribute('aria-pressed', String(ralenti < 1));
+  mouvement = Object.keys(sujet.m)[0];
+  tMouv = 0;
+  choisir('mouvements', mouvement);
+}
+function bouger(nom: string): void {
+  if (poseLa) passage = { pose: poseLa, k: 0 };
+  mouvement = nom;
+  tMouv = 0;
+  choisir('mouvements', nom);
+}
+function vivreLabo(dt: number, t: number): void {
+  const m = sujet.m[mouvement];
+  const a0 = m.avance?.(tMouv) ?? 0;
+  tMouv += dt;
+  let v = (m.avance?.(tMouv) ?? 0) - a0;
+  poseLa = m.pose(tMouv);
+  if (passage) {
+    passage.k += dt / 0.45;
+    if (passage.k >= 1) passage = null;
+    else { poseLa = melanger(passage.pose, poseLa, doux(passage.k)); v *= doux(passage.k); }
+  }
+  defile = (defile + v) % (4 * MAILLE);
+  tapis.groupe.position.x = -defile;
+  sujet.c!.maj(sujet.faire(poseLa as never, t));
+}
+const auLabo = () => labo.visible;
+function aller(ou: string): void {
+  labo.visible = ou === 'labo';
+  monde.visible = !labo.visible;
+  document.body.dataset.lieu = ou;
+  choisir('lieux', ou);
+  dire(document.body.dataset.style!);
+  if (labo.visible) choisirSujet('humain');
+  regarder(labo.visible ? 'humain' : 'paysage', true);
+}
 
 let leLion: Corps;
 let eauC: Corps;
@@ -503,14 +678,14 @@ async function construire(): Promise<void> {
       ciel();
       const a = new Pliage();
       a.tendre([[[0, 0, 0]], anneau([0, 0, 0], [0, 0, 1], 42, 42, 8, 1, 0.5)], (_, k) => (k % 2 ? 0xffe9c0 : 0xfff3d6), [true, false]);
-      astre = new Corps(a, { mat: lueur, cache: null, ombre: false, pli: E.loin });
+      astre = new Corps(a, { mat: lueur, ombre: false, pli: E.loin });
       terrain();
       const m = new Pliage();
       for (const [x, z, h, r] of [[-250, -300, 95, 120], [-165, -345, 130, 120], [-95, -400, 118, 110], [-40, -350, 150, 105], [35, -430, 135, 125], [95, -370, 105, 95], [160, -330, 120, 110], [245, -290, 90, 120], [330, -230, 80, 110], [-340, -220, 85, 120]]) m.ajouter(montagne([x, -6, z], h, r, alea));
-      ajouter(new Corps(m, { pli: E.loin, cache: null, ombre: false }));
-      eauC = ajouter(new Corps(eau(0), { pli: E.sol, cache: null, ombre: false, grain: 0.05 }));
+      ajouter(new Corps(m, { pli: E.loin, ombre: false }));
+      eauC = ajouter(new Corps(eau(0), { pli: E.sol, ombre: false, grain: 0.05 }));
       courant = lignes(COURANT.length * 3, E.eau);
-      scene.add(courant);
+      lieu.add(courant);
       majCourant(0);
       herbes();
     }],
@@ -519,7 +694,7 @@ async function construire(): Promise<void> {
         const y = z > -20 && Math.abs(x) < 26 ? sol(x, z) : relief(x, z) - 0.3;
         return arbre(h, parasol, alea).placer(([a, b, c]) => [x + a, y + b, z + c]);
       };
-      for (const [x, z, h, s] of [[7.6, -7.5, 5.4, true], [-12.6, -12, 6.2, false], [-14.8, -3, 4.6, false]] as const) ajouter(new Corps(planter(x, z, h, s)));
+      for (const [x, z, h, s] of [[7.6, -7.5, 5.4, true], [-12.6, -12, 6.2, false], [-14.8, -3, 4.6, false]] as const) ajouter(new Corps(planter(x, z, h, s), { transparent: true })).centre.set(x, 2, z);
       const plantes: [number, number][] = [];
       const bois = new Pliage();
       for (let i = 0; i < 1500 && plantes.length < 46; i++) {
@@ -534,37 +709,39 @@ async function construire(): Promise<void> {
         plantes.push([x, z]);
         bois.ajouter(planter(x, z, 3.6 + alea() * 3, e >= 13));
       }
-      ajouter(new Corps(bois, { cache: null, pli: E.loin }));
+      ajouter(new Corps(bois, { pli: E.loin }));
     }],
     ['Les animaux', () => {
-      const r = new Ronde([-2.3, 3.3], 2.75, 1.7, 1.9);
-      leLion = marcher(r, 0.95, 1.05, 1, (cycle, s, t) => lion({ cycle, foulee: 1.05, leve: 0.1 }, s, t));
-      const debout = { cycle: 0.06, foulee: 0.16, leve: 0 };
-      poser((t, s) => gazelle({ tete: 0.02 + 0.03 * Math.sin(t * 0.8), cornes: true, allure: { ...debout, cycle: 0.4 } }, s, t), -5.6, -3.1, 2.75);
-      poser((t, s) => gazelle({ tete: 0.95 + 0.06 * Math.sin(t * 0.5), cornes: true, allure: debout }, s, t), -1.5, -2.9, 3.5);
-      poser((t, s) => gazelle({ tete: 0.85 + 0.12 * Math.sin(t * 0.7), cornes: false, allure: debout }, s, t), -0.75, -1.9, 2.9, 0.6);
-      poser((t, s) => gazelle({ tete: 0.25 + 0.1 * Math.sin(t * 0.4), cornes: true, allure: debout }, s, t), 1.2, -7.2, 2.6);
-      marcher(new Ronde([4.2, -6.2], 3, 1.6, 2), 0.75, 0.62, 1, (cycle, s, t) => gazelle({ tete: 0.9 + 0.05 * Math.sin(cycle * 12.6), cornes: true, allure: { cycle, foulee: 0.62, leve: 0.09 } }, s, t));
-      poser((t) => criquet(t), 11.1, 5.4, 0.35, 0.55);
-      vivre((t) => abeille(t).placer(repere(12.02 + 0.03 * Math.sin(t * 1.3), 5.35, 2.75, 0.42, 0.46 + 0.03 * Math.sin(t * 2.1))));
+      const F = FOULEES;
+      leLion = marcher(new Ronde([-2.3, 3.3], 2.75, 1.7, 1.9), 0.95, F.lion.marche, 1, (cycle, s, t) => lion(allure4('lion', cycle, 0, t, s)));
+      const paitre = (t: number, i: number) => 0.06 + 0.9 * doux(souffle(t * 0.25, i) * 3 + 0.4);
+      poser((t, s) => gazelle(repos4('gazelle', t, s), 0.02 + 0.03 * Math.sin(t * 0.8)), -5.6, -3.1, 2.75);
+      poser((t, s) => gazelle(repos4('gazelle', t, s), 0.96 + 0.05 * Math.sin(t * 0.5)), -1.5, -2.9, 3.5);
+      poser((t, s) => gazelle(repos4('gazelle', t * 1.3, s), 0.85 + 0.12 * Math.sin(t * 0.7), false), -0.75, -1.9, 2.9, 0.6);
+      poser((t, s) => gazelle(repos4('gazelle', t, s), paitre(t, 2)), 1.2, -7.2, 2.6);
+      marcher(new Ronde([4.2, -6.2], 3, 1.6, 2), 0.75, F.gazelle.marche, 1, (cycle, s, t) => gazelle(allure4('gazelle', cycle, 0, t, s), 0.9 + 0.04 * Math.sin(cycle * 12.6)));
+      poser((t) => criquet(criquetRepos(t), t), 11.1, 5.4, 0.35, 0.55);
+      poser((t) => abeille(abeilleVol(t), t), 12.02, 5.35, 2.75, 0.5, 0.16);
       const T = new Pliage();
       T.ajouter(touffe(true), repere(11.62, 5.1, 0.3, 0.62));
       for (const [x, z, k] of [[12.5, 4.6, 0.8], [10.5, 4.5, 0.75], [11.3, 3.9, 0.7], [12.1, 3.4, 0.9], [13.2, 3.9, 0.8]]) T.ajouter(touffe(false), repere(x, z, x * 5, k));
-      ajouter(new Corps(T)).centre.set(11.6, 0.5, 5);
+      ajouter(new Corps(T, { transparent: true })).centre.set(11.6, 0.5, 5);
     }],
     ['Les humains', () => {
       FEU[1] = sol(FEU[0], FEU[2]);
-      ajouter(new Corps(buches()));
+      ajouter(new Corps(buches(), { transparent: true }));
       feuC = ajouter(new Corps(feu(0), { mat: lueur, ombre: false }));
       flammeLum.position.set(FEU[0], FEU[1] + 0.6, FEU[2]);
-      poser((t) => humain(LANCE, GENS.chasseur, t), 2.15, 0.5, -0.35);
-      ajouter(new Corps(lance().placer(repere(2.15, 0.5, -0.35))));
-      poser((t) => humain(ACCROUPI, GENS.mere, t), 2.75, 1.75, 0.18);
-      poser((t) => humain(ASSIS, GENS.ancien, t), 4.5, 1.35, 3.0);
-      poser((t) => humain({ ...DEBOUT, coudes: [[0.1, 1.13, 0.25], [-0.02, 1.08, -0.26]], mains: [[0.33, 1.16 + 0.02 * Math.sin(t * 1.7), 0.2], [0.1, 0.88, -0.26]] }, GENS.enfant, t), 5.35, 1.15, 3.35, 0.64);
+      poser((t, s) => humain(garde(t, s), GENS.chasseur), 2.15, 0.5, -0.35);
+      ajouter(new Corps(lance().placer(repere(2.15, 0.5, -0.35)), { transparent: true }));
+      poser((t) => humain(accroupi(t), GENS.mere), 2.72, 1.75, 0.18);
+      poser((t) => humain(assis(t), GENS.ancien), 4.55, 1.35, 3.0);
+      poser((t, s) => humain(salut(t, s), GENS.enfant), 5.35, 1.15, 3.35, 0.64);
+      marcher(new Ronde([4.3, -2.6], 3.4, 1.1, 3), 1.2, FOULEE.marche, 0.97, (cycle, s) => humain(marche(cycle, 0, 0.94, s), GENS.marcheuse));
       poserMarcheur();
     }],
   ];
+  etapes.push(['Le laboratoire', construireLabo]);
   for (const [nom, f] of etapes) {
     $('attente').textContent = `${nom}…`;
     await new Promise((r) => setTimeout(r, 20));
@@ -580,17 +757,23 @@ function eclairer(t: number): void {
   const L = (x: number, y: number) => new THREE.Color(x).lerp(new THREE.Color(y), s);
   uAx.value = a;
   cielM.uniforms.soir.value = s;
-  brume.color.copy(L(0xc6d5d6, 0xc08f86)).lerp(PAPIER, a);
+  brume.color.copy(auLabo() ? L(0xcfd3c6, 0xb98a78) : L(0xc6d5d6, 0xc08f86)).lerp(PAPIER, a);
+  [brume.near, brume.far] = auLabo() ? [7, 26] : [60, 640];
+  scene.background = brume.color;
   soleil.color.copy(L(0xfff1d8, 0xffa463));
-  soleil.intensity = 2.7 + 0.9 * s;
+  soleil.intensity = 2.7 + (auLabo() ? -0.5 : 0.9) * s;
   D.copy(DIR.jour).lerp(DIR.soir, s).normalize();
+  if (auLabo()) D.set(Math.abs(D.x) * 0.6, D.y, Math.abs(D.z) + 0.45).normalize();
   soleil.position.copy(D).multiplyScalar(70);
+  // Au laboratoire, l'ombre est resserrée autour du sujet : elle gagne en netteté.
+  const o = auLabo() ? 5 : 26;
+  if (soleil.shadow.camera.right !== o) { Object.assign(soleil.shadow.camera, { left: -o, right: o, top: o * 0.85, bottom: -o * 0.85 }); soleil.shadow.camera.updateProjectionMatrix(); }
   soleil.castShadow = a < 0.98;
   hemi.color.copy(L(0xcfe0ee, 0x8d8cbc));
   hemi.groundColor.copy(L(0xb3a283, 0x94707a));
   hemi.intensity = 1.7 + 0.35 * s;
   majAstre(D);
-  flammeLum.intensity = (0.8 + 6 * s) * (1 - a) * (1 + 0.08 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23));
+  flammeLum.intensity = auLabo() ? 0 : (0.8 + 6 * s) * (1 - a) * (1 + 0.08 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23));
   // L'encre est sombre sur les couleurs, claire sur le papier. Elle bascule vite, au milieu du fondu.
   const c = L(0x2b2623, 0x1c1621).lerp(TRAIT, pas(0.4, 0.62, a));
   for (const { m, e } of encres) {
@@ -617,11 +800,13 @@ const suivi = new THREE.Vector3();
 let vol: { a: THREE.Vector3; c: THREE.Vector3; t: number } | null = null;
 const immobile = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function but(): { de: THREE.Vector3; vers: THREE.Vector3 } {
-  const v = VUES[vue];
+  const v = auLabo() ? sujet : VUES[vue];
   const [de, vers] = [new THREE.Vector3(...v.de), new THREE.Vector3(...v.vers)];
   // Écran étroit : on recule pour garder tout le sujet.
   de.sub(vers).multiplyScalar(Math.max(1, 1.45 / camera.aspect)).add(vers);
-  if (vue === 'lion') for (const q of [de, vers]) { q.x += leLion.centre.x; q.z += leLion.centre.z; }
+  // Écran bas (téléphone couché) : les boutons couvrent le bas de l'image ; on recule et on remonte le sujet.
+  if (auLabo() && innerHeight < 500) { const h = de.distanceTo(vers) * 0.1; de.sub(vers).multiplyScalar(1.22).add(vers); de.y -= h; vers.y -= h; }
+  if (vue === 'lion' && !auLabo()) for (const q of [de, vers]) { q.x += leLion.centre.x; q.z += leLion.centre.z; }
   return { de, vers };
 }
 const choisir = (g: string, nom: string) => document.querySelectorAll<HTMLElement>(`#${g} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === nom)));
@@ -630,7 +815,7 @@ function regarder(nom: string, vite = false): void {
   document.body.dataset.vue = nom;
   suivi.copy(leLion.centre);
   vol = { a: camera.position.clone(), c: orbite.target.clone(), t: vite || immobile ? 1 : 0 };
-  choisir('vues', nom);
+  choisir(auLabo() ? 'sujets' : 'vues', nom);
 }
 function appliquer(nom: string, vite = false): void {
   if (nom === 'axiome') vise.axiome = 1;
@@ -640,7 +825,7 @@ function appliquer(nom: string, vite = false): void {
 }
 function dire(nom: string): void {
   choisir('styles', nom);
-  $('legende').textContent = TEXTES[nom];
+  $('legende').textContent = auLabo() ? 'Un être à la fois. Le sol défile à la vitesse exacte de ses pas. Glisser pour tourner autour, pincer pour s’approcher.' : TEXTES[nom];
   document.body.dataset.style = nom;
 }
 
@@ -653,6 +838,13 @@ function redimensionner(): void {
 const curseur = $('fondu') as HTMLInputElement;
 $('styles').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) appliquer(v); };
 $('vues').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) regarder(v); };
+$('lieux').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) aller(v); };
+$('sujets').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) { choisirSujet(v); regarder(v); } };
+$('mouvements').onclick = (e) => {
+  const b = e.target as HTMLElement;
+  if (b.dataset.v) bouger(b.dataset.v);
+  else if ('ralenti' in b.dataset) { ralenti = ralenti < 1 ? 1 : 0.25; b.setAttribute('aria-pressed', String(ralenti < 1)); }
+};
 curseur.oninput = () => {
   regard.axiome = vise.axiome = Number(curseur.value) / 100;
   dire(vise.axiome > 0.5 ? 'axiome' : vise.soir > 0.5 ? 'soir' : 'jour');
@@ -663,10 +855,12 @@ void construire().then(() => {
   redimensionner();
   addEventListener('resize', () => { redimensionner(); regarder(vue, true); });
   appliquer('jour', true);
-  regarder('paysage', true);
+  aller('savane');
   let avant = performance.now();
   let t = 0;
   let calcul = 0;
+  let image = 0;
+  const champ = new THREE.Frustum();
   rendu.setAnimationLoop((ms: number) => {
     const dt = Math.min(0.05, Math.max(0, (ms - avant) / 1000));
     avant = ms;
@@ -674,10 +868,20 @@ void construire().then(() => {
     for (const k of ['axiome', 'soir'] as const) { const d = vise[k] - regard[k]; regard[k] += Math.sign(d) * Math.min(Math.abs(d), dt / 1.4); }
     if (document.activeElement !== curseur) curseur.value = String(Math.round(regard.axiome * 100));
     const c0 = performance.now();
-    for (const { c, f } of vivants) if (c.centre.distanceTo(camera.position) < 40) c.maj(f(t));
-    eauC.maj(eau(t));
-    feuC.maj(feu(t));
-    majCourant(immobile ? 0 : dt);
+    if (auLabo()) vivreLabo((immobile ? 0 : dt) * ralenti, t);
+    else {
+      image++;
+      // On ne recalcule que ce qui est à l'écran, et une image sur deux ou trois au-delà de 7 et 14 m.
+      champ.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      vivants.forEach(({ c, f }, i) => {
+        const d = c.centre.distanceTo(camera.position);
+        const pasDe = d < 7 ? 1 : d < 14 ? 2 : 3;
+        if (d < 40 && (i + image) % pasDe === 0 && (c === leLion || champ.intersectsSphere(new THREE.Sphere(c.centre, 1.8)))) c.maj(f(t));
+      });
+      eauC.maj(eau(t));
+      feuC.maj(feu(t));
+      majCourant(immobile ? 0 : dt);
+    }
     calcul += (performance.now() - c0 - calcul) * 0.05;
     if (vol) {
       vol.t = Math.min(1, vol.t + dt / 1.3);
@@ -686,18 +890,18 @@ void construire().then(() => {
       camera.position.lerpVectors(vol.a, b.de, k);
       orbite.target.lerpVectors(vol.c, b.vers, k);
       if (vol.t >= 1) vol = null;
-    } else if (vue === 'lion') {
+    } else if (vue === 'lion' && !auLabo()) {
       const d = leLion.centre.clone().sub(suivi).setY(0);
       camera.position.add(d);
       orbite.target.add(d);
     }
     suivi.copy(leLion.centre);
     orbite.update();
-    camera.position.y = Math.max(camera.position.y, sol(camera.position.x, camera.position.z) + 0.25);
+    camera.position.y = Math.max(camera.position.y, (auLabo() ? 0 : sol(camera.position.x, camera.position.z) + 0.15) + 0.1);
     eclairer(t);
-    for (const c of corps) c.limiter();
+    if (auLabo()) { sujet.c!.limiter(); tapis.limiter(); } else for (const c of corps) c.limiter();
     tete.quaternion.copy(camera.quaternion);
     rendu.render(scene, camera);
   });
-  (window as unknown as { __planche: unknown }).__planche = { appliquer, regarder, regard, vise, camera, orbite, mesure: () => ({ calcul, triangles: rendu.info.render.triangles, appels: rendu.info.render.calls }) };
+  (window as unknown as { __planche: unknown }).__planche = { appliquer, regarder, aller, choisirSujet, bouger, regard, temps: (x: number) => { tMouv = x; ralenti = 0; }, vise, camera, orbite, mesure: () => ({ calcul, triangles: rendu.info.render.triangles, appels: rendu.info.render.calls }) };
 });
