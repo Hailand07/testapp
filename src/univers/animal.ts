@@ -29,10 +29,10 @@ export interface Espece {
   /** Eau qu'elle peut perdre avant d'en mourir (L), et ce qu'elle boit (L/s). */
   soif: number; gorgee: number;
 }
-/** Gazelle de Thomson. Vitesse, masse : mesurées ; crédit, cœur au plus fort : pris sur la chèvre et le chien, faute de mieux. */
+/** Gazelle de Thomson. Vitesse, masse, hauteur (66 cm à l'épaule) : mesurées ; crédit, cœur au plus fort : pris sur la chèvre et le chien, faute de mieux. */
 export const GAZELLE: Espece = {
   nom: 'Gazelle',
-  corps: { masse: 20, jambe: 0.64, taille: 0.8, profond: 0.42, largeur: 0.16, surface: 0.12, densite: 0.95, course: 22, poussee: 6, nage: 1.6, elan: 1.9, prevoit: 1.3 },
+  corps: { masse: 20, jambe: 0.53, taille: 0.66, profond: 0.35, largeur: 0.13, surface: 0.12, densite: 0.95, course: 22, poussee: 6, nage: 1.6, elan: 1.3, prevoit: 1.3 },
   coeurMax: 2.4, credit: 3500, panse: 0.5, bouchee: 6e-3 / 60, reserve: 2.5e7, soif: 3, gorgee: 0.05,
 };
 /** L'horloge de la faim ne dépasse pas une minute par seconde. */

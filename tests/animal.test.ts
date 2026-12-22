@@ -73,7 +73,9 @@ describe('la gazelle court, s’essouffle et souffle', () => {
     vivre(a, 1);
     a.avancer(1 / 30, 1 / 30, { ...IMMOBILE, sauter: true }, plat(), RIEN, LOIS);
     for (let i = 0; i < 60; i++) { a.avancer(1 / 30, 1 / 30, IMMOBILE, plat(), RIEN, LOIS); haut = Math.max(haut, a.marche.y); }
-    expect(haut).toBeCloseTo((3 * 1.9) ** 2 / 19.62, 1);
+    expect(haut).toBeCloseTo((3 * GAZELLE.corps.elan) ** 2 / 19.62, 1);
+    expect(haut).toBeGreaterThan(0.6);
+    expect(haut).toBeLessThan(1);
     const b = vivre(nee(), 12, COURSE);
     vivre(b, 1);
     expect(b.marche.v[1]).toBeGreaterThan(10);

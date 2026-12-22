@@ -178,7 +178,7 @@ describe('la Terre réelle', () => {
 
 describe('les étages', () => {
   it('le noyau et les calculs de l’univers n’importent aucun affichage', () => {
-    const calculs = ['astres.ts', 'gravitation.ts', 'climat.ts', 'lois.ts', 'univers.ts', 'relief.ts', 'carreaux.ts', 'ouvrier.ts', 'pluie.ts', 'plantes.ts', 'houle.ts', 'souffles.ts', 'marche.ts', 'animal.ts', 'erosion.ts', 'eaux.ts', 'courants.ts', 'pourquoi.ts', 'meteo.ts', 'ouvrierMeteo.ts'].map((f) => `src/univers/${f}`);
+    const calculs = ['astres.ts', 'gravitation.ts', 'climat.ts', 'lois.ts', 'univers.ts', 'relief.ts', 'carreaux.ts', 'ouvrier.ts', 'pluie.ts', 'plantes.ts', 'houle.ts', 'souffles.ts', 'marche.ts', 'animal.ts', 'cadence.ts', 'erosion.ts', 'eaux.ts', 'courants.ts', 'pourquoi.ts', 'meteo.ts', 'ouvrierMeteo.ts'].map((f) => `src/univers/${f}`);
     for (const f of [...readdirSync('src/noyau').map((x) => `src/noyau/${x}`), ...calculs]) expect(readFileSync(f, 'utf8')).not.toMatch(/from '(three|.*rendu|.*interface)/);
   });
 });

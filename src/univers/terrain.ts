@@ -1,3 +1,4 @@
+import { legere } from './profondeur';
 import * as THREE from 'three';
 import { HOULE_GLSL, uniformesHoule, Vagues } from './vagues';
 import type { V3 } from './astres';
@@ -228,6 +229,8 @@ export class Terrain {
   readonly objet = new THREE.Group();
   readonly relief = new Relief(lireImage);
   readonly matiere: THREE.ShaderMaterial;
+  /** La même, pour le sol assez loin : ses pixels cachés ne coûtent rien. */
+  private readonly deLoin: THREE.ShaderMaterial;
   private readonly racines = Array.from({ length: 6 }, (_, f) => noeud(f, 0, 0, 0));
   private readonly pieces = new Map<string, Piece>();
   private readonly index = new THREE.BufferAttribute(facettes(), 1);
@@ -273,6 +276,7 @@ export class Terrain {
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
       },
     });
+    this.deLoin = legere(SOMMET, FACETTE, this.matiere.uniforms);
     this.rubans = new Rubans(this.matiere.uniforms);
     this.objet.add(this.rubans.objet);
     this.objet.matrixAutoUpdate = false;
@@ -455,7 +459,7 @@ export class Terrain {
       u.cote.value = cote(n.l);
       (u.ancre.value as THREE.Vector2).set(...this.vagues.ici(t.centre));
       u.parCarte.value = Math.min(1, Math.max(0, (Math.log2(maille(n.l) / 12000))));
-      this.matiere.uniformsNeedUpdate = true;
+      objet.material.uniformsNeedUpdate = true;
     };
     const p: Piece = { objet, ne: vieux?.ne ?? temps, vu: this.image, centre: t.centre, age, mue: this.mues };
     this.pieces.set(cle, p);
@@ -515,11 +519,12 @@ export class Terrain {
       boite.radius = r * 1.04;
       p.vu = this.image;
       p.objet.visible = true;
+      p.objet.material = Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2]) - r > 20 * maille(n.l) ? this.deLoin : this.matiere;
       placer(p.objet, p.centre);
     }
     // On taille d'abord ce qu'on regarde, du plus grossier au plus fin, sans jamais retenir l'image longtemps.
     // Le sol qui vient n'attend que la fin de la mue en cours, et jamais un carreau qui tarde trop.
-    for (const t0 = performance.now(), a = this.attend; a && !a.carte && performance.now() - t0 < Math.max(2, dt * 100); ) {
+    for (const t0 = performance.now(), a = this.attend; a && !a.carte && performance.now() - t0 < Math.min(5, Math.max(2, dt * 100)); ) {
       const x = a.peintre.next();
       if (x.done) a.carte = x.value;
     }

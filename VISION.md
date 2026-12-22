@@ -238,6 +238,16 @@ Ordre ✅ du fondateur (2026-12-21) : « d'abord le système solaire ainsi que l
 6. ✅ **Le Marcheur marche** (construit et validé le 2026-12-22) : sur le relief, avec la pesanteur du lieu. Un corps nouveau (`marche.ts`), et non le contrôleur de la v1, qui supposait un sol plat et sans fin : ici tout vient de la somme des forces. Nager viendra plus tard (💡).
 7. **Œil des lois** sur le sol : pente, écoulement, pluie, croissance.
 
+### Phase 3 en détail : l'animal 💡 (ordre revu le 2026-12-22 : « d'abord les fondements et priorités »)
+1. 🔨 **Le corps de la gazelle** (construit, à valider) : marche, souffle, faim, soif, organes.
+2. **L'herbe s'use et repousse** : ce qui est brouté manque aux autres. Sans cela, aucun équilibre possible.
+3. **Sa tête** : ce qu'elle voit, entend et sent ; ses besoins ; le plus pressant l'emporte.
+4. **Le troupeau et les générations** : naître, hériter, vieillir, mourir.
+5. **Le lion** : chasser, et les premières blessures (une prise à la gorge, un coup de corne).
+6. **Criquet, abeille, poisson**, puis l'équilibre sur plusieurs générations.
+
+La **flèche** attend l'humain (phase 4) : c'est lui qui la fabrique. Les organes sont déjà prêts à être touchés.
+
 ### Ce qu'on prend aux autres jeux
 On reprend des idées de fonctionnement, jamais une apparence, un personnage ou un contenu.
 
@@ -364,3 +374,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-22 — **Phase 2, étape 8 construite : l'œil des lois sur le sol** (à valider). `pourquoi.ts` (sans affichage) : `lireLieu` nomme le lieu et remonte ses causes, une loi par maillon ; la raison de la pluie est celle qui pèse le plus dans la formule même qui l'a calculée (`pesees`, dans `pluie.ts`) ; `trajet` suit la pente puis les rivières. 📏 Vérifié sur de vrais bassins : le Kansas vers le golfe du Mexique, l'Everest vers le golfe du Bengale, la Volga dans la Caspienne, le lac Supérieur par le Saint-Laurent. `chemin.ts` dessine le trait. « Prairie » ne se dit plus là où la plante trouve moins d'un cinquième de son eau : c'est « herbe rare », et le lieu est un désert. Limites : une seule raison donnée pour la pluie ; le temps d'une goutte ne compte ni le sol ni les lacs, où elle peut rester des années.
 - 2026-12-22 — **Demandes du fondateur pour la phase 3** : organes principaux sur chaque animal, blessures et mort par les lois (flèche), cœur rouge vif qui bat en regard Axiome, instincts à l'égard de tout. Notées au §7.1 bis.
 - 2026-12-22 — **Phase 3, étape 1 construite : le corps de la gazelle** (à valider). `marche.ts` reçoit un `Gabarit` : la gazelle et le Marcheur obéissent aux mêmes forces. `animal.ts` : cinq lois modifiables (cœur, effort, métabolisme, digestion, soif), prises aux lois d'échelle mesurées de la souris à l'éléphant (Kleiber, Stahl 1967, Taylor 1981 et 1982). 📏 Elles redonnent 80 W pour un humain au repos, 114 battements par minute pour une gazelle, 0,9 kg d'herbe sèche par jour ; à pleine course son souffle tient environ un kilomètre, puis elle garde l'allure que son oxygène permet. Limites connues : son crédit d'oxygène et son cœur au plus fort viennent de la chèvre et du chien ; elle ne vide pas encore l'herbe qu'elle broute ; elle n'a ni sens ni peur ; suivie de loin, elle ne se déplace pas ; au-delà d'une minute par seconde, sa faim ne suit plus l'horloge. Le regard descend maintenant à 2,5 m du sol visé (4 m avant).
+- 2026-12-22 — **Corrections demandées par le fondateur** : « ça lague un peu près du sol » et la gazelle « beaucoup trop haut ». (a) Fluidité : la lenteur venait de la carte graphique, pas des calculs. Planètes lointaines en moins de facettes, herbe au-delà de 15 m simplifiée, pixels cachés écartés avant calcul (`profondeur.ts`), travail par image plafonné (il augmentait quand l'image ralentissait), et finesse de l'image qui baisse d'elle-même si l'appareil peine puis revient (`cadence.ts`). 📏 Même vue, même finesse, sur le serveur sans carte graphique : forêt 506 → 262 ms, prairie 265 → 157 ms par image. ⚠️ Pas mesuré sur un vrai téléphone. (b) Gazelle : 66 cm à l'épaule (81 avant), saut de 78 cm (1,66 m avant). (c) Ordre de la phase 3 revu : les fondements d'abord, la flèche avec l'humain.

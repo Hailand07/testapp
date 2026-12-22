@@ -11,6 +11,7 @@ import { moins, norme } from './gravitation';
 import { Airs } from './airs';
 import type { Animal } from './animal';
 import { GazelleDessinee } from './animaux';
+import { Cadence } from './cadence';
 import { Chemin } from './chemin';
 import { Derives } from './derives';
 import type { Marche, NomForce } from './marche';
@@ -59,8 +60,13 @@ function matiereAstre(): THREE.ShaderMaterial {
   });
 }
 
+const FIN = () => Math.min(2, devicePixelRatio);
+/** De loin, la même boule en moins de facettes : `px`, son rayon à l'écran à partir duquel il faut la suivante. */
+const BOULES = [[96, 64, 120], [40, 26, 20], [14, 10, 0]].map(([l, h, px]) => ({ px, geo: new THREE.SphereGeometry(1, l, h) }));
+
 interface AstreDessine {
   id: string;
+  boule: THREE.Mesh;
   groupe: THREE.Group;
   matiere: THREE.ShaderMaterial | null;
   traits: TraitsVivants;
@@ -112,7 +118,7 @@ export class Dessin {
 
   constructor(toile: HTMLCanvasElement) {
     this.rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, logarithmicDepthBuffer: true, stencil: true, powerPreference: 'high-performance' });
-    this.rendu.setPixelRatio(Math.min(2, devicePixelRatio));
+    this.rendu.setPixelRatio(FIN());
 
     this.ciel = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 20),
@@ -134,21 +140,22 @@ export class Dessin {
     this.etoiles = this.faireEtoiles();
     this.scene.add(this.etoiles);
 
-    const sphere = new THREE.SphereGeometry(1, 96, 64);
+    const sphere = BOULES[2].geo;
     for (const a of ASTRES) {
       const groupe = new THREE.Group();
       let matiere: THREE.ShaderMaterial | null = null;
-      if (a.id === 'soleil') groupe.add(new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xf6ead6 })));
+      let boule: THREE.Mesh;
+      if (a.id === 'soleil') groupe.add(boule = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xf6ead6 })));
       else {
         matiere = matiereAstre();
         const c = 0.12 + 0.3 * a.albedo;
         (matiere.uniforms.base.value as THREE.Color).setRGB(c, c, c * 1.01);
-        groupe.add(new THREE.Mesh(sphere, matiere));
+        groupe.add(boule = new THREE.Mesh(sphere, matiere));
       }
       const traits = this.traitsAstre(a.id);
       groupe.add(traits.objet);
       this.scene.add(groupe);
-      this.astres.push({ id: a.id, groupe, matiere, traits });
+      this.astres.push({ id: a.id, boule, groupe, matiere, traits });
     }
 
     this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.gazelle.objet, this.fleches.objet, this.airs.objet, this.derives.traits.objet, this.chemin.traits.objet);
@@ -195,6 +202,12 @@ export class Dessin {
     pts.frustumCulled = false;
     pts.renderOrder = -9;
     return pts;
+  }
+
+  private readonly cadence = new Cadence();
+  /** La durée (ms) de la dernière image : si l'appareil peine, l'image perd un peu de finesse. */
+  suivre(ms: number): void {
+    if (this.cadence.mesurer(ms)) this.rendu.setPixelRatio(FIN() * this.cadence.part);
   }
 
   redimensionner(): void {
@@ -255,7 +268,10 @@ export class Dessin {
         a.groupe.visible = !relief && !auSol;
         this.poserTerre(dt, u, vue, pos, o);
       }
+      // Plus petit qu'un quart de pixel, il ne laisse rien à l'image.
+      if (px < 0.25) a.groupe.visible = false;
       if (!a.groupe.visible) continue;
+      a.boule.geometry = BOULES.find((b) => px >= b.px)!.geo;
       // Pour un astre minuscule, ses traits se confondraient : seul le volume reste.
       a.traits.objet.visible = px > 7;
       a.groupe.position.copy(p);
@@ -512,7 +528,7 @@ export class Dessin {
       pied: p, k, f, axiome: vue.axiome, soleil: vue.tournerVers(u.versSoleil), lumiere: this.terrain.matiere.uniforms,
       est: -m.normale[0] / m.normale[2], nord: -m.normale[1] / m.normale[2], bas: sol - y, vif: o.allure > 0,
     });
-    if (o.allure) this.forcesCorps('gazelle', dt, m, k, p, 0.62 * k, 0.55 * k);
+    if (o.allure) this.forcesCorps('gazelle', dt, m, k, p, 0.51 * k, 0.46 * k);
     // L'œil des lois ouvert sur elle, en Axiome : chaque organe dit son nom.
     if (o.choix === 'gazelle' && vue.axiome > 0.5 && vue.D < 14) for (const n of this.gazelle.noms(a)) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
   }

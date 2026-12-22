@@ -87,6 +87,8 @@ class Peau {
   }
 }
 
+/** Le pliage de la planche a 81 cm à l'épaule ; une gazelle de Thomson, 66. */
+const TAILLE = 0.82;
 export interface Cadre {
   /** Ses pieds dans l'image, unités de l'image par mètre, fondu de 0 à 1. */
   pied: THREE.Vector3; k: number; f: number; axiome: number;
@@ -151,13 +153,15 @@ export class GazelleDessinee {
   /** Un point du corps, dans l'image. */
   place = (p: P3): THREE.Vector3 => new THREE.Vector3(...p).applyMatrix4(this.matrice);
 
-  maj(dt: number, a: Animal, c: Cadre): void {
+  maj(dt: number, a: Animal, cadre: Cadre): void {
+    // Tout ce qui suit se compte dans les mesures du pliage.
+    const c = { ...cadre, k: cadre.k * TAILLE, bas: cadre.bas / TAILLE };
     this.objet.visible = c.f > 0.01;
     if (!this.objet.visible) return;
     const m = a.marche;
     const pas = c.vif ? dt : 0;
     this.t += pas;
-    const vite = Math.hypot(m.v[0], m.v[1]);
+    const vite = Math.hypot(m.v[0], m.v[1]) / TAILLE;
     // Le corps regarde vers `cap` : x devant, y en haut, z à droite.
     const [s, q] = [Math.sin(m.cap), Math.cos(m.cap)];
     const penche = (x: number) => Math.min(0.9, Math.max(-0.9, x));

@@ -1,3 +1,4 @@
+import { legere } from './profondeur';
 import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
 import { Pliage } from '../style/pliage';
@@ -204,6 +205,15 @@ class Peuple {
 
 export interface Scene { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; /** Uniformes du terrain : même lumière, même air. */ lumiere: Record<string, THREE.IUniform>; feuille: number; k: number }
 
+/** Un brin vu de plus de quinze mètres : la même silhouette, pliée en deux au lieu de sept facettes. */
+function brinLoin(p: Pliage, o: [number, number, number], an: number, h: number, l: number): void {
+  const [x, z] = [Math.cos(an), Math.sin(an)];
+  const Q = (d: number, y: number, k: number) => p.point([o[0] + x * d - z * k, o[1] + y, o[2] + z * d + x * k]);
+  const [a, b, c, d] = [Q(0, 0, -l), Q(0, 0, l), Q(h * 0.4, h, 0), Q(h * 0.12 + l * 0.5, h * 0.62, l * 0.6)];
+  p.tri(a, d, c, 0x7f9148);
+  p.tri(a, b, d, 0x7f9148);
+}
+
 export class Verdure {
   readonly objet = new THREE.Group();
   private readonly m: THREE.ShaderMaterial;
@@ -212,6 +222,7 @@ export class Verdure {
   private readonly complets: Peuple[];
   private readonly souples: Peuple;
   private readonly herbes: Peuple;
+  private readonly herbesLoin: Peuple;
   private readonly centre: V3 = [0, 0, 0];
   private readonly centreH: V3 = [0, 0, 0];
   private places = new Map<string, Plante | null>();
@@ -229,19 +240,24 @@ export class Verdure {
     });
     const matiere = () => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: FACETTE, uniforms: uniforms(), side: THREE.DoubleSide });
     this.m = matiere();
-    this.mh = matiere();
+    this.mh = legere(SOMMET, FACETTE, uniforms());
     let graine = 7;
     const tirage = () => { graine = (graine * 16807) % 2147483647; return graine / 2147483647; };
     this.complets = [arbre(1, false, tirage, 0.021), arbre(1, false, tirage, 0.021), arbre(1, true, tirage, 0.026), arbre(1, true, tirage, 0.026), sapin(tirage), sapin(tirage)].map((p) => new Peuple(complet(p), this.m, 260));
-    this.souples = new Peuple(souple(), this.m, 9000);
+    this.souples = new Peuple(souple(), legere(SOMMET, FACETTE, this.m.uniforms), 9000);
     const touffe = new Pliage();
     for (let i = 0; i < 6; i++) brin(touffe, [Math.cos(i * 1.35) * 0.16, -0.03, Math.sin(i * 1.35) * 0.16], i * 1.35, 0.7 + 0.12 * ((i * 7) % 4), 0.05, 0x7f9148);
-    this.herbes = new Peuple(complet(touffe), this.mh, 2600);
-    this.objet.add(...this.complets.map((c) => c.objet), this.souples.objet, this.herbes.objet);
+    this.herbes = new Peuple(complet(touffe), this.mh, 1400);
+    const loin = new Pliage();
+    for (let i = 0; i < 6; i++) brinLoin(loin, [Math.cos(i * 1.35) * 0.16, -0.03, Math.sin(i * 1.35) * 0.16], i * 1.35, 0.7 + 0.12 * ((i * 7) % 4), 0.05);
+    this.herbesLoin = new Peuple(complet(loin), this.mh, 1800);
+    // Dessinées avant le sol : ce qu'elles cachent de lui n'est pas calculé.
+    for (const x of [...this.complets, this.souples, this.herbes, this.herbesLoin]) x.objet.renderOrder = -1;
+    this.objet.add(...this.complets.map((c) => c.objet), this.souples.objet, this.herbes.objet, this.herbesLoin.objet);
   }
 
   get nombre(): { arbres: number; herbes: number } {
-    return { arbres: this.souples.n + this.complets.reduce((s, c) => s + c.n, 0), herbes: this.herbes.n };
+    return { arbres: this.souples.n + this.complets.reduce((s, c) => s + c.n, 0), herbes: this.herbes.n + this.herbesLoin.n };
   }
 
   maj(dt: number, u: Univers, s: Scene): void {
@@ -279,7 +295,7 @@ export class Verdure {
     }
     const t0 = performance.now();
     while (this.travailH && performance.now() - t0 < 3) if (this.travailH.next().done) this.travailH = null;
-    while (this.travail && performance.now() - t0 < Math.max(5, dt * 200)) if (this.travail.next().done) this.travail = null;
+    while (this.travail && performance.now() - t0 < Math.min(8, Math.max(5, dt * 200))) if (this.travail.next().done) this.travail = null;
     const [c, h] = [surLeSol(u, this.centre, this.hauteur), surLeSol(u, this.centreH, this.hauteurH)];
     this.regler(this.m, u, s, c);
     this.regler(this.mh, u, s, h);
@@ -288,8 +304,8 @@ export class Verdure {
     this.mh.uniforms.bord.value = LOIN_HERBE;
     this.mh.uniforms.ecarte.value = 0;
     this.placer([...this.complets, this.souples], c, s);
-    this.placer([this.herbes], h, s);
-    this.herbes.objet.visible = this.herbes.n > 0 && D < D_HERBE;
+    this.placer([this.herbes, this.herbesLoin], h, s);
+    for (const x of [this.herbes, this.herbesLoin]) x.objet.visible = x.n > 0 && D < D_HERBE;
   }
 
   private proches: Plante[] = [];
@@ -431,7 +447,7 @@ export class Verdure {
 
   private *semer(u: Univers, r: Reglage, c: V3): Generator<void> {
     const hc = auTerme(u, lieuDe(c));
-    const l: Plante[] = [];
+    const touffes: [Plante[], Plante[]] = [[], []];
     let n = 0;
     for (const [s, dedans, dehors, k] of [[TOUFFE, 0, PORTEE_HERBE, 1], [TOUFFE * 3.4, PORTEE_HERBE, LOIN_HERBE, 1.5]]) for (const { d, j, i } of this.cases(c, s, dedans, dehors, 30)) {
       if (++n % 24 === 0) yield;
@@ -444,11 +460,12 @@ export class Verdure {
       const g = hasard(i, j, 34);
       const h = (0.12 + 0.75 * (1 - Math.exp(-v.pousse / 0.5))) * (0.6 + 0.8 * g) * (1 - 0.45 * v.arbres) * k;
       const R = R0 + alt;
-      l.push({ x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: h, cone: 0, parasol: 0, phase: 0, vie: 0, hasard: g, r: t[0], v: t[1], b: t[2], ne: -1 });
+      touffes[k === 1 ? 0 : 1].push({ x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: h, cone: 0, parasol: 0, phase: 0, vie: 0, hasard: g, r: t[0], v: t[1], b: t[2], ne: -1 });
     }
     this.centreH.splice(0, 3, ...c);
     this.hauteurH = hc;
-    this.herbes.remplir(l, c);
+    this.herbes.remplir(touffes[0], c);
+    this.herbesLoin.remplir(touffes[1], c);
   }
 }
 const lieuDe = (c: V3) => ({ latitude: Math.asin(c[1] / (Math.hypot(...c) || 1)), longitude: Math.atan2(-c[2], c[0]) });

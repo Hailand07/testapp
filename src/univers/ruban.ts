@@ -125,7 +125,7 @@ export class Rubans {
       this.fait = { D, v: flots, c: cible };
       this.travail = this.construire(eaux, flots, cible, portee * 1.25, D, mer, sol);
     }
-    for (const t0 = performance.now(); this.travail && performance.now() - t0 < Math.max(4, dt * 200); ) if (this.travail.next().done) this.travail = null;
+    for (const t0 = performance.now(); this.travail && performance.now() - t0 < Math.min(7, Math.max(4, dt * 200)); ) if (this.travail.next().done) this.travail = null;
     // Le sol bouge encore, ou a bougé depuis le tracé : la rivière reste posée dessus.
     const [cx, cy, cz] = this.centre;
     const n = Math.hypot(cx, cy, cz);

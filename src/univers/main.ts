@@ -660,6 +660,7 @@ addEventListener('resize', () => dessin.redimensionner());
 let avant = performance.now();
 dessin.rendu.setAnimationLoop((t: number) => {
   const dt = Math.min(0.1, Math.max(0, (t - avant) / 1000));
+  if (document.visibilityState === 'visible') dessin.suivre(t - avant);
   avant = t;
   avancer(dt);
   dessiner(dt);
