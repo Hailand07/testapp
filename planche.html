@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Planche de style AXIOME</title>
+  <meta name="claude:search" content="Planche de style d'un monde ouvert dessiné en traits : une savane avec une rivière, un lion, des gazelles, une famille humaine autour d'un feu, un criquet et une abeille. On compare trois écritures de la même scène 3D (trait seul, trait et aplats, lumière du soir), on tourne la vue et on montre le squelette des êtres.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --encre: #1f1c1a; --voile: #f4f2ecb8; }
+    [data-style=trait] { --encre: #ececec; --voile: #24252899; }
+    [data-style=soir] { --encre: #fff6ec; --voile: #2a2030b0; }
+    * { box-sizing: border-box; min-width: 0; }
+    html, body { margin: 0; height: 100%; background: #242528; color: var(--encre); font: 16px/1.45 "Inter Tight", system-ui, sans-serif; overflow: hidden; }
+    #toile { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    header { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: min(400px, calc(100vw - 40px)); pointer-events: none; padding: 12px 16px; border-radius: 12px; background: var(--voile); }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.15; }
+    #legende { margin: 6px 0 0; text-wrap: pretty; }
+    #attente { color: #ececec; margin: 6px 0 0; }
+    nav { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+    nav > div { display: flex; overflow-x: auto; scrollbar-width: none; background: var(--voile); border-radius: 12px; pointer-events: auto; max-width: 100%; }
+    button { flex: none; min-height: 44px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; cursor: pointer; opacity: .72; }
+    button[aria-pressed=true] { opacity: 1; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1.5px; }
+    button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; border-radius: 10px; }
+    @media (max-width: 480px) { button { padding: 0 9px; font-size: 14px; } }
+    @media (max-height: 500px) { header { font-size: 14px; } h1 { font-size: 16px; } button { padding: 0 11px; font-size: 14px; } }
+  </style>
+</head>
+<body data-style="trait">
+  <canvas id="toile" aria-label="Une savane en traits, avec une rivière, des animaux et des humains. Glisser pour tourner."></canvas>
+  <header><h1>Planche de style AXIOME</h1><p id="legende"></p><p id="attente" role="status">Le relief…</p></header>
+  <nav>
+    <div id="styles" role="group" aria-label="Style"><button data-v="trait">Trait seul</button><button data-v="aplats">Trait et aplats</button><button data-v="soir">Lumière du soir</button></div>
+    <div role="group" aria-label="Vue"><div id="vues" style="display:flex;flex:none"><button data-v="paysage">Paysage</button><button data-v="humains">Humains</button><button data-v="lion">Lion</button><button data-v="gazelles">Gazelles</button><button data-v="insectes">Insectes</button></div><button id="os" aria-pressed="false">Squelette</button></div>
+  </nav>
+  <script type="module" src="/src/style/planche.ts"></script>
+</body>
+</html>

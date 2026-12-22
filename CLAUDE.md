@@ -6,6 +6,7 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 - [`VISION.md`](./VISION.md) : la vision, les choix techniques, le plan par étapes et les décisions. C'est la référence (v2, 2026-12-21 : monde ouvert, système solaire, vie). L'ancienne vision et son journal sont dans [`docs/VISION-v1.md`](./docs/VISION-v1.md).
 - Trois questions avant tout ajout : quelle loi le produit ? peut-on la modifier ? la voit-on à l'œil nu ? Une conséquence ne se règle jamais directement.
 - Les points 💡 de VISION.md sont proposés, pas encore validés par le fondateur. Les décisions ci-dessous valent pour la v1 (`atelier.html`) ; le style et la règle des forces valent partout.
+- **Planche de style** (`planche.html`, `src/style/`) : maquette à valider par le fondateur, pas le jeu. Un être = des os (`etres.ts`) + une enveloppe calculée (`enveloppe.ts`).
 - **L'univers** (`index.html`, `src/noyau/`, `src/univers/`) : les constantes, les lois et la chaîne des conséquences sont dans `src/univers/lois.ts` (registre) ; calculs sans aucun affichage (testé) dans `gravitation.ts`, `climat.ts`, `univers.ts` ; `vue.ts` (repères et zoom, tout en double précision autour du point regardé), `dessin.ts`, `gestes.ts`, `oeil.ts`, `main.ts`. Toute nouvelle conséquence se déclare avec ses causes. Aucun bouton permanent ; chaque geste a son équivalent souris et clavier. On s'inspire du fonctionnement d'autres jeux, jamais de leur apparence ni de leur contenu.
 
 ## Décisions prises

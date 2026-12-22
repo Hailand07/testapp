@@ -4,6 +4,6 @@ import { defineConfig } from 'vitest/config';
 // Deux pages : l'univers (index.html) et l'atelier de la v1, gardé à part (atelier.html).
 export default defineConfig({
   base: './',
-  build: { rollupOptions: { input: { univers: 'index.html', atelier: 'atelier.html' } } },
+  build: { rollupOptions: { input: { univers: 'index.html', atelier: 'atelier.html', planche: 'planche.html' } } },
   test: { include: ['tests/**/*.test.ts'] },
 });

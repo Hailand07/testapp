@@ -327,3 +327,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-21 — Revue du plan avec le fondateur. Ajout du §11 bis (méthodes de génération de Minecraft et des jeux voisins, ce qu'on garde et ce qu'on refuse), de la phase 2 en détail, et des gestes tels que construits.
 - 2026-12-21 — Le fondateur valide le plan et les propositions du §13. Discussion ouverte sur le style.
 - 2026-12-21 — Relief en dessin d'architecte validé. Le fondateur demande de revoir le style : couleur possible ? créatures au-delà du bâton ? coût sur téléphone.
+- 2026-12-22 — **Planche de style** (`planche.html`, `src/style/`) : une même savane en trois écritures (trait seul, trait et aplats, lumière du soir), avec lion, gazelles, famille humaine, criquet, abeille et le Marcheur en bâton. Les êtres sont faits d'os, et leur enveloppe est calculée (`enveloppe.ts`). Choix du fondateur attendu.
