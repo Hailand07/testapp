@@ -11,7 +11,7 @@ import { etalee, melerMers, mer as merSous, type Mer } from './houle';
 import { agitation, couvert, type Air, type Cyclone, cyclones, depuis, humeur, seuilDe, vent } from './souffles';
 import { COUVERT, lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Pluies } from './pluie';
 import { boisees, nommer, vertA, type Reglage, type Vert } from './plantes';
-import { direction, HG, LG, type Relief } from './relief';
+import { direction, HG, LG, R0, type Relief } from './relief';
 import type { Bilan, ReglageErosion } from './erosion';
 import { allureMarche, vitesseCourant } from './marche';
 
@@ -149,6 +149,16 @@ export class Univers {
     const d = Math.max(1e-6, Math.hypot(e, n));
     const k = Math.max(r.loin, Math.min(d, 2)) / d;
     return { e: e * k, n: n * k, debit: r.debit };
+  }
+  /** La rivière la plus proche à moins de `rayon` mètres, même loin. */
+  riviereLoin(l: Lieu, rayon: number): Lieu | null {
+    if (!this.eaux || !this.flots || this.gelee(l)) return null;
+    const { debit } = this.flots;
+    const i = this.eaux.proche(l.latitude, l.longitude, rayon, (n) => debit[n] >= 0.4);
+    if (i < 0) return null;
+    const p = [0, 0, 0];
+    this.eaux.point(i, 0, p);
+    return { latitude: Math.asin(Math.min(1, Math.max(-1, p[1] / R0))), longitude: Math.atan2(-p[2], p[0]) };
   }
   /** La mer, ou le lac dont ce lieu dépend. */
   private nappe(l: Lieu): number {

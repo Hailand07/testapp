@@ -308,7 +308,9 @@ export class Verdure {
     this.placer([this.herbes, this.herbesLoin], h, s);
     if (this.herbeLue !== u.paturage.version) {
       this.herbeLue = u.paturage.version;
-      this.herbes.couper((i) => 1 - u.paturage.reste(this.cles[i]));
+      const base = u.paturage.base(this.lieuH);
+      this.herbes.couper((i) => 1 - u.paturage.reste(this.cles[i], base));
+      this.herbesLoin.couper(() => 1 - base);
     }
     for (const x of [this.herbes, this.herbesLoin]) x.objet.visible = x.n > 0 && D < D_HERBE;
   }
@@ -316,6 +318,7 @@ export class Verdure {
   /** Les touffes proches, dans l'ordre où elles sont dessinées, et l'état de l'herbe qu'elles montrent. */
   private cles: number[] = [];
   private herbeLue = 0;
+  private lieuH = { latitude: 0, longitude: 0 };
   private proches: Plante[] = [];
   /** Altitude du sol au centre, quand on a planté. */
   private hauteur = 0;
@@ -472,7 +475,10 @@ export class Verdure {
     }
     this.centreH.splice(0, 3, ...c);
     this.hauteurH = hc;
-    touffes[0].forEach((t, i) => { t.phase = 1 - u.paturage.reste(cles[i]); });
+    this.lieuH = lieuDe(c);
+    const base = u.paturage.base(this.lieuH);
+    touffes[0].forEach((t, i) => { t.phase = 1 - u.paturage.reste(cles[i], base); });
+    for (const t of touffes[1]) t.phase = 1 - base;
     [this.cles, this.herbeLue] = [cles, u.paturage.version];
     this.herbes.remplir(touffes[0], c);
     this.herbesLoin.remplir(touffes[1], c);

@@ -156,15 +156,25 @@ export class GazelleDessinee {
   /** Un point du corps, dans l'image. */
   place = (p: P3): THREE.Vector3 => new THREE.Vector3(...p).applyMatrix4(this.matrice);
 
-  maj(dt: number, a: Animal, cadre: Cadre): void {
+  /** Faux tant que ce corps n'a pas pris la pose de sa bête : il se plie alors avant d'être montré. */
+  plie = false;
+  /** `plier` : refaire ses plis, ou seulement la remettre à sa place. */
+  maj(dt: number, a: Animal, cadre: Cadre, plier = true): void {
     // Tout ce qui suit se compte dans les mesures du pliage.
-    const c = { ...cadre, k: cadre.k * TAILLE, bas: cadre.bas / TAILLE };
+    const taille = TAILLE * a.echelle;
+    const c = { ...cadre, k: cadre.k * taille, bas: cadre.bas / taille };
     this.objet.visible = c.f > 0.01;
     if (!this.objet.visible) return;
+    if (!plier && this.plie) {
+      this.matrice.setPosition(c.pied);
+      for (const x of this.mailles) { x.matrix.copy(this.matrice); x.matrixWorldNeedsUpdate = true; }
+      return;
+    }
+    this.plie = true;
     const m = a.marche;
     const pas = c.vif ? dt : 0;
     this.t += pas;
-    const vite = Math.hypot(m.v[0], m.v[1]) / TAILLE;
+    const vite = Math.hypot(m.v[0], m.v[1]) / taille;
     // Le corps regarde vers `cap` : x devant, y en haut, z à droite.
     const [s, q] = [Math.sin(m.cap), Math.cos(m.cap)];
     const penche = (x: number) => Math.min(0.9, Math.max(-0.9, x));

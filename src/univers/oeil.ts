@@ -41,7 +41,7 @@ export function ecart(c: Constante, v: number): string {
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
   if (sujet === 'sol') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'photosynthese', 'arbre', 'repousse', 'vagues', 'courants', 'nuages', 'tempetes', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'pluie', 'vents', 'altitude', 'mer', 'rotation', 'chaleur'], masse: null };
-  if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
+  if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'contagion', 'groupe', 'naissance', 'heredite', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
   if (sujet === 'terre') return { lois: ['mer', 'pluie', 'nuages', 'vents', 'tempetes', 'courants', 'boucle', 'vagues', 'photosynthese', 'arbre', 'repousse', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
@@ -144,7 +144,7 @@ export class Oeil {
       blocs.splice(1, 0, jeune);
     }
     if (this.sujet === 'sol') {
-      const venir = ([['marcheur', 'Faire venir le Marcheur ici'], ['gazelle', 'Faire venir la gazelle ici']] as const).map(([qui, texte]) => {
+      const venir = ([['marcheur', 'Faire venir le Marcheur ici'], ['gazelle', 'Faire venir le troupeau ici']] as const).map(([qui, texte]) => {
         const b = document.createElement('button');
         b.className = 'venir';
         b.dataset.qui = qui;

@@ -464,7 +464,7 @@ async function gazelle(nav) {
     u.age += 1.5; u.paturage.avancer(u, 1e5);
     const haut = u.paturage.etat(u, l).reste;
     u.age = age;
-    return ras < 0.1 && haut > 0.95;
+    return ras < 0.17 && haut > 0.95;
   }));
   await page.keyboard.down('Shift');
   await page.keyboard.down('KeyD');
@@ -555,6 +555,38 @@ async function tete(nav) {
   }) && await attendre(page, () => window.__univers.gazelle.occupation === 'boit', null, 40000));
 }
 
+/** Le troupeau : chacune son corps, la peur qui passe de l'une à l'autre, des petits, et une autre qu'on devient d'un clic. */
+async function troupeau(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle } = window.__univers;
+    const l = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    vue.foyer = 'terre'; vue.D = 14; vue.lieu = l;
+    gazelle.naitre(l);
+    marcheur.poser({ latitude: l.latitude, longitude: l.longitude - 8e-6 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(l) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
+  await page.keyboard.press('p');
+  verifier('elles sont plusieurs, chacune dessinée', await attendre(page, () => { const { troupeau: t, dessin } = window.__univers; return t.vivantes.length >= 10 && dessin.gazellesVues.length >= 4; }));
+  await A(() => window.__univers.gazelle.alarmer(1.15, 1.6));
+  verifier('une seule a peur : les autres fuient aussi', await attendre(page, () => { const { troupeau: t, gazelle: g } = window.__univers; return t.betes.filter((a) => a !== g && a.besoin === 'peur').length >= 3; }));
+  // Trois ans, jour après jour.
+  const ans = await A(() => { const { u, troupeau: t } = window.__univers; const n = t.vivantes.length; for (let k = 0; k < 1100; k++) { u.age += 1 / 365.25; t.avancer(u); } return { n, nes: t.naissances, morts: t.morts.faim + t.morts.soif + t.morts.age, v: t.vivantes.length, g: t.bilan().generation, pre: u.paturage.domaine.reste }; });
+  verifier('trois ans : des petits sont nés, le compte est juste', ans.nes > 3 && ans.g > 1 && ans.v === 12 + ans.nes - ans.morts, JSON.stringify(ans));
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.vue.D < 6, null, { timeout: 20000 });
+  await A(() => { const { troupeau: t, gazelle: g } = window.__univers; const x = t.vivantes.find((a) => a !== g); const l = g.marche.lieu; x.marche.poser({ latitude: l.latitude, longitude: l.longitude + 2e-7 }); window.autre = x; });
+  await page.keyboard.press('p');
+  await attendre(page, () => window.__univers.dessin.gazellesVues.some((v) => v.bete === window.autre));
+  await page.screenshot({ path: path.join(dossier, 'univers-troupeau.png') });
+  const v = await A(() => { const x = window.__univers.dessin.gazellesVues.find((w) => w.bete === window.autre); return { x: x.x, y: x.y }; });
+  await page.mouse.click(v.x, v.y);
+  verifier('toucher une autre gazelle : on devient celle-là', await attendre(page, () => window.__univers.gazelle === window.autre && window.__univers.etat().incarne === 'gazelle'));
+  await page.mouse.click(v.x, v.y, { button: 'right' });
+  verifier('l’œil des lois dit son âge, sa lignée et son troupeau', await attendre(page, () => /génération|premières/.test(document.getElementById('lois').textContent) && /Elles sont \d+/.test(document.getElementById('lois').textContent)));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -564,7 +596,7 @@ async function tete(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

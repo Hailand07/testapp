@@ -1,7 +1,9 @@
 import { avance, forces, IMMOBILE, Marche, type Gabarit, type Milieu, type Ordre } from './marche';
+import { corpsDe, lenteur, MURE, NEUTRE, TRAITS, type Vie } from './lignee';
 import type { Touffe } from './paturage';
 import type { Lecture, Maillon } from './pourquoi';
-import { airIci, chercherEau, danger, ecart, loisSens, percevoir, type Autre, type Eau, type LoisSens, type Percu } from './sens';
+import { airIci, chercherEau, danger, ecart, loisSens, percevoir, sousLHorizon, type Autre, type Eau, type LoisSens, type Percu } from './sens';
+import type { Troupeau } from './troupeau';
 import type { Lieu, Univers } from './univers';
 
 /**
@@ -35,7 +37,7 @@ export interface Espece {
 export const GAZELLE: Espece = {
   nom: 'Gazelle',
   corps: { masse: 20, jambe: 0.53, taille: 0.66, profond: 0.35, largeur: 0.13, surface: 0.12, densite: 0.95, course: 22, poussee: 6, nage: 1.6, elan: 1.3, prevoit: 1.3 },
-  coeurMax: 2.4, credit: 3500, panse: 0.5, bouchee: 6e-3 / 60, reserve: 2.5e7, soif: 3, gorgee: 0.05,
+  coeurMax: 2.4, credit: 3500, panse: 0.5, bouchee: 6e-3 / 60, reserve: 6e7, soif: 3, gorgee: 0.05,
 };
 /** L'horloge de la faim ne dépasse pas une minute par seconde. */
 export const HORLOGE_MAX = 60;
@@ -66,11 +68,14 @@ export interface Visee { /** Part encore haute (0 à 1), et ce qu'elle offre (kg
 export const RIEN: Table = { herbe: 0, suc: 0, boire: false, T: 293, touffe: null };
 /** Du milieu du corps à la bouche, tête baissée (m). */
 const BOUCHE = 0.45;
-/** Ce qu'elle prend par bouchée quand l'herbe raccourcit : les dents n'attrapent plus grand-chose. */
-const prise = (part: number): number => (1.25 * part) / (part + 0.25);
+/**
+ * Ce qu'elle prend par bouchée quand l'herbe raccourcit : les dents n'attrapent plus grand-chose. `lourde` : sa masse comparée à une gazelle.
+ * Le besoin croît comme masse^¾, la bouchée dans l'herbe rase comme masse^0,36 seulement (Illius et Gordon, 1987) : les légères s'en sortent mieux.
+ */
+export const prise = (part: number, lourde = 1): number => { const k = 0.25 * lourde ** 0.39; return ((1 + k) * part) / (part + k); };
 export type Occupation = 'repos' | 'broute' | 'boit' | 'bouge';
 /** Ce qui la commande en ce moment : le besoin le plus pressant. */
-export type Besoin = 'rien' | 'peur' | 'garde' | 'souffle' | 'soif' | 'faim';
+export type Besoin = 'rien' | 'peur' | 'garde' | 'souffle' | 'soif' | 'groupe' | 'faim';
 /** La peur met une douzaine de secondes à retomber de moitié et plus. */
 const CALME = 12;
 
@@ -89,7 +94,18 @@ export class Animal {
   /** Puissance de ses muscles en ce moment (W). */
   effort = 0;
   occupation: Occupation = 'repos';
-  mort: null | 'faim' | 'soif' = null;
+  mort: null | 'faim' | 'soif' | 'age' = null;
+  /** Jours depuis sa mort ; le troupeau l'a-t-il comptée ? */
+  mortDepuis = 0;
+  note = false;
+  readonly vie: Vie = { id: 0, sexe: 'f', age: 3, generation: 1, mere: null, genes: { ...NEUTRE }, porte: null, lait: 0 };
+  /** Les autres : vers où, à quelle distance, et l'écart qu'elle accepte ; celles qui sont tout près. */
+  groupe: { cap: number; loin: number; confort: number } | null = null;
+  voisines: { e: number; n: number }[] = [];
+  /** De 0 à 1 : à force de voir un homme qui ne la menace pas, elle s'y fait. */
+  habitude = 0;
+  /** Sa place parmi les autres, de 0 à 1 : qui mange la meilleure herbe. */
+  rang = 1;
   /** Secondes depuis que personne ne la mène. */
   libre = 0;
   /** Herbe sèche prise pendant la dernière image (kg) : elle manque à la touffe. */
@@ -105,7 +121,11 @@ export class Animal {
   souvenir: Lieu | null = null;
   private lois: LoisVie | null = null;
 
-  constructor(readonly espece: Espece, lieu: Lieu) {
+  readonly espece: Espece;
+
+  constructor(private readonly base: Espece, lieu: Lieu) {
+    const espece: Espece = { ...base, corps: { ...base.corps } };
+    this.espece = espece;
     this.marche = new Marche(lieu, espece.corps);
     this.energie = espece.reserve * 0.8;
     this.panse = espece.panse * 0.55;
@@ -115,10 +135,28 @@ export class Animal {
 
   /** Une autre, en bonne santé, au même endroit ou ailleurs. */
   naitre(l: Lieu): void {
+    Object.assign(this.vie, { age: 3, generation: 1, mere: null, genes: { ...NEUTRE }, porte: null, lait: 0 });
+    this.grandir();
     const neuve = new Animal(this.espece, l);
     this.marche.poser(l);
     const { energie, assoiffee, panse, dette, coeur, souffles, mort } = neuve;
-    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0, besoin: 'rien', frayeur: 0, percu: null, eau: null, souvenir: null });
+    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0, besoin: 'rien', frayeur: 0, percu: null, eau: null, souvenir: null, mortDepuis: 0, note: false, groupe: null, voisines: [], habitude: 0 });
+  }
+
+  /** Son corps suit son âge et ses gènes. */
+  grandir(): void {
+    // À trois ans, sans écart, c'est exactement l'espèce.
+    const { corps, ...x } = corpsDe(this.base, this.vie.genes, this.vie.age >= 2.5 * this.vie.genes.masse ** 0.25 ? Infinity : this.vie.age);
+    Object.assign(this.espece, x);
+    Object.assign(this.espece.corps, corps);
+  }
+  /** Sa taille, comparée à une gazelle adulte. */
+  get echelle(): number { return Math.cbrt(this.espece.corps.masse / this.base.corps.masse); }
+
+  /** Une autre fuit : elle a peur aussi, et part du même côté. */
+  alarmer(force: number, cap: number): void {
+    if (this.mort || force <= this.frayeur) return;
+    [this.frayeur, this.fuite] = [force, cap];
   }
 
   /** Part de souffle qui reste avant d'être forcée de ralentir. */
@@ -139,7 +177,7 @@ export class Animal {
     const menee = !!(o.est || o.nord || o.sauter);
     this.libre = menee ? 0 : this.libre + dt;
     this.sentir(dt, table);
-    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.seule(m.g, table, l);
+    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.contourner(this.seule(m.g, table, l), m);
     if (menee || this.mort) this.besoin = 'rien';
     if (bouge || !this.marche.auSol) this.marche.avancer(dt, bouge ? ordre : IMMOBILE, m);
     this.vivre(dt, Math.min(monde, HORLOGE_MAX * dt), m.g, table, l, corps.masse);
@@ -157,7 +195,11 @@ export class Animal {
     if (this.mort) { this.frayeur = 0; return; }
     this.frayeur *= Math.exp(-dt / CALME);
     if (!p || !t.sens) return;
-    const d = Math.min(1.2, danger(p, t.sens));
+    const brut = danger(p, t.sens);
+    // Un homme calme, vu longtemps, inquiète de moins en moins ; une seule frayeur, et tout est à refaire.
+    if (brut < 0.35 && p.loin < 60) this.habitude = Math.min(1, this.habitude + dt / 180);
+    const d = Math.min(1.2, brut * (1 - 0.7 * this.habitude));
+    if (d >= 1) this.habitude = 0;
     if (d > this.frayeur) this.frayeur = d;
     if (d > 0.2) this.fuite = p.cap + Math.PI;
   }
@@ -191,6 +233,15 @@ export class Animal {
       this.besoin = 'soif';
       return aller(marche.devantEau ? marche.cap : t.eau.cap, 1);
     }
+    // Trop loin des autres : elle les rejoint, au trot si elles sont loin.
+    const x = this.groupe;
+    if (x && g <= 30) {
+      const seule = (x.loin - x.confort) / x.confort;
+      if (seule > (avant === 'groupe' ? -0.4 : 0) && (seule > faim || avant === 'groupe' || x.confort < 5)) {
+        this.besoin = 'groupe';
+        return { ...aller(marche.devantEau ? marche.cap : x.cap, 1, seule > 2), limite: Math.min(4.5, this.limite(g, l)) };
+      }
+    }
     if ((!t.touffe && t.herbe < 0.08) || faim < encore('broute', 0.2)) return rien('rien');
     // Elle s'arrête d'abord.
     if (Math.hypot(...marche.v) >= 0.6) return rien('faim');
@@ -199,6 +250,27 @@ export class Animal {
     // La touffe devant elle, tant qu'elle en vaut la peine ; sinon quelques pas vers une meilleure ; sinon, droit devant, chercher.
     if (t.touffe && t.touffe.loin < 0.15) return IMMOBILE;
     return t.touffe ? aller(t.touffe.cap, Math.min(0.5, 0.2 + t.touffe.loin)) : aller(marche.cap, 0.6);
+  }
+
+  /** Un tronc ou une voisine sur son chemin : elle passe à côté, du côté le plus court. */
+  private contourner(o: Ordre, m: Milieu): Ordre {
+    const fort = Math.hypot(o.est, o.nord);
+    if (fort < 0.01) return o;
+    let c = Math.atan2(o.est, -o.nord);
+    const devant = 2 + 0.5 * Math.hypot(...this.marche.v);
+    let pire = devant;
+    let vers = c;
+    const large = this.espece.corps.largeur;
+    for (const t of [...m.troncs(this.marche.lieu), ...this.voisines.map((x) => ({ ...x, r: 0.3 }))]) {
+      const d = Math.hypot(t.e, t.n);
+      const cote = ecart(Math.atan2(t.e, -t.n), c);
+      const marge = t.r + large + 0.25;
+      if (d > pire || Math.abs(cote) > Math.PI / 2 || Math.abs(Math.sin(cote)) * d > marge) continue;
+      pire = d;
+      vers = c + cote - (cote >= 0 ? 1 : -1) * Math.asin(Math.min(1, marge / Math.max(d, 1e-3)));
+    }
+    c = vers;
+    return { ...o, est: fort * Math.sin(c), nord: -fort * Math.cos(c) };
   }
 
   /** De combien sa tête se tourne vers ce qui l'occupe (rad), à partir de son corps ; nul si rien ne l'attire. */
@@ -240,7 +312,7 @@ export class Animal {
     this.souffle += (this.souffles * dt) / 60;
     // --- La panse, la graisse, l'eau ---
     if (this.occupation === 'broute' && vite < 0.12 && t.touffe && t.touffe.loin < 0.3) {
-      const mange = Math.max(0, Math.min(e.panse - this.panse, t.touffe.kilos, e.bouchee * prise(t.touffe.part) * monde));
+      const mange = Math.max(0, Math.min(e.panse - this.panse, t.touffe.kilos, e.bouchee * prise(t.touffe.part, M / 20) * monde));
       this.bouchee = mange;
       this.panse += mange;
       this.assoiffee = Math.max(0, this.assoiffee - mange * t.suc);
@@ -287,6 +359,9 @@ export function tableDe(u: Univers, l: Lieu, cap: number, autre: Autre | null = 
   const v = u.vert(l);
   const vise = choisir(v ? u.paturage.autour(u, l, 3, v) : [], cap);
   const [air, sens] = [airIci(u, l), loisSens(u)];
+  // Ses yeux et son caractère sont les siens.
+  if (qui) [sens.acuite, sens.peur] = [sens.acuite / qui.vie.genes.oeil, sens.peur * qui.vie.genes.peur];
+  if (autre && Math.hypot(autre.e, autre.n) > 4) autre = { ...autre, cache: sousLHorizon(u, l, 0.9, autre.e, autre.n, autre.taille) };
   return {
     sens,
     percu: autre && percevoir(autre, cap, qui?.occupation === 'broute' || qui?.occupation === 'boit', air, sens),
@@ -306,17 +381,18 @@ const fr = (x: number, d = 0) => x.toLocaleString('fr-FR', { minimumFractionDigi
 const deux = (x: number) => (x < 10 ? Math.round(x) : +x.toPrecision(2));
 
 /** Pourquoi elle va ainsi : ses organes, chacun avec sa loi (même forme que `lireLieu`). */
-export function lireAnimal(a: Animal, u: Univers): Lecture {
+export function lireAnimal(a: Animal, u: Univers, t: Troupeau | null = null): Lecture {
   const l = loisVie(u);
   const { masse: M } = a.espece.corps;
   const lieu = a.marche.lieu;
   const T = u.temperatureIci(lieu);
-  if (a.mort) return { nom: `${a.espece.nom} morte`, causes: [a.mort === 'faim' ? { loi: 'metabolisme', texte: 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' } : { loi: 'soif', texte: 'Elle avait perdu trop d’eau : son sang ne coulait plus, son cœur s’est arrêté.' }] };
+  if (a.mort) return { nom: `${a.espece.nom} morte`, causes: [a.mort === 'age' ? { loi: 'vieillesse', texte: `Elle avait ${ans(a.vie.age)} : son corps était usé.` } : a.mort === 'faim' ? { loi: 'metabolisme', texte: 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' } : { loi: 'soif', texte: 'Elle avait perdu trop d’eau : son sang ne coulait plus, son cœur s’est arrêté.' }] };
   const v = Math.hypot(a.marche.v[0], a.marche.v[1]);
   const metre = parMetre(M, u.g, l);
   const j = a.jours(T, l);
   const causes: Maillon[] = [
     ...lireTete(a),
+    ...lireVie(a, u, t),
     { loi: 'coeur', texte: `Son cœur bat ${fr(a.coeur)} fois par minute${a.dette > 2000 ? ' : ses muscles ont brûlé plus d’oxygène qu’il n’en portait, il rembourse.' : v > 2.6 ? ' : ses muscles réclament de l’oxygène.' : '. Il pousse l’oxygène des poumons vers les muscles.'}` },
     { loi: 'effort', texte: `Un mètre lui coûte ${fr(metre)} J. À pleine course, son souffle tient encore ${fr(deux(portee(a, metre, u.g, l) / 100) * 100)} m.` },
     { loi: 'metabolisme', texte: `Au repos, elle brûle ${fr(auRepos(M, l))} W. Elle tiendrait ${dire(j.faim)} sans manger.` },
@@ -326,7 +402,7 @@ export function lireAnimal(a: Animal, u: Univers): Lecture {
   const vert = u.vert(lieu);
   const n = vert ? nourrit(vert.pousse * vert.herbe, M, l) : 0;
   causes.push({ loi: 'photosynthese', texte: n < 1 ? 'Rien à brouter ici.' : `L’herbe d’ici nourrirait ${fr(deux(n))} gazelles par km².` });
-  const fait = a.besoin === 'peur' ? ', elle fuit' : a.besoin === 'garde' ? ', sur ses gardes' : a.besoin === 'souffle' ? ', elle reprend son souffle' : a.occupation === 'boit' ? ', elle boit' : a.besoin === 'soif' ? ', elle cherche l’eau' : a.occupation === 'broute' ? ', elle broute' : v > 2.6 ? ', elle court' : '';
+  const fait = a.besoin === 'peur' ? ', elle fuit' : a.besoin === 'garde' ? ', sur ses gardes' : a.besoin === 'souffle' ? ', elle reprend son souffle' : a.occupation === 'boit' ? ', elle boit' : a.besoin === 'soif' ? ', elle cherche l’eau' : a.besoin === 'groupe' ? ', elle rejoint les siens' : a.occupation === 'broute' ? ', elle broute' : v > 2.6 ? ', elle court' : '';
   return { nom: `Gazelle${fait}`, causes };
 }
 /** Ce que ses sens lui disent, et ce qu'elle en fait. */
@@ -346,6 +422,27 @@ function lireTete(a: Animal): Maillon[] {
     souvenir: { loi: 'soif', texte: `Elle a soif. Elle retourne là où elle a bu, à ${fr(deux(a.eau.loin))} m.` },
     pente: { loi: 'ecoulement', texte: 'Elle a soif et ne sent pas d’eau. Elle descend : l’eau descend aussi.' },
   }[a.eau.par]);
+  return r;
+}
+const ans = (x: number): string => (x < 1 ? `${fr(Math.max(1, Math.round(x * 12)))} mois` : `${fr(Math.floor(x))} an${x >= 2 ? 's' : ''}`);
+/** D'où elle vient, à qui elle ressemble, avec qui elle vit. */
+function lireVie(a: Animal, u: Univers, t: Troupeau | null): Maillon[] {
+  const { vie } = a;
+  const r: Maillon[] = [];
+  const qui = vie.age < MURE * lenteur(vie.genes) ? 'Un petit' : vie.sexe === 'f' ? 'Une femelle' : 'Un mâle';
+  const suite = vie.porte ? ` Un petit naîtra dans ${fr(Math.max(1, u.registre.valeur('gestation') * lenteur(vie.genes) - vie.porte.jours))} jours.` : vie.lait > 0 ? ' Elle allaite.' : '';
+  r.push({ loi: 'naissance', texte: `${qui} de ${ans(vie.age)}, ${vie.generation === 1 ? 'une des premières ici' : `${vie.generation}ᵉ génération ici`}.${suite}` });
+  if (vie.generation > 1) {
+    const mots = { masse: ['plus lourde', 'plus légère'], pattes: ['aux pattes plus longues', 'aux pattes plus courtes'], oeil: ['à la vue plus fine', 'à la vue plus courte'], peur: ['plus peureuse', 'plus hardie'] };
+    const l = TRAITS.map((k) => ({ k, d: vie.genes[k] - 1 })).filter((x) => Math.abs(x.d) > 0.03).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
+    if (l.length) r.push({ loi: 'heredite', texte: `De ses parents, elle est ${l.map((x) => `${mots[x.k][x.d > 0 ? 0 : 1]} de ${fr(Math.abs(x.d) * 100)} %`).join(', ')} que les premières.` });
+  }
+  if (vie.age > 7) r.push({ loi: 'vieillesse', texte: 'Elle est vieille : chaque année est plus risquée que la précédente.' });
+  if (t) {
+    const b = t.bilan();
+    const pre = u.paturage.domaine;
+    r.push({ loi: 'groupe', texte: `${b.vivantes > 1 ? `Elles sont ${fr(b.vivantes)}, dont ${fr(b.petits)} jeunes` : 'Elle est la dernière'}.${pre ? ` Il reste ${fr(pre.reste * 100)} % de l’herbe de leur pré.` : ''}` });
+  }
   return r;
 }
 const dire = (j: number): string => (!Number.isFinite(j) ? 'sans fin' : j < 1 ? `${fr(Math.max(0, j * 24))} h` : `${fr(j, j < 10 ? 1 : 0)} jours`);

@@ -12,8 +12,8 @@ import type { Lieu, Univers } from './univers';
  * On ne garde que les touffes entamées ; toutes les autres sont hautes. Chacune a sa propre horloge : rien à rejouer quand un an passe d'un coup.
  */
 export const TOUFFE = 0.8;
-/** Sous la dent, il reste toujours le pied de la touffe. */
-export const RAS = 0.08;
+/** Sous la dent, il reste toujours le pied de la touffe. Ordre de grandeur, choisi en essayant 8, 15 et 20 % sur 300 ans : à comparer à une mesure. */
+export const RAS = 0.15;
 const AN = 365.25 * 86400;
 const MAX = 12000;
 
@@ -69,7 +69,17 @@ export class Paturage {
   private tour: Iterator<[number, Entamee]> | null = null;
 
   get nombre(): number { return this.entamees.size; }
-  reste(cle: number): number { return this.entamees.get(cle)?.reste ?? 1; }
+  /** Le pré que tond un troupeau : ses touffes ont toutes baissé ensemble, sauf celles qu'une bête vient d'entamer. */
+  domaine: { lieu: Lieu; rayon: number; reste: number } | null = null;
+  /** Ce qui reste d'une touffe que personne n'a entamée ici ; le pré s'arrête en douceur. */
+  base(l: Lieu): number {
+    const d = this.domaine;
+    if (!d) return 1;
+    const dl = l.longitude - d.lieu.longitude;
+    const r = Math.hypot((dl - 2 * Math.PI * Math.round(dl / (2 * Math.PI))) * Math.cos(l.latitude), l.latitude - d.lieu.latitude) * R0;
+    return 1 - (1 - d.reste) * Math.min(1, Math.max(0, (d.rayon * 1.15 - r) / (d.rayon * 0.3)));
+  }
+  reste(cle: number, base = 1): number { return Math.min(base, this.entamees.get(cle)?.reste ?? 1); }
 
   private horloge(u: Univers): number { return u.age * AN + u.systeme.maintenant; }
   private vite(u: Univers, l: Lieu, v: Vert, dt: number): number {
@@ -100,7 +110,7 @@ export class Paturage {
     const r = repousse(e.reste, this.vite(u, e.lieu, v, dt), dt);
     this.derive += r - e.reste;
     e.reste = r;
-    if (r > 0.99) { this.entamees.delete(cle); this.version++; }
+    if (r > this.base(e.lieu) - 0.01) { this.entamees.delete(cle); this.version++; }
   }
 
   /** Une bête prend `kilos` d'herbe sèche à cette touffe ; rend ce qu'elle a vraiment pris. */
@@ -111,11 +121,11 @@ export class Paturage {
     let e = this.entamees.get(t.cle);
     if (e) this.rattraper(u, t.cle, e, maintenant);
     const plein = debout(v.pousse) * TOUFFE * TOUFFE;
-    const pris = Math.min(kilos, Math.max(0, (e?.reste ?? 1) - RAS) * plein);
+    const pris = Math.min(kilos, Math.max(0, (e?.reste ?? this.base(t.lieu)) - RAS) * plein);
     if (!(pris > 0)) return 0;
     if (!e || !this.entamees.has(t.cle)) {
       if (this.entamees.size >= MAX) this.oublier();
-      e = { reste: e?.reste ?? 1, t: maintenant, lieu: t.lieu };
+      e = { reste: e?.reste ?? this.base(t.lieu), t: maintenant, lieu: t.lieu };
       this.entamees.set(t.cle, e);
     }
     e.reste -= pris / plein;
@@ -135,6 +145,7 @@ export class Paturage {
     const j0 = Math.round((l.latitude * R0) / TOUFFE);
     const m = Math.ceil(loin / TOUFFE) + 1;
     const plein = debout(v.pousse) * TOUFFE * TOUFFE;
+    const base = this.base(l);
     for (let j = j0 - m; j <= j0 + m; j++) {
       const tour = tourDe(j, TOUFFE);
       const i0 = Math.round((l.longitude / (2 * Math.PI)) * tour);
@@ -146,7 +157,7 @@ export class Paturage {
         const [e, n] = [(dl - 2 * Math.PI * Math.round(dl / (2 * Math.PI))) * Math.cos(l.latitude) * R0, (lieu.latitude - l.latitude) * R0];
         if (Math.hypot(e, n) > loin) continue;
         const cle = cleTouffe(j, rang);
-        const haut = Math.max(0, this.reste(cle) - RAS);
+        const haut = Math.max(0, this.reste(cle, base) - RAS);
         r.push({ cle, lieu, part: haut / (1 - RAS), kilos: haut * plein, e, n });
       }
     }
@@ -158,7 +169,7 @@ export class Paturage {
     const v = u.vert(l);
     const t = v && this.autour(u, l, 2, v);
     if (!v || !t?.length) return null;
-    const reste = t.reduce((s, x) => s + this.reste(x.cle), 0) / t.length;
+    const reste = t.reduce((s, x) => s + this.reste(x.cle, this.base(l)), 0) / t.length;
     return { reste, jours: duree(reste, 0.9, this.vite(u, l, v, 0)) / 86400, ...elanDuMoment(u, l, v) };
   }
 }

@@ -17,7 +17,7 @@ export const loisSens = (u: Univers): LoisSens => { const v = (c: string) => u.r
 /** Ce qui sépare le corps de l'animal de ses sens. */
 export interface Air { /** Lumière du moment (0 à 1). */ lumiere: number; /** Part du sol sous les arbres. */ arbres: number; /** Vers l'est, vers le nord (m/s). */ vent: [number, number] }
 /** Un corps autour de lui : où il est (m, est et nord), sa vitesse, sa hauteur. */
-export interface Autre { e: number; n: number; v: [number, number]; taille: number }
+export interface Autre { e: number; n: number; v: [number, number]; taille: number; /** Une hauteur du sol le cache. */ cache?: boolean }
 export interface Percu { par: Sens[]; loin: number; /** Vers où, comme `Marche.cap`. */ cap: number; /** Vitesse à laquelle il se rapproche (m/s). */ approche: number; vite: number }
 
 const RAD = Math.PI / 180;
@@ -48,7 +48,7 @@ export function percevoir(x: Autre, cap: number, basse: boolean, air: Air, l: Lo
   const vers = capVers(x.e, x.n);
   const vite = Math.hypot(...x.v);
   const par: Sens[] = [];
-  if (Math.abs(ecart(vers, cap)) < Math.PI - DOS && loin < porteeVue(x.taille, vite > 0.3, air, l) * (basse ? 0.3 : 1)) par.push('vue');
+  if (!x.cache && Math.abs(ecart(vers, cap)) < Math.PI - DOS && loin < porteeVue(x.taille, vite > 0.3, air, l) * (basse ? 0.3 : 1)) par.push('vue');
   if (vite > 0.1 && loin < porteeOuie(vite, air, l)) par.push('ouie');
   if (sousLeVent(x.e, x.n, air.vent) && loin < porteeOdeur(1, Math.hypot(...air.vent), l)) par.push('odorat');
   return par.length ? { par, loin, cap: vers, vite, approche: -(x.e * x.v[0] + x.n * x.v[1]) / Math.max(0.3, loin) } : null;
@@ -56,6 +56,16 @@ export function percevoir(x: Autre, cap: number, basse: boolean, air: Air, l: Lo
 
 /** Le danger : 1 quand l'autre serait sur elle dans le temps qu'elle veut garder. Ce qui ne s'approche pas n'en est pas un. */
 export const danger = (p: Percu, l: LoisSens): number => (p.approche > 0.2 ? (l.peur * p.approche) / Math.max(0.3, p.loin) : 0);
+
+/** Le sol arrête-t-il le regard, d'un œil à `oeil` mètres du sol vers le haut d'un corps de `taille` mètres, à (e, n) d'ici ? */
+export function sousLHorizon(u: Univers, l: Lieu, oeil: number, e: number, n: number, taille: number): boolean {
+  const R = u.systeme.de('terre').rayon;
+  const de = u.altitude(l) + oeil;
+  const a = u.altitude(avance(l, e, n, R)) + taille;
+  const pas = Math.min(12, Math.ceil(Math.hypot(e, n) / 4));
+  for (let k = 1; k < pas; k++) if (u.altitude(avance(l, (e * k) / pas, (n * k) / pas, R)) > de + ((a - de) * k) / pas) return true;
+  return false;
+}
 
 /** L'air entre elle et les autres. La Lune et les étoiles laissent un peu de lumière. */
 export const airIci = (u: Univers, l: Lieu): Air => ({
