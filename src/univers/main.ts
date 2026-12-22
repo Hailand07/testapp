@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ASTRES, DEG, JOUR, type V3 } from './astres';
 import { Dessin } from './dessin';
 import { brancherGestes } from './gestes';
-import { Oeil } from './oeil';
+import { nombre, Oeil } from './oeil';
 import { texteDistance, texteTemps, Univers } from './univers';
 import { nomDe, Vue } from './vue';
 
@@ -12,6 +12,7 @@ const toile = $('toile') as HTMLCanvasElement;
 const u = new Univers();
 const vue = new Vue();
 const dessin = new Dessin(toile);
+u.relief = dessin.terrain.relief;
 let jumeau: Univers | null = null;
 let choisi: string | null = null;
 /** Le temps choisi au geste : multiplie l'allure qui convient à l'échelle. */
@@ -37,6 +38,7 @@ const APPRENDRE: [string, string, string][] = [
   ['echelle', 'Plonge.', doigt ? 'Pince l’écran pour changer d’échelle, du système solaire au sol.' : 'Molette : change d’échelle, du système solaire au sol.'],
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
   ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
+  ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
   ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer ou le ralentir, Espace pour l’arrêter.'],
 ];
 const appris = new Set<string>();
@@ -55,6 +57,8 @@ const oeil = new Oeil($('lois'), $('effets'), u, {
 
 // --- Ce qu'on touche ---
 const auSol = () => vue.foyer === 'terre' && vue.D < 1.5e5;
+/** Assez près pour être le Marcheur : au-delà, toucher choisit un lieu. */
+const surPied = () => vue.foyer === 'terre' && vue.D < 400;
 function astreSous(x: number, y: number): string | null {
   if (auSol()) return null;
   let r: string | null = null;
@@ -77,17 +81,24 @@ function lieuSous(x: number, y: number) {
   rayon.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), dessin.camera);
   const c = vue.versImage(u.systeme.position(u.systeme.de('terre')));
   const centre = new THREE.Vector3(...c);
-  const i = rayon.ray.intersectSphere(new THREE.Sphere(centre, u.systeme.de('terre').rayon * vue.echelle), new THREE.Vector3());
-  if (!i) return null;
-  const d = i.sub(centre);
   const [X, Y, Z] = vue.repere;
-  return u.lieuSous([0, 1, 2].map((k) => d.x * X[k] + d.y * Y[k] + d.z * Z[k]) as V3);
+  let lieu: ReturnType<typeof u.lieuSous> | null = null;
+  // Le doigt touche le relief, pas une boule lisse : on ajuste la hauteur trouvée.
+  for (let n = 0, h = vue.altitude || 0; n < 4; n++) {
+    const i = rayon.ray.intersectSphere(new THREE.Sphere(centre, (u.systeme.de('terre').rayon + h * vue.exageration) * vue.echelle), new THREE.Vector3());
+    if (!i) break;
+    const d = i.sub(centre);
+    lieu = u.lieuSous([0, 1, 2].map((k) => d.x * X[k] + d.y * Y[k] + d.z * Z[k]) as V3);
+    h = Math.max(u.mer, u.altitude(lieu));
+  }
+  return lieu;
 }
 
 const angle = (rad: number, plus: string, moins: string) => `${Math.abs(rad / DEG).toFixed(0)}° ${rad >= 0 ? plus : moins}`;
 function direLieu(l: { latitude: number; longitude: number }): void {
-  const quoi = dessin.terre(l.latitude, l.longitude) ? 'terre ferme' : 'mer';
-  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.climat.a(l.latitude) - 273.15).toFixed(0)} °C en moyenne.`);
+  const h = Math.round(u.altitude(l) - u.mer);
+  const quoi = h >= 0 ? `Terre ferme, ${h.toLocaleString('fr-FR')} m d’altitude` : `Mer, ${(-h).toLocaleString('fr-FR')} m de profondeur`;
+  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.temperatureIci(l) - 273.15).toFixed(0)} °C en moyenne.`);
 }
 
 function sauter(): void {
@@ -100,7 +111,13 @@ function sauter(): void {
 brancherGestes(toile, {
   toucher(x, y) {
     if (oeil.sujet) return this.fermer();
-    if (auSol()) return sauter();
+    if (surPied()) return sauter();
+    if (auSol()) {
+      const l = lieuSous(x, y);
+      if (!l) return;
+      vue.choisirLieu(l);
+      return direLieu(l);
+    }
     const id = astreSous(x, y);
     choisi = id === choisi ? null : id;
     if (id === 'terre' && vue.foyer === 'terre') {
@@ -119,7 +136,7 @@ brancherGestes(toile, {
     const id = astreSous(x, y);
     const R = (i: string) => u.systeme.de(i).rayon;
     if (vue.foyer === 'terre' && (id === 'terre' || auSol())) {
-      const l = !auSol() && lieuSous(x, y);
+      const l = !surPied() && lieuSous(x, y);
       if (l) vue.choisirLieu(l);
       return vue.aller('terre', vue.D > 60 ? 7 : R('terre') * 3.4, u);
     }
@@ -143,6 +160,14 @@ brancherGestes(toile, {
     appris.add('temps');
     pause = false;
     facteur = Math.min(20, Math.max(1 / 60, facteur * k));
+  },
+  regard(d) {
+    appris.add('regard');
+    vue.regarder(vue.regard + d);
+  },
+  basculer() {
+    appris.add('regard');
+    vue.regarder(vue.regard > 0.5 ? 0 : 1);
   },
   pause: () => { pause = !pause; },
   oeil() {
@@ -241,7 +266,7 @@ function ecrireTemps(allure: number): void {
   const h = u.heureSolaire(vue.lieu);
   const heure = `${Math.floor(h)} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
   $('temps').textContent = `${texteTemps(u.systeme.maintenant)}${pres ? `, ${heure}` : ''} · ${allureTexte(allure)}`;
-  $('ou').textContent = `${nomDe(vue.foyer)}, vu${vue.foyer === 'soleil' ? '' : 'e'} de ${texteDistance(vue.D)}`;
+  $('ou').textContent = `${nomDe(vue.foyer)}, vu${vue.foyer === 'soleil' ? '' : 'e'} de ${texteDistance(vue.D)}${vue.foyer === 'terre' && vue.D < 5e8 && vue.exageration > 1.05 ? ` · relief × ${nombre(+vue.exageration.toPrecision(2))}` : ''}`;
 }
 
 function avancer(dt: number): void {

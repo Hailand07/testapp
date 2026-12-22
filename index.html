@@ -20,7 +20,7 @@
     #ou { text-align: right; }
     #noms { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
     #noms span { position: absolute; left: 0; top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; text-shadow: 0 1px 6px #000c; font-variant-numeric: tabular-nums; }
-    #sous { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, calc(100vw - 48px)); margin: 0; text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 1px 8px #000c; }
+    #sous { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, calc(100vw - 48px)); margin: 0; text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 0 2px #000a, 0 1px 8px #000c; }
     #sous.la { opacity: 1; }
     #sous b { font-weight: 600; }
 
@@ -72,7 +72,7 @@
   </style>
 </head>
 <body>
-  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. Espace : arrêter le temps. Entrée : l'œil des lois."></canvas>
+  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. Espace : arrêter le temps. A : passer du monde habillé aux seuls traits. Entrée : l'œil des lois."></canvas>
   <div id="noms" aria-hidden="true"></div>
   <header><div><h1>AXIOME</h1><p id="temps"></p></div><p id="ou"></p></header>
   <aside id="lois" class="volet" aria-label="Les lois"></aside>

@@ -26,7 +26,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 ### L'univers (page d'accueil)
 
 - ✅ Phase 1 — L'univers et ses lois : Soleil, neuf planètes et Lune qui s'attirent tous ; zoom continu du système solaire au sol ; œil des lois (nombres à glisser dans l'équation) ; effets sur la Terre en direct (année, lumière, saisons, température, glace, pesanteur, saut), comparés au monde réel.
-- Suite : le sol vivant, l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+- 🔨 Phase 2, étape 1 — Le globe et le vrai relief : la Terre pliée en facettes, avec ses vraies montagnes et ses fonds marins, de l'espace jusqu'aux pieds du Marcheur ; deux regards (habillé, Axiome) ; niveau de la mer et refroidissement par l'altitude modifiables. À valider par le fondateur.
+- Suite : l'eau et le climat, les plantes, le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -36,10 +37,11 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Aller sur un astre, descendre au sol | double toucher | double-clic | |
 | L'œil des lois | appui long | clic droit | Entrée |
 | Régler le temps | tourner deux doigts | Maj + molette | , et . |
+| Changer de regard (habillé ↔ traits) | glisser deux doigts de haut en bas | Alt + molette | A |
 | Arrêter le temps | | | Espace |
 | Changer une loi | glisser un nombre souligné ; deux touchers : valeur réelle | idem | flèches ; Début : valeur réelle |
 
-Données : orbites du JPL (J2000), côtes Natural Earth (domaine public, via `world-atlas`), étoiles Hipparcos (via `d3-celestial`, licence BSD) ; préparées par `scripts/donnees-univers.mjs`.
+Données : orbites du JPL (J2000), altitudes et fonds marins ETOPO 2022 (NOAA NCEI, doi:10.25921/fd45-gt74, domaine public CC0 ; préparés par `outils/relief.py` dans `public/relief/`, 12 Mo dont seuls les carreaux regardés sont chargés), étoiles Hipparcos (via `d3-celestial`, licence BSD ; `scripts/donnees-univers.mjs`).
 
 ### L'atelier de la v1 (`/atelier.html`)
 

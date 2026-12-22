@@ -1,8 +1,8 @@
 /**
  * Les gestes d'AXIOME : aucun bouton, les mêmes partout (VISION.md §8).
- * Toucher, double toucher, appui long, glisser ; à deux doigts : pincer (échelle) ou tourner (temps).
- * À la souris : clic, double-clic, clic droit ou appui long, glisser, molette (échelle), Maj + molette (temps).
- * Au clavier : flèches (vue), + et − (échelle), virgule et point (temps), Espace (pause), Entrée (œil des lois), Échap.
+ * Toucher, double toucher, appui long, glisser ; à deux doigts : pincer (échelle), tourner (temps) ou glisser de haut en bas (regard).
+ * À la souris : clic, double-clic, clic droit ou appui long, glisser, molette (échelle), Maj + molette (temps), Alt + molette (regard).
+ * Au clavier : flèches (vue), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), Entrée (œil des lois), Échap.
  */
 export interface Reactions {
   toucher(x: number, y: number): void;
@@ -13,6 +13,10 @@ export interface Reactions {
   echelle(k: number): void;
   /** k > 1 : le temps passe plus vite. */
   temps(k: number): void;
+  /** Du monde habillé (−) aux seuls traits (+), part de 0 à 1. */
+  regard(d: number): void;
+  /** Bascule d'un regard à l'autre. */
+  basculer(): void;
   pause(): void;
   oeil(): void;
   fermer(): void;
@@ -29,12 +33,12 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
   let long: number | undefined;
   let faitLong = false;
   let attente: { id: number; x: number; y: number } | null = null;
-  let paire: { d: number; a: number; d0: number; tourne: number; mode: 'libre' | 'echelle' | 'temps' } | null = null;
+  let paire: { d: number; a: number; d0: number; tourne: number; y: number; y0: number; mode: 'libre' | 'echelle' | 'temps' | 'regard' } | null = null;
   let deuxDoigts = false;
 
   const mesurer = () => {
     const [p, q] = [...doigts.values()];
-    return { d: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), a: Math.atan2(q.y - p.y, q.x - p.x) };
+    return { d: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), a: Math.atan2(q.y - p.y, q.x - p.x), y: (p.y + q.y) / 2 };
   };
   const oublierToucher = () => {
     if (attente) clearTimeout(attente.id);
@@ -58,7 +62,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     } else {
       deuxDoigts = true;
       const m = mesurer();
-      paire = { ...m, d0: m.d, tourne: 0, mode: 'libre' };
+      paire = { ...m, d0: m.d, y0: m.y, tourne: 0, mode: 'libre' };
     }
   });
 
@@ -74,14 +78,17 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       if (da > Math.PI) da -= 2 * Math.PI;
       if (da < -Math.PI) da += 2 * Math.PI;
       paire.tourne += da;
-      // Le premier mouvement franc décide : pincer ou tourner, jamais les deux à la fois.
+      // Le premier mouvement franc décide : pincer, tourner ou glisser, jamais deux à la fois.
       if (paire.mode === 'libre') {
         if (Math.abs(Math.log(m.d / paire.d0)) > 0.12) paire.mode = 'echelle';
         else if (Math.abs(paire.tourne) > 0.2) paire.mode = 'temps';
+        else if (Math.abs(m.y - paire.y0) > 34) paire.mode = 'regard';
       } else if (paire.mode === 'echelle') r.echelle(paire.d / m.d);
-      else r.temps(Math.exp(da * 1.5));
+      else if (paire.mode === 'temps') r.temps(Math.exp(da * 1.5));
+      else r.regard((m.y - paire.y) / 170);
       paire.d = m.d;
       paire.a = m.a;
+      paire.y = m.y;
       return;
     }
     if (deuxDoigts || faitLong) return;
@@ -117,7 +124,8 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     e.preventDefault();
     const d = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 30 : 1);
     const pas = Math.max(-120, Math.min(120, d));
-    if (e.shiftKey) r.temps(Math.exp(-pas * 0.004));
+    if (e.altKey) r.regard(pas * 0.0025);
+    else if (e.shiftKey) r.temps(Math.exp(-pas * 0.004));
     else r.echelle(Math.exp(pas * 0.0032));
   }, { passive: false });
 
@@ -129,7 +137,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => r.glisser(30, 0), ArrowRight: () => r.glisser(-30, 0), ArrowUp: () => r.glisser(0, 30), ArrowDown: () => r.glisser(0, -30),
       '+': () => r.echelle(0.7), '=': () => r.echelle(0.7), '-': () => r.echelle(1.43), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
-      ' ': r.pause, Enter: r.oeil, Escape: r.fermer,
+      ' ': r.pause, a: r.basculer, A: r.basculer, Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];
     if (!f || e.ctrlKey || e.metaKey) return;

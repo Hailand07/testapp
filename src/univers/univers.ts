@@ -3,6 +3,7 @@ import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
 import { Climat, demiJour, equilibre } from './climat';
 import { moins, norme, scal, Systeme } from './gravitation';
 import { creerRegistre, L_SOLEIL } from './lois';
+import type { Relief } from './relief';
 
 /** Un point de la Terre (radians). */
 export interface Lieu {
@@ -28,6 +29,8 @@ const celsius = (k: number) => `${fr(k - 273.15).replace('-', '−')}\u00a0°C`;
 export class Univers {
   readonly systeme = new Systeme();
   readonly climat = new Climat();
+  /** Le relief de la Terre, le même pour tous les mondes ; absent, elle est lisse. */
+  relief: Pick<Relief, 'a' | 'emergee'> | null = null;
   /** Angle dont la Terre a tourné (rad). */
   angle = ANGLE_DEPART * DEG;
 
@@ -47,7 +50,9 @@ export class Univers {
 
   /** Le même monde au même instant, avec les lois réelles : l'univers jumeau, pour comparer. */
   jumeau(): Univers {
-    return new Univers(creerRegistre(), this);
+    const j = new Univers(creerRegistre(), this);
+    j.relief = this.relief;
+    return j;
   }
 
   /** Reprend l'état d'un autre monde (retour au monde réel). */
@@ -67,6 +72,20 @@ export class Univers {
     }
     this.systeme.de('terre').rayon = this.registre.valeur('R');
     this.systeme.accelerer();
+  }
+
+  get mer(): number {
+    return this.registre.valeur('mer');
+  }
+
+  /** Altitude du terrain, fond marin compris, au-dessus de la mer d'aujourd'hui (m). */
+  altitude(l: Lieu): number {
+    return this.relief?.a(l.latitude, l.longitude) ?? 0;
+  }
+
+  /** Température moyenne du moment en un lieu : celle de sa latitude, moins ce que l'altitude enlève (K). */
+  temperatureIci(l: Lieu): number {
+    return Math.max(3, this.climat.a(l.latitude) - (this.registre.valeur('gamma') * Math.max(0, this.altitude(l) - this.mer)) / 1000);
   }
 
   get inclinaison(): number {
@@ -116,6 +135,12 @@ export class Univers {
 
   get terreAbsorbee(): boolean {
     return this.systeme.de('terre').absorbe !== null;
+  }
+
+  /** Axes du globe (méridien 0, pôle Nord, 90° ouest) dans le repère de l'écliptique. */
+  get axesTerre(): [V3, V3, V3] {
+    const [ca, sa, ci, si] = [Math.cos(this.angle), Math.sin(this.angle), Math.cos(this.inclinaison), Math.sin(this.inclinaison)];
+    return [[ca, sa * ci, -sa * si], [0, si, ci], [sa, -ca * ci, ca * si]];
   }
 
   /** Direction (écliptique) de la verticale d'un lieu. */
@@ -169,7 +194,8 @@ export class Univers {
     const s = this.systeme;
     const o = s.orbite('terre');
     const dL = norme(moins(s.de('lune').p, s.de('terre').p)) / 1000;
-    const ici = this.climat.a(l.latitude);
+    const ici = this.temperatureIci(l);
+    const alt = this.altitude(l) - this.mer;
     const js = this.jourSolaire;
     const v0 = this.registre.valeur('v0');
     const vers = this.temperatureVisee;
@@ -184,6 +210,8 @@ export class Univers {
       g: `${fr(this.g, 2)} m/s²`,
       hauteurSaut: `${fr(((v0 * v0) / (2 * this.g)) * 100)} cm`,
       temperature: Math.abs(vers - moy) > 4 ? `${celsius(moy)}, en route vers ${celsius(vers)}` : celsius(moy),
+      altitudeIci: alt < 0 ? `sous ${fr(-alt)} m d’eau` : `${fr(alt)} m`,
+      emergee: `${fr((this.relief?.emergee(this.mer) ?? 0.29) * 100)} %`,
       ici: celsius(ici),
       glace: `${fr(this.climat.glace * 100)} %`,
       eau: ici < 273.15 ? 'gelée' : ici > 373.15 ? 'partie en vapeur' : 'liquide',

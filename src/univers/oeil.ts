@@ -30,9 +30,9 @@ export function ecart(c: Constante, v: number): string {
 
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
-  if (sujet === 'sol') return { lois: ['pesanteur', 'saut', 'rotation', 'chaleur'], masse: null };
+  if (sujet === 'sol') return { lois: ['pesanteur', 'saut', 'mer', 'altitude', 'rotation', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
-  if (sujet === 'terre') return { lois: ['gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
+  if (sujet === 'terre') return { lois: ['mer', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
 }
 

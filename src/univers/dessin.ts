@@ -5,10 +5,11 @@ import { couleurDesTraits, majResolution } from '../rendu/vectoriel';
 import { FlechesCorps, type ForceAffichee } from '../visualisation/flechesCorps';
 import { TraitsVivants } from '../visualisation/vues';
 import { ASTRES, DEG, type V3 } from './astres';
-import { BANDES, T_GLACE } from './climat';
+import { T_GLACE } from './climat';
 import etoiles from './donnees/etoiles.json';
-import terres from './donnees/terres.json';
 import { moins, norme } from './gravitation';
+import { R0 } from './relief';
+import { Terrain } from './terrain';
 import type { Univers } from './univers';
 import type { Vue } from './vue';
 
@@ -16,6 +17,7 @@ import type { Vue } from './vue';
 
 const N_ORBITE = 220;
 const TAN = Math.tan((45 / 2) * DEG);
+const unitaire = (v: V3): V3 => { const n = norme(v) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
 
 /** Terre → repère de l'astre (y : pôle Nord, x : méridien 0). */
@@ -29,66 +31,25 @@ const LUMIERE = /* glsl */ `
     return base * (0.2 + 1.35 * jour * force * teinte);
   }`;
 
-function matiereAstre(terre: boolean, carte?: THREE.Texture): THREE.ShaderMaterial {
+function matiereAstre(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: {
-      soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.87) },
-      base: { value: new THREE.Color(0x4a4a4a) }, carte: { value: carte ?? null }, temperatures: { value: new Float32Array(BANDES) },
-    },
+    uniforms: { soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.87) }, base: { value: new THREE.Color(0x4a4a4a) } },
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vN; varying vec3 vP; varying vec2 vUv;
-      void main() { vP = normalize(position); vN = normalize(mat3(modelMatrix) * vP); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      varying vec3 vN;
+      void main() { vN = normalize(mat3(modelMatrix) * position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `#include <common>
       #include <logdepthbuf_pars_fragment>
-      varying vec3 vN; varying vec3 vP; varying vec2 vUv; uniform vec3 base; uniform sampler2D carte; uniform float temperatures[${BANDES}];
+      varying vec3 vN; uniform vec3 base;
       ${LUMIERE}
-      float temperature(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); float t = temperatures[0];
-        for (int i = 0; i < ${BANDES - 1}; i++) t = mix(t, temperatures[i + 1], clamp(u - float(i), 0.0, 1.0)); return t; }
       void main() {
         #include <logdepthbuf_fragment>
-        vec3 c = base;
-        ${terre ? `float sol = texture2D(carte, vUv).r;
-        c = mix(vec3(0.105, 0.115, 0.13), vec3(0.32, 0.315, 0.3), sol);
-        float glace = smoothstep(264.65, 261.65, temperature(vP.y));
-        c = mix(c, vec3(0.66, 0.68, 0.7), glace * 0.85);` : ''}
-        gl_FragColor = vec4(eclairer(c, normalize(vN)), 1.0);
+        gl_FragColor = vec4(eclairer(base, normalize(vN)), 1.0);
         #include <colorspace_fragment>
       }`,
   });
-}
-
-/** Terres en clair, mers en sombre, à partir des contours réels. */
-function carteDesTerres(): { texture: THREE.CanvasTexture; terre: (lat: number, lon: number) => boolean } {
-  const c = document.createElement('canvas');
-  c.width = 2048;
-  c.height = 1024;
-  const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff';
-  g.beginPath();
-  for (const a of terres as number[][]) {
-    for (let i = 0; i < a.length; i += 2) {
-      const [x, y] = [((a[i] / 10 + 180) / 360) * c.width, ((90 - a[i + 1] / 10) / 180) * c.height];
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
-    }
-    g.closePath();
-  }
-  g.fill('evenodd');
-  const d = g.getImageData(0, 0, c.width, c.height).data;
-  const texture = new THREE.CanvasTexture(c);
-  texture.anisotropy = 4;
-  texture.wrapS = THREE.RepeatWrapping;
-  const terre = (lat: number, lon: number) => {
-    const x = Math.floor((((lon / DEG + 540) % 360) / 360) * c.width) % c.width;
-    const y = Math.min(c.height - 1, Math.max(0, Math.floor(((90 - lat / DEG) / 180) * c.height)));
-    return d[(y * c.width + x) * 4] > 127;
-  };
-  return { texture, terre };
 }
 
 interface AstreDessine {
@@ -111,7 +72,7 @@ export class Dessin {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(45, 1, 0.05, 1e14);
   readonly rendu: THREE.WebGLRenderer;
-  readonly terre: (lat: number, lon: number) => boolean;
+  readonly terrain = new Terrain(matchMedia('(pointer: coarse)').matches ? 1.5 : undefined);
   private readonly astres: AstreDessine[] = [];
   private readonly orbites = new TraitsVivants(11 * N_ORBITE);
   private readonly orbitesReelles = new TraitsVivants(11 * N_ORBITE);
@@ -119,7 +80,6 @@ export class Dessin {
   private readonly reperes = new TraitsVivants(11 * 20);
   private readonly ciel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly etoiles: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly sol: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly bonhomme = new TraitsVivants(SEGMENTS.length + 28);
   private readonly ombre = new TraitsVivants(SEGMENTS.length + 28);
   private readonly fleches = new FlechesCorps(1, 60);
@@ -134,8 +94,6 @@ export class Dessin {
   constructor(toile: HTMLCanvasElement) {
     this.rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
     this.rendu.setPixelRatio(Math.min(2, devicePixelRatio));
-    const { texture, terre } = carteDesTerres();
-    this.terre = terre;
 
     this.ciel = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 20),
@@ -163,7 +121,7 @@ export class Dessin {
       let matiere: THREE.ShaderMaterial | null = null;
       if (a.id === 'soleil') groupe.add(new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xf6ead6 })));
       else {
-        matiere = matiereAstre(a.id === 'terre', texture);
+        matiere = matiereAstre();
         const c = 0.12 + 0.3 * a.albedo;
         (matiere.uniforms.base.value as THREE.Color).setRGB(c, c, c * 1.01);
         groupe.add(new THREE.Mesh(sphere, matiere));
@@ -174,24 +132,14 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.sol = this.faireSol();
-    this.scene.add(this.sol, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet);
+    this.scene.add(this.terrain.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet);
     this.redimensionner();
   }
 
   /** Les traits d'un astre : les côtes pour la Terre, l'équateur et quelques cercles ailleurs, les anneaux de Saturne. */
   private traitsAstre(id: string): TraitsVivants {
-    if (id === 'terre') {
-      const cotes = terres as number[][];
-      const t = new TraitsVivants(cotes.reduce((n, a) => n + a.length / 2, 0));
-      for (const a of cotes) for (let i = 2; i < a.length; i += 2) {
-        // Les bords de la carte (180°, pôle Sud) ne sont pas des côtes.
-        if ((Math.abs(a[i]) >= 1799 && Math.abs(a[i - 2]) >= 1799) || (a[i + 1] <= -899 && a[i - 1] <= -899)) continue;
-        t.segment(surGlobe((a[i - 1] / 10) * DEG, (a[i - 2] / 10) * DEG, 1.0008), surGlobe((a[i + 1] / 10) * DEG, (a[i] / 10) * DEG, 1.0008));
-      }
-      t.envoyer();
-      return t;
-    }
+    // La Terre n'en a pas besoin : son relief et ses rivages la dessinent.
+    if (id === 'terre') return new TraitsVivants(1);
     const t = new TraitsVivants(9 * 72);
     const cercle = (f: (u: number) => THREE.Vector3) => {
       for (let i = 0; i < 72; i++) t.segment(f((i / 72) * 2 * Math.PI), f(((i + 1) / 72) * 2 * Math.PI));
@@ -230,47 +178,6 @@ export class Dessin {
     return pts;
   }
 
-  /** Le sol autour du lieu : une calotte dont les anneaux s'écartent, du pied jusqu'à l'horizon. */
-  private faireSol(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
-    const [A, B] = [64, 64];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(((A + 1) * B + 1) * 3), 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(((A + 1) * B + 1) * 3), 3));
-    geo.setAttribute('terre', new THREE.BufferAttribute(new Float32Array((A + 1) * B + 1), 1));
-    const idx: number[] = [];
-    for (let j = 0; j < B; j++) idx.push(0, 1 + j, 1 + ((j + 1) % B));
-    for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) {
-      const [a, b] = [1 + i * B + j, 1 + i * B + ((j + 1) % B)];
-      idx.push(a, a + B, b, b, a + B, b + B);
-    }
-    geo.setIndex(idx);
-    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      uniforms: {
-        soleil: { value: new THREE.Vector3(0, 1, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.87) }, base: { value: new THREE.Color(0.32, 0.315, 0.3) },
-        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, gele: { value: 0 },
-      },
-      vertexShader: `#include <common>
-        #include <logdepthbuf_pars_vertex>
-        varying vec3 vN; varying float vD; varying float vT; attribute float terre;
-        void main() { vN = normal; vT = terre; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = length(p.xyz); gl_Position = projectionMatrix * p;
-        #include <logdepthbuf_vertex>
-        }`,
-      fragmentShader: `#include <common>
-        #include <logdepthbuf_pars_fragment>
-        varying vec3 vN; varying float vD; varying float vT; uniform vec3 base; uniform float gele; uniform vec3 horizon; uniform float air; uniform float visibilite;
-        ${LUMIERE}
-        void main() {
-          #include <logdepthbuf_fragment>
-          vec3 c = eclairer(mix(mix(vec3(0.105, 0.115, 0.13), base, vT), vec3(0.6, 0.62, 0.64), gele), normalize(vN));
-          gl_FragColor = vec4(mix(c, horizon, air * (1.0 - exp(-vD / visibilite))), 1.0);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    m.frustumCulled = false;
-    return m;
-  }
-
   redimensionner(): void {
     this.largeur = innerWidth;
     this.hauteur = innerHeight;
@@ -301,9 +208,10 @@ export class Dessin {
     const auSol = vue.foyer === 'terre' && D < 1.5e5;
     this.projetes = [];
     this.reperes.vider();
+    this.terrain.objet.visible = false;
     for (const a of this.astres) {
       const c = s.de(a.id);
-      a.groupe.visible = !c.absorbe && !(auSol && a.id === 'terre');
+      a.groupe.visible = !c.absorbe;
       if (c.absorbe) continue;
       const pos = s.position(c);
       const p = v3(vue.versImage(pos));
@@ -312,17 +220,29 @@ export class Dessin {
       const px = (r / (loin * TAN)) * (this.hauteur / 2);
       const e = p.clone().project(cam);
       const devant = p.clone().applyMatrix4(cam.matrixWorldInverse).z < 0;
-      this.projetes.push({ id: a.id, x: ((e.x + 1) / 2) * this.largeur, y: ((1 - e.y) / 2) * this.hauteur, rayon: px, devant });
+      // Derrière la Terre : on ne le voit pas, son nom non plus.
+      const pt = v3(vue.versImage(s.position(s.de('terre')))).sub(cam.position);
+      const versLui = p.clone().sub(cam.position).normalize();
+      const passe = pt.dot(versLui);
+      const cache = a.id !== 'terre' && !s.de('terre').absorbe && passe > 0 && passe < loin && Math.sqrt(Math.max(0, pt.lengthSq() - passe * passe)) < s.de('terre').rayon * vue.echelle;
+      this.projetes.push({ id: a.id, x: ((e.x + 1) / 2) * this.largeur, y: ((1 - e.y) / 2) * this.hauteur, rayon: px, devant: devant && !cache });
       // Trop petit pour se voir : un cercle fin de taille fixe dit où il est.
-      if (px < 4 && devant && !auSol && (a.id !== 'lune' || D < 3e10)) this.cercle(this.reperes, p, (loin * TAN * 4.5) / (this.hauteur / 2), 18);
+      if (px < 4 && devant && !cache && !auSol && (a.id !== 'lune' || D < 3e10)) this.cercle(this.reperes, p, (loin * TAN * 4.5) / (this.hauteur / 2), 18);
+      if (a.id === 'terre') {
+        // Dès qu'elle est assez grande pour se voir, la Terre est son relief ; plus petite, une simple boule.
+        const relief = this.terrain.pret && px > 3;
+        this.terrain.objet.visible = relief;
+        a.groupe.visible = !relief && !auSol;
+        this.poserTerre(dt, u, vue, pos);
+      }
       if (!a.groupe.visible) continue;
       // Pour un astre minuscule, ses traits se confondraient : seul le volume reste.
       a.traits.objet.visible = px > 7;
       a.groupe.position.copy(p);
       a.groupe.scale.setScalar(r);
       const f = ASTRES.find((x) => x.id === a.id)!;
-      const incl = a.id === 'terre' ? u.inclinaison : f.inclinaison * DEG;
-      const ang = a.id === 'terre' ? u.angle : (s.maintenant / (f.rotation * 3600)) * 2 * Math.PI;
+      const incl = f.inclinaison * DEG;
+      const ang = (s.maintenant / (f.rotation * 3600)) * 2 * Math.PI;
       const [ca, sa, ci, si] = [Math.cos(ang % (2 * Math.PI)), Math.sin(ang % (2 * Math.PI)), Math.cos(incl), Math.sin(incl)];
       const X = v3(vue.tournerVers([ca, sa * ci, -sa * si]));
       const Y = v3(vue.tournerVers([0, si, ci]));
@@ -330,10 +250,6 @@ export class Dessin {
       if (a.matiere) {
         const vs = moins(pSoleil, pos);
         (a.matiere.uniforms.soleil.value as THREE.Vector3).copy(v3(vue.tournerVers(vs))).normalize();
-        if (a.id === 'terre') {
-          (a.matiere.uniforms.temperatures.value as Float32Array).set(u.climat.T);
-          a.matiere.uniforms.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361));
-        }
       }
     }
     this.reperes.envoyer();
@@ -361,6 +277,7 @@ export class Dessin {
 
     // --- Le ciel : l'air de la Terre, éclairé par le Soleil, s'efface en montant ---
     const surTerre = vue.foyer === 'terre' && !u.terreAbsorbee;
+    const sousCiel = surTerre ? 1 - vue.axiome : 0;
     const altitude = surTerre ? Math.max(0, D * Math.sin(Math.asin(Math.min(1, vue.camera[1] / (D * vue.echelle))))) : Infinity;
     const air = surTerre && D < 3e6 ? Math.exp(-altitude / 45000) : 0;
     const h = surTerre ? u.hauteurSoleil(vue.lieu) / DEG : -90;
@@ -369,24 +286,30 @@ export class Dessin {
     const cu = this.ciel.material.uniforms;
     (cu.zenith.value as THREE.Color).setRGB(...amb.zenith, THREE.SRGBColorSpace).multiplyScalar(eclat);
     (cu.horizon.value as THREE.Color).setRGB(...amb.horizon, THREE.SRGBColorSpace).multiplyScalar(eclat);
-    cu.air.value = air;
+    cu.air.value = air * sousCiel;
     // L'horizon descend quand on monte : cos(angle) = R / (R + altitude).
     const R = s.de('terre').rayon;
-    cu.bas.value = surTerre && Number.isFinite(altitude) ? Math.sin(Math.acos(R / (R + altitude))) : 0;
-    this.jour = air > 0.5 && (amb.horizon[0] + amb.horizon[1] + amb.horizon[2]) * eclat > 1.35;
+    const dessusMer = altitude + Math.max(0, (vue.altitude || 0) - u.mer);
+    cu.bas.value = surTerre ? Math.sin(Math.acos(R / (R + dessusMer))) : 0;
+    this.jour = air * sousCiel > 0.5 && (amb.horizon[0] + amb.horizon[1] + amb.horizon[2]) * eclat > 1.35;
     const eu = this.etoiles.material.uniforms;
-    eu.clarte.value = 1 - air * (1 - amb.etoiles);
+    eu.clarte.value = 1 - air * sousCiel * (1 - amb.etoiles);
     eu.px.value = this.rendu.getPixelRatio();
     const [rx, ry, rz] = vue.repere;
     (eu.repere.value as THREE.Matrix3).set(...rx, ...ry, ...rz);
-    couleurDesTraits(new THREE.Color(0x8c8c8c).lerp(new THREE.Color().setRGB(...amb.trait, THREE.SRGBColorSpace), air));
+    // Au milieu des traits du sol, le Marcheur reste le plus clair.
+    const encre = this.jour && auSol ? new THREE.Color(0x26272b) : new THREE.Color().setRGB(...amb.trait, THREE.SRGBColorSpace);
+    couleurDesTraits(new THREE.Color(0x8c8c8c).lerp(new THREE.Color(0xf2f2f2), auSol ? vue.axiome : 0).lerp(encre, air * sousCiel));
 
     // --- Le sol et le Marcheur ---
-    this.sol.visible = auSol && !u.terreAbsorbee;
-    if (this.sol.visible) this.poserSol(u, vue, altitude, air, amb.horizon, eclat);
+    const tu = this.terrain.matiere.uniforms;
+    (tu.horizon.value as THREE.Color).setRGB(...amb.horizon, THREE.SRGBColorSpace).multiplyScalar(eclat);
+    tu.air.value = air;
+    // On voit plus loin quand on prend de la hauteur : l'air se raréfie.
+    tu.visibilite.value = Number.isFinite(dessusMer) ? (70000 + dessusMer * 9) * vue.echelle : 1;
     this.etiquettes = [];
     // Sur la mer, personne : sauf si elle a gelé, et alors on marche dessus.
-    const fMarcheur = this.sol.visible && this.tient(u, vue) ? Math.min(1, Math.max(0, (400 - D) / 200)) : 0;
+    const fMarcheur = auSol && !u.terreAbsorbee && this.tient(u, vue) ? Math.min(1, Math.max(0, (400 - D) / 200)) : 0;
     this.poserMarcheur(dt, fMarcheur, u, vue, o);
 
     // --- Règle d'AXIOME : les forces de l'astre choisi, au moment où on le regarde ---
@@ -399,7 +322,40 @@ export class Dessin {
 
   /** Peut-on se tenir debout ici ? Sur la terre, ou sur la mer gelée. */
   tient(u: Univers, vue: Vue): boolean {
-    return this.terre(vue.lieu.latitude, vue.lieu.longitude) || u.climat.a(vue.lieu.latitude) < T_GLACE;
+    return u.altitude(vue.lieu) >= u.mer || u.climat.a(vue.lieu.latitude) < T_GLACE;
+  }
+
+  /** La Terre pliée : on lui dit d'où on la regarde, dans son propre repère. */
+  private poserTerre(dt: number, u: Univers, vue: Vue, centre: V3): void {
+    const t = this.terrain;
+    const k = u.systeme.de('terre').rayon / R0;
+    const axes = u.axesTerre;
+    const dansLeGlobe = (p: V3): V3 => {
+      const d = moins(p, centre);
+      return axes.map((a) => (a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / k) as V3;
+    };
+    const m = t.matiere.uniforms;
+    // Une montagne garde sa hauteur en mètres même si le rayon de la Terre change.
+    m.relief.value = vue.exageration / k;
+    m.mer.value = u.mer;
+    m.axiome.value = vue.axiome;
+    m.gamma.value = u.registre.valeur('gamma');
+    m.echelle.value = vue.echelle * k;
+    m.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361));
+    m.parPixel.value = (2 * TAN) / this.hauteur / (vue.echelle * k);
+    m.finesse.value = this.rendu.getPixelRatio() * 0.55;
+    (m.temperatures.value as Float32Array).set(u.climat.T);
+    (m.soleil.value as THREE.Vector3).set(...vue.tournerVers(u.versSoleil)).transformDirection(this.camera.matrixWorldInverse);
+    const [oeil, cible] = [dansLeGlobe(vue.depuisImage(vue.camera)), dansLeGlobe(vue.cible)];
+    // Ce qui est devant l'œil passe d'abord : un cône un peu plus large que l'image.
+    const vers = unitaire(moins(cible, oeil));
+    const ouvert = Math.atan(TAN * Math.hypot(1, this.camera.aspect)) + 0.1;
+    const devant = (c: V3, r: number) => {
+      const v = moins(c, oeil);
+      const d = norme(v);
+      return d < r || Math.acos(Math.min(1, (v[0] * vers[0] + v[1] * vers[1] + v[2] * vers[2]) / d)) - Math.asin(r / d) < ouvert;
+    };
+    t.maj(dt, oeil, cible, axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], vue.echelle * k, devant);
   }
 
   private forcesAstre(id: string, u: Univers, vue: Vue): void {
@@ -419,56 +375,6 @@ export class Dessin {
     const v = moins(c.v, autre.v);
     const liste = [f(`F = ${N.toExponential(1).replace('.', ',').replace(/e\+?(-?\d+)/, (_, e: string) => ` × 10${exposant(e)}`)} N`, 'F', moins(autre.p, c.p)), f(`v = ${(norme(v) / 1000).toFixed(1).replace('.', ',')} km/s`, 'v', v)];
     this.fleches.corps(id, p.divideScalar(U), Math.max((c.rayon * vue.echelle) / U, 0.06), liste, { etiqueter: true });
-  }
-
-  private poserSol(u: Univers, vue: Vue, altitude: number, air: number, horizon: readonly number[], eclat: number): void {
-    const R = u.systeme.de('terre').rayon;
-    const [A, B] = [64, 64];
-    const pos = this.sol.geometry.attributes.position as THREE.BufferAttribute;
-    const nor = this.sol.geometry.attributes.normal as THREE.BufferAttribute;
-    // Jusqu'un peu après l'horizon : distance √(2 R h), au moins 6 km.
-    const loin = Math.min(R * 1.2, 1.6 * Math.sqrt(2 * R * Math.max(altitude, 1)) + 6000);
-    const pres = Math.max(0.5, vue.D * 0.02);
-    const [Y] = [vue.tournerVers(u.verticale(vue.lieu))];
-    // Tant que le regard descend vers le sol, la cible n'y est pas encore tout à fait : on part du vrai point du lieu.
-    const t = u.systeme.position(u.systeme.de('terre'));
-    const n = u.verticale(vue.lieu);
-    const o = vue.versImage([t[0] + n[0] * R, t[1] + n[1] * R, t[2] + n[2] * R]);
-    const up = v3(Y);
-    const ex = new THREE.Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize();
-    const ez = new THREE.Vector3().crossVectors(ex, up);
-    const sol = this.sol.geometry.attributes.terre as THREE.BufferAttribute;
-    const [rx, ry, rz] = vue.repere;
-    const estTerre = (x: number, y: number, z: number) => {
-      const l = u.lieuSous([0, 1, 2].map((k) => x * rx[k] + y * ry[k] + z * rz[k]) as V3);
-      return this.terre(l.latitude, l.longitude) ? 1 : 0;
-    };
-    sol.setX(0, estTerre(up.x, up.y, up.z));
-    pos.setXYZ(0, ...o);
-    nor.setXYZ(0, up.x, up.y, up.z);
-    for (let i = 0; i <= A; i++) {
-      const angle = (pres * (loin / pres) ** (i / A)) / R;
-      const r = R * Math.sin(angle) * vue.echelle;
-      const bas = 2 * R * Math.sin(angle / 2) ** 2 * vue.echelle;
-      for (let j = 0; j < B; j++) {
-        const [c, q] = [Math.cos((j / B) * 2 * Math.PI), Math.sin((j / B) * 2 * Math.PI)];
-        const k = 1 + i * B + j;
-        pos.setXYZ(k, o[0] + (ex.x * c + ez.x * q) * r - up.x * bas, o[1] + (ex.y * c + ez.y * q) * r - up.y * bas, o[2] + (ex.z * c + ez.z * q) * r - up.z * bas);
-        const [sa, ca] = [Math.sin(angle), Math.cos(angle)];
-        const [nx, ny, nz] = [(ex.x * c + ez.x * q) * sa + up.x * ca, (ex.y * c + ez.y * q) * sa + up.y * ca, (ex.z * c + ez.z * q) * sa + up.z * ca];
-        nor.setXYZ(k, nx, ny, nz);
-        sol.setX(k, estTerre(nx, ny, nz));
-      }
-    }
-    pos.needsUpdate = nor.needsUpdate = sol.needsUpdate = true;
-    const su = this.sol.material.uniforms;
-    (su.soleil.value as THREE.Vector3).copy(v3(vue.tournerVers(u.versSoleil)));
-    su.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361));
-    su.gele.value = u.climat.a(vue.lieu.latitude) < T_GLACE ? 1 : 0;
-    (su.horizon.value as THREE.Color).setRGB(...(horizon as V3), THREE.SRGBColorSpace).multiplyScalar(eclat);
-    su.air.value = air;
-    // On voit plus loin quand on prend de la hauteur : l'air se raréfie.
-    su.visibilite.value = (22000 + altitude * 9) * vue.echelle;
   }
 
   private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { saut: { y: number; vy: number; pousse: boolean }; temps: number }): void {
@@ -492,10 +398,20 @@ export class Dessin {
     this.bonhomme.envoyer();
     // Son ombre : la même silhouette, projetée au sol par la lumière du Soleil.
     const L = vue.tournerVers(u.versSoleil);
-    if (L[1] > 0.06) {
+    // Le sol penche : l'ombre se couche sur la pente, pas sur un plancher.
+    const R = u.systeme.de('terre').rayon;
+    const { latitude: la, longitude: lo } = vue.lieu;
+    const pas = 1.5 / R;
+    const h = (dn: number, de: number) => Math.max(u.mer, u.altitude({ latitude: la + dn, longitude: lo + de / Math.max(0.01, Math.cos(la)) }));
+    const [px, pz] = [(h(0, pas) - h(0, -pas)) / 3, (h(-pas, 0) - h(pas, 0)) / 3];
+    const versPente = L[1] - px * L[0] - pz * L[2];
+    if (L[1] > 0.06 && versPente > 0.05) {
       this.ombre.alpha = f * 0.4;
       this.ombre.vider();
-      const O = (p: THREE.Vector3) => new THREE.Vector3(p.x - (L[0] / L[1]) * (p.y - sol), sol + 0.006 * k, p.z - (L[2] / L[1]) * (p.y - sol));
+      const O = (p: THREE.Vector3) => {
+        const t = (p.y - sol * k - px * p.x - pz * p.z) / versPente;
+        return new THREE.Vector3(p.x - L[0] * t, p.y - L[1] * t + 0.02 * k, p.z - L[2] * t);
+      };
       for (const [a, b] of SEGMENTS) this.ombre.segment(O(P(q[a])), O(P(q[b])));
       const t = P(q.tete);
       const X = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);

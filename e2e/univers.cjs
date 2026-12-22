@@ -64,15 +64,27 @@ async function bureau(nav) {
   await page.mouse.click(640, 700);
   verifier('un clic ailleurs ferme l’œil', await attendre(page, () => !document.body.classList.contains('oeil')));
 
-  // Descendre sur Terre, puis sauter
+  // Descendre sur Terre, changer le niveau de la mer, puis sauter
   const t2 = await ou(page, 'terre');
   await page.mouse.dblclick(t2.x, t2.y);
   verifier('double-clic : voyage vers la Terre', await attendre(page, () => window.__univers.vue.foyer === 'terre' && !window.__univers.vue.enVoyage));
   await A(() => { const { u, vue } = window.__univers; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600); });
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(dossier, 'univers-terre.png') });
+  verifier('la Terre est faite de son relief', await attendre(page, () => window.__univers.dessin.terrain.pret && window.__univers.dessin.terrain.objet.visible));
+  const terres = await A(() => window.__univers.u.relief.emergee(0));
+  await A(() => window.__univers.u.registre.changer('mer', -120));
+  verifier('mer 120 m plus bas : plus de terre ferme', await A(() => window.__univers.u.relief.emergee(-120)) > terres + 0.03, `${(terres * 100).toFixed(1)} % au départ`);
+  await A(() => window.__univers.u.registre.retablir());
   for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -120);
   verifier('la molette mène jusqu’au sol', await attendre(page, () => window.__univers.vue.D < 5), String(await A(() => window.__univers.vue.D)));
+  verifier('le regard est posé sur le relief, à la vraie altitude', await attendre(page, () => { const { u, vue } = window.__univers; return Math.abs(vue.altitude - Math.max(u.mer, u.altitude(vue.lieu))) < 0.1 && u.altitude(vue.lieu) > 1000; }), `${await A(() => Math.round(window.__univers.vue.altitude))} m`);
+  verifier('le sol arrive à la taille des pas', await page.waitForFunction(() => window.__univers.dessin.terrain.visibles.some((x) => x.n.l === 18), null, { timeout: 60000 }).then(() => true, () => false));
+  await page.screenshot({ path: path.join(dossier, 'univers-sol.png') });
+  await page.keyboard.press('a');
+  verifier('la touche A : le monde devient traits', await attendre(page, () => window.__univers.vue.axiome === 1));
+  await page.screenshot({ path: path.join(dossier, 'univers-sol-axiome.png') });
+  await page.keyboard.press('a');
   await page.keyboard.press('Space');
   await page.mouse.click(640, 380);
   verifier('un clic : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
@@ -102,6 +114,10 @@ async function telephone(nav) {
   await geste((k) => [[cx - 80 + 160 * k, cy + 60]]);
   await page.waitForTimeout(200);
   verifier('iPhone : glisser tourne la vue', Math.abs((await etat()).c - e2.c) > 1);
+
+  await geste((k) => [[cx - 60, cy - 60 + 130 * k], [cx + 60, cy - 60 + 130 * k]]);
+  const e3 = await page.evaluate(() => [window.__univers.vue.regard, window.__univers.vue.D]);
+  verifier('iPhone : descendre deux doigts change de regard, sans changer l’échelle', e3[0] > 0.3 && e3[1] === e2.D, `regard ${e3[0].toFixed(2)}`);
 
   await doigts('touchStart', [[cx, cy]]);
   await page.waitForTimeout(800);

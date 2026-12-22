@@ -42,6 +42,26 @@ export class Vue {
 
   private route: { de: Lieu; vers: Lieu; t: number; penche: number } | null = null;
 
+  /** Le regard : 0, le monde habillé ; 1, Axiome, seulement des traits. */
+  axiome = 0;
+  private versAxiome = 0;
+  regarder(a: number): void {
+    this.versAxiome = Math.min(1, Math.max(0, a));
+  }
+  get regard(): number {
+    return this.versAxiome;
+  }
+
+  /** De loin, les montagnes seraient trop basses pour se voir : on les agrandit, et on le dit. Près du sol, tout est vrai. */
+  get exageration(): number {
+    return Math.exp(selon(this.D, [[4.7, 0], [6, Math.log(4)], [7.2, Math.log(12)]]));
+  }
+  /** Hauteur du sol sous le regard (m), adoucie quand la donnée s'affine. */
+  altitude = NaN;
+  private hauteur(u: Univers, l: Lieu): number {
+    return Math.max(u.altitude(l), u.mer);
+  }
+
   /** Calculés par `placer`. */
   cible: V3 = [0, 0, 0];
   /** Lignes : axes x, y, z de l'image exprimés dans le repère de l'écliptique. */
@@ -107,7 +127,7 @@ export class Vue {
   private point(u: Univers): V3 {
     const c = u.systeme.position(u.systeme.de(this.foyer));
     if (this.foyer !== 'terre') return c;
-    const k = (1 - lisse(6.75, 7.35, Math.log10(this.D))) * (u.systeme.de('terre').rayon + this.suivi);
+    const k = (1 - lisse(6.75, 7.35, Math.log10(this.D))) * (u.systeme.de('terre').rayon + (this.altitude || 0) * this.exageration + this.suivi);
     if (k === 0) return c;
     const n = u.verticale(this.lieu);
     return [c[0] + n[0] * k, c[1] + n[1] * k, c[2] + n[2] * k];
@@ -145,6 +165,12 @@ export class Vue {
       if (v.t >= 1) this.voyage = null;
     }
     this.D = Math.max(this.D, this.min(u));
+    this.axiome += (this.versAxiome - this.axiome) * (1 - Math.exp(-dt * 7));
+    if (Math.abs(this.versAxiome - this.axiome) < 0.002) this.axiome = this.versAxiome;
+    if (this.foyer === 'terre') {
+      const h = this.hauteur(u, this.lieu);
+      this.altitude = Number.isNaN(this.altitude) || !dt ? h : this.altitude + (h - this.altitude) * (1 - Math.exp(-dt * 8));
+    }
     const p = this.point(u);
     this.cible = [p[0] + extra[0], p[1] + extra[1], p[2] + extra[2]];
 
@@ -169,6 +195,14 @@ export class Vue {
     const el = auto + this.penche;
     const r = this.D * this.echelle;
     this.camera = [r * Math.cos(el) * Math.sin(this.azimut), r * Math.sin(el), r * Math.cos(el) * Math.cos(this.azimut)];
+    // Une colline entre l'œil et le lieu : l'œil passe au-dessus, jamais dedans.
+    if (this.foyer === 'terre' && this.D < 3e6) for (let n = 0; n < 2; n++) {
+      const c = u.systeme.position(u.systeme.de('terre'));
+      const e = this.depuisImage(this.camera);
+      const d: V3 = [e[0] - c[0], e[1] - c[1], e[2] - c[2]];
+      const libre = norme(d) - u.systeme.de('terre').rayon - this.hauteur(u, u.lieuSous(d)) * this.exageration - Math.min(this.D * 0.12, 4000) - 0.6;
+      if (libre < 0) this.camera[1] -= libre * this.echelle;
+    }
   }
 
   /** Direction de l'écliptique vers le repère de l'image. */
@@ -181,6 +215,12 @@ export class Vue {
   versImage(p: V3): V3 {
     const e = this.echelle;
     return this.tournerVers([(p[0] - this.cible[0]) * e, (p[1] - this.cible[1]) * e, (p[2] - this.cible[2]) * e]);
+  }
+
+  /** Le chemin inverse : un point de l'image, dans l'écliptique (m). */
+  depuisImage(q: V3): V3 {
+    const [X, Y, Z] = this.repere;
+    return [0, 1, 2].map((k) => this.cible[k] + (q[0] * X[k] + q[1] * Y[k] + q[2] * Z[k]) / this.echelle) as V3;
   }
 
   /** L'allure du temps qui convient à ce qu'on regarde (secondes de l'univers par seconde). */

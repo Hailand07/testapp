@@ -1,0 +1,311 @@
+import * as THREE from 'three';
+import type { V3 } from './astres';
+import { BANDES, T_GLACE } from './climat';
+import type { Demande } from './ouvrier';
+import { boule, choisir, cote, facettes, FINESSE, maille, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
+import { CARREAU, decoder, R0, Relief } from './relief';
+
+/** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
+
+/** Lit les altitudes rangées dans une image grise. */
+async function lireImage(nom: string): Promise<Float32Array | null> {
+  try {
+    const rep = await fetch(`${import.meta.env.BASE_URL}relief/${nom}.png`);
+    if (!rep.ok) return null;
+    const im = await createImageBitmap(await rep.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [im.width, im.height];
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const gris = new Uint8Array(d.length / 4);
+    for (let i = 0; i < gris.length; i++) gris[i] = d[i * 4];
+    return decoder(gris, nom === 'globe' ? gris.length / 2 : (CARREAU + 2) ** 2);
+  } catch {
+    return null;
+  }
+}
+
+const SOMMET = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  attribute vec4 ici; attribute vec4 dessus; attribute vec3 grille;
+  uniform vec3 centre; uniform float portee; uniform float naissance; uniform float cote; uniform float echelle;
+  uniform float relief; uniform float mer; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
+  varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph;
+  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying float fLat;
+  float bande(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u); return mix(temperatures[i], temperatures[i + 1], u - float(i)); }
+  void main() {
+    vec4 loin = modelViewMatrix * vec4(ici.xyz + normalize(ici.xyz + centre) * mix(max(ici.w, mer), ici.w, axiome) * relief, 1.0);
+    float m = max(naissance, smoothstep(0.88, 0.99, length(loin.xyz) / (portee * echelle)));
+    vec4 q = mix(ici, dessus, m);
+    vMorph = m;
+    vG = normalize(q.xyz + centre);
+    vAlt = q.w;
+    // Habillé, la mer remplit les creux ; en Axiome, on voit son fond.
+    float h = mix(max(q.w, mer), q.w, axiome) * relief - grille.z * cote * 0.03;
+    vec4 p = modelViewMatrix * vec4(q.xyz + vG * h, 1.0);
+    vP = p.xyz;
+    vH = mat3(modelViewMatrix) * vG;
+    fAlt = q.w; fLat = vG.y;
+    fT = bande(vG.y);
+    fGrain = fract(sin(dot(grille.xy, vec2(12.9898, 78.233)) + centre.x * 1e-4) * 43758.5453);
+    gl_Position = projectionMatrix * p;
+    #include <logdepthbuf_vertex>
+  }`.replace('varying float vMorph;', 'varying float vMorph; varying vec2 vUv2; varying float vJupe;').replace('vMorph = m;', 'vMorph = m; vUv2 = grille.xy; vJupe = grille.z;');
+
+const FACETTE = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph; varying vec2 vUv2; varying float vJupe;
+  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying float fLat;
+  uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float mer; uniform float axiome; uniform float gamma;
+  uniform vec3 soleil; uniform float force; uniform vec3 teinte; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float parPixel;
+  float pentePx(float x) { return length(vec2(dFdx(x), dFdy(x))); }
+  /** Un trait là où x passe par un entier ; il s'efface quand ses voisins se serrent. */
+  float trait(float x, float px, float serre) { float w = pentePx(x); return w < 1e-7 ? 0.0 : (1.0 - smoothstep(px - 0.5, px + 0.5, abs(fract(x - 0.5) - 0.5) / w)) * (1.0 - smoothstep(serre * 0.4, serre, w)); }
+  /** Une courbe de niveau tous les « pas » mètres, le pas s'adaptant à ce qu'on voit. */
+  float courbes(float h) {
+    // Le pas vient de la distance, pas de la pente : une courbe reste entière d'une facette à l'autre.
+    float e = log(max(parPixel * length(vP), 1e-4) * 14.0) / log(10.0);
+    float p = pow(10.0, ceil(e)); float k = fract(e);
+    if (p > 1000.0) return max(trait(h / 2000.0, finesse, 0.4), trait(h / 1000.0, finesse, 0.3) * smoothstep(4.6, 4.0, e)) * smoothstep(6.4, 5.7, e);
+    return max(trait(h / p, finesse, 0.3), trait(h / (p * 0.2), finesse, 0.3) * smoothstep(0.6, 0.3, k));
+  }
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec3 haut = normalize(vH);
+    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    if (dot(n, haut) < 0.0) n = -n;
+    // La jupe bouche les joints : elle doit passer inaperçue.
+    float jupe = step(1e-6, abs(vJupe));
+    if (jupe > 0.5) n = haut;
+    float alt = vAlt;
+    if (parCarte > 0.0) {
+      float lod = log2(max(length(fwidth(vG)) * 172.0, 1.0)) + 0.35;
+      alt = mix(alt, textureLod(carte, vec2(atan(-vG.z, vG.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(vG.y, -1.0, 1.0)) / 3.14159265), lod).r, parCarte);
+    }
+    float h = alt - mer;
+    float eau = step(h, 0.0);
+    float c = clamp(dot(n, haut), 0.02, 1.0);
+    float pente = sqrt(1.0 - c * c) / c / relief;
+
+    // --- Habillé : une couleur par facette. Terre nue : les plantes viendront de leurs propres lois. ---
+    float a = max(0.0, fAlt - mer);
+    float T = fT - gamma * a / 1000.0;
+    vec3 chaud = mix(vec3(0.50, 0.355, 0.205), vec3(0.335, 0.225, 0.15), smoothstep(150.0, 2200.0, a));
+    vec3 froid = mix(vec3(0.33, 0.29, 0.22), vec3(0.25, 0.225, 0.195), smoothstep(150.0, 1800.0, a));
+    vec3 sol = mix(froid, chaud, smoothstep(274.0, 297.0, fT));
+    sol = mix(sol, vec3(0.27, 0.255, 0.24), max(smoothstep(0.32, 0.75, pente), 0.75 * smoothstep(2400.0, 4600.0, a)));
+    sol = mix(sol, vec3(0.70, 0.735, 0.77), smoothstep(${T_GLACE.toFixed(2)} + 3.0, ${T_GLACE.toFixed(2)} - 1.0, T + 6.0 * smoothstep(0.6, 1.3, pente)));
+    vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - mer) / 5200.0, 0.0, 1.0))));
+    mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, fT));
+    vec3 base = mix(sol, mers, eau) * (0.90 + 0.20 * fGrain);
+    float l = dot(mix(n, haut, eau * (1.0 - axiome)), soleil);
+    float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
+    vec3 vu = base * (0.07 * vec3(0.8, 0.95, 1.25) + 0.21 * jour * vec3(0.8, 0.95, 1.25) + 1.12 * max(l, 0.0) * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinte);
+
+    // --- Les traits : plis, courbes de niveau, rivage ---
+    vec2 g = vUv2;
+    vec2 fin = 1.0 - vMorph * step(0.25, abs(fract(floor(g + 0.5) * 0.5)));
+float place = 1.0 - smoothstep(0.07, 0.17, max(pentePx(g.x), pentePx(g.y)));
+    // Trop serrés, tous les plis d'un endroit s'effacent ensemble : il reste les courbes de niveau.
+    float pli = place * max(trait(g.x, finesse, 1.0) * fin.x, max(trait(g.y, finesse, 1.0) * fin.y, trait(g.x - g.y, finesse, 1.0) * (1.0 - vMorph)));
+    float niveau = courbes(alt - mer);
+    float rive = 1.0 - smoothstep(finesse * 0.7, finesse * 0.7 + 0.8, abs(h) / max(pentePx(h), 1e-6));
+    // Une jupe vue par la tranche étire tout à l'infini : pas de trait sur elle.
+    if (jupe > 0.5) pli = niveau = rive = 0.0;
+    vu = mix(vu, vu * 0.55, 0.45 * pli * (1.0 - eau) + 0.12 * pli * eau);
+    vu = mix(vu, vu * 0.5, 0.5 * niveau * (1.0 - eau));
+    vu = mix(vu, vu * 0.35, 0.7 * rive);
+    vu = mix(vu, horizon, air * (1.0 - exp(-length(vP) / visibilite)));
+
+    // --- Axiome : une surface sombre, et des traits. ---
+    vec3 papier = vec3(0.0168, 0.0176, 0.0212);
+    vec3 traits = papier * (1.0 + 1.6 * max(0.0, dot(n, normalize(haut + vec3(0.5, 0.2, 0.6)))) * (1.0 - 0.45 * eau));
+    float fond = exp(-length(vP) / visibilite * air * 0.9);
+    traits = mix(traits, vec3(0.62), fond * clamp(max(rive * 0.95, max(niveau * mix(0.42, 0.16, eau), pli * mix(0.17, 0.07, eau))), 0.0, 1.0));
+    gl_FragColor = vec4(mix(vu, traits, axiome), 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+interface Piece { objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; ne: number; vu: number; centre: V3 }
+
+const cleDe = (n: Noeud) => `${n.f}/${n.l}/${n.i}/${n.j}`;
+
+export class Terrain {
+  readonly objet = new THREE.Group();
+  readonly relief = new Relief(lireImage);
+  readonly matiere: THREE.ShaderMaterial;
+  private readonly racines = Array.from({ length: 6 }, (_, f) => noeud(f, 0, 0, 0));
+  private readonly pieces = new Map<string, Piece>();
+  private readonly index = new THREE.BufferAttribute(facettes(), 1);
+  private readonly grille: THREE.BufferAttribute;
+  private visibles: { n: Noeud; p: Piece }[] = [];
+  private image = 0;
+  private ouvrier: Worker | null = null;
+  /** Carreaux confiés à l'ouvrier, pas encore revenus. */
+  private readonly partis = new Map<string, Noeud>();
+  /** Temps de taille de la dernière image (ms) et carreaux qui manquent encore : pour mesurer. */
+  mesure = { taille: 0, manque: 0, carreaux: 0 };
+
+  constructor(private readonly finesse = FINESSE) {
+    const g = new Float32Array(RANGS * RANGS * 3);
+    for (let b = 0; b < RANGS; b++) for (let a = 0; a < RANGS; a++) {
+      const [x, y] = [Math.min(RANGS - 3, Math.max(0, a - 1)), Math.min(RANGS - 3, Math.max(0, b - 1))];
+      g.set([x, y, x === a - 1 && y === b - 1 ? 0 : 1], (b * RANGS + a) * 3);
+    }
+    this.grille = new THREE.BufferAttribute(g, 3);
+    this.matiere = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      vertexShader: SOMMET,
+      fragmentShader: FACETTE,
+      uniforms: {
+        centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, cote: { value: 1 }, parCarte: { value: 0 },
+        echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
+        carte: { value: null }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
+        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
+      },
+    });
+    this.objet.matrixAutoUpdate = false;
+    this.embaucher();
+    this.relief.charger().then(() => {
+      if (!this.relief.pret) return;
+      const etages = this.relief.globes.slice(0, 3).map(({ l, h, t }) => {
+        const demi = new Uint16Array(t.length);
+        for (let i = 0; i < t.length; i++) demi[i] = THREE.DataUtils.toHalfFloat(t[i]);
+        return { data: demi, width: l, height: h };
+      });
+      const carte = new THREE.DataTexture(etages[0].data, etages[0].width, etages[0].height, THREE.RedFormat, THREE.HalfFloatType);
+      carte.mipmaps = etages;
+      carte.magFilter = THREE.LinearFilter;
+      carte.minFilter = THREE.LinearMipmapLinearFilter;
+      carte.wrapS = THREE.RepeatWrapping;
+      carte.needsUpdate = true;
+      this.matiere.uniforms.carte.value = carte;
+    });
+  }
+
+  /** Un ouvrier taille les carreaux à part ; s'il est interdit ici, la page les taille elle-même, un peu à chaque image. */
+  private embaucher(): void {
+    try {
+      const o = new Worker(new URL('./ouvrier.ts', import.meta.url), { type: 'module' });
+      o.onmessage = ({ data }: MessageEvent<{ cle: string; taille: Taille }>) => {
+        const n = this.partis.get(data.cle);
+        this.partis.delete(data.cle);
+        if (n) this.poser(n, data.taille);
+      };
+      o.onerror = () => {
+        this.ouvrier = null;
+        this.partis.clear();
+      };
+      this.ouvrier = o;
+      this.relief.arrivee = (nom, donnees) => this.ouvrier?.postMessage({ nom, donnees } satisfies Demande);
+    } catch { /* pas d'ouvrier : on s'en passe */ }
+  }
+
+  get pret(): boolean {
+    return this.racines.every((n) => this.pieces.has(cleDe(n)));
+  }
+
+  private poser(n: Noeud, t: Taille): void {
+    [n.haut, n.bas] = [t.haut, t.bas];
+    const temps = this.temps;
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(this.index);
+    geo.setAttribute('grille', this.grille);
+    geo.setAttribute('position', new THREE.BufferAttribute(t.ici, 4));
+    geo.setAttribute('ici', geo.attributes.position);
+    geo.setAttribute('dessus', new THREE.BufferAttribute(t.dessus, 4));
+    geo.boundingSphere = new THREE.Sphere();
+    const objet = new THREE.Mesh(geo, this.matiere);
+    objet.matrixAutoUpdate = false;
+    objet.onBeforeRender = () => {
+      const u = this.matiere.uniforms;
+      u.centre.value.set(...t.centre);
+      u.portee.value = n.l ? this.finesse * cote(n.l - 1) : 1e12;
+      u.naissance.value = n.l ? 1 - Math.min(1, (this.temps - p.ne) / 0.5) : 0;
+      u.cote.value = cote(n.l);
+      u.parCarte.value = Math.min(1, Math.max(0, (Math.log2(maille(n.l) / 12000))));
+      this.matiere.uniformsNeedUpdate = true;
+    };
+    const p: Piece = { objet, ne: temps, vu: this.image, centre: t.centre };
+    this.pieces.set(cleDe(n), p);
+    objet.visible = false;
+    this.objet.add(objet);
+  }
+
+  private temps = 0;
+  /**
+   * `oeil` et `cible` dans le repère du globe (m, le rayon étant ramené à R0) ; `axes` : ce repère dans l'image.
+   */
+  maj(dt: number, oeil: V3, cible: V3, axes: [V3, V3, V3], echelle: number, devant: (c: V3, r: number) => boolean = () => true, budget = 5): void {
+    if (!this.relief.pret) return;
+    this.image++;
+    this.temps += dt;
+    const { relief, mer, axiome } = this.matiere.uniforms;
+    const ou = boule(relief.value, mer.value, axiome.value);
+    const aFaire: Noeud[] = [];
+    // Un carreau consulté sert encore, même si ce sont ses fils qu'on voit.
+    const pret = (n: Noeud) => {
+      const p = this.pieces.get(cleDe(n));
+      if (p) p.vu = this.image;
+      return !!p;
+    };
+    const liste = choisir(this.racines, oeil, ou, pret, aFaire, this.finesse);
+    for (const { p } of this.visibles) p.objet.visible = false;
+    this.visibles = liste.map((n) => ({ n, p: this.pieces.get(cleDe(n))! }));
+    const [X, Y, Z] = axes;
+    for (const { n, p } of this.visibles) {
+      const { c, r } = ou(n);
+      const boite = p.objet.geometry.boundingSphere!;
+      boite.center.set(c[0] - n.c[0], c[1] - n.c[1], c[2] - n.c[2]);
+      boite.radius = r * 1.04;
+      p.vu = this.image;
+      p.objet.visible = true;
+      // La soustraction se fait en double précision : au sol, un centimètre reste un centimètre.
+      const [x, y, z] = [p.centre[0] - cible[0], p.centre[1] - cible[1], p.centre[2] - cible[2]];
+      p.objet.matrix.set(
+        X[0] * echelle, Y[0] * echelle, Z[0] * echelle, (x * X[0] + y * Y[0] + z * Z[0]) * echelle,
+        X[1] * echelle, Y[1] * echelle, Z[1] * echelle, (x * X[1] + y * Y[1] + z * Z[1]) * echelle,
+        X[2] * echelle, Y[2] * echelle, Z[2] * echelle, (x * X[2] + y * Y[2] + z * Z[2]) * echelle,
+        0, 0, 0, 1,
+      );
+      p.objet.matrixWorldNeedsUpdate = true;
+    }
+    // On taille d'abord ce qu'on regarde, du plus grossier au plus fin, sans jamais retenir l'image longtemps.
+    const rang = new Map(aFaire.map((n) => {
+      const { c, r } = ou(n);
+      return [n, (devant(c, r) ? 0 : 1e12) + n.l * 1e9 + Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2])];
+    }));
+    aFaire.sort((a, b) => rang.get(a)! - rang.get(b)!);
+    const t0 = performance.now();
+    let fait = 0;
+    for (const n of aFaire) {
+      if (veutFin(n.l) && !this.relief.demander(n.latitude, n.longitude, n.r / R0)) continue;
+      const cle = cleDe(n);
+      if (this.ouvrier) {
+        // Peu d'avance : si le regard change, ce qui n'est plus utile n'a pas été demandé.
+        if (this.partis.size >= 24) break;
+        if (this.partis.has(cle)) continue;
+        this.partis.set(cle, n);
+        this.ouvrier.postMessage({ cle, f: n.f, l: n.l, i: n.i, j: n.j } satisfies Demande);
+        continue;
+      }
+      if (fait && performance.now() - t0 > budget) break;
+      this.poser(n, tailler(this.relief, n.f, n.l, n.i, n.j));
+      fait++;
+    }
+    this.mesure = { taille: performance.now() - t0, manque: aFaire.length - fait, carreaux: this.visibles.length };
+    if (this.pieces.size > 1800) this.oublier();
+  }
+
+  private oublier(): void {
+    const vieux = [...this.pieces].filter(([k, p]) => p.vu < this.image - 120 && k.split('/')[1] !== '0').sort((a, b) => a[1].vu - b[1].vu).slice(0, 250);
+    for (const [k, p] of vieux) {
+      this.objet.remove(p.objet);
+      p.objet.geometry.dispose();
+      this.pieces.delete(k);
+    }
+  }
+}
