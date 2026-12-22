@@ -529,6 +529,7 @@ export class Dessin {
       est: -m.normale[0] / m.normale[2], nord: -m.normale[1] / m.normale[2], bas: sol - y, vif: o.allure > 0,
     });
     if (o.allure) this.forcesCorps('gazelle', dt, m, k, p, 0.51 * k, 0.46 * k);
+    if (vue.axiome > 0.5 && vue.D < 40) for (const n of this.gazelle.percues) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
     // L'œil des lois ouvert sur elle, en Axiome : chaque organe dit son nom.
     if (o.choix === 'gazelle' && vue.axiome > 0.5 && vue.D < 14) for (const n of this.gazelle.noms(a)) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
   }

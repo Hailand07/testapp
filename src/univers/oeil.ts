@@ -41,7 +41,7 @@ export function ecart(c: Constante, v: number): string {
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
   if (sujet === 'sol') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'photosynthese', 'arbre', 'repousse', 'vagues', 'courants', 'nuages', 'tempetes', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'pluie', 'vents', 'altitude', 'mer', 'rotation', 'chaleur'], masse: null };
-  if (sujet === 'gazelle') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
+  if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
   if (sujet === 'terre') return { lois: ['mer', 'pluie', 'nuages', 'vents', 'tempetes', 'courants', 'boucle', 'vagues', 'photosynthese', 'arbre', 'repousse', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };

@@ -502,6 +502,59 @@ async function gazelle(nav) {
   verifier('Maj + G : une autre vient', await attendre(page, () => !window.__univers.gazelle.mort && window.__univers.gazelle.coeur > 90));
 }
 
+/** Sa tête : elle perçoit le Marcheur, se fige, fuit, se calme ; assoiffée, elle trouve l'eau et boit. */
+async function tete(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle } = window.__univers;
+    const l = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    vue.foyer = 'terre'; vue.D = 7; vue.lieu = l;
+    gazelle.naitre(l);
+    marcheur.poser({ latitude: l.latitude, longitude: l.longitude - 1.7e-6 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(l) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
+  await page.keyboard.press('p');
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.etat().incarne === 'marcheur', null, { timeout: 20000 });
+  const est = (b) => attendre(page, (x) => window.__univers.gazelle.besoin === x, b);
+  verifier('le Marcheur arrêté, elle broute', await est('faim'));
+  await page.keyboard.down('KeyD');
+  verifier('il marche vers elle : elle se fige, le regarde', await attendre(page, () => { const g = window.__univers.gazelle; return g.besoin === 'garde' && g.regard() !== null && g.marche.etat === 'debout'; }));
+  await page.keyboard.up('KeyD');
+  await page.keyboard.press('q');
+  // Tout près d'elle, en Axiome : le trait de ce qu'elle perçoit, et son nom.
+  await A(() => { const { vue, gazelle: g } = window.__univers; vue.D = 5; vue.lieu = g.marche.lieu; });
+  await page.keyboard.down('KeyD');
+  verifier('en Axiome, un trait dit ce qu’elle perçoit', await attendre(page, () => window.__univers.vue.axiome > 0.9 && /elle le voit|l’entend/.test(document.getElementById('noms').textContent)));
+  await page.screenshot({ path: path.join(dossier, 'univers-tete.png') });
+  await page.keyboard.up('KeyD');
+  await page.keyboard.press('q');
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => { const { vue, marcheur: m } = window.__univers; return !vue.route && Math.abs(vue.lieu.longitude - m.lieu.longitude) < 1e-7; }, null, { timeout: 20000 });
+  const x = await A(() => window.__univers.gazelle.marche.lieu.longitude);
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('KeyD');
+  verifier('il court vers elle : elle fuit à l’opposé, le cœur emballé', (await est('peur')) && await attendre(page, (a) => { const g = window.__univers.gazelle; return g.marche.lieu.longitude > a + 5e-7 && g.coeur > 150; }, x));
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('Shift');
+  verifier('assoiffée près d’une rivière, elle y va seule et boit', await A(() => {
+    const { u, gazelle: g, vue } = window.__univers;
+    for (let la = 5; la < 12; la += 0.13) for (let lo = 16; lo < 30; lo += 0.13) {
+      const l = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 };
+      const r = u.riviere(l);
+      const d = r ? Math.hypot(r.e, r.n) : 0;
+      if (d < 200 || d > 4000) continue;
+      const k = (d - 5) / d / 6371000;
+      const q = { latitude: l.latitude + r.n * k, longitude: l.longitude + (r.e * k) / Math.cos(l.latitude) };
+      if (u.niveauEau(q) >= u.altitude(q)) continue;
+      g.naitre(q); g.assoiffee = 1.3; vue.lieu = q; vue.D = 8;
+      return true;
+    }
+    return false;
+  }) && await attendre(page, () => window.__univers.gazelle.occupation === 'boit', null, 40000));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -511,7 +564,7 @@ async function gazelle(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

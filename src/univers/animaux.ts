@@ -109,6 +109,9 @@ export class GazelleDessinee {
   private readonly ombre: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly interieurs: THREE.Mesh[];
   readonly os = new TraitsVivants(120);
+  /** Ce qu'elle perçoit, en Axiome. */
+  readonly sens = new TraitsVivants(4);
+  percues: { cle: string; texte: string; point: THREE.Vector3 }[] = [];
   private pose: Pose4;
   private cou = 0.9;
   private phase = 0;
@@ -146,7 +149,7 @@ export class GazelleDessinee {
     }), 0) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     // Ses os se tracent avant la peau : elle ne les cache pas.
     this.os.objet.children.forEach((x) => { x.renderOrder = 2; });
-    this.objet.add(this.os.objet);
+    this.objet.add(this.os.objet, this.sens.objet);
     this.objet.visible = false;
   }
 
@@ -188,6 +191,13 @@ export class GazelleDessinee {
       else if (a.occupation === 'boit') cou = 0.02;
       else cou = 0.94 + 0.04 * Math.sin(this.t * 0.5);
     }
+    // La tête se tourne vers ce qu'elle perçoit ; les oreilles aussi, si le bruit vient de derrière.
+    const vers = a.regard();
+    if (vers !== null) {
+      cou = Math.max(cou, 0.98);
+      voulue.tete = [0, 0, 1.15 * Math.tanh(vers), 0.05];
+      if (a.percu!.par.includes('ouie')) voulue.oreilles = Math.abs(vers) > 1.6 ? [1, 1] : [0, 0];
+    }
     if (!a.mort) {
       voulue.tangage += monte * 0.85;
       voulue.souffle = Math.sin(2 * Math.PI * a.souffle) * (1 + 0.8 * Math.min(1, a.souffles / 80));
@@ -220,6 +230,22 @@ export class GazelleDessinee {
       for (const [g, d] of [...p.os, ...this.dedans.vaisseaux]) this.os.segment(this.place(g), this.place(d));
       this.os.envoyer();
     }
+    // En Axiome, un trait va d'elle à ce qu'elle perçoit : la lumière, le bruit ou l'odeur qui lui parvient.
+    this.sens.vider();
+    this.percues = [];
+    const file = (cap: number, loin: number, haut: number, texte: string) => {
+      const d = Math.min(loin, 14) * cadre.k;
+      const de = this.place((p.place as { tete: (v: P3) => P3 }).tete([0.03, 0.02, 0]));
+      const a2 = c.pied.clone().add(new THREE.Vector3(Math.sin(cap) * d, haut * cadre.k, Math.cos(cap) * d));
+      this.sens.segment(de, a2);
+      this.percues.push({ cle: `sens:${texte}`, texte, point: de.clone().lerp(a2, Math.min(0.5, (1.2 * cadre.k) / Math.max(1e-9, d))).add(new THREE.Vector3(0, 0.22 * cadre.k, 0)) });
+    };
+    if (voit && !a.mort) {
+      if (a.percu && vers !== null) file(a.percu.cap, a.percu.loin, 1.2, a.percu.par.map((x) => ({ vue: 'elle le voit', ouie: 'l’entend', odorat: 'le sent' })[x]).join(', '));
+      if (a.eau && a.besoin === 'soif' && a.occupation !== 'boit') file(a.eau.cap, a.eau.loin, 0.1, { vue: 'elle voit l’eau', odorat: 'elle sent l’eau', souvenir: 'elle se souvient', pente: 'elle descend' }[a.eau.par]);
+    }
+    this.sens.envoyer();
+    this.sens.alpha = voit ? c.axiome * c.f : 0;
     this.os.alpha = voit ? c.axiome * c.f : 0;
     for (const x of this.u) {
       for (const n of ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome']) x[n].value = c.lumiere[n].value;

@@ -1,6 +1,7 @@
 import { avance, forces, IMMOBILE, Marche, type Gabarit, type Milieu, type Ordre } from './marche';
 import type { Touffe } from './paturage';
 import type { Lecture, Maillon } from './pourquoi';
+import { airIci, chercherEau, danger, ecart, loisSens, percevoir, type Autre, type Eau, type LoisSens, type Percu } from './sens';
 import type { Lieu, Univers } from './univers';
 
 /**
@@ -60,7 +61,7 @@ export const nourrit = (herbe: number, m: number, l: LoisVie): number => (0.25 *
 export const eauParJour = (m: number, T: number, l: LoisVie): number => l.soif * m ** 0.75 * 2 ** (Math.min(60, Math.max(-20, T - 293)) / 15);
 
 /** Ce que le lieu lui offre. */
-export interface Table { /** Part du sol sous l'herbe. */ herbe: number; /** Eau dans l'herbe : litres par kilo sec. */ suc: number; /** De l'eau douce, juste devant elle. */ boire: boolean; /** Température de l'air (K). */ T: number; /** La touffe qui la tente le plus. */ touffe: Visee | null }
+export interface Table { /** Part du sol sous l'herbe. */ herbe: number; /** Eau dans l'herbe : litres par kilo sec. */ suc: number; /** De l'eau douce, juste devant elle. */ boire: boolean; /** Température de l'air (K). */ T: number; /** La touffe qui la tente le plus. */ touffe: Visee | null; /** Ce que ses sens lui disent : le corps qui l'inquiète le plus, et où trouver à boire. */ percu?: Percu | null; eau?: Eau | null; sens?: LoisSens }
 export interface Visee { /** Part encore haute (0 à 1), et ce qu'elle offre (kg). */ part: number; kilos: number; /** Pas qui l'en sépare (m), et vers où. */ loin: number; cap: number }
 export const RIEN: Table = { herbe: 0, suc: 0, boire: false, T: 293, touffe: null };
 /** Du milieu du corps à la bouche, tête baissée (m). */
@@ -68,6 +69,10 @@ const BOUCHE = 0.45;
 /** Ce qu'elle prend par bouchée quand l'herbe raccourcit : les dents n'attrapent plus grand-chose. */
 const prise = (part: number): number => (1.25 * part) / (part + 0.25);
 export type Occupation = 'repos' | 'broute' | 'boit' | 'bouge';
+/** Ce qui la commande en ce moment : le besoin le plus pressant. */
+export type Besoin = 'rien' | 'peur' | 'garde' | 'souffle' | 'soif' | 'faim';
+/** La peur met une douzaine de secondes à retomber de moitié et plus. */
+const CALME = 12;
 
 export class Animal {
   readonly marche: Marche;
@@ -89,6 +94,15 @@ export class Animal {
   libre = 0;
   /** Herbe sèche prise pendant la dernière image (kg) : elle manque à la touffe. */
   bouchee = 0;
+  besoin: Besoin = 'rien';
+  /** Sa peur : 1, elle fuit ; elle monte d'un coup et retombe lentement. */
+  frayeur = 0;
+  /** Ce qu'elle perçoit de plus inquiétant, et ce qui lui dit où est l'eau. */
+  percu: Percu | null = null;
+  eau: Eau | null = null;
+  /** Vers où elle a fui, et le dernier endroit où elle a bu. */
+  private fuite = 0;
+  souvenir: Lieu | null = null;
   private lois: LoisVie | null = null;
 
   constructor(readonly espece: Espece, lieu: Lieu) {
@@ -104,7 +118,7 @@ export class Animal {
     const neuve = new Animal(this.espece, l);
     this.marche.poser(l);
     const { energie, assoiffee, panse, dette, coeur, souffles, mort } = neuve;
-    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0 });
+    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0, besoin: 'rien', frayeur: 0, percu: null, eau: null, souvenir: null });
   }
 
   /** Part de souffle qui reste avant d'être forcée de ralentir. */
@@ -124,26 +138,74 @@ export class Animal {
     const { corps } = this.espece;
     const menee = !!(o.est || o.nord || o.sauter);
     this.libre = menee ? 0 : this.libre + dt;
-    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.seule(m.g, table);
+    this.sentir(dt, table);
+    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.seule(m.g, table, l);
+    if (menee || this.mort) this.besoin = 'rien';
     if (bouge || !this.marche.auSol) this.marche.avancer(dt, bouge ? ordre : IMMOBILE, m);
     this.vivre(dt, Math.min(monde, HORLOGE_MAX * dt), m.g, table, l, corps.masse);
   }
 
-  /** Sans personne pour la mener : elle boit si l'eau est là, elle broute si l'herbe est là. Ses sens et ses peurs viendront ensuite. */
-  private seule(g: number, t: Table): Ordre {
-    const calme = this.marche.auSol && Math.hypot(...this.marche.v) < 0.6 && this.dette < 0.15 * this.espece.credit * this.espece.corps.masse;
-    if (this.libre < 1.2 || !calme) { this.occupation = 'repos'; return IMMOBILE; }
+  /** Ses besoins, de 0 à 1 et plus : comparables entre eux. Panse vide, faim de 1 ; un quart de l'eau qui la tuerait, soif de 1. */
+  pressions(): { soif: number; faim: number } {
+    return { soif: this.assoiffee / (0.25 * this.espece.soif), faim: 1 - this.panse / this.espece.panse };
+  }
+
+  /** Ce que ses sens lui apportent, et la peur qui en vient. */
+  private sentir(dt: number, t: Table): void {
+    [this.percu, this.eau] = [t.percu ?? null, t.eau ?? null];
+    const p = this.percu;
+    if (this.mort) { this.frayeur = 0; return; }
+    this.frayeur *= Math.exp(-dt / CALME);
+    if (!p || !t.sens) return;
+    const d = Math.min(1.2, danger(p, t.sens));
+    if (d > this.frayeur) this.frayeur = d;
+    if (d > 0.2) this.fuite = p.cap + Math.PI;
+  }
+
+  /** Sans personne pour la mener : le besoin le plus pressant décide. */
+  private seule(g: number, t: Table, l: LoisVie): Ordre {
+    const { marche } = this;
+    const avant = this.besoin;
+    const rien = (b: Besoin): Ordre => { [this.besoin, this.occupation] = [b, 'repos']; return IMMOBILE; };
+    const aller = (c: number, part: number, courir = false): Ordre => ({ est: part * Math.sin(c), nord: -part * Math.cos(c), courir, sauter: false, limite: this.limite(g, l) });
+    // La peur passe avant tout. Une fois partie, elle ne s'arrête qu'un peu calmée.
+    if (this.frayeur > (avant === 'peur' ? 0.45 : 0.999)) {
+      this.besoin = 'peur';
+      // Devant l'eau, elle longe la rive.
+      if (marche.devantEau) this.fuite += 0.5;
+      return aller(this.fuite, 1, true);
+    }
+    if (this.libre < 1.2 || !marche.auSol) return rien('rien');
+    // Sur ses gardes : figée, la tête haute, elle regarde.
+    if (this.frayeur > (avant === 'garde' ? 0.22 : 0.3) && this.percu) return rien('garde');
+    if (this.dette > (avant === 'souffle' ? 0.05 : 0.15) * this.espece.credit * this.espece.corps.masse) return rien('souffle');
+
+    const { soif, faim } = this.pressions();
     const encore = (o: Occupation, seuil: number) => (this.occupation === o ? 0.01 : seuil);
-    if (t.boire && this.assoiffee > encore('boit', 0.25)) { this.occupation = 'boit'; return IMMOBILE; }
-    const place = 1 - this.panse / this.espece.panse;
-    if ((!t.touffe && t.herbe < 0.08) || place < encore('broute', 0.2)) { this.occupation = 'repos'; return IMMOBILE; }
-    this.occupation = 'broute';
+    if (t.boire && this.assoiffee > encore('boit', 0.25)) {
+      [this.besoin, this.occupation, this.souvenir] = ['soif', 'boit', marche.lieu];
+      return IMMOBILE;
+    }
+    // Celui des deux besoins qu'elle suit déjà garde un peu d'avance : elle n'hésite pas à chaque pas.
+    if (g <= 30 && t.eau && soif > (avant === 'soif' ? 0.8 : 1) && soif > faim * (avant === 'soif' ? 0.8 : 1.1)) {
+      this.besoin = 'soif';
+      return aller(marche.devantEau ? marche.cap : t.eau.cap, 1);
+    }
+    if ((!t.touffe && t.herbe < 0.08) || faim < encore('broute', 0.2)) return rien('rien');
+    // Elle s'arrête d'abord.
+    if (Math.hypot(...marche.v) >= 0.6) return rien('faim');
+    [this.besoin, this.occupation] = ['faim', 'broute'];
     if (g > 30) return IMMOBILE;
     // La touffe devant elle, tant qu'elle en vaut la peine ; sinon quelques pas vers une meilleure ; sinon, droit devant, chercher.
     if (t.touffe && t.touffe.loin < 0.15) return IMMOBILE;
-    const c = t.touffe?.cap ?? this.marche.cap;
-    const pas = t.touffe ? Math.min(0.5, 0.2 + t.touffe.loin) : 0.6;
-    return { ...IMMOBILE, est: pas * Math.sin(c), nord: -pas * Math.cos(c) };
+    return t.touffe ? aller(t.touffe.cap, Math.min(0.5, 0.2 + t.touffe.loin)) : aller(marche.cap, 0.6);
+  }
+
+  /** De combien sa tête se tourne vers ce qui l'occupe (rad), à partir de son corps ; nul si rien ne l'attire. */
+  regard(): number | null {
+    if (this.mort) return null;
+    if (this.percu && (this.frayeur > 0.1 || this.percu.vite > 0.3)) return ecart(this.percu.cap, this.marche.cap);
+    return null;
   }
 
   private vivre(dt: number, monde: number, g: number, t: Table, l: LoisVie, M: number): void {
@@ -170,7 +232,8 @@ export class Animal {
     this.dette = Math.max(0, this.dette + (Math.max(0, besoin - max) - rendu) * dt);
     const part = Math.min(1, (Math.min(max, besoin + rendu) - repos) / Math.max(1, max - repos));
     const lent = battementsRepos(M, l);
-    const vers = lent * (1 + (e.coeurMax - 1) * part);
+    // La peur prépare la course : le cœur s'emballe avant le premier pas.
+    const vers = lent * (1 + (e.coeurMax - 1) * Math.max(part, 0.6 * Math.min(1, this.frayeur)));
     this.coeur += (vers - this.coeur) * (1 - Math.exp(-dt / (vers > this.coeur ? 3 : 10)));
     this.souffles += (53.5 * M ** -0.26 * (1 + 5 * part) - this.souffles) * (1 - Math.exp(-dt / 3));
     this.battement += (this.coeur * dt) / 60;
@@ -217,13 +280,18 @@ export function choisir(l: readonly Touffe[], cap: number): (Visee & { touffe: T
 }
 
 /** Ce que le lieu offre, sous les lois du moment. `cap` : vers où elle regarde. */
-export function tableDe(u: Univers, l: Lieu, cap: number): Table & { visee: Touffe | null } {
+export function tableDe(u: Univers, l: Lieu, cap: number, autre: Autre | null = null, qui: Animal | null = null): Table & { visee: Touffe | null } {
   const devant = avance(l, 0.7 * Math.sin(cap), -0.7 * Math.cos(cap), u.systeme.de('terre').rayon);
   const eau = u.niveauEau(devant);
   const lac = (u.eaux?.lacA(devant.latitude, devant.longitude) ?? -1) >= 0;
   const v = u.vert(l);
   const vise = choisir(v ? u.paturage.autour(u, l, 3, v) : [], cap);
+  const [air, sens] = [airIci(u, l), loisSens(u)];
   return {
+    sens,
+    percu: autre && percevoir(autre, cap, qui?.occupation === 'broute' || qui?.occupation === 'boit', air, sens),
+    // Elle ne cherche l'eau que si elle a soif.
+    eau: qui && qui.pressions().soif > 0.6 ? chercherEau(u, l, qui.souvenir, air, sens) : null,
     touffe: vise, visee: vise?.touffe ?? null,
     herbe: v?.herbe ?? 0,
     // Une herbe bien arrosée porte deux litres et demi d'eau par kilo sec ; une herbe de désert, presque rien.
@@ -248,6 +316,7 @@ export function lireAnimal(a: Animal, u: Univers): Lecture {
   const metre = parMetre(M, u.g, l);
   const j = a.jours(T, l);
   const causes: Maillon[] = [
+    ...lireTete(a),
     { loi: 'coeur', texte: `Son cœur bat ${fr(a.coeur)} fois par minute${a.dette > 2000 ? ' : ses muscles ont brûlé plus d’oxygène qu’il n’en portait, il rembourse.' : v > 2.6 ? ' : ses muscles réclament de l’oxygène.' : '. Il pousse l’oxygène des poumons vers les muscles.'}` },
     { loi: 'effort', texte: `Un mètre lui coûte ${fr(metre)} J. À pleine course, son souffle tient encore ${fr(deux(portee(a, metre, u.g, l) / 100) * 100)} m.` },
     { loi: 'metabolisme', texte: `Au repos, elle brûle ${fr(auRepos(M, l))} W. Elle tiendrait ${dire(j.faim)} sans manger.` },
@@ -257,7 +326,27 @@ export function lireAnimal(a: Animal, u: Univers): Lecture {
   const vert = u.vert(lieu);
   const n = vert ? nourrit(vert.pousse * vert.herbe, M, l) : 0;
   causes.push({ loi: 'photosynthese', texte: n < 1 ? 'Rien à brouter ici.' : `L’herbe d’ici nourrirait ${fr(deux(n))} gazelles par km².` });
-  return { nom: { repos: 'Gazelle', broute: 'Gazelle, elle broute', boit: 'Gazelle, elle boit', bouge: v > 2.6 ? 'Gazelle, elle court' : 'Gazelle' }[a.occupation], causes };
+  const fait = a.besoin === 'peur' ? ', elle fuit' : a.besoin === 'garde' ? ', sur ses gardes' : a.besoin === 'souffle' ? ', elle reprend son souffle' : a.occupation === 'boit' ? ', elle boit' : a.besoin === 'soif' ? ', elle cherche l’eau' : a.occupation === 'broute' ? ', elle broute' : v > 2.6 ? ', elle court' : '';
+  return { nom: `Gazelle${fait}`, causes };
+}
+/** Ce que ses sens lui disent, et ce qu'elle en fait. */
+function lireTete(a: Animal): Maillon[] {
+  const r: Maillon[] = [];
+  const p = a.percu;
+  if (p) {
+    const mots = { vue: 'voit', ouie: 'entend', odorat: 'sent' };
+    const par = p.par.map((s) => `le ${mots[s]}`);
+    const dit = par.length > 1 ? `${par.slice(0, -1).join(', ')} et ${par[par.length - 1]}` : par[0];
+    r.push({ loi: p.par[0], texte: `Un homme est à ${fr(deux(p.loin))} m : elle ${dit}.` });
+    if (a.frayeur > 0.22) r.push({ loi: 'peur', texte: a.besoin === 'peur' ? 'Il arrivait trop vite : elle fuit.' : p.approche > 0.2 ? `Il serait sur elle dans ${fr(p.loin / p.approche)} s : elle se méfie.` : 'Il ne s’approche plus : sa peur retombe.' });
+  }
+  if (a.eau && a.besoin === 'soif' && a.occupation !== 'boit') r.push({
+    vue: { loi: 'vue', texte: `Elle a soif. Elle voit l’eau, à ${fr(deux(a.eau.loin))} m.` },
+    odorat: { loi: 'odorat', texte: `Elle a soif. Le vent lui apporte l’odeur de l’eau, à ${fr(deux(a.eau.loin))} m.` },
+    souvenir: { loi: 'soif', texte: `Elle a soif. Elle retourne là où elle a bu, à ${fr(deux(a.eau.loin))} m.` },
+    pente: { loi: 'ecoulement', texte: 'Elle a soif et ne sent pas d’eau. Elle descend : l’eau descend aussi.' },
+  }[a.eau.par]);
+  return r;
 }
 const dire = (j: number): string => (!Number.isFinite(j) ? 'sans fin' : j < 1 ? `${fr(Math.max(0, j * 24))} h` : `${fr(j, j < 10 ? 1 : 0)} jours`);
 /** Distance à pleine course avant que l'oxygène ne la rattrape (m). */

@@ -1,3 +1,4 @@
+import { airIci, loisSens, porteeVue } from './sens';
 import { joursDeRepousse, Paturage } from './paturage';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
@@ -135,6 +136,19 @@ export class Univers {
     const [e, n] = [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
     const v = vitesseCourant(r.debit) / (Math.hypot(e, n) || 1);
     return [e * v, n * v];
+  }
+  /** La rivière la plus proche, à quelques kilomètres près : vers l'est et vers le nord jusqu'à sa rive (m), et son débit. Nul si elle est gelée. */
+  riviere(l: Lieu): { e: number; n: number; debit: number } | null {
+    if (!this.eaux || !this.flots) return null;
+    const r = this.eaux.rive(direction(l.latitude, l.longitude), this.flots, this.moment(l));
+    if (!(r.debit > 0) || this.gelee(l)) return null;
+    const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
+    const [x, y, z] = r.vers;
+    const [e, n] = [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
+    // Déjà dans le lit, à sec sur sa berge : l'eau est vers le milieu.
+    const d = Math.max(1e-6, Math.hypot(e, n));
+    const k = Math.max(r.loin, Math.min(d, 2)) / d;
+    return { e: e * k, n: n * k, debit: r.debit };
   }
   /** La mer, ou le lac dont ce lieu dépend. */
   private nappe(l: Lieu): number {
@@ -539,6 +553,7 @@ export class Univers {
       repousseIci: !vert || vert.herbe < 0.05 ? 'pas d’herbe ici' : rase < 5000 ? `${fr(rond(rase))} jours` : 'jamais',
       feuGazelle: Number.isFinite(mange) ? `${fr(mange, 1)} kg par jour` : 'aucune ne suffit',
       coutGazelle: `${fr(parMetre(GAZELLE.corps.masse, this.g, vie))} kJ`,
+      voitIci: this.pluies ? `${fr(rond(porteeVue(1.7, true, airIci(this, l), loisSens(this))))} m` : '…',
       gazellesIci: !this.pluies ? '…' : `${fr(rond(vert ? nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) : 0))} par km²`,
       forets: this.pluies ? `${fr(this.boisees * 100)} %` : '…',
       glace: `${fr(this.climat.glace * 100)} %`,

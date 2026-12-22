@@ -1,3 +1,4 @@
+import type { Autre } from './sens';
 import * as THREE from 'three';
 import { Animal, GAZELLE, lireAnimal, loisVie, RIEN, tableDe } from './animal';
 import { ASTRES, DEG, JOUR } from './astres';
@@ -362,13 +363,24 @@ function marcher(dt: number): void {
 /** La gazelle : son corps, puis ce qui le fait vivre. */
 let table: ReturnType<typeof tableDe> = { ...RIEN, visee: null };
 let tableLue = -1;
+let ouLue = gazelle.marche.lieu;
 let versionGazelle = -1;
+/** Le Marcheur, tel qu'il se trouve autour d'elle. */
+function pourElle(): Autre | null {
+  const [a, b, R] = [gazelle.marche.lieu, marcheur.lieu, u.systeme.de('terre').rayon];
+  const dl = b.longitude - a.longitude;
+  const [e, n] = [(dl - 2 * Math.PI * Math.round(dl / (2 * Math.PI))) * Math.cos(a.latitude) * R, (b.latitude - a.latitude) * R];
+  return Math.hypot(e, n) < 3000 ? { e, n, v: [marcheur.v[0], marcheur.v[1]], taille: 1.7 } : null;
+}
 function vivreGazelle(dt: number, o: Ordre): void {
   if (!u.pluies) return;
   const m = gazelle.marche;
   versionGazelle = reposer(m, versionGazelle);
   if (pause) return;
-  if (temps - tableLue > 0.25 || tableLue < 0) [table, tableLue] = [tableDe(u, m.lieu, m.cap), temps];
+  // Posée ailleurs d'un coup, ce qu'elle percevait là-bas ne compte plus.
+  const saute = Math.hypot(m.lieu.latitude - ouLue.latitude, m.lieu.longitude - ouLue.longitude) > 3e-6;
+  if (saute) gazelle.frayeur = 0;
+  if (saute || temps - tableLue > 0.25 || tableLue < 0) [ouLue, table, tableLue] = [m.lieu, tableDe(u, m.lieu, m.cap, pourElle(), gazelle), temps];
   const avant = m.lieu;
   const pres = vue.foyer === 'terre' && vue.D < 2000;
   // De loin, elle reste sur place : on n'en suit que la faim et la soif.
@@ -382,6 +394,10 @@ function vivreGazelle(dt: number, o: Ordre): void {
   if (!pres && !gazelle.mort) return;
   une('gazelle:broute', gazelle.occupation === 'broute', 'Elle broute.', 'La lumière gardée par l’herbe devient son énergie.');
   une('gazelle:touffe', table.visee !== null && u.paturage.nombre > 3, 'L’herbe raccourcit.', 'Ce qu’elle mange manque aux autres. La lumière et la pluie la referont.');
+  const p = gazelle.percu;
+  une('gazelle:garde', gazelle.besoin === 'garde' && !!p, !p ? '' : p.par.includes('vue') ? 'Elle t’a vu.' : p.par.includes('ouie') ? 'Elle t’a entendu.' : 'Le vent lui a porté ton odeur.', 'Elle se fige et te surveille. Arrête-toi : sa peur retombe.');
+  une('gazelle:fuit', gazelle.besoin === 'peur', 'Elle fuit.', 'Tu arrivais trop vite : elle garde toujours quelques secondes d’avance.');
+  une('gazelle:soif', gazelle.besoin === 'soif' && gazelle.occupation !== 'boit' && !!gazelle.eau, 'Elle a soif.', gazelle.eau ? { vue: 'Elle voit l’eau et y va.', odorat: 'Le vent lui apporte l’odeur de l’eau.', souvenir: 'Elle retourne là où elle a bu.', pente: 'Elle ne sent pas d’eau : elle descend, l’eau descend aussi.' }[gazelle.eau.par] : '');
   une('gazelle:boit', gazelle.occupation === 'boit', 'Elle boit.', 'Elle rend à son sang l’eau que son souffle et sa peau ont perdue.');
   une('gazelle:souffle', gazelle.haleine < 0.25, 'Elle s’essouffle.', 'Ses muscles brûlent plus d’oxygène que son cœur n’en porte : il faut ralentir.');
   une('gazelle:eau', m.devantEau, 'Trop profond.', 'Elle s’arrête au bord.');
