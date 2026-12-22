@@ -339,6 +339,43 @@ async function courants(nav) {
   verifier('sans eau qui plonge, l’Irlande perd sa douceur', await venu(() => window.__univers.u.pluies.marins.plonge.every((x) => x === 0)), await A(() => window.__univers.u.texte('apportMarin', window.__univers.vue.lieu)));
 }
 
+async function pourquoi(nav) {
+  const { page, A, venu } = await surTerre(nav, { viewport: { width: 1000, height: 560 } });
+  const placer = (la, lo, D) => page.evaluate(([la, lo, D]) => { const { vue } = window.__univers; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 }; vue.D = D; }, [la, lo, D]);
+  const titre = () => page.textContent('#lois h2');
+  // Le Sahara, vu de haut : clic droit sur le sol
+  await placer(23, 12, 3e6);
+  await page.waitForTimeout(1500);
+  const regard = await A(() => JSON.stringify(window.__univers.vue.lieu));
+  await page.mouse.click(520, 290, { button: 'right' });
+  verifier('toucher le Sahara : l’œil des lois dit « Désert »', (await titre()) === 'Désert', await titre());
+  const causes = () => A(() => [...document.querySelectorAll('#lois .cause')].map((x) => x.textContent));
+  const c = await causes();
+  verifier('il remonte les causes, avec leurs nombres', c.length >= 3 && c.some((x) => /mm d’eau par an/.test(x)) && c.some((x) => /°C/.test(x)), c.slice(0, 2).join(' '));
+  verifier('chaque cause a sa loi, et un nombre à changer', await A(() => [...document.querySelectorAll('#lois .cause')].filter((x) => x.parentElement.querySelector('.nombre')).length >= 3));
+  verifier('la vue n’a pas bougé', regard === await A(() => JSON.stringify(window.__univers.vue.lieu)));
+  verifier('les nuages se replient', await venu(() => window.__univers.dessin.chemin.fondu > 0.98));
+  await page.screenshot({ path: path.join(dossier, 'univers-pourquoi-desert.png') });
+  await page.keyboard.press('Escape');
+  verifier('l’œil fermé, les traits s’effacent et les nuages reviennent', await venu(() => window.__univers.dessin.chemin.fondu < 0.02));
+  // Une vallée des Alpes : le chemin de l'eau
+  await placer(46.2, 7.4, 30000);
+  await page.waitForTimeout(2500);
+  await page.mouse.click(520, 290, { button: 'right' });
+  verifier('l’eau d’ici trace son chemin jusqu’à la mer', await venu(() => window.__univers.dessin.chemin.nombre > 20) && await venu(() => /jusqu’à la mer/.test(document.querySelector('#lois .goutte')?.textContent)), await page.textContent('#lois .goutte'));
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: path.join(dossier, 'univers-pourquoi-goutte.png') });
+  // Changer une loi : le lieu devient autre chose, et l'œil dit ce qu'il est dans le monde réel
+  const avant = await titre();
+  await page.locator('#lois [data-cle=photo]').first().focus();
+  await A(() => window.__univers.oeil.cmd.avantChangement());
+  await A(() => window.__univers.u.registre.changer('tau', 0.2));
+  await A(() => { for (let i = 0; i < 40; i++) window.__univers.u.avancer(30 * 86400); });
+  verifier('Terre refroidie : le lieu change de nom, le vrai est rappelé', await venu(() => /Dans le monde réel/.test(document.querySelector('#lois .reel')?.textContent)), `${avant} → ${await titre()} ; ${await page.textContent('#lois .reel')}`);
+  await page.click('#revenir');
+  verifier('revenu au monde réel, il redevient ce qu’il était', await page.waitForFunction((x) => document.querySelector('#lois h2').textContent === x, avant, { timeout: 30000 }).then(() => true, () => false), await titre());
+}
+
 async function doigt(nav) {
   const page = await ouvrir(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
   const cdp = await page.context().newCDPSession(page);
@@ -407,7 +444,7 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

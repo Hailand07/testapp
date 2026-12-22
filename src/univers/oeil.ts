@@ -1,10 +1,12 @@
 import type { Constante } from '../noyau/registre';
 import { nomDe } from './vue';
+import { direTrajet, lireLieu, trajet, type Lecture, type Trajet } from './pourquoi';
 import type { Lieu, Univers } from './univers';
 
 /**
  * L'œil des lois : en appuyant longtemps sur une chose, on voit les lois qui la font, et leurs effets sur la Terre.
  * Un nombre souligné se change sur place : on le glisse à gauche ou à droite (ou flèches du clavier) ; deux touchers le remettent au réel.
+ * Sur la Terre, il dit d'abord ce qu'est le lieu touché, puis remonte ses causes, chacune avec sa loi (pourquoi.ts).
  * Une conséquence ne se change jamais : la toucher dit d'où elle vient.
  */
 export interface Commandes {
@@ -15,6 +17,8 @@ export interface Commandes {
   rajeunir(): void;
   /** Faire venir le Marcheur là où on regarde. */
   venir(): void;
+  /** Montrer le lieu et le chemin de son eau ; rien quand l'œil se ferme. */
+  montrer(lieu: Lieu | null, t: Trajet | null): void;
 }
 
 const EXP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -46,6 +50,15 @@ export class Oeil {
   private readonly nombres = new Map<string, HTMLElement[]>();
   private readonly lignes = new Map<string, { valeur: HTMLElement; reel: HTMLElement; li: HTMLElement }>();
   private dernier = 0;
+  /** Le lieu interrogé : il reste celui-là même si le regard s'en va. */
+  lieu: Lieu | null = null;
+  private lecture: Lecture | null = null;
+  private dit: { nom: HTMLElement; reel: HTMLElement; goutte: HTMLElement; causes: Map<string, HTMLElement> } | null = null;
+  private trajet: Trajet | null = null;
+  private monde: unknown[] = [];
+  private relu = 0;
+  /** Un nombre est sous le doigt : on ne refait pas la page. */
+  private tenu = false;
 
   constructor(
     private readonly gauche: HTMLElement,
@@ -56,8 +69,12 @@ export class Oeil {
     u.registre.quandChange(() => this.ecrireNombres());
   }
 
-  ouvrir(sujet: string): void {
+  ouvrir(sujet: string, lieu: Lieu | null = null): void {
     this.sujet = sujet;
+    this.lieu = lieu && { ...lieu };
+    this.lecture = lieu && lireLieu(this.u, lieu);
+    this.monde = [];
+    this.relu = 0;
     this.pourquoi = null;
     this.construire();
     document.body.classList.add('oeil');
@@ -65,6 +82,8 @@ export class Oeil {
 
   fermer(): void {
     this.sujet = null;
+    this.lieu = null;
+    this.cmd.montrer(null, null);
     document.body.classList.remove('oeil');
   }
 
@@ -74,14 +93,43 @@ export class Oeil {
     this.nombres.clear();
     this.lignes.clear();
     const titre = document.createElement('h2');
-    titre.textContent = this.sujet === 'sol' ? 'Ici, sur la Terre' : nomDe(this.sujet);
+    const lu = this.lecture;
+    titre.textContent = lu ? lu.nom : this.sujet === 'sol' ? 'Ici, sur la Terre' : nomDe(this.sujet);
     const revenir = document.createElement('button');
     revenir.id = 'revenir';
     revenir.textContent = 'Revenir au monde réel';
     revenir.onclick = () => this.cmd.revenir();
     const blocs: HTMLElement[] = [titre];
     if (masse) blocs.push(this.equation(`sa masse = {${masse}}`, ''));
+    this.dit = null;
+    if (lu) {
+      const [reel, goutte] = [document.createElement('p'), document.createElement('p')];
+      reel.className = 'reel';
+      goutte.className = 'goutte';
+      const causes = new Map<string, HTMLElement>();
+      // Le chemin dessiné dans le monde s'explique tout de suite.
+      blocs.push(reel, goutte);
+      for (const c of lu.causes) {
+        // Deux raisons pour une même loi se suivent sous la même équation.
+        const deja = causes.get(c.loi);
+        const p = deja ?? document.createElement('p');
+        p.className = 'cause';
+        p.textContent = deja ? `${p.textContent} ${c.texte}` : c.texte;
+        if (deja) continue;
+        causes.set(c.loi, p);
+        const l = this.u.registre.lois.get(c.loi)!;
+        const e = this.equation(l.equation, l.nom);
+        e.prepend(p);
+        blocs.push(e);
+      }
+      const suite = document.createElement('h2');
+      suite.className = 'suite';
+      suite.textContent = this.sujet === 'sol' ? 'Les autres lois d’ici' : 'Les autres lois de la Terre';
+      blocs.push(suite);
+      this.dit = { nom: titre, reel, goutte, causes };
+    }
     for (const id of lois) {
+      if (this.dit?.causes.has(id)) continue;
       const l = this.u.registre.lois.get(id)!;
       blocs.push(this.equation(l.equation, l.nom, l.note));
     }
@@ -97,7 +145,8 @@ export class Oeil {
       venir.className = 'venir';
       venir.textContent = 'Faire venir le Marcheur ici';
       venir.onclick = () => this.cmd.venir();
-      blocs.splice(1, 0, venir);
+      const fin = blocs.findIndex((b) => b.className === 'suite');
+      blocs.splice(fin < 0 ? 1 : fin, 0, venir);
     }
     this.gauche.replaceChildren(...blocs, revenir);
     this.gauche.scrollTop = 0;
@@ -107,7 +156,7 @@ export class Oeil {
     const ul = document.createElement('ul');
     // Au sol, ce qui se passe ici d'abord ; ailleurs, l'ordre de la chaîne.
     const toutes = [...this.u.registre.consequences.values()];
-    if (this.sujet === 'sol') toutes.sort((a, b) => b.etage - a.etage);
+    if (this.sujet === 'sol' || this.lieu) toutes.sort((a, b) => b.etage - a.etage);
     for (const c of toutes) {
       const li = document.createElement('li');
       const b = document.createElement('button');
@@ -187,6 +236,7 @@ export class Oeil {
     let touche = 0;
     s.addEventListener('pointerdown', (e) => {
       s.setPointerCapture(e.pointerId);
+      this.tenu = true;
       prise = { x: e.clientX, v: this.u.registre.valeur(cle) };
     });
     s.addEventListener('pointermove', (e) => {
@@ -196,6 +246,7 @@ export class Oeil {
       }
     });
     const fin = () => {
+      this.tenu = false;
       if (!prise) return;
       prise = null;
       this.cmd.apresChangement(cle);
@@ -218,6 +269,42 @@ export class Oeil {
     return s;
   }
 
+  /** Relit le lieu : une loi a pu en faire autre chose. */
+  private relire(t: number, jumeau: Univers | null): void {
+    if (!this.lieu || (this.relu && t - this.relu < 0.5)) return;
+    this.relu = t || 1e-3;
+    const u = this.u;
+    const monde = [u.flots, u.mer, u.relief?.version, u.relief?.usure];
+    if (monde.some((x, i) => x !== this.monde[i]) || !this.monde.length) {
+      this.monde = monde;
+      this.trajet = trajet(u, this.lieu);
+      this.cmd.montrer(this.lieu, this.trajet);
+    }
+    const lu = lireLieu(u, this.lieu);
+    if (!lu) return;
+    const cles = (x: Lecture | null) => [...new Set(x?.causes.map((c) => c.loi))].sort().join();
+    const autres = cles(lu) !== cles(this.lecture);
+    this.lecture = lu;
+    if (autres && !this.tenu) {
+      // D'autres causes : on refait la page, sans perdre le nombre qu'on tenait ni l'endroit où on lisait.
+      const cle = (document.activeElement as HTMLElement | null)?.dataset?.cle;
+      const [a, b, p] = [this.gauche.scrollTop, this.droite.scrollTop, this.pourquoi];
+      this.construire();
+      this.pourquoi = p;
+      this.expliquer();
+      if (cle) this.nombres.get(cle)?.[0].focus({ preventScroll: true });
+      [this.gauche.scrollTop, this.droite.scrollTop] = [a, b];
+    }
+    const d = this.dit;
+    if (!d) return;
+    const mettre = (e: HTMLElement, x: string) => { if (e.textContent !== x) e.textContent = x; };
+    mettre(d.nom, lu.nom);
+    const vrai = jumeau && lireLieu(jumeau, this.lieu);
+    mettre(d.reel, vrai && vrai.nom !== lu.nom ? `Dans le monde réel : ${vrai.nom.toLowerCase()}.` : '');
+    for (const [loi, e] of d.causes) mettre(e, lu.causes.filter((c) => c.loi === loi).map((c) => c.texte).join(' '));
+    mettre(d.goutte, direTrajet(this.trajet));
+  }
+
   private ecrireNombres(): void {
     for (const [cle, liste] of this.nombres) {
       const c = this.u.registre.constantes.get(cle)!;
@@ -232,9 +319,11 @@ export class Oeil {
   }
 
   /** Les conséquences, relues quelques fois par seconde. */
-  suivre(t: number, lieu: Lieu, jumeau: Univers | null): void {
+  suivre(t: number, regard: Lieu, jumeau: Univers | null): void {
     if (!this.sujet || t - this.dernier < 0.12) return;
     this.dernier = t;
+    this.relire(t, jumeau);
+    const lieu = this.lieu ?? regard;
     document.body.classList.toggle('change', jumeau !== null);
     document.body.classList.toggle('vieux', this.u.age > 0);
     for (const c of this.u.consequences(lieu, jumeau)) {

@@ -56,7 +56,11 @@ export interface Pluies {
   moyennes: Float64Array;
   /** Les courants marins, et l'écart de chaleur qu'ils font. */
   marins: Courants;
+  /** Pourquoi il pleut ainsi, en moyenne de l'année : l'air monte (+) ou retombe (−), de combien le vent grimpe (m), part de vapeur qu'il apporte, vapeur qu'il pourrait porter (mm). */
+  raisons: Raisons;
 }
+
+export interface Raisons { monte: Float32Array; grimpe: Float32Array; humide: Float32Array; plein: Float32Array }
 
 /** Part du ciel couverte sur la vraie Terre, telle que ce modèle la trouve (on mesure 0,6 à 0,67 selon ce qu’on appelle nuage). */
 export const COUVERT = 0.58;
@@ -135,7 +139,7 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     const i = Math.floor(u);
     return T[i] + (T[i + 1] - T[i]) * (u - i);
   };
-  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, nuages: [], couvert: 0, verse: [], marins: null!, ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
+  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, nuages: [], couvert: 0, verse: [], marins: null!, raisons: { monte: new Float32Array(NP), grimpe: new Float32Array(NP), humide: new Float32Array(NP), plein: new Float32Array(NP) }, ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
   const cellule = largeurCellule(e.jour, e.R, e.g);
   // La chaleur au niveau de la mer, et celle de l'air en route : il garde en partie la température de la mer d'où il vient.
   const chaleurs = (s: number, marin: Float32Array | null) => {
@@ -167,7 +171,14 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
       r.ete[k] = Math.max(r.ete[k], Tmer[k]);
     }
     const { est, nord, monte } = vents(Tmer, cellule, e.R);
-    const { P, plein } = vapeur(e, Tair, masque, est, nord, monte);
+    const { P, plein, grimpe, humide } = vapeur(e, Tair, masque, est, nord, monte);
+    const q = r.raisons;
+    for (let k = 0; k < NP; k++) {
+      q.monte[k] += monte[k] / SAISONS;
+      q.grimpe[k] += grimpe[k] / SAISONS;
+      q.humide[k] += humide[k] / SAISONS;
+      q.plein[k] += plein[k] / SAISONS;
+    }
     r.saisons.push(P);
     TS.push(T);
     r.nuages.push(etaler(P.map((x, k) => couverture(x / plein[k])), 1, 1));
@@ -299,7 +310,7 @@ function vents(T: Float32Array, cellule: number, R: number): { est: Float32Array
 }
 
 /** La vapeur prise à la mer, portée par le vent, et la pluie qu'elle laisse (mm par an), une fois l'équilibre atteint. */
-function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array, TOURS = 64): { P: Float32Array; plein: Float32Array; pris: Float32Array } {
+function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array, TOURS = 64): { P: Float32Array; plein: Float32Array; pris: Float32Array; grimpe: Float32Array; humide: Float32Array } {
   const [plein, dx, dy, grimpe] = [new Float32Array(NP), new Float32Array(NP), new Float32Array(NP), new Float32Array(NP)];
   const sol = e.alt.map((h) => Math.max(0, h - e.mer));
   const m = (Math.PI * e.R) / HP;
@@ -321,6 +332,7 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
   const P = new Float32Array(NP);
   /** Ce que la mer donne à l'air (mm par an) : le sel, lui, reste. */
   const pris = new Float32Array(NP);
+  const humide = new Float32Array(NP);
   const FIN = 14;
   for (let t = 0; t < TOURS; t++) {
     for (let j = 0; j < HP; j++) {
@@ -335,14 +347,14 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
         const trop = Math.max(0, v - 0.92 * c);
         const h = Math.min(1, v / c);
         // L'air qui grimpe se refroidit et lâche son eau ; celui qui redescend se réchauffe et la garde.
-        const pente = grimpe[k] > 0 ? X.relief * (1 - Math.exp(-grimpe[k] / X.epais)) * h : 0;
-        const chute = v * (pente + X.chute * Math.max(0, h - X.seche - X.desseche * Math.max(0, -monte[k])) * Math.exp(X.monte * monte[k] - sol[k] / X.sommet + (X.ombre * Math.min(0, grimpe[k])) / 500));
+        const chute = v * lacher(h, monte[k], grimpe[k], sol[k]);
         const p = Math.min(v, trop + chute);
         v -= p;
         const monteAir = ferme[k] ? X.rend * p : Math.max(0, 0.86 * c - v) * X.prend;
         v += monteAir;
         q2[k] = Math.max(0, v);
         if (t >= TOURS - FIN) {
+          humide[k] += h / FIN;
           P[k] += (p / FIN) * 2 * 365.25;
           pris[k] += (monteAir / FIN) * 2 * 365.25;
         }
@@ -350,5 +362,42 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
     }
     [q, q2] = [q2, q];
   }
-  return { P, plein, pris };
+  return { P, plein, pris, grimpe, humide };
+}
+
+/** Part de sa vapeur que l'air laisse tomber, selon ce qu'il en a, s'il monte ou retombe, de combien il grimpe, et la hauteur du sol. */
+function lacher(h: number, monte: number, grimpe: number, sol: number): number {
+  const pente = grimpe > 0 ? X.relief * (1 - Math.exp(-grimpe / X.epais)) * h : 0;
+  return pente + X.chute * Math.max(0, h - X.seche - X.desseche * Math.max(0, -monte)) * Math.exp(X.monte * monte - sol / X.sommet + (X.ombre * Math.min(0, grimpe)) / 500);
+}
+
+/**
+ * Ce qui fait la pluie d'un lieu : on part d'une terre moyenne et on lui donne, une à une, les raisons d'ici, dans la même formule.
+ * Rend le logarithme du changement de pluie dû à chacune : négatif, elle assèche ; positif, elle mouille.
+ */
+export function pesees(p: Pluies, latitude: number, longitude: number): Record<keyof Raisons, number> {
+  const m = moyenneTerres(p);
+  const ici = { monte: 0, grimpe: 0, humide: 0, plein: 0 };
+  for (const c of RAISONS) ici[c] = lireCarte(p.raisons[c], latitude, longitude);
+  const pluie = (r: typeof ici) => r.humide * r.plein * lacher(r.humide, r.monte, r.grimpe, 0) + 0.02;
+  const base = Math.log(pluie(m));
+  const x = { ...ici };
+  for (const c of RAISONS) x[c] = Math.log(pluie({ ...m, [c]: ici[c] })) - base;
+  return x;
+}
+const RAISONS = ['monte', 'grimpe', 'humide', 'plein'] as const;
+const connues = new WeakMap<Pluies, Record<keyof Raisons, number>>();
+function moyenneTerres(p: Pluies): Record<keyof Raisons, number> {
+  let m = connues.get(p);
+  if (m) return m;
+  m = { monte: 0, grimpe: 0, humide: 0, plein: 0 };
+  let n = 0;
+  for (let k = 0; k < NP; k++) if (p.sol[k]) {
+    const c = Math.cos(latitudeDe(Math.floor(k / LP)));
+    n += c;
+    for (const x of RAISONS) m[x] += c * p.raisons[x][k];
+  }
+  for (const x of RAISONS) m[x] /= n || 1;
+  connues.set(p, m);
+  return m;
 }

@@ -69,6 +69,7 @@ export function boisees(p: Pluies, r: Reglage): number {
 export function nommer(v: Vert): string {
   if (v.arbres > 0.55) return v.ete < 290 ? 'forêt de conifères' : v.pousse > 1.2 && v.ete > 297 ? 'forêt tropicale' : 'forêt';
   if (v.arbres > 0.12) return v.ete < 285 ? 'bois clairsemés' : 'savane';
+  if (v.eau < 0.2 && v.ete >= 284) return v.herbe > 0.15 ? 'herbe rare' : 'sol nu';
   if (v.herbe > 0.55) return v.ete < 284 ? 'toundra' : 'prairie';
   if (v.herbe > 0.15) return v.ete < 284 ? 'toundra rase' : 'herbe rare';
   return 'sol nu';

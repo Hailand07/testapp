@@ -188,7 +188,7 @@ const APPRENDRE: [string, string, string][] = [
   ['marcheur', 'Le Marcheur t’attend.', doigt ? 'Touche « Retrouver le Marcheur », en haut à droite, quand tu veux revenir à lui.' : 'Touche M : retrouver le Marcheur, là où tu l’as laissé.'],
   ['marcher', 'Mène-le.', doigt ? 'Pose le doigt sur le Marcheur et glisse : il va de ce côté, il court si tu vas plus loin. Un second doigt : il saute.' : 'Z Q S D : il marche. Avec Maj, il court. Espace : il saute. Ou prends-le avec la souris et mène-le.'],
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
-  ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
+  ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre ou sur le sol : tu vois pourquoi il est ainsi, et tu peux changer ses lois.' : 'Clic droit sur un astre ou sur le sol : tu vois pourquoi il est ainsi, et tu peux changer ses lois.'],
   ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
   ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer, jusqu’à user les montagnes.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres, puis s’user les montagnes. P pour l’arrêter.'],
 ];
@@ -198,7 +198,12 @@ let prochainConseil = 2;
 const oeil = new Oeil($('lois'), $('effets'), u, {
   avantChangement: () => { jumeau ??= u.jumeau(); },
   apresChangement: () => { dits.clear(); },
-  venir: () => { oeil.fermer(); retrouver(true); },
+  venir: () => {
+    const l = oeil.lieu ?? vue.lieu;
+    oeil.fermer();
+    retrouver(l);
+  },
+  montrer: (l, t) => dessin.chemin.montrer(l, t, l ? Math.max(u.altitude(l), u.niveauEau(l)) : 0),
   rajeunir: () => {
     remettreSol(null, 0);
     // Au rythme des millénaires, il vieillirait aussitôt.
@@ -226,13 +231,13 @@ const surMarcheur = (x: number, y: number): boolean => {
   const m = dessin.marcheurVu;
   return m !== null && Math.hypot(m.x - x, m.y - y) < Math.max(26, m.r);
 };
-function retrouver(ici = false): void {
+function retrouver(ici: { latitude: number; longitude: number } | null = null): void {
   appris.add('marcheur');
   if (u.terreAbsorbee) return;
   if (ici) {
     if (vue.foyer !== 'terre' || vue.D >= D_GLOBE) return dire('Où le poser ?', 'Va d’abord sur la Terre, là où tu veux le voir.');
-    if (!tient(u, vue.lieu)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
-    marcheur.poser(vue.lieu);
+    if (!tient(u, ici)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
+    marcheur.poser(ici);
   }
   choisi = null;
   accompagne = true;
@@ -259,6 +264,8 @@ const versEcran = (x: number, y: number): [number, number] => [(x / innerWidth) 
 /** Le lieu de la Terre sous le doigt, si on la voit d'assez près. */
 const lieuSous = (x: number, y: number) => vue.lieuVu(u, ...versEcran(x, y), innerWidth / innerHeight);
 
+/** Le lieu qu'on interroge : celui du doigt, sinon celui qu'on regarde. */
+const lieuTouche = (x: number, y: number) => (vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee ? null : lieuSous(x, y) ?? vue.lieu);
 const angle = (rad: number, plus: string, moins: string) => `${Math.abs(rad / DEG).toFixed(0)}° ${rad >= 0 ? plus : moins}`;
 /** « Tchad » → « Lac Tchad » ; « mer Morte » se dit telle quelle. */
 const nomDuLac = (n: string) => (/^(mer|Grand) /i.test(n) ? n[0].toUpperCase() + n.slice(1) : `Lac ${n}`);
@@ -367,7 +374,7 @@ const touches = brancherGestes(toile, {
     appris.add('long');
     const id = astreSous(x, y);
     choisi = auSol() ? null : id ?? vue.foyer;
-    oeil.ouvrir(auSol() ? 'sol' : choisi!);
+    oeil.ouvrir(auSol() ? 'sol' : choisi!, auSol() || choisi === 'terre' ? lieuTouche(x, y) : null);
     sous.classList.remove('la');
   },
   glisser(dx, dy, x, y) {
@@ -381,7 +388,7 @@ const touches = brancherGestes(toile, {
   lancer(vx, vy, tourne) {
     if (!calme) vue.lancer((vx / innerWidth) * 2, (-vy / innerHeight) * 2, innerWidth / innerHeight, tourne ? false : undefined);
   },
-  marcheur: (ici) => retrouver(ici),
+  marcheur: (ici) => retrouver(ici ? vue.lieu : null),
   prendre: (x, y) => aPortee() && !oeil.sujet && surMarcheur(x, y),
   mener: (ou) => { main = ou; },
   sauter,
@@ -417,7 +424,7 @@ const touches = brancherGestes(toile, {
   oeil() {
     appris.add('long');
     if (oeil.sujet) this.fermer();
-    else oeil.ouvrir(auSol() ? 'sol' : choisi ?? vue.foyer);
+    else oeil.ouvrir(auSol() ? 'sol' : choisi ?? vue.foyer, vue.foyer === 'terre' && vue.explore && (choisi ?? 'terre') === 'terre' && !u.terreAbsorbee ? vue.lieu : null);
   },
   fermer() {
     oeil.fermer();

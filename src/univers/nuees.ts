@@ -104,7 +104,7 @@ const tirer = (a: number, b: number, c: number): number => {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 };
 
-export interface Regard { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; k: number; lieu: { latitude: number; longitude: number }; lumiere: Record<string, THREE.IUniform>; relief: number; sombre: number; /** Secondes de vent depuis la dernière image. */ souffle: number }
+export interface Regard { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; k: number; lieu: { latitude: number; longitude: number }; lumiere: Record<string, THREE.IUniform>; relief: number; sombre: number; /** Secondes de vent depuis la dernière image. */ souffle: number; /** De 0 à 1 : on interroge le sol, les nuages se replient pour le laisser voir. */ ouvre: number }
 
 /** Une couche de nuages d'une certaine taille ; il y en a deux, pour passer de l'une à l'autre sans saut. */
 class Couche {
@@ -246,7 +246,7 @@ class Couche {
     const pres = Math.min(1, Math.max(0, (2.2e5 - r.D) / 1e5));
     x.ecarte.value = pres;
     const loinAxiome = Math.min(1, Math.max(0, (r.D - 3e4) / 5e4));
-    x.grandit.value = Math.min(1, this.part) * (1 - Math.max(0, lumiere.axiome.value) * loinAxiome);
+    x.grandit.value = Math.min(1, this.part) * (1 - Math.max(0, lumiere.axiome.value) * loinAxiome) * (1 - r.ouvre);
     x.passe.value = this.passe;
     x.plat.value = this.L < 5000 ? 0.42 : Math.max(0.2, 0.42 * (5000 / this.L) ** 0.45);
     x.haut0.value = Math.max(ALTITUDE * r.relief, n - R0 + 900 * r.relief) + this.L * 0.03;

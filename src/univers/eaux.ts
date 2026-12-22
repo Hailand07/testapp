@@ -396,17 +396,29 @@ export class Eaux {
 
   /** La plus grosse rivière à moins de `rayon` mètres d'un lieu, ou −1. */
   pres(latitude: number, longitude: number, rayon: number, debit: Float32Array): number {
+    let r = -1;
+    this.autour(latitude, longitude, rayon, (n) => { if (r < 0 || debit[n] > debit[r]) r = n; });
+    return r;
+  }
+
+  /** La maille la plus proche parmi celles qui conviennent, ou −1. */
+  proche(latitude: number, longitude: number, rayon: number, convient: (n: number) => boolean): number {
+    let [r, pres] = [-1, Infinity];
+    this.autour(latitude, longitude, rayon, (n, d) => { if (d < pres && convient(n)) [r, pres] = [n, d]; });
+    return r;
+  }
+
+  private autour(latitude: number, longitude: number, rayon: number, f: (n: number, loin: number) => void): void {
     const [x, y] = [Math.floor(((longitude + Math.PI) / (2 * Math.PI)) * LF), Math.floor(((Math.PI / 2 - latitude) / Math.PI) * HF)];
     const [X, Y, Z] = [R0 * Math.cos(latitude) * Math.cos(longitude), R0 * Math.sin(latitude), -R0 * Math.cos(latitude) * Math.sin(longitude)];
     const ry = Math.ceil(rayon / 5560) + 1;
     const rx = Math.min(60, Math.ceil(ry / Math.max(0.1, Math.cos(latitude))));
-    let r = -1;
     for (let j = Math.max(0, y - ry); j <= Math.min(HF - 1, y + ry); j++) for (let i = x - rx; i <= x + rx; i++) {
       const n = this.trouver(i, j);
-      if (n < 0 || (r >= 0 && debit[n] <= debit[r])) continue;
-      if (Math.hypot(this.p[3 * n] - X, this.p[3 * n + 1] - Y, this.p[3 * n + 2] - Z) < rayon) r = n;
+      if (n < 0) continue;
+      const d = Math.hypot(this.p[3 * n] - X, this.p[3 * n + 1] - Y, this.p[3 * n + 2] - Z);
+      if (d < rayon) f(n, d);
     }
-    return r;
   }
 }
 const VUS = new Float64Array(384);

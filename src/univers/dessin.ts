@@ -9,6 +9,7 @@ import { ASTRES, DEG, type V3 } from './astres';
 import etoiles from './donnees/etoiles.json';
 import { moins, norme } from './gravitation';
 import { Airs } from './airs';
+import { Chemin } from './chemin';
 import { Derives } from './derives';
 import type { Marche, NomForce } from './marche';
 import { R0 } from './relief';
@@ -89,6 +90,7 @@ export class Dessin {
   private readonly fleches = new FlechesCorps(1, 60);
   private readonly airs = new Airs();
   readonly derives = new Derives();
+  readonly chemin = new Chemin(matchMedia('(prefers-reduced-motion: reduce)').matches);
   readonly verdure = new Verdure();
   readonly nuees = new Nuees();
   /** Ce que les nuages retiennent de lumière là où on regarde (0 à 1). */
@@ -145,7 +147,7 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet, this.derives.traits.objet);
+    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet, this.derives.traits.objet, this.chemin.traits.objet);
     this.redimensionner();
   }
 
@@ -336,7 +338,7 @@ export class Dessin {
     this.poserMarcheur(dt, fMarcheur, u, vue, o);
 
     // --- Le vent et la pluie ---
-    if (!(surTerre && D < 3e8)) this.derives.traits.alpha = 0;
+    if (!(surTerre && D < 3e8)) this.derives.traits.alpha = this.chemin.traits.alpha = 0;
     this.airs.objet.visible = surTerre && D < 3e8;
     if (this.airs.objet.visible) {
       const pT = s.position(s.de('terre'));
@@ -346,6 +348,7 @@ export class Dessin {
         return v3(vue.versImage([pT[0] + v[0] * r, pT[1] + v[1] * r, pT[2] + v[2] * r]));
       };
       this.derives.maj(this.calme ? 0 : dt * Math.min(1, o.allure), u, { axiome: vue.axiome, D, lieu: vue.lieu, placer });
+      this.chemin.maj(dt, { D, oeil: cam.position, camera: cam, exageration: vue.exageration, vue: vue.lieu, placer });
       this.airs.maj(dt, u, {
         axiome: vue.axiome, D, calme: o.allure > 10800, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
         placer,
@@ -416,7 +419,7 @@ export class Dessin {
     t.maj(dt, oeil, cible, axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], vue.echelle * k, devant, undefined, u.eaux ? u.moment(vue.lieu) : null);
     const versImage = axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3];
     t.vagues.maj(dt, this.calme ? 0 : dt * Math.min(3, o.allure), u, vue.lieu, vue.D, cible, m, versImage, vue.echelle * k, k, vue.axiome);
-    this.nuees.maj(dt, u, { D: vue.D, oeil, cible, axes: versImage, echelle: vue.echelle * k, k, lieu: vue.lieu, lumiere: m, relief: m.relief.value as number, sombre: this.voile, souffle: this.calme ? 0 : dt * Math.min(40, o.allure) });
+    this.nuees.maj(dt, u, { D: vue.D, oeil, cible, axes: versImage, echelle: vue.echelle * k, k, lieu: vue.lieu, lumiere: m, relief: m.relief.value as number, sombre: this.voile, souffle: this.calme ? 0 : dt * Math.min(40, o.allure), ouvre: this.chemin.fondu });
     // En hiver, les feuilles tombent et l'herbe jaunit : la chaleur du moment, à cet endroit.
     const feuille = Math.min(1, Math.max(0.1, (u.temperatureIci(vue.lieu) - 273) / 11));
     this.verdure.maj(dt, u, { D: vue.D, oeil, cible, axes: axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], echelle: vue.echelle * k, lumiere: m, feuille, k });
