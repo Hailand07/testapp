@@ -152,10 +152,10 @@ Aucun bouton permanent. **Les mêmes gestes pour tous les êtres** ; c'est le co
 
 | Geste | Effet aujourd'hui (phase 1) ✅ | Effet prévu avec les êtres vivants 💡 |
 |---|---|---|
-| **Toucher** | voir les forces d'un astre ; choisir un lieu sur le globe ; au sol : sauter | agir : boire, cueillir, saluer |
+| **Toucher** | voir les forces d'un astre ; choisir un lieu sur le globe ; sur le Marcheur : sauter | agir : boire, cueillir, saluer |
 | **Double toucher** | aller sur un astre, descendre au sol | **devenir** l'être touché |
 | **Appui long** | **l'œil des lois** | idem, sur un être, une rivière, un arbre |
-| **Un doigt qui glisse** | déplacer le sol sous soi (tourner la vue près du Marcheur ou dans l'espace) | se diriger quand on incarne un être ; plus loin = plus vite |
+| **Un doigt qui glisse** | déplacer le sol sous soi, à toute hauteur ; lâché en mouvement, il glisse encore (dans l'espace : tourner la vue) | se diriger quand on incarne un être ; plus loin = plus vite |
 | **Balayer d'un coup** | — | un élan : sauter, lancer, bondir, décoller |
 | **Pincer** | changer d'échelle, vers l'endroit pincé | idem |
 | **Glisser deux doigts de côté** | tourner autour (bouton droit à la souris) | idem |
@@ -218,7 +218,7 @@ Ordre ✅ du fondateur (2026-12-21) : « d'abord le système solaire ainsi que l
 
 ### Phase 1 : ce qui est construit, ce qui manque
 - **Construit** : registre des lois (`src/noyau/`), gravitation entre les onze astres depuis leurs vraies positions du 1er janvier 2000, rotation et saisons, climat par bande de latitude, zoom continu, gestes, œil des lois, univers jumeau tracé en pâle, événements racontés.
-- **Simplifié, et dit comme tel** : climat sans nuages ni courants marins (prévus : phase 2, point 5 bis) (vents et différence terre-mer ajoutés en phase 2) ; ni marées ni éclipses.
+- **Simplifié, et dit comme tel** : climat sans courants marins (prévus : phase 2, point 5 bis) ; temps qu'il fait tiré d'un hasard fixé d'avance, pas prévu par calcul de l'air (vents et différence terre-mer ajoutés en phase 2) ; ni marées ni éclipses.
 - ⚠️ **À vérifier** : la fluidité sur un vrai téléphone (non mesurable ici).
 
 ### Phase 2 en détail : le sol vivant 💡
@@ -226,8 +226,8 @@ Ordre ✅ du fondateur (2026-12-21) : « d'abord le système solaire ainsi que l
 2. ✅ **Le vrai relief** (construit et validé le 2026-12-22) : altitudes et fonds marins ETOPO 2022 de la NOAA ✅ (domaine public CC0, un point tous les 5,5 km) ; de près, du détail ajouté par bruit **et** par érosion, depuis une graine.
 3. ✅ **L'eau** (construite et validée le 2026-12-22) : elle suit la pente ; rivières là où elle s'accumule ; lacs dans les creux ; niveau de la mer modifiable.
 4. ✅ **Un climat plus vrai** (construit et validé le 2026-12-22) : différence terre et mer, altitude qui refroidit, grands vents simplifiés, pluie. Les déserts et les forêts en découlent.
-5. 🔨 **Herbe et arbre** (construits le 2026-12-22, à valider) : pousse = lumière × rendement × chaleur × eau ; l'arbre tient s'il paie son bois et boit assez. Le paysage apparaît sans être dessiné. Chaque arbre a son âge, tiré de sa place : pas de tic aléatoire, on peut donc avancer d'un siècle sans rien rejouer.
-5 bis. 💡 **Ce qui manque à l'eau et à l'air**, dans l'ordre proposé : (a) **nuages** : le calcul de la pluie donne déjà l'eau qui se condense, il reste à la montrer et à lui faire renvoyer la lumière ; (b) **crues** : le débit suivra les saisons, la rivière sortira de son lit ; (c) **érosion au fil du temps** : l'eau emporte la terre des pentes et la dépose dans les plaines ; (d) **courants marins** : le vent pousse la mer, qui porte la chaleur (l'Europe plus douce, le désert côtier du Pérou). Proposition : (a) et (b) avant le Marcheur, (c) et (d) après.
+5. ✅ **Herbe et arbre** (construits et validés le 2026-12-22) : pousse = lumière × rendement × chaleur × eau ; l'arbre tient s'il paie son bois et boit assez. Le paysage apparaît sans être dessiné. Chaque arbre a son âge, tiré de sa place : pas de tic aléatoire, on peut donc avancer d'un siècle sans rien rejouer.
+5 bis. 🔨 **Ce qui manque à l'eau et à l'air** : (a) **nuages** et (b) **crues**, demandés et construits le 2026-12-22, à valider ; **vagues, vent qui change, tempêtes et cyclones**, absents du plan, demandés par le fondateur et construits le même jour, à valider. Restent 💡 : (c) **érosion au fil du temps** : l'eau emporte la terre des pentes et la dépose dans les plaines ; (d) **courants marins** : le vent pousse la mer, qui porte la chaleur (l'Europe plus douce, le désert côtier du Pérou). Proposition : (a) et (b) avant le Marcheur, (c) et (d) après.
 6. **Le Marcheur marche** : sur le relief, avec la pesanteur du lieu ; le contrôleur de la v1 repris avec un « bas » qui vient de la gravitation.
 7. **Œil des lois** sur le sol : pente, écoulement, pluie, croissance.
 
@@ -345,3 +345,6 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-22 — **Exploration libre.** Le zoom vise le lieu sous la souris ou entre les doigts, glisser fait glisser le sol, le bouton droit ou deux doigts de côté tournent autour. En dessous de 60 m, on tourne autour du Marcheur.
 - 2026-12-22 — **Erreur corrigée dans le climat livré à l'étape 2** : l'année était coupée en 73 pas, la première saison en recevait 19 au lieu de 18 et sortait environ 12 °C trop chaude. Les étés sont maintenant plus chauds et les hivers plus froids sur les terres ; pluie et rivières réglées à nouveau sur les mesures. Faiblesses connues : Arabie et corne de l'Afrique trop arrosées, Amazone et Gange trop faibles, Nil, Zambèze et Murray trop forts.
 - 2026-12-22 — **Phase 2, étape 3 construite : l'herbe et les arbres** (à valider). `plantes.ts` : la loi, en double dans la carte graphique pour la couleur du sol ; `verdure.ts` : arbres et touffes pliés, une place = un arbre toujours le même. Lois nouvelles : part de lumière gardée (0,6 %) et coût du bois (0,25 kg/m²/an). 📏 46 % de terres boisées (31 % aujourd'hui, avec les champs des humains), limite des arbres vers 2 300 m dans les Alpes et 3 400 m au Kenya. Le temps va jusqu'à un an par seconde près du sol, en sautant de jour en jour à la même heure pour que le jour ne clignote pas.
+- 2026-12-22 — **Le fondateur valide l'étape 3 de la phase 2** (herbe et arbres), valide les nuages et les crues, demande une mer qui bouge avec le vent, et refuse que la vue tourne autour du Marcheur : elle doit en être « complètement indépendante ».
+- 2026-12-22 — **Décision ✅ : la vue est libre.** Le Marcheur a sa propre place et la vue ne le suit jamais. On le retrouve à la demande (M, ou le mot « Retrouver le Marcheur », affiché seulement quand il est hors de vue) ; on peut aussi le faire venir (Maj + M, ou l'œil des lois). Cela remplace « en dessous de 60 m, on tourne autour du Marcheur ».
+- 2026-12-22 — **Phase 2, étape 4 construite : le ciel et la mer bougent** (à valider). *Vagues* (`houle.ts`) : H = 0,24 V² / g en mer formée (Pierson et Moskowitz), moins si le vent a peu de place (JONSWAP), écume selon Monahan. *Vent, tempêtes, cyclones* (`souffles.ts`) : un hasard fixé par la graine et l'heure, réglé par les vents moyens calculés ; un cyclone demande une mer à plus de 26,5 °C (modifiable) et une planète qui tourne. *Nuages* : 📏 58 % du ciel couvert, 15 % au Sahara ; avec eux la Terre renvoie 30 % de la lumière. *Crues* : 📏 Gange × 1,9, Ob × 2,6 à la meilleure saison (neige qui fond, mousson). Corrigé au passage : le vent affiché près du sol était trop fort (environ trois fois au Sahara), il lui manquait le frottement.

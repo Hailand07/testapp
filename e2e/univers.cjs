@@ -4,11 +4,15 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { chromium, devices } = require('playwright');
 
-const PORT = 4174;
+const PORT = Number(process.env.PORT ?? 4174);
 const racine = path.join(__dirname, '..');
 const dossier = path.join(__dirname, 'captures');
 const verifs = [];
-const verifier = (nom, ok, detail = '') => verifs.push([nom, !!ok, detail]);
+const debut = Date.now();
+// Chaque résultat s'écrit dès qu'il est connu, avec son heure : un déroulé qui s'arrête dit où.
+const verifier = (nom, ok, detail = '') => { verifs.push([nom, !!ok, detail]); console.log(`${ok ? '✓' : '✗'} ${((Date.now() - debut) / 1000).toFixed(0).padStart(3)} s  ${nom}${detail ? ` (${detail})` : ''}`); };
+// « node e2e/univers.cjs sol » ne joue qu'un déroulé ; sans rien, tous.
+const choix = process.argv.slice(2);
 const erreurs = [];
 
 async function ouvrir(nav, options) {
@@ -24,8 +28,22 @@ const attendre = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 20000
 const ou = (page, id) => page.evaluate((i) => { const p = window.__univers.dessin.projetes.find((x) => x.id === i); return { x: p.x, y: p.y }; }, id);
 const valeur = (page, id) => page.textContent(`#effets [data-id=${id}] b`);
 
-async function bureau(nav) {
-  const page = await ouvrir(nav, { viewport: { width: 1280, height: 760 } });
+const ECRAN = { viewport: { width: 1280, height: 760 } };
+/** Sur Terre, à dix heures du matin, temps arrêté, pluie et rivières arrivées. */
+async function surTerre(nav, ecran = ECRAN) {
+  const page = await ouvrir(nav, ecran);
+  const A = (f) => page.evaluate(f);
+  const venu = (f) => page.waitForFunction(f, null, { timeout: 40000 }).then(() => true, () => false);
+  const lieu = () => A(() => { const l = window.__univers.vue.lieu; return [l.latitude, l.longitude]; });
+  await page.keyboard.press('Space');
+  await A(() => { const { u, vue } = window.__univers; vue.foyer = 'terre'; vue.D = 2.2e7; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600); });
+  await venu(() => window.__univers.dessin.terrain.rubans.mailles > 100);
+  return { page, A, venu, lieu };
+}
+const angle = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0]));
+
+async function lois(nav) {
+  const page = await ouvrir(nav, ECRAN);
   const A = (f) => page.evaluate(f);
   await page.keyboard.press('Space');
   verifier('Espace arrête le temps', await A(() => window.__univers.etat().pause));
@@ -83,11 +101,12 @@ async function bureau(nav) {
   verifier('sans effet de serre, la pluie se recalcule seule et les déserts avancent', await venu(`window.__univers.u.deserts > ${desert}`), `${(desert * 100).toFixed(0)} % → ${await A(() => (window.__univers.u.deserts * 100).toFixed(0))} %`);
   await A(() => window.__univers.u.registre.retablir());
   await venu(`Math.abs(window.__univers.u.deserts - ${desert}) < 0.02`);
+}
+
+async function explorer(nav) {
+  const { page, A, venu, lieu } = await surTerre(nav);
   // Explorer : zoomer là où pointe la souris, puis glisser le sol
-  const lieu = () => A(() => { const l = window.__univers.vue.lieu; return [l.latitude, l.longitude]; });
   const sous = (x, y) => page.evaluate(([X, Y]) => { const l = window.__univers.vue.lieuVu(window.__univers.u, X / 640 - 1, 1 - Y / 380, 1280 / 760); return l && [l.latitude, l.longitude]; }, [x, y]);
-  const angle = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0]));
-  const depart = await A(() => ({ D: 5e6, lieu: { ...window.__univers.vue.lieu } }));
   await A(() => { window.__univers.vue.D = 6e6; });
   await page.waitForTimeout(1500);
   const vise = await sous(860, 300);
@@ -111,6 +130,19 @@ async function bureau(nav) {
   await page.mouse.up({ button: 'right' });
   await page.waitForTimeout(200);
   verifier('glisser avec le bouton droit tourne autour, sans bouger ni ouvrir l’œil', angle(fixe, await lieu()) < 1e-6 && Math.abs(await A(() => window.__univers.vue.camera[0]) - camera) > 1 && !(await A(() => document.body.classList.contains('oeil'))));
+  // La mer : le vent la soulève, elle avance ; et le ciel a ses nuages
+  await A(() => { const { u, vue } = window.__univers; vue.D = 60; vue.lieu = { latitude: 0.82, longitude: -0.35 }; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600, 0); });
+  verifier('au large, le vent soulève des vagues', await venu(() => window.__univers.dessin.terrain.matiere.uniforms.hauteurMer.value > 0.2), await A(() => window.__univers.u.texte('vaguesIci', window.__univers.vue.lieu)));
+  const phase = () => A(() => window.__univers.dessin.terrain.matiere.uniforms.houle.value[4].w);
+  const p0 = await phase();
+  await page.waitForTimeout(400);
+  verifier('temps arrêté : la mer aussi', await phase() === p0);
+  await page.keyboard.press('Space');
+  verifier('le temps repart : les vagues avancent', await venu(`window.__univers.dessin.terrain.matiere.uniforms.houle.value[4].w !== ${p0}`));
+  await page.keyboard.press('Space');
+  verifier('des nuages dans le ciel', await venu(() => window.__univers.dessin.nuees.nombre > 20), String(await A(() => window.__univers.dessin.nuees.nombre)));
+  verifier('la mer se plie finement sous le regard', await venu(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.visibles.some((x) => x.n.l >= 16); }));
+  await page.screenshot({ path: path.join(dossier, 'univers-mer.png') });
   // La forêt : le Congo, où la loi la met
   await A(() => { const { u, vue } = window.__univers; vue.azimut = 0; vue.D = 150; vue.lieu = { latitude: -0.035, longitude: 0.35 }; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600); });
   verifier('la forêt pousse au Congo sans être dessinée', await venu(() => window.__univers.dessin.verdure.nombre.arbres > 800), String(await A(() => window.__univers.dessin.verdure.nombre.arbres)));
@@ -118,9 +150,15 @@ async function bureau(nav) {
   await page.screenshot({ path: path.join(dossier, 'univers-foret.png') });
   await A(() => { window.__univers.vue.lieu = { latitude: 0.4, longitude: 0.17 }; });
   verifier('au Sahara, pas un arbre', await venu(() => window.__univers.dessin.verdure.nombre.arbres === 0));
-  await page.evaluate((d) => Object.assign(window.__univers.vue, d), depart);
-  await page.mouse.move(640, 380);
-  for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -120);
+}
+
+// Petite fenêtre : sans carte graphique, une image de forêt en grand prend une seconde.
+async function sol(nav) {
+  const { page, A, venu, lieu } = await surTerre(nav, { viewport: { width: 800, height: 520 } });
+  const chezLui = await A(() => { const l = window.__univers.marcheur.lieu; return `${l.latitude}/${l.longitude}`; });
+  await A(() => { window.__univers.vue.D = 5e6; });
+  await page.mouse.move(400, 260);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -120);
   verifier('la molette mène jusqu’au sol', await attendre(page, () => window.__univers.vue.D < 5), String(await A(() => window.__univers.vue.D)));
   verifier('le regard est posé sur le relief, à la vraie altitude', await attendre(page, () => { const { u, vue } = window.__univers; return Math.abs(vue.altitude - Math.max(u.niveauEau(vue.lieu), u.altitude(vue.lieu))) < 0.1 && u.altitude(vue.lieu) > 1000; }), `${await A(() => Math.round(window.__univers.vue.altitude))} m`);
   verifier('le sol arrive à la taille des pas', await page.waitForFunction(() => window.__univers.dessin.terrain.visibles.some((x) => x.n.l === 18), null, { timeout: 60000 }).then(() => true, () => false));
@@ -130,7 +168,21 @@ async function bureau(nav) {
   await page.screenshot({ path: path.join(dossier, 'univers-sol-axiome.png') });
   await page.keyboard.press('a');
   await page.keyboard.press('Space');
-  await page.mouse.click(640, 380);
+  // Au ras du sol, le regard reste libre ; le Marcheur, lui, n'a jamais bougé.
+  const ras = await lieu();
+  await page.mouse.move(400, 420);
+  await page.mouse.down();
+  await page.mouse.move(250, 440, { steps: 5 });
+  await page.mouse.up();
+  verifier('au ras du sol aussi, glisser déplace le regard', angle(ras, await lieu()) * 6.371e6 > 0.5, `${(angle(ras, await lieu()) * 6.371e6).toFixed(1)} m`);
+  verifier('le Marcheur est resté à sa place', await A(() => { const l = window.__univers.marcheur.lieu; return `${l.latitude}/${l.longitude}`; }) === chezLui);
+  await A(() => { const { vue } = window.__univers; vue.lieu = { latitude: vue.lieu.latitude + 0.002, longitude: vue.lieu.longitude }; });
+  verifier('loin de lui, un mot permet de le retrouver', await page.locator('#retour').waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false));
+  await page.keyboard.press('m');
+  verifier('la touche M ramène au Marcheur, là où il était', await venu(() => { const { vue, marcheur, dessin } = window.__univers; return !vue.enVoyage && vue.D < 8 && Math.abs(vue.lieu.latitude - marcheur.lieu.latitude) < 1e-8 && dessin.marcheurVu; }));
+  verifier('près de lui, le mot s’efface', await attendre(page, () => document.getElementById('retour').hidden));
+  const lui = await A(() => { const m = window.__univers.dessin.marcheurVu; return [m.x, m.y]; });
+  await page.mouse.click(...lui);
   verifier('un clic : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
   await page.screenshot({ path: path.join(dossier, 'univers-saut.png') });
   verifier('il retombe et les flèches s’effacent', await attendre(page, () => window.__univers.saut.y === 0 && document.getElementById('noms').textContent === ''));
@@ -187,13 +239,12 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled([bureau(nav), telephone(nav)])) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {
     try { process.kill(-serveur.pid); } catch { /* déjà arrêté */ }
   }
-  for (const [nom, ok, d] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${d ? ` (${d})` : ''}`);
   const rates = verifs.filter((v) => !v[1]).length;
   console.log(`${verifs.length - rates}/${verifs.length}`);
   process.exit(rates ? 1 : 0);

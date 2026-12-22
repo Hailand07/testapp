@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { V3 } from './astres';
 import { BANDES, T_GLACE } from './climat';
-import { demiLargeur, type Eaux, type Flots, PLIS } from './eaux';
+import { BERGE, demiLargeur, type Eaux, type Flots, type Moment, PLAINE, PLIS } from './eaux';
 import { R0 } from './relief';
 
 /**
@@ -33,30 +33,34 @@ export class Rubans {
   constructor(u: Record<string, THREE.IUniform>) {
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, transparent: true, depthWrite: false,
-      uniforms: { ...u, temps: { value: 0 } },
+      uniforms: { ...u, temps: { value: 0 }, poids: { value: new THREE.Vector4(0.25, 0.25, 0.25, 0.25) }, annee: { value: 1 } },
       vertexShader: /* glsl */ `
         #include <common>
         #include <logdepthbuf_pars_vertex>
-        attribute vec3 cote; attribute vec4 eau; attribute float grain;
+        attribute vec3 cote; attribute vec4 eau; attribute float grain; attribute vec4 crue; attribute float lit; uniform vec4 poids; uniform float annee;
         uniform vec3 centreRuban; uniform float relief; uniform float axiome; uniform float parPixel; uniform float gamma; uniform float temperatures[${BANDES}];
         ${EAU_ICI}
+        float berge(float w) { return (w < lit ? ${BERGE} : ${PLAINE}) * (w - lit); }
         varying float vTravers; varying float vLong; varying float vPx; varying float vForce; varying vec3 vP; varying vec3 vH; varying float vSous; varying float vT;
         void main() {
           vec3 h = normalize(position + centreRuban);
-          vec4 q = modelViewMatrix * vec4(position + h * eau.w * relief, 1.0);
+          // En crue, elle s'élargit et monte ; au-delà de son lit, elle s'étale sur la plaine.
+          float large = eau.x * sqrt(max(0.0, dot(crue, poids) * annee));
+          float haute = eau.w + berge(large) - berge(eau.x);
+          vec4 q = modelViewMatrix * vec4(position + h * haute * relief, 1.0);
           float k = length(mat3(modelViewMatrix) * h);
           float px = parPixel * length(q.xyz);
           // Jamais plus fine qu'un trait : plus une rivière est grosse, plus son trait l'est.
           float mince = (0.75 + 0.4 * eau.z) * px;
-          float w = max(eau.x * 1.3, mince);
+          float w = max(large * 1.3, mince);
           vTravers = eau.y; vPx = w / px; vForce = min(1.0, eau.z);
-          vec4 p = modelViewMatrix * vec4(position + cote * eau.y * w + h * eau.w * relief, 1.0);
+          vec4 p = modelViewMatrix * vec4(position + cote * eau.y * w + h * haute * relief, 1.0);
           vH = mat3(modelViewMatrix) * h / k;
-          vSous = eau.w - niveauEau(h);
+          vSous = haute - niveauEau(h);
           float u = clamp((h.y + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u);
           vT = mix(temperatures[i], temperatures[i + 1], u - float(i)) - gamma * max(0.0, eau.w - mer) / 1000.0;
           // De loin le sol est taillé gros : la rivière passe un peu devant lui.
-          p.xyz *= 1.0 - 0.001 - 0.011 * smoothstep(0.02, 0.09, px / max(eau.x, 0.5));
+          p.xyz *= 1.0 - 0.001 - 0.0035 * smoothstep(0.5, 2.0, px) - 0.011 * smoothstep(0.02, 0.09, px / max(eau.x, 0.5));
           vP = p.xyz;
           vLong = grain;
           gl_Position = projectionMatrix * p;
@@ -103,7 +107,11 @@ export class Rubans {
   }
 
   /** `oeil` et `cible` dans le repère du globe (m) ; `poser` rend la matrice d'un point du globe. */
-  maj(dt: number, eaux: Eaux, flots: Flots, cible: V3, D: number, poser: (o: THREE.Object3D, centre: V3) => void, mer: number, sol: (d: V3) => number): void {
+  maj(dt: number, eaux: Eaux, flots: Flots, cible: V3, D: number, poser: (o: THREE.Object3D, centre: V3) => void, mer: number, sol: (d: V3) => number, moment: Moment | null = null): void {
+    if (moment) {
+      this.objet.material.uniforms.poids.value.set(...moment.poids);
+      this.objet.material.uniforms.annee.value = moment.annee;
+    }
     this.objet.material.uniforms.temps.value = (this.objet.material.uniforms.temps.value - dt) % 1000;
     const f = this.fait;
     const bouge = Math.hypot(cible[0] - f.c[0], cible[1] - f.c[1], cible[2] - f.c[2]);
@@ -142,6 +150,7 @@ export class Rubans {
     const plis = D < 6e5 ? PLIS : D < 4e6 ? 2 : 1;
     const N = liste.length * plis * 4;
     const [pos, cote, eau, grain] = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 4), new Float32Array(N)];
+    const [crue, lit] = [new Float32Array(N * 4), new Float32Array(N)];
     const index = new Uint32Array(liste.length * plis * 6);
     const [a, b, d, g] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
     /** Le travers du courant en un point : celui de la moyenne des deux plis voisins, pour qu'ils se joignent. */
@@ -181,6 +190,8 @@ export class Rubans {
             pos.set([b[0] - c[0], b[1] - c[1], b[2] - c[2]], v * 3);
             cote.set(t, v * 3);
             eau.set([wi + (wj - wi) * u, cc, gros, hi + (hj - hi) * u + 0.05], v * 4);
+            for (let s = 0; s < 4; s++) crue[v * 4 + s] = flots.crues[4 * i + s] * (1 - u) + flots.crues[4 * j + s] * u;
+            lit[v] = e.creux(i) * (1 - u) + e.creux(j) * u;
             grain[v] = e.chemin[i] - borne + (e.chemin[j] - e.chemin[i]) * u;
             v++;
           }
@@ -193,6 +204,8 @@ export class Rubans {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('cote', new THREE.BufferAttribute(cote, 3));
     geo.setAttribute('eau', new THREE.BufferAttribute(eau, 4));
+    geo.setAttribute('crue', new THREE.BufferAttribute(crue, 4));
+    geo.setAttribute('lit', new THREE.BufferAttribute(lit, 1));
     geo.setAttribute('grain', new THREE.BufferAttribute(grain, 1));
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     this.mailles = liste.length;

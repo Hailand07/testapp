@@ -10,13 +10,13 @@ import type { Univers } from './univers';
  */
 const N = 900;
 const GOUTTES = 260;
-interface Brin { lat: number; lon: number; vie: number; duree: number; pluie: number }
+interface Brin { lat: number; lon: number; vie: number; duree: number; pluie: number; e: number; n: number }
 
 export class Airs {
   readonly vents = new TraitsVivants(N);
   readonly pluie = new TraitsVivants(GOUTTES);
   readonly objet = new THREE.Group();
-  private readonly brins: Brin[] = Array.from({ length: N }, () => ({ lat: 0, lon: 0, vie: 1, duree: 0, pluie: 0 }));
+  private readonly brins: Brin[] = Array.from({ length: N }, () => ({ lat: 0, lon: 0, vie: 1, duree: 0, pluie: 0, e: 0, n: 0 }));
   private readonly gouttes = Array.from({ length: GOUTTES }, () => [Math.random(), Math.random(), Math.random()]);
   private force = 0;
 
@@ -53,6 +53,7 @@ export class Airs {
         b.vie = b.duree ? 0 : Math.random() * 2;
         b.duree = 1.4 + Math.random() * 1.6;
         const P = lireCarte(p.saisons[s], b.lat, b.lon);
+        [b.e, b.n] = u.vent({ latitude: b.lat, longitude: b.lon });
         b.pluie = Math.random() * 3200 < P && Math.random() < 0.65 ? 1 : 0;
       }
       const f = Math.sin(Math.PI * Math.min(1, b.vie / b.duree));
@@ -62,8 +63,10 @@ export class Airs {
         this.vents.segment(placer(b.lat, b.lon, h), placer(b.lat, b.lon, h + D * 0.008 * f));
         continue;
       }
-      const [e, n] = [lireCarte(p.est[s], b.lat, b.lon), lireCarte(p.nord[s], b.lat, b.lon)];
-      const k = (D * 0.004) / R0;
+      // Le vent change en chemin : autour d'un cyclone, le trait tourne.
+      if (Math.random() < 0.1) [b.e, b.n] = u.vent({ latitude: b.lat, longitude: b.lon });
+      const { e, n } = b;
+      const k = (D * 0.009) / R0;
       const c = Math.max(0.1, Math.cos(b.lat));
       b.lat = Math.max(-1.55, Math.min(1.55, b.lat + n * k * dt));
       b.lon += (e * k * dt) / c;
@@ -75,13 +78,12 @@ export class Airs {
   private tomber(dt: number, u: Univers, o: Parameters<Airs['maj']>[2]): void {
     const { D, echelle, lieu, sol } = o;
     const neige = u.temperatureIci(lieu) < 273.15;
-    const p = u.pluies!;
-    const [e, n] = [lireCarte(p.est[u.saison], lieu.latitude, lieu.longitude), lireCarte(p.nord[u.saison], lieu.latitude, lieu.longitude)];
+    const [e, n] = u.vent(lieu);
     // Une boîte autour du regard ; la goutte penche avec le vent.
     const L = Math.max(14, D * 1.8);
     const v = neige ? 1.6 : 9;
     const long = (neige ? 0.02 : 0.055) * L * 0.6;
-    const [px, pz] = [(e / v) * 0.5, (-n / v) * 0.5];
+    const [px, pz] = [e / v, -n / v];
     this.pluie.vider();
     const nb = Math.round(GOUTTES * Math.min(1, 0.35 + this.force));
     for (const [i, g] of this.gouttes.entries()) {

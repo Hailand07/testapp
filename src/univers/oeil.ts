@@ -11,6 +11,8 @@ export interface Commandes {
   avantChangement(): void;
   apresChangement(cle: string): void;
   revenir(): void;
+  /** Faire venir le Marcheur là où on regarde. */
+  venir(): void;
 }
 
 const EXP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -30,9 +32,9 @@ export function ecart(c: Constante, v: number): string {
 
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
-  if (sujet === 'sol') return { lois: ['photosynthese', 'arbre', 'ecoulement', 'pluie', 'vents', 'altitude', 'mer', 'pesanteur', 'saut', 'rotation', 'chaleur'], masse: null };
+  if (sujet === 'sol') return { lois: ['photosynthese', 'arbre', 'vagues', 'nuages', 'tempetes', 'ecoulement', 'crues', 'pluie', 'vents', 'altitude', 'mer', 'pesanteur', 'saut', 'rotation', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
-  if (sujet === 'terre') return { lois: ['mer', 'pluie', 'vents', 'photosynthese', 'arbre', 'ecoulement', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
+  if (sujet === 'terre') return { lois: ['mer', 'pluie', 'nuages', 'vents', 'tempetes', 'vagues', 'photosynthese', 'arbre', 'ecoulement', 'crues', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
 }
 
@@ -80,6 +82,13 @@ export class Oeil {
     for (const id of lois) {
       const l = this.u.registre.lois.get(id)!;
       blocs.push(this.equation(l.equation, l.nom, l.note));
+    }
+    if (this.sujet === 'sol') {
+      const venir = document.createElement('button');
+      venir.className = 'venir';
+      venir.textContent = 'Faire venir le Marcheur ici';
+      venir.onclick = () => this.cmd.venir();
+      blocs.splice(1, 0, venir);
     }
     this.gauche.replaceChildren(...blocs, revenir);
     this.gauche.scrollTop = 0;

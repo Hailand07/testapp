@@ -27,18 +27,21 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 
 - ✅ Phase 1 — L'univers et ses lois : Soleil, neuf planètes et Lune qui s'attirent tous ; zoom continu du système solaire au sol ; œil des lois (nombres à glisser dans l'équation) ; effets sur la Terre en direct (année, lumière, saisons, température, glace, pesanteur, saut), comparés au monde réel.
 - ✅ Phase 2, étape 1 (validée le 2026-12-22) — Le globe et le vrai relief : la Terre pliée en facettes, avec ses vraies montagnes et ses fonds marins, de l'espace jusqu'aux pieds du Marcheur ; deux regards (habillé, Axiome) ; niveau de la mer et refroidissement par l'altitude modifiables.
-- ✅ Phase 2, étape 2 (validée le 2026-12-22) — L'eau et le climat : la pluie sort des lois (air qui monte et retombe, vents tournés par la rotation, vapeur, montagnes, mousson), donc les déserts aussi ; les rivières suivent la pente du vrai relief, creusent leur vallée, remplissent les lacs ou s'assèchent. En Axiome, vents et pluie en traits ; au sol, il pleut ou il neige. Changer une loi recalcule tout en une à deux secondes. Modèle simplifié : ni nuages, ni courants marins ; l'Amazone y coule trop peu, le Nil et le Murray trop fort.
-- 🔨 Phase 2, étape 3 — L'herbe et les arbres (à valider) : une plante est faite de lumière et d'eau ; l'arbre tient là où il gagne de quoi payer son bois et boire, sinon l'herbe garde la place. Forêts, savanes, prairies, toundra et limite des arbres en montagne sortent de là, sans être dessinées. Le temps va jusqu'à un an par seconde : on voit une graine devenir arbre. Modèle simplifié : pas de sols différents, ni feu, ni animaux, ni champs.
-- ✅ Exploration libre : on zoome là où pointe la souris (ou les doigts), et on fait glisser le sol pour aller où l'on veut.
-- Suite : nuages et saisons des crues, le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+- ✅ Phase 2, étape 2 (validée le 2026-12-22) — L'eau et le climat : la pluie sort des lois (air qui monte et retombe, vents tournés par la rotation, vapeur, montagnes, mousson), donc les déserts aussi ; les rivières suivent la pente du vrai relief, creusent leur vallée, remplissent les lacs ou s'assèchent. En Axiome, vents et pluie en traits ; au sol, il pleut ou il neige. Changer une loi recalcule tout en une à deux secondes. Modèle simplifié : pas de courants marins ; l'Amazone y coule trop peu, le Nil et le Murray trop fort.
+- ✅ Phase 2, étape 3 (validée le 2026-12-22) — L'herbe et les arbres : une plante est faite de lumière et d'eau ; l'arbre tient là où il gagne de quoi payer son bois et boire, sinon l'herbe garde la place. Forêts, savanes, prairies, toundra et limite des arbres en montagne sortent de là, sans être dessinées. Le temps va jusqu'à un an par seconde : on voit une graine devenir arbre. Modèle simplifié : pas de sols différents, ni feu, ni animaux, ni champs.
+- 🔨 Phase 2, étape 4 — Le ciel et la mer bougent (à valider) : le vent change d'heure en heure et soulève les vagues (hauteur, longueur et rythme calculés) ; tempêtes et cyclones naissent sur la mer chaude ; les nuages viennent du calcul de la pluie et renvoient la lumière ; les rivières montent et s'élargissent selon les saisons. Modèle simplifié : le temps qu'il fait est tiré d'un hasard fixé d'avance, réglé par les vents, la pluie et la chaleur calculés ; ce n'est pas une prévision.
+- ✅ Exploration libre : la vue ne dépend plus du Marcheur. On zoome là où pointe la souris (ou les doigts), on fait glisser ou on lance le sol, jusqu'au ras du sol et par-dessus les pôles. Le Marcheur reste à sa place ; on le retrouve seulement si on le demande.
+- Suite : le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
 | Changer d'échelle, vers le lieu visé | pincer à cet endroit | molette, la souris sur le lieu | + et − |
 | Se déplacer sur la Terre | un doigt qui glisse | glisser | flèches |
 | Tourner autour | deux doigts de côté | glisser avec le bouton droit | Maj + flèches |
-| Voir les forces d'un astre, choisir un lieu, sauter | toucher | clic | |
+| Voir les forces d'un astre, choisir un lieu ; sur le Marcheur : sauter | toucher | clic | |
 | Aller sur un astre, descendre au sol | double toucher | double-clic | |
+| Retrouver le Marcheur, là où il est | toucher « Retrouver le Marcheur » (affiché s'il est hors de vue) | idem | M |
+| Faire venir le Marcheur ici | appui long sur le sol, puis « Faire venir le Marcheur ici » | clic droit, puis idem | Maj + M |
 | L'œil des lois | appui long | clic droit | Entrée |
 | Régler le temps | tourner deux doigts | Maj + molette | , et . |
 | Changer de regard (habillé ↔ traits) | glisser deux doigts de haut en bas | Alt + molette | A |

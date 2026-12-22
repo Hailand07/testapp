@@ -11,7 +11,8 @@ import { moins, norme } from './gravitation';
 import { Airs } from './airs';
 import { R0 } from './relief';
 import { Terrain } from './terrain';
-import type { Univers } from './univers';
+import type { Lieu, Univers } from './univers';
+import { Nuees } from './nuees';
 import { Verdure } from './verdure';
 import { TAN, type Vue } from './vue';
 
@@ -78,7 +79,7 @@ export class Dessin {
   private readonly orbites = new TraitsVivants(11 * N_ORBITE);
   private readonly orbitesReelles = new TraitsVivants(11 * N_ORBITE);
   private readonly orbiteLune = new TraitsVivants(N_ORBITE);
-  private readonly reperes = new TraitsVivants(11 * 20);
+  private readonly reperes = new TraitsVivants(12 * 20);
   private readonly ciel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly etoiles: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly bonhomme = new TraitsVivants(SEGMENTS.length + 28);
@@ -86,7 +87,13 @@ export class Dessin {
   private readonly fleches = new FlechesCorps(1, 60);
   private readonly airs = new Airs();
   readonly verdure = new Verdure();
+  readonly nuees = new Nuees();
+  /** Ce que les nuages retiennent de lumière là où on regarde (0 à 1). */
+  private voile = 0;
+  private readonly calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   projetes: Projete[] = [];
+  /** Où est le Marcheur à l'écran, et sa taille (px) ; null s'il est caché ou trop loin. */
+  marcheurVu: { x: number; y: number; r: number } | null = null;
   /** Le ciel est clair : les textes passent en sombre. */
   jour = false;
   etiquettes: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche: boolean; rang?: number }[] = [];
@@ -135,7 +142,7 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.verdure.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
+    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
     this.redimensionner();
   }
 
@@ -197,7 +204,7 @@ export class Dessin {
     for (let i = 0; i < n; i++) t.segment(p(i), p(i + 1));
   }
 
-  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; saut: { y: number; vy: number; pousse: boolean }; temps: number; allure: number }): void {
+  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; saut: { y: number; vy: number; pousse: boolean }; marcheur: Lieu; temps: number; allure: number }): void {
     const cam = this.camera;
     cam.position.set(...vue.camera);
     cam.lookAt(0, 0, 0);
@@ -211,7 +218,8 @@ export class Dessin {
     const auSol = vue.foyer === 'terre' && D < 1.5e5;
     this.projetes = [];
     this.reperes.vider();
-    this.terrain.objet.visible = this.verdure.objet.visible = false;
+    this.terrain.objet.visible = this.verdure.objet.visible = this.nuees.objet.visible = false;
+    this.terrain.vagues.traits.alpha = 0;
     for (const a of this.astres) {
       const c = s.de(a.id);
       a.groupe.visible = !c.absorbe;
@@ -236,7 +244,7 @@ export class Dessin {
         const relief = this.terrain.pret && px > 3;
         this.terrain.objet.visible = relief;
         a.groupe.visible = !relief && !auSol;
-        this.poserTerre(dt, u, vue, pos);
+        this.poserTerre(dt, u, vue, pos, o);
       }
       if (!a.groupe.visible) continue;
       // Pour un astre minuscule, ses traits se confondraient : seul le volume reste.
@@ -255,6 +263,7 @@ export class Dessin {
         (a.matiere.uniforms.soleil.value as THREE.Vector3).copy(v3(vue.tournerVers(vs))).normalize();
       }
     }
+    this.situerMarcheur(u, vue, o.marcheur);
     this.reperes.envoyer();
 
     // --- Les orbites, tirées du mouvement de l'instant ; en pâle, celles du monde réel si une loi a changé ---
@@ -285,6 +294,14 @@ export class Dessin {
     const air = surTerre && D < 3e6 ? Math.exp(-altitude / 45000) : 0;
     const h = surTerre ? u.hauteurSoleil(vue.lieu) / DEG : -90;
     const amb = ambiance(heureDuCiel(h, estMatin(u, vue)));
+    // Sous un ciel couvert, le jour baisse et le bleu s'en va ; sous une tempête, davantage.
+    const couvre = surTerre && D < 3e5 ? Math.max(0, u.nuages(vue.lieu) - 0.45) * 1.5 * Math.min(1, (3e5 - D) / 2.5e5) : 0;
+    this.voile += (Math.min(1, couvre) * (1 + 0.15 * Math.min(1, Math.hypot(...u.vent(vue.lieu)) / 30)) - this.voile) * (1 - Math.exp(-dt * 0.8));
+    const gris = (c: readonly number[]): [number, number, number] => {
+      const m = (0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]) * (1 - 0.3 * this.voile);
+      return c.map((x) => x + (m - x) * 0.75 * Math.min(1, this.voile)) as [number, number, number];
+    };
+    [amb.zenith, amb.horizon] = [gris(amb.zenith), gris(amb.horizon)];
     const eclat = Math.min(1.35, Math.sqrt(u.lumiere / 1361));
     const cu = this.ciel.material.uniforms;
     (cu.zenith.value as THREE.Color).setRGB(...amb.zenith, THREE.SRGBColorSpace).multiplyScalar(eclat);
@@ -312,7 +329,7 @@ export class Dessin {
     tu.visibilite.value = Number.isFinite(dessusMer) ? (70000 + dessusMer * 9) * vue.echelle : 1;
     this.etiquettes = [];
     // Sur la mer, personne : sauf si elle a gelé, et alors on marche dessus.
-    const fMarcheur = auSol && !u.terreAbsorbee && this.tient(u, vue) ? Math.min(1, Math.max(0, (400 - D) / 200)) : 0;
+    const fMarcheur = this.marcheurVu ? Math.min(1, Math.max(0, (400 - this.camera.position.distanceTo(this.pied) / vue.echelle) / 200)) : 0;
     this.poserMarcheur(dt, fMarcheur, u, vue, o);
 
     // --- Le vent et la pluie ---
@@ -338,12 +355,32 @@ export class Dessin {
   }
 
   /** Peut-on se tenir debout ici ? Sur la terre, ou sur la mer gelée. */
-  tient(u: Univers, vue: Vue): boolean {
-    return u.altitude(vue.lieu) >= u.niveauEau(vue.lieu) || u.climat.a(vue.lieu.latitude) < T_GLACE;
+  tient(u: Univers, l: Lieu): boolean {
+    return u.altitude(l) >= u.niveauEau(l) || u.climat.a(l.latitude) < T_GLACE;
+  }
+
+  /** Ses pieds dans l'image. */
+  private readonly pied = new THREE.Vector3();
+  /** Le Marcheur reste où il est, quel que soit le regard. De loin, un cercle fin dit où le retrouver. */
+  private situerMarcheur(u: Univers, vue: Vue, l: Lieu): void {
+    this.marcheurVu = null;
+    if (vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee || !this.tient(u, l)) return;
+    const n = u.verticale(l);
+    const T = u.systeme.position(u.systeme.de('terre'));
+    const R = u.systeme.de('terre').rayon + Math.max(u.altitude(l), u.niveauEau(l)) * vue.exageration;
+    const p = this.pied.set(...vue.versImage([T[0] + n[0] * R, T[1] + n[1] * R, T[2] + n[2] * R]));
+    const versOeil = this.camera.position.clone().sub(p);
+    const loin = versOeil.length();
+    // De l'autre côté du globe, on ne le voit pas.
+    if (v3(vue.tournerVers(n)).dot(versOeil) < 0 || p.clone().applyMatrix4(this.camera.matrixWorldInverse).z > 0) return;
+    const e = p.clone().add(new THREE.Vector3(0, 0.85 * vue.echelle, 0)).project(this.camera);
+    const r = ((1.1 * vue.echelle) / (loin * TAN)) * (this.hauteur / 2);
+    this.marcheurVu = { x: ((e.x + 1) / 2) * this.largeur, y: ((1 - e.y) / 2) * this.hauteur, r };
+    if (loin / vue.echelle > 300) this.cercle(this.reperes, p, (loin * TAN * 6) / (this.hauteur / 2), 18);
   }
 
   /** La Terre pliée : on lui dit d'où on la regarde, dans son propre repère. */
-  private poserTerre(dt: number, u: Univers, vue: Vue, centre: V3): void {
+  private poserTerre(dt: number, u: Univers, vue: Vue, centre: V3, o: { allure: number }): void {
     const t = this.terrain;
     const k = u.systeme.de('terre').rayon / R0;
     const axes = u.axesTerre;
@@ -360,7 +397,7 @@ export class Dessin {
     m.photo.value = u.registre.valeur('photo');
     m.bois.value = u.registre.valeur('bois');
     m.echelle.value = vue.echelle * k;
-    m.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361));
+    m.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361)) * (1 - 0.5 * this.voile);
     m.parPixel.value = (2 * TAN) / this.hauteur / (vue.echelle * k);
     m.finesse.value = this.rendu.getPixelRatio() * 0.55;
     (m.temperatures.value as Float32Array).set(u.climat.T);
@@ -374,7 +411,10 @@ export class Dessin {
       const d = norme(v);
       return d < r || Math.acos(Math.min(1, (v[0] * vers[0] + v[1] * vers[1] + v[2] * vers[2]) / d)) - Math.asin(r / d) < ouvert;
     };
-    t.maj(dt, oeil, cible, axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], vue.echelle * k, devant);
+    t.maj(dt, oeil, cible, axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], vue.echelle * k, devant, undefined, u.eaux ? u.moment(vue.lieu) : null);
+    const versImage = axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3];
+    t.vagues.maj(dt, this.calme ? 0 : dt * Math.min(3, o.allure), u, vue.lieu, vue.D, cible, m, versImage, vue.echelle * k, k, vue.axiome);
+    this.nuees.maj(dt, u, { D: vue.D, oeil, cible, axes: versImage, echelle: vue.echelle * k, k, lieu: vue.lieu, lumiere: m, relief: m.relief.value as number, sombre: this.voile, souffle: this.calme ? 0 : dt * Math.min(40, o.allure) });
     // En hiver, les feuilles tombent et l'herbe jaunit : la chaleur du moment, à cet endroit.
     const feuille = Math.min(1, Math.max(0.1, (u.temperatureIci(vue.lieu) - 273) / 11));
     this.verdure.maj(dt, u, { D: vue.D, oeil, cible, axes: axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], echelle: vue.echelle * k, lumiere: m, feuille, k });
@@ -399,13 +439,13 @@ export class Dessin {
     this.fleches.corps(id, p.divideScalar(U), Math.max((c.rayon * vue.echelle) / U, 0.06), liste, { etiqueter: true });
   }
 
-  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { saut: { y: number; vy: number; pousse: boolean }; temps: number }): void {
+  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { saut: { y: number; vy: number; pousse: boolean }; marcheur: Lieu; temps: number }): void {
     this.bonhomme.alpha = f;
     this.ombre.alpha = 0;
     if (f <= 0) return;
     const { vy, pousse } = o.saut;
-    const y = o.saut.y - vue.suivi;
-    const sol = -vue.suivi;
+    const pied = this.pied;
+    const y = o.saut.y;
     this.fleches.objet.scale.setScalar(1);
     this.pose = melanger(this.pose, attitude(o.saut.y > 0.01 ? 'air' : 'debout', 0, o.temps, vy), 1 - Math.exp(-dt * 10));
     const q = squelette(this.pose);
@@ -413,7 +453,7 @@ export class Dessin {
     // Il fait face à la caméra, de trois quarts.
     const cap = Math.atan2(vue.camera[0], vue.camera[2]) + 0.55;
     const [c, s] = [Math.cos(cap), Math.sin(cap)];
-    const P = (p: readonly number[]) => new THREE.Vector3((p[0] * c + p[2] * s) * k, (p[1] + y) * k, (-p[0] * s + p[2] * c) * k);
+    const P = (p: readonly number[]) => new THREE.Vector3((p[0] * c + p[2] * s) * k, (p[1] + y) * k, (-p[0] * s + p[2] * c) * k).add(pied);
     this.bonhomme.vider();
     for (const [a, b] of SEGMENTS) this.bonhomme.segment(P(q[a]), P(q[b]));
     this.cercle(this.bonhomme, P(q.tete), CORPS.tete * k, 24);
@@ -422,9 +462,9 @@ export class Dessin {
     const L = vue.tournerVers(u.versSoleil);
     // Le sol penche : l'ombre se couche sur la pente, pas sur un plancher.
     const R = u.systeme.de('terre').rayon;
-    const { latitude: la, longitude: lo } = vue.lieu;
+    const { latitude: la, longitude: lo } = o.marcheur;
     const pas = 1.5 / R;
-    const eau = u.niveauEau(vue.lieu);
+    const eau = u.niveauEau(o.marcheur);
     const h = (dn: number, de: number) => Math.max(eau, u.altitude({ latitude: la + dn, longitude: lo + de / Math.max(0.01, Math.cos(la)) }));
     const [px, pz] = [(h(0, pas) - h(0, -pas)) / 3, (h(-pas, 0) - h(pas, 0)) / 3];
     const versPente = L[1] - px * L[0] - pz * L[2];
@@ -432,7 +472,7 @@ export class Dessin {
       this.ombre.alpha = f * 0.4;
       this.ombre.vider();
       const O = (p: THREE.Vector3) => {
-        const t = (p.y - sol * k - px * p.x - pz * p.z) / versPente;
+        const t = (p.y - pied.y - px * (p.x - pied.x) - pz * (p.z - pied.z)) / versPente;
         return new THREE.Vector3(p.x - L[0] * t, p.y - L[1] * t + 0.02 * k, p.z - L[2] * t);
       };
       for (const [a, b] of SEGMENTS) this.ombre.segment(O(P(q[a])), O(P(q[b])));
@@ -446,7 +486,7 @@ export class Dessin {
       const g = u.g;
       const forces: ForceAffichee[] = [{ cle: 'P', nom: `P = m g, g = ${g.toFixed(1).replace('.', ',')} m/s²`, a: new THREE.Vector3(0, -g, 0), echelle: 0.06 * k }];
       if (Math.abs(vy) > 0.15) forces.push({ cle: 'v', nom: `v = ${Math.abs(vy).toFixed(1).replace('.', ',')} m/s`, a: new THREE.Vector3(0, vy, 0), echelle: 0.25 * k });
-      this.fleches.corps('marcheur', new THREE.Vector3(0, (0.72 + y) * k, 0), 0.34 * k, forces, { etiqueter: true, sol });
+      this.fleches.corps('marcheur', new THREE.Vector3(0, (0.72 + y) * k, 0).add(pied), 0.34 * k, forces, { etiqueter: true, sol: pied.y });
     }
   }
 }

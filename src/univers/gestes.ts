@@ -2,7 +2,7 @@
  * Les gestes d'AXIOME : aucun bouton, les mêmes partout (VISION.md §8).
  * Toucher, double toucher, appui long, glisser (déplace le sol, ou tourne autour) ; à deux doigts : pincer (échelle, là où sont les doigts), tourner (temps), glisser de haut en bas (regard) ou de côté (tourner autour).
  * À la souris : clic, double-clic, clic droit ou appui long, glisser, glisser avec le bouton droit (tourner autour), molette (échelle, là où est la souris), Maj + molette (temps), Alt + molette (regard).
- * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), Entrée (œil des lois), Échap.
+ * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), M (retrouver le Marcheur ; avec Maj, le faire venir ici), Entrée (œil des lois), Échap.
  */
 export interface Reactions {
   toucher(x: number, y: number): void;
@@ -10,6 +10,11 @@ export interface Reactions {
   appuiLong(x: number, y: number): void;
   /** Du point (x − dx, y − dy) au point (x, y). */
   glisser(dx: number, dy: number, x: number, y: number): void;
+  /** Un glissé commence au point (x, y) ; puis on le lâche, à cette vitesse (px/s). `tourne` : c'était une orbite. */
+  saisir(x: number, y: number): void;
+  lancer(vx: number, vy: number, tourne: boolean): void;
+  /** Aller au Marcheur ; ou le faire venir ici. */
+  marcheur(ici: boolean): void;
   /** Tourner autour de ce qu'on regarde, à toute hauteur. */
   orbite(dx: number, dy: number): void;
   /** k > 1 : on s'éloigne. Autour du point (x, y). */
@@ -38,6 +43,21 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
   let attente: { id: number; x: number; y: number } | null = null;
   let paire: { d: number; a: number; d0: number; tourne: number; y: number; y0: number; x: number; x0: number; mode: 'libre' | 'echelle' | 'temps' | 'regard' | 'orbite' } | null = null;
   let deuxDoigts = false;
+  /** Les derniers instants du glissé, pour savoir à quelle vitesse on le lâche. */
+  let pas: { x: number; y: number; t: number }[] = [];
+  const suivre = (e: PointerEvent) => {
+    pas.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+    if (pas.length > 12) pas.shift();
+  };
+  const lacher = (tourne: boolean) => {
+    const t = performance.now();
+    const q = pas.filter((p) => t - p.t < 110);
+    pas = [];
+    if (q.length < 2 || q[q.length - 1].t - q[0].t < 8) return;
+    const [a, b] = [q[0], q[q.length - 1]];
+    const s = (t - a.t) / 1000;
+    if (Math.hypot(b.x - a.x, b.y - a.y) / s > 60) r.lancer((b.x - a.x) / s, (b.y - a.y) / s, tourne);
+  };
   let droit: { x: number; y: number; bouge: boolean } | null = null;
 
   const mesurer = () => {
@@ -50,6 +70,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
   };
 
   zone.addEventListener('pointerdown', (e) => {
+    pas = [];
     if (e.button === 2) {
       droit = { x: e.clientX, y: e.clientY, bouge: false };
       try { zone.setPointerCapture(e.pointerId); } catch { /* déjà relâché */ }
@@ -88,6 +109,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       const [dx, dy] = [e.clientX - droit.x, e.clientY - droit.y];
       if (!droit.bouge && Math.hypot(dx, dy) <= BOUGE) return;
       droit = { x: e.clientX, y: e.clientY, bouge: true };
+      suivre(e);
       return r.orbite(dx, dy);
     }
     const p = doigts.get(e.pointerId);
@@ -121,14 +143,18 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     if (!bouge && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > BOUGE) {
       bouge = true;
       clearTimeout(long);
+      r.saisir(e.clientX - dx, e.clientY - dy);
     }
-    if (bouge) r.glisser(dx, dy, e.clientX, e.clientY);
+    if (!bouge) return;
+    suivre(e);
+    r.glisser(dx, dy, e.clientX, e.clientY);
   });
 
   const lever = (e: PointerEvent, annule: boolean) => {
     if (!doigts.delete(e.pointerId)) return;
     clearTimeout(long);
     paire = null;
+    if (bouge && !annule && !deuxDoigts && !faitLong) lacher(false);
     if (annule || doigts.size > 0 || bouge || faitLong || deuxDoigts) return;
     const [x, y] = [e.clientX, e.clientY];
     if (attente && Math.hypot(attente.x - x, attente.y - y) < 40) {
@@ -143,7 +169,8 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     if (e.button === 2 && droit) {
       const d = droit;
       droit = null;
-      if (!d.bouge) r.appuiLong(e.clientX, e.clientY);
+      if (d.bouge) lacher(true);
+      else r.appuiLong(e.clientX, e.clientY);
       return;
     }
     lever(e, false);
@@ -166,11 +193,15 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       return;
     }
     const [cx, cy] = [innerWidth / 2, innerHeight / 2];
-    const aller = (dx: number, dy: number) => (e.shiftKey ? r.orbite(dx, dy) : r.glisser(dx, dy, cx + dx, cy + dy));
+    const aller = (dx: number, dy: number) => {
+      if (e.shiftKey) return r.orbite(dx, dy);
+      r.saisir(cx, cy);
+      r.glisser(dx, dy, cx + dx, cy + dy);
+    };
     const actions: Record<string, () => void> = {
       ArrowLeft: () => aller(40, 0), ArrowRight: () => aller(-40, 0), ArrowUp: () => aller(0, 40), ArrowDown: () => aller(0, -40),
       '+': () => r.echelle(0.7, cx, cy), '=': () => r.echelle(0.7, cx, cy), '-': () => r.echelle(1.43, cx, cy), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
-      ' ': r.pause, a: r.basculer, A: r.basculer, Enter: r.oeil, Escape: r.fermer,
+      ' ': r.pause, a: r.basculer, A: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];
     if (!f || e.ctrlKey || e.metaKey) return;

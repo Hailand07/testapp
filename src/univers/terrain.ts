@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { HOULE_GLSL, uniformesHoule, Vagues } from './vagues';
 import type { V3 } from './astres';
 import { BANDES, T_GLACE } from './climat';
-import { Eaux, type Carnet, type Flots } from './eaux';
+import { Eaux, type Moment, type Carnet, type Flots } from './eaux';
 import type { Demande } from './ouvrier';
 import { VERT } from './plantes';
 import { HP, LP, type Pluies } from './pluie';
@@ -44,6 +45,9 @@ const SOMMET = /* glsl */ `
   uniform vec3 centre; uniform float portee; uniform float naissance; uniform float cote; uniform float echelle;
   uniform float relief; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
   ${EAU_ICI}
+  ${HOULE_GLSL}
+  uniform vec3 merE; uniform vec3 merN; uniform vec2 ancre;
+  flat varying float fOnde;
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph;
   flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
   float bande(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u); return mix(temperatures[i], temperatures[i + 1], u - float(i)); }
@@ -57,6 +61,13 @@ const SOMMET = /* glsl */ `
     vG = normalize(q.xyz + centre);
     vAlt = q.w;
     // Habillé, la mer remplit les creux ; en Axiome, on voit son fond.
+    // La mer se plie : des houles que les mailles d'ici peuvent montrer.
+    fOnde = 0.0;
+    if (hauteurMer > 0.02 && eau > q.w) {
+      vec2 xy = vec2(dot(q.xyz, merE), dot(q.xyz, merN)) + ancre;
+      fOnde = onde(xy, max(2.4, length(loin.xyz) / echelle / 43.0));
+      eau += fOnde * brisee(eau - q.w);
+    }
     float h = mix(max(q.w, eau), q.w, axiome) * relief - grille.z * cote * 0.03;
     vec4 p = modelViewMatrix * vec4(q.xyz + vG * h, 1.0);
     vP = p.xyz;
@@ -77,6 +88,8 @@ const FACETTE = /* glsl */ `
   uniform vec3 soleil; uniform float force; uniform vec3 teinte; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float parPixel;
   ${EAU_ICI}
   ${VERT}
+  ${HOULE_GLSL}
+  flat varying float fOnde;
   float pentePx(float x) { return length(vec2(dFdx(x), dFdy(x))); }
   /** Un trait là où x passe par un entier ; il s'efface quand ses voisins se serrent. */
   float trait(float x, float px, float serre) { float w = pentePx(x); return w < 1e-7 ? 0.0 : (1.0 - smoothstep(px - 0.5, px + 0.5, abs(fract(x - 0.5) - 0.5) / w)) * (1.0 - smoothstep(serre * 0.4, serre, w)); }
@@ -136,7 +149,24 @@ const FACETTE = /* glsl */ `
     vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - nappe) / 5200.0, 0.0, 1.0))));
     mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, fT - gamma * max(0.0, nappe - mer) / 1000.0));
     vec3 base = mix(sol, mers, eau) * (0.90 + 0.20 * fGrain);
-    float l = dot(mix(n, haut, eau * (1.0 - axiome)), soleil);
+    float blanc = 0.0;
+    vec3 nEau = haut;
+    if (eau > 0.5 && axiome < 0.99) {
+      vec3 vers = normalize(-vP);
+      if (hauteurMer > 0.02) {
+        // La mer est pliée comme le sol : une facette, une teinte. On force un peu les pentes, trop douces pour se lire.
+        nEau = normalize(haut + (n - haut) * 2.2);
+        // L'écume : les crêtes les plus hautes, et tout ce qui se brise au bord. De loin, sa part seulement.
+        float z = fOnde / (hauteurMer * 0.25);
+        float net = smoothstep(0.35, 0.12, parPixel * length(vP) * 14.0 / max(hauteurMer * 20.0, 1.0));
+        blanc = mix(ecume, smoothstep(crete, crete + 0.2, z - 1.3 * (fGrain - 0.22)) * (0.7 + 0.3 * fGrain), net);
+        blanc = max(blanc, smoothstep(0.95, 0.35, brisee(-h)) * smoothstep(0.2, 0.7, z) * net);
+      }
+      // L'eau rend le ciel, d'autant plus qu'on la regarde de biais.
+      base = mix(base, horizon * 0.85, air * (1.0 - smoothstep(-1.0, 1.0, ${T_GLACE.toFixed(2)} - fT)) * 0.6 * pow(1.0 - max(dot(nEau, vers), 0.0), 4.0));
+      base = mix(base, vec3(0.62, 0.67, 0.70), blanc);
+    }
+    float l = dot(mix(n, nEau, eau * (1.0 - axiome)), soleil);
     float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
     vec3 vu = base * (0.07 * vec3(0.8, 0.95, 1.25) + 0.21 * jour * vec3(0.8, 0.95, 1.25) + 1.12 * max(l, 0.0) * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinte);
 
@@ -152,7 +182,7 @@ float place = 1.0 - smoothstep(0.07, 0.17, max(pentePx(g.x), pentePx(g.y)));
     if (fwidth(nappe) > 0.5) rive = 0.0;
     // Une jupe vue par la tranche étire tout à l'infini : pas de trait sur elle.
     if (jupe > 0.5) pli = niveau = rive = 0.0;
-    vu = mix(vu, vu * 0.55, 0.45 * pli * (1.0 - eau) + 0.12 * pli * eau);
+    vu = mix(vu, vu * 0.55, 0.45 * pli * (1.0 - eau) + mix(0.12, 0.3, smoothstep(0.02, 0.6, hauteurMer)) * pli * eau);
     vu = mix(vu, vu * 0.5, 0.5 * niveau * (1.0 - eau));
     vu = mix(vu, vu * 0.35, 0.7 * rive);
     vu = mix(vu, horizon, air * (1.0 - exp(-length(vP) / visibilite)));
@@ -190,6 +220,7 @@ export class Terrain {
   /** Prévenu quand la carte des eaux arrive (ou manque). */
   quandEaux: (gris: Uint8Array | null, carnet: Carnet | null) => void = () => {};
   private eauxVenues = false;
+  readonly vagues = new Vagues();
   readonly rubans: Rubans;
   private visibles: { n: Noeud; p: Piece }[] = [];
   private image = 0;
@@ -211,7 +242,7 @@ export class Terrain {
       vertexShader: SOMMET,
       fragmentShader: FACETTE,
       uniforms: {
-        centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, cote: { value: 1 }, parCarte: { value: 0 },
+        centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
         carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
@@ -328,6 +359,7 @@ export class Terrain {
       u.portee.value = n.l ? this.finesse * cote(n.l - 1) : 1e12;
       u.naissance.value = n.l ? 1 - Math.min(1, (this.temps - p.ne) / 0.5) : 0;
       u.cote.value = cote(n.l);
+      (u.ancre.value as THREE.Vector2).set(...this.vagues.ici(t.centre));
       u.parCarte.value = Math.min(1, Math.max(0, (Math.log2(maille(n.l) / 12000))));
       this.matiere.uniformsNeedUpdate = true;
     };
@@ -341,7 +373,7 @@ export class Terrain {
   /**
    * `oeil` et `cible` dans le repère du globe (m, le rayon étant ramené à R0) ; `axes` : ce repère dans l'image.
    */
-  maj(dt: number, oeil: V3, cible: V3, axes: [V3, V3, V3], echelle: number, devant: (c: V3, r: number) => boolean = () => true, budget = 5): void {
+  maj(dt: number, oeil: V3, cible: V3, axes: [V3, V3, V3], echelle: number, devant: (c: V3, r: number) => boolean = () => true, budget = 5, moment: Moment | null = null): void {
     if (!this.relief.pret) return;
     this.image++;
     this.temps += dt;
@@ -373,7 +405,7 @@ export class Terrain {
     if (this.eaux && this.flots) {
       // Une mer plus haute que le seuil d'un creux y entre.
       this.eaux.lacs.forEach((l, i) => { lacs[i] = mer.value > l.trop ? 1e5 : this.flots!.lacs[i]; });
-      this.rubans.maj(dt, this.eaux, this.flots, cible, Math.hypot(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]), placer, mer.value, (d) => this.relief.altitude(d, 6000));
+      this.rubans.maj(dt, this.eaux, this.flots, cible, Math.hypot(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]), placer, mer.value, (d) => this.relief.altitude(d, 6000), moment);
     }
     for (const { n, p } of this.visibles) {
       const { c, r } = ou(n);

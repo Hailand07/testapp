@@ -1,8 +1,12 @@
 import { Registre, type Constante } from '../noyau/registre';
 import { ASTRES, G_REEL } from './astres';
+import { HOULE } from './houle';
+import { COUVERT } from './pluie';
 
 /** Les lois de l'étage « univers », ce qu'on peut y changer, et la chaîne de leurs conséquences sur la Terre. */
 export const SIGMA = 5.670374e-8;
+/** Ce qu'un ciel couvert renvoie en plus : avec les nuages d'aujourd'hui, la Terre renvoie 30 % de la lumière. */
+export const NUAGE = 0.15 / COUVERT;
 /** Puissance du Soleil réel (W) et élan d'un saut humain (m/s). */
 export const L_SOLEIL = 3.828e26;
 
@@ -16,7 +20,8 @@ export function creerRegistre(): Registre {
       ...ASTRES.map((a) => rapport(`m_${a.id}`, `masse de ${a.id === 'soleil' ? 'l’astre' : a.nom}`, 'kg', a.masse, 'fait', a.id === 'soleil' ? 20 : 1000)),
       ajout('p', 'exposant masse → lumière', '', 3.5, 1, 6, 'loi'),
       rapport('sigma', 'constante de Stefan-Boltzmann', 'W/m²/K⁴', SIGMA, 'loi', 10),
-      ajout('A', 'part de lumière renvoyée', '', 0.3, 0, 0.9, 'fait'),
+      ajout('A', 'part de lumière renvoyée sans nuages', '', 0.15, 0, 0.9, 'fait'),
+      ajout('nuage', 'part de lumière qu’un nuage renvoie en plus', '%', 100 * NUAGE, 0, 80, 'loi'),
       ajout('tau', 'épaisseur de l’effet de serre', '', 0.85, 0, 20, 'fait'),
       rapport('R', 'rayon de la Terre', 'm', 6.371e6, 'fait', 5),
       rapport('jour', 'un tour sur elle-même', 'h', 23.93447, 'fait', 50),
@@ -24,6 +29,8 @@ export function creerRegistre(): Registre {
       ajout('mer', 'niveau de la mer', 'm', 0, -3000, 3000, 'fait'),
       ajout('gamma', 'refroidissement par km', '°C/km', 6.5, 0, 15, 'loi'),
       ajout('vapeur', 'vapeur en plus par degré', '%', 7, 0, 20, 'loi'),
+      ajout('houle', 'part de l’élan du vent que prend la mer', '', HOULE, 0, 1, 'loi'),
+      ajout('cyclone', 'mer assez chaude pour un cyclone', '°C', 26.5, 15, 40, 'loi'),
       ajout('photo', 'part de lumière que la plante garde', '%', 0.6, 0, 5, 'loi'),
       ajout('bois', 'ce que coûte le bois', 'kg/m²/an', 0.25, 0, 3, 'loi'),
       rapport('v0', 'élan du saut', 'm/s', 3, 'fait', 5),
@@ -35,7 +42,11 @@ export function creerRegistre(): Registre {
       { id: 'rotation', etage: 1, nom: 'La Terre tourne, penchée', equation: 'un tour en {jour} · axe penché de {eps}', note: 'Le tour fait le jour et la nuit ; le penchant fait les saisons.' },
       { id: 'pesanteur', etage: 1, nom: 'Le poids vient de la masse sous tes pieds', equation: 'g = {G} · {m_terre} / ({R})²', note: '' },
       { id: 'saut', etage: 1, nom: 'Jusqu’où monte un saut', equation: 'h = ({v0})² / 2 g', note: 'Même élan, autre pesanteur : autre hauteur.' },
-      { id: 'chaleur', etage: 2, nom: 'La Terre rend la chaleur qu’elle reçoit', equation: 'S (1 − {A}) / 4 = {sigma} · T⁴ / (1 + ¾ {tau})', note: 'Modèle simplifié : sans nuages ni courants marins.' },
+      { id: 'chaleur', etage: 2, nom: 'La Terre rend la chaleur qu’elle reçoit', equation: 'S (1 − {A} − part des nuages) / 4 = {sigma} · T⁴ / (1 + ¾ {tau})', note: 'Modèle simplifié : sans courants marins.' },
+      { id: 'nuages', etage: 2, nom: 'L’air trop plein d’eau se couvre', equation: 'un ciel tout couvert renvoie {nuage} de lumière en plus', note: 'L’air qui monte refroidit : sa vapeur redevient gouttes. Vus d’en haut, les nuages sont blancs : ils rafraîchissent la Terre.' },
+      { id: 'vagues', etage: 2, nom: 'Le vent soulève la mer', equation: 'hauteur = {houle} · V² / g', note: 'Il faut un long chemin sur l’eau pour y arriver : un lac reste petit. Les longues vagues vont plus vite : ω² = g k. Près du bord, elles se brisent.' },
+      { id: 'tempetes', etage: 2, nom: 'La chaleur de la mer nourrit les cyclones', equation: 'il en naît si la mer dépasse {cyclone}', note: 'Il leur faut aussi une Terre qui tourne, pour s’enrouler. Sur la terre ou sur l’eau froide, ils meurent. Ailleurs, le vent forcit là où le chaud et le froid se touchent.' },
+      { id: 'crues', etage: 2, nom: 'La neige garde l’eau, le dégel la rend', equation: 'débit du moment = pluie + neige fondue − ce que l’air reprend', note: 'La rivière gonfle à la saison des pluies ou au dégel, et sort de son lit.' },
       { id: 'mer', etage: 2, nom: 'La mer remplit les creux', equation: 'niveau de la mer = {mer}', note: 'Tout ce qui est plus bas est sous l’eau. 0 : la mer d’aujourd’hui.' },
       { id: 'vents', etage: 2, nom: 'L’air monte où il fait chaud, et retombe plus loin', equation: 'il retombe à 30° × √(g / 9,8) × {jour} / 23,9 h', note: 'Tournés par la rotation, ces courants font les vents. En été, la terre plus chaude que la mer les attire : la mousson.' },
       { id: 'pluie', etage: 2, nom: 'L’air chaud porte plus d’eau', equation: 'vapeur portée : + {vapeur} par degré', note: 'La mer remplit l’air. S’il monte ou grimpe une montagne, il refroidit et lâche sa pluie. S’il retombe, il est sec : d’où les déserts.' },
@@ -55,12 +66,17 @@ export function creerRegistre(): Registre {
       { id: 'hauteurSaut', etage: 1, nom: 'Hauteur d’un saut', loi: 'saut', causes: ['g', 'v0'] },
       { id: 'altitudeIci', etage: 2, nom: 'Altitude ici', loi: 'mer', causes: ['mer'] },
       { id: 'emergee', etage: 2, nom: 'Terre ferme', loi: 'mer', causes: ['mer'] },
-      { id: 'temperature', etage: 2, nom: 'Température de la Terre', loi: 'chaleur', causes: ['lumiere', 'A', 'tau', 'sigma', 'eps'] },
+      { id: 'temperature', etage: 2, nom: 'Température de la Terre', loi: 'chaleur', causes: ['lumiere', 'A', 'nuage', 'tau', 'sigma', 'eps'] },
       { id: 'ici', etage: 2, nom: 'Température ici', loi: 'chaleur', causes: ['temperature', 'altitudeIci', 'gamma'] },
       { id: 'ventIci', etage: 2, nom: 'Vent ici', loi: 'vents', causes: ['jour', 'R', 'g', 'eps', 'temperature'] },
       { id: 'pluieIci', etage: 2, nom: 'Pluie ici', loi: 'pluie', causes: ['ventIci', 'temperature', 'vapeur', 'mer', 'gamma'] },
       { id: 'deserts', etage: 2, nom: 'Terres désertiques', loi: 'pluie', causes: ['pluieIci', 'temperature'] },
       { id: 'riviere', etage: 2, nom: 'Plus grosse rivière proche', loi: 'ecoulement', causes: ['pluieIci', 'temperature'] },
+      { id: 'crueIci', etage: 2, nom: 'Cette rivière, en ce moment', loi: 'crues', causes: ['riviere', 'eps', 'temperature'] },
+      { id: 'nuagesIci', etage: 2, nom: 'Nuages ici', loi: 'nuages', causes: ['ventIci', 'temperature', 'vapeur', 'mer'] },
+      { id: 'couvertTerre', etage: 2, nom: 'Ciel couvert sur la Terre', loi: 'nuages', causes: ['nuagesIci'] },
+      { id: 'vaguesIci', etage: 2, nom: 'Vagues ici', loi: 'vagues', causes: ['ventIci', 'g', 'houle', 'mer', 'ici'] },
+      { id: 'cyclones', etage: 2, nom: 'Cyclones en ce moment', loi: 'tempetes', causes: ['temperature', 'cyclone', 'jour', 'mer'] },
       { id: 'glace', etage: 2, nom: 'Terre prise par la glace', loi: 'chaleur', causes: ['temperature'] },
       { id: 'eau', etage: 2, nom: 'L’eau, là où tu es', loi: 'chaleur', causes: ['ici'] },
       { id: 'pousseIci', etage: 3, nom: 'Ce qui pousse ici', loi: 'photosynthese', causes: ['lumiere', 'ici', 'pluieIci', 'riviere', 'photo'] },

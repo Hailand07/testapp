@@ -100,7 +100,7 @@ describe('changer une loi change ce qui en découle', () => {
   it('la chaîne : σ touche la chaleur mais pas l’orbite ; la masse du Soleil touche les deux', () => {
     const r = creerRegistre();
     const s = r.touchees(['sigma']);
-    expect([...s].sort()).toEqual(['deserts', 'eau', 'forets', 'glace', 'ici', 'plantesIci', 'pluieIci', 'pousseIci', 'riviere', 'temperature', 'ventIci']);
+    expect([...s].sort()).toEqual(['couvertTerre', 'crueIci', 'cyclones', 'deserts', 'eau', 'forets', 'glace', 'ici', 'nuagesIci', 'plantesIci', 'pluieIci', 'pousseIci', 'riviere', 'temperature', 'vaguesIci', 'ventIci']);
     const m = r.touchees(['m_soleil']);
     for (const x of ['annee', 'lumiere', 'temperature', 'glace', 'dureeJour']) expect(m.has(x)).toBe(true);
     expect(m.has('g')).toBe(false);
@@ -178,7 +178,7 @@ describe('la Terre réelle', () => {
 
 describe('les étages', () => {
   it('le noyau et les calculs de l’univers n’importent aucun affichage', () => {
-    const calculs = ['astres.ts', 'gravitation.ts', 'climat.ts', 'lois.ts', 'univers.ts', 'relief.ts', 'carreaux.ts', 'ouvrier.ts', 'pluie.ts', 'plantes.ts', 'eaux.ts', 'meteo.ts', 'ouvrierMeteo.ts'].map((f) => `src/univers/${f}`);
+    const calculs = ['astres.ts', 'gravitation.ts', 'climat.ts', 'lois.ts', 'univers.ts', 'relief.ts', 'carreaux.ts', 'ouvrier.ts', 'pluie.ts', 'plantes.ts', 'houle.ts', 'souffles.ts', 'eaux.ts', 'meteo.ts', 'ouvrierMeteo.ts'].map((f) => `src/univers/${f}`);
     for (const f of [...readdirSync('src/noyau').map((x) => `src/noyau/${x}`), ...calculs]) expect(readFileSync(f, 'utf8')).not.toMatch(/from '(three|.*rendu|.*interface)/);
   });
 });

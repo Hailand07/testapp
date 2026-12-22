@@ -3,7 +3,6 @@ import { arbre, brin, sapin } from '../style/decor';
 import { Pliage } from '../style/pliage';
 import type { V3 } from './astres';
 import { dureeVie, forme, hauteurArbre, TAILLE, type Reglage, type Vert } from './plantes';
-import { lireCarte } from './pluie';
 import { direction, PAS, R0 } from './relief';
 import type { Univers } from './univers';
 
@@ -311,8 +310,8 @@ export class Verdure {
     x.temps.value = this.temps;
     x.feuille.value = feuille;
     const lieu = { latitude: Math.asin(h[1]), longitude: Math.atan2(-h[2], h[0]) };
-    const p = u.pluies!;
-    (x.vent.value as THREE.Vector2).set(lireCarte(p.est[u.saison], lieu.latitude, lieu.longitude), -lireCarte(p.nord[u.saison], lieu.latitude, lieu.longitude)).multiplyScalar(CALME ? 0 : m === this.mh ? 0.03 : 0.0035);
+    const [e, no] = u.vent(lieu);
+    (x.vent.value as THREE.Vector2).set(e, -no).multiplyScalar(CALME ? 0 : m === this.mh ? 0.045 : 0.009);
     for (const k of ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome']) x[k].value = lumiere[k].value;
     x.teinteSoleil.value = lumiere.teinte.value;
   }

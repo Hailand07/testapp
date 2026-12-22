@@ -6,7 +6,7 @@ import { DEG } from './astres';
  *  - lumière : loi du cosinus, moyennée sur le jour ; la glace en renvoie davantage ;
  *  - perte : σ T⁴ / (1 + ¾ τ), τ étant l'épaisseur de l'effet de serre ;
  *  - échanges : l'air et l'océan portent la chaleur des tropiques vers les pôles.
- * Simplifié, et dit comme tel : pas de nuages, de vents ni de différence terre / mer (phase « La Terre »).
+ * Simplifié, et dit comme tel : une moyenne par latitude ; les nuages y comptent par ce qu'ils renvoient (univers.ts).
  */
 export const BANDES = 24;
 /** Chaleur nécessaire pour réchauffer 1 m² d'un degré (≈ 14 m d'eau brassée). */

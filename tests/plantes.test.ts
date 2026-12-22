@@ -122,9 +122,57 @@ describe('explorer', () => {
     for (const [dx, dy] of [[0.2, 0], [-0.2, 0], [0, 0.15], [0, -0.15]]) {
       const v = ouvrir(5e4);
       const pris = v.lieuVu(u, 0, 0, 1.7)!;
+      v.saisir(u, 0, 0, 1.7);
       for (let i = 0; i < 10; i++) expect(v.trainer(u, (dx * i) / 10, (dy * i) / 10, (dx * (i + 1)) / 10, (dy * (i + 1)) / 10, 1.7)).toBe(true);
       expect((arc(v.lieuVu(u, dx, dy, 1.7)!, pris) * 6.371e6) / v.D).toBeLessThan(0.05);
     }
+  });
+
+  it('au ras du sol aussi on se déplace, sans tourner autour de rien', () => {
+    const v = ouvrir(7);
+    const [depart, azimut] = [{ ...v.lieu }, v.azimut];
+    v.saisir(u, 0, -0.4, 1.7);
+    for (let i = 0; i < 40; i++) v.trainer(u, 0, -0.4, 0.05, -0.4, 1.7);
+    expect(arc(v.lieu, depart) * 6.371e6).toBeGreaterThan(5);
+    expect(v.azimut).toBeCloseTo(azimut, 3);
+  });
+
+  it('le globe tourne sans jamais se bloquer : par-dessus le pôle, et tout autour', () => {
+    const v = ouvrir(2e7);
+    let [haut, bas] = [-9, 9];
+    // Toujours le même geste vers le bas : on monte au nord, on passe le pôle, on redescend de l'autre côté.
+    for (let i = 0; i < 400; i++) {
+      const avant = { ...v.lieu };
+      v.saisir(u, 0, 0, 1.7);
+      expect(v.trainer(u, 0, 0.03, 0, -0.03, 1.7)).toBe(true);
+      expect(arc(avant, v.lieu), `pas ${i}`).toBeGreaterThan(0.005);
+      haut = Math.max(haut, v.lieu.latitude);
+      bas = Math.min(bas, v.lieu.latitude);
+    }
+    expect(haut).toBeGreaterThan(1.5);
+    expect(bas).toBeLessThan(-1.5);
+  });
+
+  it('lâché en mouvement, le globe continue un peu, puis s’arrête', () => {
+    const v = ouvrir(2e7);
+    const depart = { ...v.lieu };
+    v.saisir(u, 0, 0, 1.7);
+    v.lancer(1, 0, 1.7);
+    for (let i = 0; i < 100; i++) v.placer(0.03, u);
+    const fin = { ...v.lieu };
+    expect(arc(depart, fin)).toBeGreaterThan(0.1);
+    for (let i = 0; i < 100; i++) v.placer(0.03, u);
+    expect(arc(v.lieu, fin)).toBeLessThan(1e-3);
+  });
+
+  it('s’envoler vers un lieu : on s’y pose exactement, à la distance voulue', () => {
+    const v = ouvrir(500);
+    let max = 0;
+    v.voler(lieu(-33, 151), 7, u);
+    for (let i = 0; i < 300; i++) { v.placer(0.03, u); max = Math.max(max, v.D); }
+    expect(arc(v.lieu, lieu(-33, 151))).toBeLessThan(1e-9);
+    expect(v.D).toBeCloseTo(7, 6);
+    expect(max).toBeGreaterThan(5e6);
   });
 
   it('viser un astre ne fait pas sauter l’image ; en s’approchant, il vient au milieu', () => {

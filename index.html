@@ -14,13 +14,18 @@
     html, body { margin: 0; height: 100%; background: #0c0d10; color: var(--ink); font: 15px/1.45 "Inter Tight", system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     #toile { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
     :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
-    header { position: fixed; left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right)); top: 14px; display: flex; justify-content: space-between; gap: 20px; pointer-events: none; text-shadow: 0 1px 8px #000a; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; transition: opacity .3s; }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+    header { position: fixed; left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right)); top: 14px; display: flex; justify-content: space-between; gap: 20px; pointer-events: none; text-shadow: 0 0 2px #000, 0 0 4px #000d, 0 0 12px #000c; font-size: 13px; --dim: #d2d2d4; color: var(--dim); font-variant-numeric: tabular-nums; transition: opacity .3s; }
     h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .06em; color: var(--ink); }
     header p { margin: 0; }
     #ou { text-align: right; }
+    #retour { pointer-events: auto; min-height: 44px; margin: -4px 0 0 auto; font-size: 13px; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 4px; }
+    #retour:not([hidden]) { display: block; }
+    .oeil #retour { visibility: hidden; }
+    .venir { min-height: 44px; margin: -8px 0 10px; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
     #noms { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-    #noms span { position: absolute; left: 0; top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; text-shadow: 0 1px 6px #000c; font-variant-numeric: tabular-nums; }
-    #sous { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, calc(100vw - 48px)); margin: 0; text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 0 2px #000a, 0 1px 8px #000c; }
+    #noms span { position: absolute; left: 0; top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; text-shadow: 0 0 2px #000, 0 0 4px #000d, 0 0 12px #000c; font-variant-numeric: tabular-nums; }
+    #sous { position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, calc(100vw - 48px)); margin: 0; text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 0 2px #000, 0 0 4px #000d, 0 0 12px #000c; }
     #sous.la { opacity: 1; }
     #sous b { font-weight: 600; }
 
@@ -45,7 +50,6 @@
     .eq { margin: 3px 0; font-size: 16px; font-weight: 500; line-height: 1.75; font-variant-numeric: tabular-nums; }
     .nombre { cursor: ew-resize; touch-action: none; border-bottom: 1px solid #ffffff80; padding: 5px 1px; white-space: nowrap; }
     .nombre:hover { border-bottom-color: #fff; }
-    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
     #revenir { display: none; min-height: 40px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
     .change #revenir { display: block; position: sticky; bottom: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
@@ -72,9 +76,9 @@
   </style>
 </head>
 <body>
-  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. Espace : arrêter le temps. A : passer du monde habillé aux seuls traits. Entrée : l'œil des lois."></canvas>
+  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. Espace : arrêter le temps. M : retrouver le Marcheur. A : passer du monde habillé aux seuls traits. Entrée : l'œil des lois."></canvas>
   <div id="noms" aria-hidden="true"></div>
-  <header><div><h1>AXIOME</h1><p id="temps"></p></div><p id="ou"></p></header>
+  <header><div><h1>AXIOME</h1><p id="temps"></p></div><div><p id="ou"></p><button id="retour" hidden>Retrouver le Marcheur</button></div></header>
   <aside id="lois" class="volet" aria-label="Les lois"></aside>
   <aside id="effets" class="volet" aria-label="Les effets sur la Terre"></aside>
   <p id="sous" role="status"></p>

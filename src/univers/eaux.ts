@@ -13,8 +13,8 @@ const LF = 7200;
 const HF = 3600;
 const AN = 3.15576e7;
 /** Pente des berges : la largeur d'eau donne sa profondeur. */
-const BERGE = 0.06;
-const PLAINE = 0.008;
+export const BERGE = 0.06;
+export const PLAINE = 0.008;
 
 export interface Lac {
   nom: string;
@@ -36,7 +36,11 @@ export interface Flots {
   debit: Float32Array; surface: Float32Array;
   /** Niveau de chaque lac (m) ; −1e5 : à sec. */
   lacs: Float32Array;
+  /** Débit de chaque saison, rapporté à celui de l'année : quatre nombres par maille. */
+  crues: Float32Array;
 }
+/** Le moment de l'année, pour les crues : le poids de chaque saison, et ce que cette année-ci a de plus ou de moins. */
+export interface Moment { poids: number[]; annee: number }
 /** Une nappe d'eau s'évapore plus qu'un sol : elle est plus sombre et n'est jamais à sec. */
 const LIBRE = 1.4;
 export const A_SEC = -1e5;
@@ -309,17 +313,47 @@ export class Eaux {
       surface[i] = this.lit[i] + (w < L ? BERGE : PLAINE) * (w - L);
     }
     for (let i = n - 1; i >= 0; i--) if (this.aval[i] >= 0) surface[this.aval[i]] = Math.min(surface[this.aval[i]], surface[i]);
-    return { debit, surface, lacs };
+    return { debit, surface, lacs, crues: this.saisonner(m, apport, deborde) };
+  }
+
+  /** Les crues : chaque saison verse plus ou moins, et tout s'ajoute vers l'aval. Un lac plein rend une eau égale toute l'année. */
+  private saisonner(m: Pluies, apport: Float32Array, deborde: Float32Array): Float32Array {
+    const n = this.n;
+    const r = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) {
+      const [la, lo] = [Math.PI / 2 - ((this.y[i] + 0.5) * Math.PI) / HF, ((this.x[i] + 0.5) * 2 * Math.PI) / LF - Math.PI];
+      for (let s = 0; s < 4; s++) r[4 * i + s] = apport[i] * lireCarte(m.verse[s], la, lo);
+    }
+    this.lacs.forEach((l, k) => { if (l.sortie >= 0) for (let s = 0; s < 4; s++) r[4 * l.sortie + s] += deborde[k]; });
+    for (let i = n - 1; i >= 0; i--) {
+      const v = 4 * this.aval[i];
+      const j = 4 * i;
+      if (v >= 0) for (let s = 0; s < 4; s++) r[v + s] += r[j + s];
+      const q = (r[j] + r[j + 1] + r[j + 2] + r[j + 3]) / 4;
+      for (let s = 0; s < 4; s++) r[j + s] = q > 0 ? r[j + s] / q : 1;
+    }
+    return r;
+  }
+
+  /** De combien la rivière est plus forte ou plus faible que sa moyenne, en ce moment. */
+  crue(i: number, f: Flots, t: Moment): number {
+    let x = 0;
+    for (let s = 0; s < 4; s++) x += f.crues[4 * i + s] * t.poids[s];
+    return x * t.annee;
+  }
+  /** Niveau (m, depuis le bord du lit) d'une rivière large de 2 w dans un lit large de 2 L. */
+  static berge(w: number, L: number): number {
+    return (w < L ? BERGE : PLAINE) * (w - L);
   }
 
   /** Niveau de la rivière qui passe exactement ici (m), ou A_SEC. */
-  riviereA(d: V3, flots: Flots): number {
-    const r = this.rive(d, flots);
+  riviereA(d: V3, flots: Flots, t?: Moment): number {
+    const r = this.rive(d, flots, t);
     return r.dedans ? r.surface : A_SEC;
   }
 
   /** La rivière la plus proche de ce point, à quelques kilomètres près : niveau de l'eau, distance à la rive (m), débit ; `dedans` : ce point est dans son lit. */
-  rive(d: V3, flots: Flots): { dedans: boolean; surface: number; loin: number; debit: number } {
+  rive(d: V3, flots: Flots, moment?: Moment): { dedans: boolean; surface: number; loin: number; debit: number } {
     const x = Math.floor(((Math.atan2(-d[2], d[0]) + Math.PI) / (2 * Math.PI)) * LF);
     const y = Math.floor(((Math.PI / 2 - Math.asin(Math.max(-1, Math.min(1, d[1])))) / Math.PI) * HF);
     const rx = Math.min(6, Math.ceil(1.1 / Math.max(0.15, Math.hypot(d[0], d[2]))));
@@ -328,6 +362,10 @@ export class Eaux {
       const n = j < 0 || j >= HF ? -1 : this.trouver(i, j);
       if (n < 0 || this.aval[n] < 0 || flots.debit[n] < 0.4) continue;
       const v = this.aval[n];
+      const debit = flots.debit[n] * (moment ? this.crue(n, flots, moment) : 1);
+      const large = demiLargeur(debit);
+      const L = this.creux(n);
+      const plus = moment ? Eaux.berge(large, L) - Eaux.berge(demiLargeur(flots.debit[n]), L) : 0;
       this.point(n, 0, P);
       for (let k = 1; k <= PLIS; k++) {
         this.point(n, k, Q);
@@ -335,10 +373,10 @@ export class Eaux {
         const w = [d[0] * R0 - P[0], d[1] * R0 - P[1], d[2] * R0 - P[2]];
         const t = Math.max(0, Math.min(1, (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / (u[0] ** 2 + u[1] ** 2 + u[2] ** 2 || 1)));
         const T = (k - 1 + t) / PLIS;
-        const loin = Math.hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t) - demiLargeur(flots.debit[n]) * 1.3;
-        const surface = flots.surface[n] * (1 - T) + flots.surface[v] * T;
+        const loin = Math.hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t) - large * 1.3;
+        const surface = flots.surface[n] * (1 - T) + flots.surface[v] * T + plus;
         // Dans deux lits à la fois, l'eau la plus haute compte ; hors de l'eau, la rive la plus proche.
-        if (loin < 0 ? !r.dedans || surface > r.surface : !r.dedans && loin < r.loin) [r.dedans, r.surface, r.loin, r.debit] = [loin < 0, surface, Math.max(0, loin), flots.debit[n]];
+        if (loin < 0 ? !r.dedans || surface > r.surface : !r.dedans && loin < r.loin) [r.dedans, r.surface, r.loin, r.debit] = [loin < 0, surface, Math.max(0, loin), debit];
         [P[0], P[1], P[2]] = Q;
       }
     }

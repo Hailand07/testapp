@@ -8,7 +8,7 @@ import { BANDES, Climat, lumiereDuJour, type Reglages } from './climat';
  *  - en été la terre chauffe plus que la mer : elle attire l'air marin (mousson) ;
  *  - l'air porte d'autant plus de vapeur qu'il est chaud ; refroidi par une montagne, il lâche le reste : pluie devant, sec derrière ;
  *  - l'eau tombée repart en vapeur ou ruisselle : ce qui ruisselle fait les rivières.
- * Modèle simplifié, réglé sur la pluie moyenne du globe et de la vapeur d'aujourd'hui : ni nuages, ni courants marins.
+ * Modèle simplifié, réglé sur la pluie moyenne du globe et de la vapeur d'aujourd'hui : pas de courants marins.
  */
 export const LP = 216;
 export const HP = 108;
@@ -43,11 +43,20 @@ export interface Pluies {
   terre: Float32Array;
   /** 1 : terre ferme. */
   sol: Float32Array;
+  /** Part du ciel couverte de nuages, saison par saison (0 à 1), et sur toute la Terre. */
+  nuages: Float32Array[]; couvert: number;
+  /** Ce que chaque saison verse aux rivières, rapporté à la moyenne de l'année : la neige garde l'eau, le dégel la rend. */
+  verse: Float32Array[];
   /** Pour les plantes (plantes.ts) : température de la plus belle saison au niveau de la mer (K), part de la soif de l'air que l'eau du sol peut étancher, lumière moyenne de l'année (W/m²), hauteur moyenne au-dessus de la mer (m). */
   ete: Float32Array; boit: Float32Array; soleil: Float32Array; sommets: Float32Array;
   /** Température moyenne de l'année, bande par bande (K). */
   moyennes: Float64Array;
 }
+
+/** Part du ciel couverte sur la vraie Terre, telle que ce modèle la trouve (on mesure 0,6 à 0,67 selon ce qu’on appelle nuage). */
+export const COUVERT = 0.58;
+/** Le ciel se couvre là où l'air se vide souvent de son eau : `fois`, combien de fois par an il laisse tomber tout ce qu'il peut porter. */
+export const couverture = (fois: number): number => fois / (fois + 18);
 
 export const latitudeDe = (j: number): number => (90 - ((j + 0.5) * 180) / HP) * DEG;
 /** La mer amortit les saisons, la terre les accentue. */
@@ -121,9 +130,10 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     const i = Math.floor(u);
     return T[i] + (T[i + 1] - T[i]) * (u - i);
   };
-  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
+  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, nuages: [], couvert: 0, verse: [], ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
   const cellule = largeurCellule(e.jour, e.R, e.g);
   const Tm = new Float32Array(NP);
+  const TS: Float32Array[] = [];
   for (let s = 0; s < SAISONS; s++) {
     const [T, Tmer, Tair] = [new Float32Array(NP), new Float32Array(NP), new Float32Array(NP)];
     for (let j = 0; j < HP; j++) {
@@ -139,8 +149,10 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
       }
     }
     const { est, nord, monte } = vents(Tmer, cellule, e.R);
-    const P = vapeur(e, Tair, masque, est, nord, monte);
+    const { P, plein } = vapeur(e, Tair, masque, est, nord, monte);
     r.saisons.push(P);
+    TS.push(T);
+    r.nuages.push(etaler(P.map((x, k) => couverture(x / plein[k])), 1, 1));
     r.est.push(est);
     r.nord.push(nord);
     for (let k = 0; k < NP; k++) {
@@ -158,12 +170,38 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     // Trop froid toute l'année : l'eau reste en glace.
     r.ruisselle[k] = Math.max(0, p - rendue) * Math.min(1, Math.max(0, (Tm[k] - 255) / 8));
   }
+  saisonner(r, TS);
+  let n = 0;
+  for (let j = 0; j < HP; j++) for (let k = j * LP; k < (j + 1) * LP; k++) for (const c of r.nuages) {
+    r.couvert += c[k] * Math.cos(latitudeDe(j));
+    n += Math.cos(latitudeDe(j));
+  }
+  r.couvert /= n;
   for (let j = 0; j < HP; j++) {
     let S = 0;
     for (let n = 0; n < 24; n++) S += lumiereDuJour(e.S, latitudeDe(j), Math.asin(Math.sin(e.eps) * Math.sin((n / 12) * Math.PI))) / 24;
     r.soleil.fill(S, j * LP, (j + 1) * LP);
   }
   return r;
+}
+
+/** Quand l'eau arrive aux rivières : la pluie tout de suite, la neige au dégel, moins ce que la saison réclame ; une part passe par le sol et coule toute l'année. */
+function saisonner(r: Pluies, T: Float32Array[]): void {
+  r.verse = T.map(() => new Float32Array(NP));
+  const x = new Float32Array(SAISONS);
+  for (let k = 0; k < NP; k++) {
+    let [neige, s] = [0, 0];
+    // Deux années de suite : la neige de l'automne attend le printemps d'après.
+    for (let n = 0; n < 2 * SAISONS; n++) {
+      const i = n % SAISONS;
+      const gel = Math.min(1, Math.max(0, (275 - T[i][k]) / 5));
+      const fond = neige * (1 - gel);
+      neige += r.saisons[i][k] * gel - fond;
+      x[i] = Math.max(0, r.saisons[i][k] * (1 - gel) + fond - r.boit[k] * 50 * Math.max(0, T[i][k] - 263));
+    }
+    for (const v of x) s += v / SAISONS;
+    for (let i = 0; i < SAISONS; i++) r.verse[i][k] = s > 1 ? 0.45 + (0.55 * x[i]) / s : 1;
+  }
 }
 
 /** Les vents près du sol : anneaux qui montent et descendent, tournés par la rotation, plus l'appel des terres chaudes. */
@@ -223,7 +261,7 @@ function vents(T: Float32Array, cellule: number, R: number): { est: Float32Array
 }
 
 /** La vapeur prise à la mer, portée par le vent, et la pluie qu'elle laisse (mm par an), une fois l'équilibre atteint. */
-function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array): Float32Array {
+function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array): { P: Float32Array; plein: Float32Array } {
   const [plein, dx, dy, grimpe] = [new Float32Array(NP), new Float32Array(NP), new Float32Array(NP), new Float32Array(NP)];
   const sol = e.alt.map((h) => Math.max(0, h - e.mer));
   const m = (Math.PI * e.R) / HP;
@@ -268,5 +306,5 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
     }
     [q, q2] = [q2, q];
   }
-  return P;
+  return { P, plein };
 }
