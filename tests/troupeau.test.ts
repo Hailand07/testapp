@@ -35,7 +35,7 @@ const vivre = (ans: number, graine = 1, lois: Record<string, number> = {}, l = P
   u.registre.retablir();
   for (const [c, x] of Object.entries(lois)) u.registre.changer(c, x);
   Object.assign(u, { paturage: new Paturage(), defile: true });
-  const t = new Troupeau(l, R0, graine);
+  const t = new Troupeau(l, R0, graine); t.plafond = Infinity;
   t.eveille = true;
   t.avancer(u);
   const n: number[] = [];
@@ -120,7 +120,7 @@ describe('le troupeau', () => {
 
 describe('ensemble', () => {
   const PRE: Table = { ...RIEN, herbe: 0.9, sens: loisSensDe(), touffe: { part: 1, kilos: 1, loin: 0, cap: 0 } };
-  const neuves = () => { u.registre.retablir(); Object.assign(u, { paturage: new Paturage() }); const t = new Troupeau(PRAIRIE, R0, 4, 6); for (let i = 0; i < 300 && u.hauteurSoleil(PRAIRIE) < 0.5; i++) u.avancer(600); return t; };
+  const neuves = () => { u.registre.retablir(); Object.assign(u, { paturage: new Paturage() }); const t = new Troupeau(PRAIRIE, R0, 4, 6); t.plafond = Infinity; for (let i = 0; i < 300 && u.hauteurSoleil(PRAIRIE) < 0.5; i++) u.avancer(600); return t; };
   it('une seule a peur, les autres partent du même côté ; sans la contagion, elles ne savent rien', () => {
     for (const [c, fuient] of [[100, true], [0, false]] as const) {
       const t = neuves();
@@ -159,14 +159,14 @@ describe('ensemble', () => {
     const a = new Animal(GAZELLE, PRAIRIE);
     const percu = (approche: number, loin: number) => ({ par: ['vue' as const], loin, cap: 0, vite: approche, approche });
     const passer = (s: number, p: ReturnType<typeof percu>) => { for (let k = 0; k < s * 10; k++) a.avancer(0.1, 0.1, IMMOBILE, plat, { ...PRE, percu: p }, loisVie(u)); };
-    passer(0.1, percu(1.4, 5));
+    passer(0.5, percu(1.4, 5));
     expect(a.besoin).toBe('peur');
     a.naitre(PRAIRIE);
     passer(200, percu(0, 20));
     expect(a.habitude).toBe(1);
-    passer(0.1, percu(1.4, 5));
+    passer(0.5, percu(1.4, 5));
     expect(a.besoin).not.toBe('peur');
-    passer(0.1, percu(6, 5));
+    passer(0.5, percu(6, 5));
     expect([a.besoin, a.habitude < 0.01]).toEqual(['peur', true]);
   });
   it('un tronc sur son chemin : elle passe à côté', () => {

@@ -57,7 +57,7 @@ export interface Milieu {
 export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean; /** Vitesse qu'il ne peut pas dépasser en ce moment (m/s) : son souffle. */ limite?: number }
 export const IMMOBILE: Ordre = { est: 0, nord: 0, courir: false, sauter: false };
 
-export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras';
+export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras' | 'prise';
 
 /** On marche en se laissant tomber d'un pied sur l'autre, comme un pendule : au plus confortable, v² = g × jambe / 4 (nombre de Froude). */
 export const allureMarche = (g: number, jambe = JAMBE): number => 0.5 * Math.sqrt(g * jambe) * forces(g);
@@ -106,6 +106,8 @@ export class Marche {
   trempe = 0;
   /** Il refuse d'avancer : l'eau devant lui est trop profonde. */
   devantEau = false;
+  /** Ce qui le tient et le tire en ce moment (m/s², est et nord) : la prise d'un autre corps. */
+  tire: [number, number] | null = null;
   private sommet = 0;
 
   constructor(public lieu: Lieu, readonly corps: Gabarit = HUMAIN) {}
@@ -176,6 +178,8 @@ export class Marche {
       freiner('eau', freinage(corps, 1000) * mouille, [eau.courant[0], eau.courant[1], 0]);
     }
     freiner('vent', freinage(corps, 1.2) * (1 - mouille), [m.vent[0] * VENT_AU_SOL, m.vent[1] * VENT_AU_SOL, 0]);
+
+    if (this.tire) agir('prise', [this.tire[0], this.tire[1], 0]);
 
     // --- Ce que le sol lui rend ---
     const q = Math.hypot(sol.est, sol.nord, 1);

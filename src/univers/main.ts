@@ -1,5 +1,8 @@
 import { SEVRAGE } from './lignee';
 import { Troupeau } from './troupeau';
+import { Clan, Lion, lireLion } from './lion';
+import type { Lieu } from './univers';
+import { airIci, loisSens } from './sens';
 import type { Autre } from './sens';
 import * as THREE from 'three';
 import { HORLOGE_MAX, lireAnimal, loisVie, type Animal } from './animal';
@@ -160,7 +163,15 @@ let temps = 0;
 const marcheur = new Marche({ ...vue.lieu });
 /** Un troupeau l'attend à quelques pas. On mène le Marcheur ou une des gazelles : les gestes sont les mêmes. */
 const troupeau = new Troupeau(avance(vue.lieu, 4.5, 2, u.systeme.de('terre').rayon), u.systeme.de('terre').rayon);
-let gazelle = troupeau.betes[0];
+/** Un clan de lions, quand on l'appelle : ensuite, il vit ou s'éteint par ses propres prises. */
+const clan = new Clan(troupeau, u.systeme.de('terre').rayon);
+/** Celle qu'on suit : une gazelle, ou un lion. */
+let gazelle: Animal = troupeau.betes[0];
+const fauve = () => (gazelle instanceof Lion ? gazelle : null);
+/** « il » ou « elle ». */
+const Il = () => (fauve()?.vie.sexe === 'm' ? 'Il' : 'Elle');
+const nomBete = () => (!fauve() ? 'la gazelle' : fauve()!.vie.sexe === 'm' ? 'le lion' : 'la lionne');
+const maj1 = (t: string) => t[0].toUpperCase() + t.slice(1);
 let incarne: 'marcheur' | 'gazelle' = 'marcheur';
 const mene = () => (incarne === 'gazelle' ? gazelle.marche : marcheur);
 const meneVu = () => (incarne === 'gazelle' ? dessin.gazelleVue : dessin.marcheurVu);
@@ -198,6 +209,7 @@ const APPRENDRE: [string, string, string][] = [
   ['marcheur', 'Le Marcheur t’attend.', doigt ? 'Touche « Retrouver le Marcheur », en haut à droite, quand tu veux revenir à lui.' : 'Touche M : retrouver le Marcheur, là où tu l’as laissé.'],
   ['marcher', 'Mène-le.', doigt ? 'Pose le doigt sur le Marcheur et glisse : il va de ce côté, il court si tu vas plus loin. Un second doigt : il saute.' : 'Z Q S D : il marche. Avec Maj, il court. Espace : il saute. Ou prends-le avec la souris et mène-le.'],
   ['gazelle', 'Deviens la gazelle.', doigt ? 'Touche-la, puis pose le doigt sur elle et glisse. Laisse-la sur l’herbe, elle broute ; au bord d’une rivière, elle boit.' : 'Touche G, ou clique sur elle, puis mène-la comme le Marcheur. Laisse-la sur l’herbe, elle broute ; au bord d’une rivière, elle boit.'],
+  ['lion', 'Rencontre les lions.', doigt ? 'Garde le doigt sur le sol, puis « Faire venir les lions ici ». Suis une lionne : elle chasse sans toi.' : 'Touche L : tu suis une lionne. Laisse-la, elle chasse sans toi.'],
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
   ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre ou sur le sol : tu vois pourquoi il est ainsi, et tu peux changer ses lois.' : 'Clic droit sur un astre ou sur le sol : tu vois pourquoi il est ainsi, et tu peux changer ses lois.'],
   ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
@@ -214,7 +226,7 @@ const oeil = new Oeil($('lois'), $('effets'), u, {
     oeil.fermer();
     retrouver(qui, l);
   },
-  lire: (sujet) => (sujet === 'gazelle' && u.pluies ? lireAnimal(gazelle, u, troupeau) : null),
+  lire: (sujet) => (!u.pluies ? null : sujet === 'lion' && fauve() ? lireLion(fauve()!, u, clan) : sujet === 'gazelle' && !fauve() ? lireAnimal(gazelle, u, troupeau) : null),
   montrer: (l, t) => dessin.chemin.montrer(l, t, l ? Math.max(u.altitude(l), u.niveauEau(l)) : 0),
   rajeunir: () => {
     remettreSol(null, 0);
@@ -240,6 +252,12 @@ const oeil = new Oeil($('lois'), $('effets'), u, {
 const auSol = () => vue.foyer === 'terre' && vue.D < 1.5e5;
 /** Le doigt est-il sur le Marcheur ou sur la gazelle, ou sur le cercle qui dit où ils sont ? Le plus proche l'emporte. */
 let sousDoigt: Animal = gazelle;
+/** Passer d'une bête à l'autre, sans déplacer le regard. */
+function suivre(a: Animal): void {
+  if (a === gazelle) return;
+  if (a instanceof Lion !== !!fauve()) laissee[fauve() ? 'lion' : 'gazelle'] = gazelle;
+  [gazelle, accompagne] = [a, false];
+}
 const corpsSous = (x: number, y: number): 'marcheur' | 'gazelle' | null => {
   const loin = (m: { x: number; y: number; r: number } | null) => { const d = m ? Math.hypot(m.x - x, m.y - y) : Infinity; return m && d < Math.max(26, m.r) ? d : Infinity; };
   let [m, g] = [loin(dessin.marcheurVu), loin(dessin.gazelleVue)];
@@ -252,15 +270,65 @@ function devenir(qui: 'marcheur' | 'gazelle'): void {
   if (qui === incarne) return;
   incarne = qui;
   accompagne = false;
-  if (qui === 'gazelle') appris.add('gazelle');
+  if (qui === 'gazelle') appris.add(fauve() ? 'lion' : 'gazelle');
 }
-function retrouver(qui: 'marcheur' | 'gazelle', ici: { latitude: number; longitude: number } | null = null): void {
-  appris.add(qui);
+/** Celle qu'on suivait avant de passer à l'autre espèce. */
+let laissee: { gazelle: Animal | null; lion: Animal | null } = { gazelle: null, lion: null };
+function changer(vers: 'gazelle' | 'lion', ici: Lieu | null): boolean {
+  if ((vers === 'lion') === !!fauve()) return true;
+  laissee[fauve() ? 'lion' : 'gazelle'] = gazelle;
+  if (vers === 'gazelle') {
+    const x = laissee.gazelle;
+    gazelle = x && !x.mort && troupeau.betes.includes(x) ? x : troupeau.proche(gazelle.marche.lieu) ?? x ?? troupeau.betes[0] ?? gazelle;
+    if (fauve()) { troupeau.fonder(gazelle.marche.lieu, 12, null); gazelle = troupeau.betes[0]; }
+  } else {
+    // Personne ne les a encore vus : ils arrivent, à deux cents mètres du troupeau, sous le vent.
+    if (!clan.vivants.length) {
+      const l = ici ?? placeLions();
+      if (!l) return false;
+      clan.fonder(l);
+    }
+    const x = laissee.lion;
+    gazelle = x && !x.mort && clan.betes.includes(x as Lion) ? x : clan.vivants[0];
+  }
+  accompagne = false;
+  presLues = -1;
+  return true;
+}
+/** Sous le vent du troupeau, là où l'on tient debout. */
+function placeLions(): Lieu | null {
+  const g = troupeau.proche(gazelle.marche.lieu)?.marche.lieu ?? gazelle.marche.lieu;
+  const [e, n] = airIci(u, g).vent;
+  const cap = Math.atan2(n, e);
+  for (let k = 0; k < 24; k++) {
+    const c = cap + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.27;
+    const l = avance(g, 130 * Math.cos(c), 130 * Math.sin(c), u.systeme.de('terre').rayon);
+    if (tient(u, l)) return l;
+  }
+  return null;
+}
+function retrouver(qui: 'marcheur' | 'gazelle' | 'lion' | 'bete', ici: { latitude: number; longitude: number } | null = null): void {
   if (u.terreAbsorbee) return;
+  if (qui === 'gazelle' || qui === 'lion') {
+    if (ici && (vue.foyer !== 'terre' || vue.D >= D_GLOBE)) return dire('Où les poser ?', 'Va d’abord sur la Terre, là où tu veux les voir.');
+    if (ici && !tient(u, ici)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
+    if (!changer(qui, ici)) return dire('Pas de terre ferme.', 'Les lions n’ont nulle part où se tenir près du troupeau.');
+    // Un clan éteint ne revient que si on l'appelle.
+    if (qui === 'lion' && gazelle.mort && !clan.vivants.length) { const l = ici ?? placeLions(); if (l) { clan.fonder(l); gazelle = clan.betes[0]; } }
+  }
+  if (qui !== 'marcheur') qui = 'gazelle';
+  if (qui === 'marcheur') appris.add(qui);
   if (ici) {
     if (vue.foyer !== 'terre' || vue.D >= D_GLOBE) return dire('Où le poser ?', 'Va d’abord sur la Terre, là où tu veux le voir.');
     if (!tient(u, ici)) return dire('La mer.', 'Personne ne tient debout ici. Sauf si elle gèle.');
-    if (qui === 'gazelle') {
+    if (qui === 'gazelle' && fauve()) {
+      if (gazelle.mort) gazelle = clan.vivants[0] ?? gazelle;
+      fauve()!.lacher();
+      gazelle.marche.poser(ici);
+      clan.rejoindre(ici, fauve());
+      presLues = -1;
+    }
+    else if (qui === 'gazelle') {
       // Le même troupeau se déplace ; s'il est éteint, ou si elle est morte, d'autres arrivent.
       if (gazelle.mort || !troupeau.vivantes.length) troupeau.fonder(ici, 12, gazelle);
       else { gazelle.marche.poser(ici); troupeau.rejoindre(ici, gazelle); }
@@ -272,11 +340,11 @@ function retrouver(qui: 'marcheur' | 'gazelle', ici: { latitude: number; longitu
   devenir(qui);
   accompagne = true;
   const { lieu } = mene();
-  const D = qui === 'gazelle' ? 5 : 7;
+  const D = qui === 'marcheur' ? 7 : fauve() ? 8 : 5;
   vue.voler(lieu, ici ? Math.min(vue.D, D) : D, u);
-  if (qui === 'gazelle' && gazelle.mort && !ici) gazelle = troupeau.proche(gazelle.marche.lieu) ?? gazelle;
-  if (qui === 'gazelle' && gazelle.mort) return dire('Elle est morte.', doigt ? 'Garde le doigt sur un pré pour en faire venir une autre.' : 'Maj + G, au-dessus d’un pré : une autre vient.');
-  if (!ici && !tient(u, lieu)) dire(qui === 'gazelle' ? 'Elle flotte.' : 'Il flotte.', 'L’eau est montée là. Va vers la terre ferme.');
+  if (qui === 'gazelle' && gazelle.mort && !ici) gazelle = remplacante();
+  if (qui === 'gazelle' && gazelle.mort) return fauve() ? dire('Le clan s’est éteint.', '') : dire('Elle est morte.', doigt ? 'Garde le doigt sur un pré pour en faire venir une autre.' : 'Maj + G, au-dessus d’un pré : une autre vient.');
+  if (!ici && !tient(u, lieu)) dire(`${qui === 'gazelle' ? Il() : 'Il'} flotte.`, 'L’eau est montée là. Va vers la terre ferme.');
 }
 function astreSous(x: number, y: number): string | null {
   if (auSol()) return null;
@@ -325,7 +393,7 @@ function ordre(): Ordre {
   const m = meneVu();
   if (t) {
     if (!aPortee()) {
-      if (vue.foyer === 'terre' && temps > finSous) dire(incarne === 'gazelle' ? 'La gazelle est loin.' : 'Le Marcheur est loin.', incarne === 'gazelle' ? 'Touche G pour la retrouver, puis mène-la.' : 'Touche M pour le retrouver, puis mène-le.');
+      if (vue.foyer === 'terre' && temps > finSous) dire(incarne === 'gazelle' ? `${maj1(nomBete())} est loin.` : 'Le Marcheur est loin.', incarne === 'gazelle' ? `Touche ${fauve() ? 'L' : 'G'} pour ${Il() === 'Il' ? 'le retrouver, puis mène-le' : 'la retrouver, puis mène-la'}.` : 'Touche M pour le retrouver, puis mène-le.');
       return IMMOBILE;
     }
     const l = Math.hypot(t.x, t.y);
@@ -383,6 +451,7 @@ const versions = new WeakMap<Animal, number>();
 /** Corps entiers au plus, et jusqu'où (m). */
 const CORPS = 22;
 const PORTEE = 160;
+const LIONS = 400;
 /** Le Marcheur, tel qu'il se trouve autour d'elle. */
 function pourElle(bete: Animal): Autre | null {
   const [a, b, R] = [bete.marche.lieu, marcheur.lieu, u.systeme.de('terre').rayon];
@@ -394,6 +463,9 @@ function choisirPres(ici: boolean): void {
   if (!ici) return void (pres = [gazelle]);
   const l = troupeau.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < PORTEE);
   pres = l.sort((x, y) => x.d - y.d).slice(0, CORPS).map((x) => x.a);
+  // Une chasse se joue de loin : les lions gardent leur corps plus longtemps, et ce qu'ils tiennent avec eux.
+  const f = clan.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < LIONS).sort((x, y) => x.d - y.d).slice(0, 8);
+  for (const { a } of f) for (const x of [a, a.tient, a.proie && a.proie.loin < 60 ? a.proie.bete : null]) if (x && !pres.includes(x)) pres.push(x);
 }
 function vivreGazelle(dt: number, o: Ordre): void {
   if (!u.pluies) return;
@@ -401,7 +473,7 @@ function vivreGazelle(dt: number, o: Ordre): void {
   if (ici) troupeau.eveille = true;
   if (temps - presLues > 0.5 || presLues < 0 || pres[0] !== gazelle && !pres.includes(gazelle)) [presLues] = [temps, choisirPres(ici)];
   // Posée ailleurs d'un coup, elle ne laisse pas les siens derrière elle.
-  if (suivie.bete === gazelle && troupeau.loin(gazelle, suivie.lieu) > 100) { troupeau.rejoindre(gazelle.marche.lieu, gazelle); presLues = -1; }
+  if (suivie.bete === gazelle && !fauve() && troupeau.loin(gazelle, suivie.lieu) > 100) { troupeau.rejoindre(gazelle.marche.lieu, gazelle); presLues = -1; }
   suivie = { bete: gazelle, lieu: gazelle.marche.lieu };
   for (const a of pres) if (ici || a === gazelle) versions.set(a, reposer(a.marche, versions.get(a) ?? -1));
   if (pause) return;
@@ -409,8 +481,11 @@ function vivreGazelle(dt: number, o: Ordre): void {
   const monde = dt * allureDuTemps();
   const entier = ici && !u.defile;
   const corps = entier ? Math.min(monde, HORLOGE_MAX * dt) : 0;
+  const [air, sens] = [clan.betes.length && entier ? airIci(u, gazelle.marche.lieu) : null, loisSens(u)];
+  if (air) clan.accorder(u);
   if (entier) for (const a of pres) {
-    const { table } = troupeau.lire(u, a, temps, pourElle(a), pres);
+    const homme = pourElle(a);
+    const table = a instanceof Lion ? { ...clan.lire(u, a, temps, homme, pres, air!, sens), visee: null } : troupeau.lire(u, a, temps, air ? [...(homme ? [homme] : []), ...clan.pour(a, pres, u.registre.valeur('lionVite'))] : homme, pres).table;
     const avant = a.marche.lieu;
     const petit = a.vie.age * 365.25 < SEVRAGE;
     // Tant qu'il tète, un petit ne broute pas : sa mère le nourrit.
@@ -423,29 +498,57 @@ function vivreGazelle(dt: number, o: Ordre): void {
     }
     if (accompagne && incarne === 'gazelle' && a === gazelle) vue.porter(avant, a.marche.lieu);
   }
-  else troupeau.lire(u, gazelle, temps, null, []);
+  else if (!fauve()) troupeau.lire(u, gazelle, temps, null, []);
+  if (air) clan.corps(u, dt, pres);
   troupeau.avancer(u, new Set(entier ? pres : []), corps);
   direTroupeau(ici);
-  if (!ici && !gazelle.mort) return;
+  direClan(ici);
+  if ((!ici && !gazelle.mort) || fauve()) return;
   const m = gazelle.marche;
   une('gazelle:broute', gazelle.occupation === 'broute', 'Elle broute.', 'La lumière gardée par l’herbe devient son énergie.');
   une('gazelle:touffe', !!troupeau.suivis.get(gazelle)?.table.visee && u.paturage.nombre > 3, 'L’herbe raccourcit.', 'Ce qu’elle mange manque aux autres. La lumière et la pluie la referont.');
   const p = gazelle.percu;
-  une('gazelle:garde', gazelle.besoin === 'garde' && !!p, !p ? '' : p.par.includes('vue') ? 'Elle t’a vu.' : p.par.includes('ouie') ? 'Elle t’a entendu.' : 'Le vent lui a porté ton odeur.', 'Elle se fige et te surveille. Arrête-toi : sa peur retombe.');
+  une('gazelle:garde', gazelle.besoin === 'garde' && !!p, !p ? '' : p.elan ? 'Elle a vu un lion.' : p.par.includes('vue') ? 'Elle t’a vu.' : p.par.includes('ouie') ? 'Elle t’a entendu.' : 'Le vent lui a porté ton odeur.', p?.elan ? 'Elle se fige et le surveille : tant qu’il reste loin, elle court plus vite que lui.' : 'Elle se fige et te surveille. Arrête-toi : sa peur retombe.');
   une('troupeau:alerte', gazelle.besoin === 'peur' && !p, 'La peur se voit.', 'Une autre a fui, elle part aussi, sans savoir pourquoi.');
-  une('gazelle:fuit', gazelle.besoin === 'peur' && !!p, 'Elle fuit.', 'Tu arrivais trop vite : elle garde toujours quelques secondes d’avance.');
+  une('gazelle:fuit', gazelle.besoin === 'peur' && !!p && !p.elan, 'Elle fuit.', 'Tu arrivais trop vite : elle garde toujours quelques secondes d’avance.');
   une('gazelle:soif', gazelle.besoin === 'soif' && gazelle.occupation !== 'boit' && !!gazelle.eau, 'Elle a soif.', gazelle.eau ? { vue: 'Elle voit l’eau et y va.', odorat: 'Le vent lui apporte l’odeur de l’eau.', souvenir: 'Elle retourne là où elle a bu.', pente: 'Elle ne sent pas d’eau : elle descend, l’eau descend aussi.' }[gazelle.eau.par] : '');
   une('gazelle:boit', gazelle.occupation === 'boit', 'Elle boit.', 'Elle rend à son sang l’eau que son souffle et sa peau ont perdue.');
   une('gazelle:souffle', gazelle.haleine < 0.25, 'Elle s’essouffle.', 'Ses muscles brûlent plus d’oxygène que son cœur n’en porte : il faut ralentir.');
   une('gazelle:eau', m.devantEau, 'Trop profond.', 'Elle s’arrête au bord.');
-  une('gazelle:mort', !!gazelle.mort && incarne === 'gazelle', 'La gazelle est morte.', gazelle.mort === 'age' ? 'Son corps était usé. Les siens continuent.' : gazelle.mort === 'faim' ? 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' : 'Elle avait perdu trop d’eau : son cœur s’est arrêté.');
+  une('gazelle:mort', !!gazelle.mort && incarne === 'gazelle', 'La gazelle est morte.', gazelle.mort === 'age' ? 'Son corps était usé. Les siens continuent.' : gazelle.mort === 'etouffee' || gazelle.mort === 'lion' ? 'Un lion serrait sa gorge : l’oxygène n’arrivait plus. Sa chair devient l’énergie du clan.' : gazelle.mort === 'sang' ? 'Elle avait perdu trop de sang.' : gazelle.mort === 'faim' ? 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' : 'Elle avait perdu trop d’eau : son cœur s’est arrêté.');
+}
+
+/** Une des siennes, quand elle meurt. */
+const remplacante = (): Animal => (fauve() ? [...clan.vivants].sort((a, b) => troupeau.loin(a, gazelle.marche.lieu) - troupeau.loin(b, gazelle.marche.lieu))[0] : troupeau.proche(gazelle.marche.lieu)) ?? gazelle;
+
+/** Ce qui arrive aux lions, dit une fois. */
+function direClan(ici: boolean): void {
+  const e = clan.evenements.splice(0);
+  if (!clan.betes.length || vue.foyer !== 'terre' || vue.D > 6e6) return;
+  const a = fauve();
+  if (ici && a) {
+    const p = a.proie;
+    une('lion:affut', a.tapi && !!p, `${Il()} est à l’affût.`, 'Dans l’herbe, sous le vent : rien à voir, rien à sentir.');
+    une('lion:fige', a.tapi && !!p?.mefiante, `${Il()} se fige.`, 'La proie a levé la tête. Rien ne bouge : rien à voir.');
+    une('lion:charge', a.besoin === 'chasse' && Math.hypot(...a.marche.v) > 6, 'La charge.', 'Elle part plus fort que la gazelle, mais la gazelle court plus vite : tout se joue en trois secondes.');
+    une('lion:rate', a.besoin === 'souffle' && !a.tient, 'Manqué.', 'Le lion a un petit cœur pour sa taille : il ne tient pas deux cents mètres.');
+    une('lion:mange', a.occupation === 'mange', `${Il()} mange.`, 'La lumière, puis l’herbe, puis la gazelle : la même énergie change de corps.');
+    une('lion:dort', a.couche && temps > 20, `${Il()} se couche.`, 'Un lion se repose vingt heures par jour : courir coûte cher.');
+    une('lion:mort', !!a.mort, a.vie.sexe === 'm' ? 'Le lion est mort.' : 'La lionne est morte.', a.mort === 'faim' ? 'Sans proie, son corps s’est brûlé lui-même.' : a.mort === 'sang' ? 'Sa plaie a trop saigné.' : 'Son corps était usé.');
+  }
+  if (ici) {
+    une('lion:prise', e.some((x) => x.quoi === 'prise'), 'Prise à la gorge.', 'L’air ne passe plus : son sang vide ses réserves d’oxygène. Elle se débat.');
+    une('lion:corne', e.some((x) => x.quoi === 'corne'), 'Un coup de corne.', 'La proie n’est pas sans défense : la plaie saigne, puis se ferme.');
+  }
+  une('clan:petits', e.some((x) => x.quoi === 'naissance'), 'Des lionceaux sont nés.', 'Leur mère devra prendre plus de proies qu’avant.');
+  une('clan:fin', !clan.vivants.length, 'Le clan s’est éteint.', 'Trop peu de prises, trop de bouches. Le troupeau, lui, ne craint plus que l’herbe rase.');
 }
 
 /** Ce qui arrive au troupeau, dit une fois ; et si celle qu'on suivait meurt sans qu'on la mène, une des siennes prend sa place. */
 function direTroupeau(ici: boolean): void {
   const b = troupeau.evenements.splice(0);
   const x = troupeau.bilan();
-  if (gazelle.mort && (incarne !== 'gazelle' || !ici)) gazelle = troupeau.proche(gazelle.marche.lieu) ?? gazelle;
+  if (gazelle.mort && (incarne !== 'gazelle' || !ici)) gazelle = remplacante();
   if (vue.foyer !== 'terre' || vue.D > 6e6) return;
   une('troupeau:petit', b.some((e) => e.quoi === 'naissance'), 'Un petit est né.', 'Il ressemble à ses parents, pas tout à fait.');
   une('troupeau:faim', troupeau.morts.faim > 2 && (u.paturage.domaine?.reste ?? 1) < 0.5, 'Elles sont trop nombreuses pour leur pré.', 'L’herbe ne suit plus : les plus maigres meurent, et l’herbe revient.');
@@ -461,16 +564,16 @@ const touches = brancherGestes(toile, {
     if (corps) {
       if (vue.D < 400) {
         const autre = corps === 'gazelle' && sousDoigt !== gazelle;
-        if (autre) [gazelle, accompagne] = [sousDoigt, false];
+        if (autre) suivre(sousDoigt);
         if (corps !== incarne || autre) {
           devenir(corps);
-          return corps === 'marcheur' ? dire('Tu es le Marcheur.', '') : dire('Tu es la gazelle.', gazelle.mort ? 'Mais elle est morte.' : 'Mêmes gestes que le Marcheur : elle marche, court, saute. Laisse-la, elle broute.');
+          return corps === 'marcheur' ? dire('Tu es le Marcheur.', '') : dire(`Tu es ${nomBete()}.`, gazelle.mort ? `Mais ${Il().toLowerCase()} est mort${Il() === 'Il' ? '' : 'e'}.` : fauve() ? 'Mêmes gestes que le Marcheur. Approche sans être vu, sous le vent ; ou laisse faire son instinct.' : 'Mêmes gestes que le Marcheur : elle marche, court, saute. Laisse-la, elle broute.');
         }
-        if (corps === 'gazelle' && gazelle.mort) return dire('Elle est morte.', 'Son cœur ne bat plus.');
-        if (!tient(u, mene().lieu)) return dire(corps === 'gazelle' ? 'Elle flotte.' : 'Il flotte.', 'Sans sol sous les pieds, on ne saute pas.');
+        if (corps === 'gazelle' && gazelle.mort) return dire(Il() === 'Il' ? 'Il est mort.' : 'Elle est morte.', 'Son cœur ne bat plus.');
+        if (!tient(u, mene().lieu)) return dire(`${corps === 'gazelle' ? Il() : 'Il'} flotte.`, 'Sans sol sous les pieds, on ne saute pas.');
         return sauter();
       }
-      if (corps === 'gazelle') return dire('La gazelle.', doigt ? 'Touche deux fois pour la rejoindre.' : 'Double-clic pour la rejoindre.');
+      if (corps === 'gazelle') return dire(`${maj1(nomBete())}.`, doigt ? 'Touche deux fois pour la rejoindre.' : 'Double-clic pour la rejoindre.');
       return dire('Le Marcheur.', doigt ? 'Il t’attend ici. Touche deux fois pour le rejoindre.' : 'Il t’attend ici. Double-clic pour le rejoindre.');
     }
     // Toucher dit ce qu'il y a là, sans jamais déplacer le regard.
@@ -492,8 +595,8 @@ const touches = brancherGestes(toile, {
   double(x, y) {
     appris.add('double');
     const corps = corpsSous(x, y);
-    if (corps === 'gazelle') gazelle = sousDoigt;
-    if (corps && vue.D > 30) return retrouver(corps);
+    if (corps === 'gazelle') suivre(sousDoigt);
+    if (corps && vue.D > 30) return retrouver(corps === 'gazelle' ? 'bete' : corps);
     const id = astreSous(x, y);
     const R = (i: string) => u.systeme.de(i).rayon;
     if (vue.foyer === 'terre' && (id === 'terre' || auSol())) {
@@ -508,7 +611,7 @@ const touches = brancherGestes(toile, {
   appuiLong(x, y) {
     appris.add('long');
     if (vue.D < 400 && corpsSous(x, y) === 'gazelle') {
-      gazelle = sousDoigt;
+      suivre(sousDoigt);
       return ouvrirGazelle();
     }
     const id = astreSous(x, y);
@@ -529,10 +632,11 @@ const touches = brancherGestes(toile, {
   },
   marcheur: (ici) => retrouver('marcheur', ici ? vue.lieu : null),
   gazelle: (ici) => retrouver('gazelle', ici ? vue.lieu : null),
+  lion: (ici) => retrouver('lion', ici ? vue.lieu : null),
   prendre(x, y) {
     const corps = corpsSous(x, y);
     if (!corps || oeil.sujet || vue.foyer !== 'terre' || vue.D >= 400 || (corps === 'gazelle' && sousDoigt.mort)) return false;
-    if (corps === 'gazelle' && sousDoigt !== gazelle) [gazelle, accompagne] = [sousDoigt, false];
+    if (corps === 'gazelle' && sousDoigt !== gazelle) suivre(sousDoigt);
     devenir(corps);
     return true;
   },
@@ -581,7 +685,7 @@ const touches = brancherGestes(toile, {
 
 function ouvrirGazelle(): void {
   choisi = null;
-  oeil.ouvrir('gazelle');
+  oeil.ouvrir(fauve() ? 'lion' : 'gazelle');
   sous.classList.remove('la');
 }
 
@@ -659,7 +763,7 @@ function ecrireNoms(): void {
   const z = dessin.gazelleVue;
   if (z && vue.D >= 400 && libre(z.x + 12, z.y - 9, 58)) {
     places.push({ x: z.x + 12, y: z.y - 9, l: 58 });
-    mettre('la-gazelle', 'Gazelle', z.x + 12, z.y - 9, 0.85);
+    mettre('la-gazelle', !fauve() ? 'Gazelle' : fauve()!.vie.sexe === 'm' ? 'Lion' : 'Lionne', z.x + 12, z.y - 9, 0.85);
   }
   if (!auSol()) for (const p of [...dessin.projetes].sort((a, b) => rang(a.id) - rang(b.id))) {
     if (!p.devant || p.rayon > 90 || (p.id === 'lune' && vue.D > 1.5e10) || p.x < 0 || p.x > innerWidth || p.y < 0 || p.y > innerHeight) continue;
@@ -723,19 +827,19 @@ function dessiner(dt: number): void {
   oeil.suivre(temps, vue.lieu, jumeau);
   // Quand on ne le voit pas, un mot discret permet de revenir au Marcheur. Jamais sans qu'on le demande.
   const m = meneVu();
-  const mot = incarne === 'gazelle' ? 'Retrouver la gazelle' : 'Retrouver le Marcheur';
+  const mot = incarne === 'gazelle' ? `Retrouver ${nomBete()}` : 'Retrouver le Marcheur';
   if ($('retour').textContent !== mot) $('retour').textContent = mot;
   const vu = m && m.x > 0 && m.x < innerWidth && m.y > 0 && m.y < innerHeight;
   $('retour').hidden = vue.foyer !== 'terre' || !vue.explore || u.terreAbsorbee || !!vu;
   if (temps > finSous) sous.classList.remove('la');
   if (temps > prochainConseil && temps > finSous && !oeil.sujet) {
-    const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || vue.explore) && (cle !== 'marcher' || aPortee()) && (cle !== 'gazelle' || (vue.D < 60 && !!dessin.gazelleVue)) && (cle !== 'marcheur' || (vue.explore && arc(vue.lieu, marcheur.lieu) > 1e-3)));
+    const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || vue.explore) && (cle !== 'marcher' || aPortee()) && (cle !== 'gazelle' || (vue.D < 60 && !!dessin.gazelleVue && !fauve())) && (cle !== 'lion' || (vue.D < 400 && appris.has('gazelle'))) && (cle !== 'marcheur' || (vue.explore && arc(vue.lieu, marcheur.lieu) > 1e-3)));
     if (c) dire(c[1], c[2], 6);
     prochainConseil = temps + 13;
   }
 }
 
-$('retour').onclick = () => retrouver(incarne);
+$('retour').onclick = () => retrouver(incarne === 'gazelle' ? 'bete' : incarne);
 addEventListener('resize', () => dessin.redimensionner());
 let avant = performance.now();
 dessin.rendu.setAnimationLoop((t: number) => {
@@ -749,4 +853,4 @@ dessin.rendu.setAnimationLoop((t: number) => {
 declare global {
   interface Window { __univers: unknown }
 }
-window.__univers = { u, vue, dessin, oeil, marcheur, troupeau, get gazelle() { return gazelle; }, etat: () => ({ incarne, accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer, erosion: () => ({ ageSol, enVol, enRoute: !!enRoute, prepare: dessin.terrain.prepare }) };
+window.__univers = { u, vue, dessin, oeil, marcheur, troupeau, clan, get gazelle() { return gazelle; }, etat: () => ({ incarne, accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer, erosion: () => ({ ageSol, enVol, enRoute: !!enRoute, prepare: dessin.terrain.prepare }) };

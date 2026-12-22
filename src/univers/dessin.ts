@@ -10,7 +10,8 @@ import etoiles from './donnees/etoiles.json';
 import { moins, norme } from './gravitation';
 import { Airs } from './airs';
 import type { Animal } from './animal';
-import { GazelleDessinee } from './animaux';
+import { BeteDessinee, type Forme } from './animaux';
+import { Lion } from './lion';
 import { Cadence } from './cadence';
 import { Chemin } from './chemin';
 import { Derives } from './derives';
@@ -108,7 +109,8 @@ export class Dessin {
   /** Où est le Marcheur à l'écran, et sa taille (px) ; null s'il est caché ou trop loin. */
   marcheurVu: { x: number; y: number; r: number } | null = null;
   gazelleVue: { x: number; y: number; r: number } | null = null;
-  readonly gazelle = new GazelleDessinee();
+  /** Le corps de celle qu'on suit. */
+  gazelle = new BeteDessinee();
   /** Le ciel est clair : les textes passent en sombre. */
   jour = false;
   etiquettes: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche: boolean; rang?: number }[] = [];
@@ -517,40 +519,43 @@ export class Dessin {
     if (o.allure) this.forcesCorps('marcheur', dt, m, k, pied, 0.72 * k, 0.34 * k);
   }
 
-  /** Chaque bête garde son corps plié tant qu'on la voit : sa pose suit la précédente. Celle qu'on mène garde toujours le premier. */
-  private readonly corpsDe = new Map<Animal, { corps: GazelleDessinee; pied: THREE.Vector3; attente: number; vu: { x: number; y: number; r: number } | null }>();
-  private readonly libres: GazelleDessinee[] = [];
-  /** Où sont les bêtes dessinées, à l'écran. */
+  /** Chaque bête garde son corps plié tant qu'on la voit : sa pose suit la précédente. */
+  private readonly corpsDe = new Map<Animal, { corps: BeteDessinee; pied: THREE.Vector3; attente: number; vu: { x: number; y: number; r: number } | null }>();
+  private readonly libres: BeteDessinee[] = [];
+  /** Où sont les bêtes dessinées, à l'écran, sauf celle qu'on suit. */
   get gazellesVues(): { bete: Animal; x: number; y: number; r: number }[] {
-    return [...this.corpsDe].flatMap(([bete, x]) => (x.vu ? [{ bete, ...x.vu }] : []));
+    return [...this.corpsDe].flatMap(([bete, x]) => (x.vu && x.corps !== this.gazelle ? [{ bete, ...x.vu }] : []));
+  }
+  private prendre(forme: Forme): BeteDessinee {
+    const k = this.libres.findIndex((x) => x.forme === forme);
+    const corps = k < 0 ? new BeteDessinee(forme) : this.libres.splice(k, 1)[0];
+    if (!corps.objet.parent) this.scene.add(corps.objet);
+    return corps;
   }
   private poserTroupeau(dt: number, u: Univers, vue: Vue, o: { gazelle: Animal; troupeau: readonly Animal[]; choix: string | null; allure: number }): void {
-    const garde = new Set(o.troupeau);
-    for (const [a, x] of this.corpsDe) if (!garde.has(a) || a === o.gazelle) {
+    const garde = new Set(o.troupeau).add(o.gazelle);
+    for (const [a, x] of this.corpsDe) if (!garde.has(a) || x.corps.forme !== formeDe(a)) {
       x.corps.objet.visible = x.corps.plie = false;
       this.libres.push(x.corps);
       this.corpsDe.delete(a);
       this.forcesDe.delete(`bete${a.vie.id}`);
     }
-    this.poserGazelle(dt, u, vue, o, o.gazelle, this.gazelle, this.piedGazelle, !!this.gazelleVue, 'gazelle');
-    for (const a of o.troupeau) {
-      if (a === o.gazelle) continue;
+    for (const a of garde) {
       let x = this.corpsDe.get(a);
-      if (!x) {
-        const corps = this.libres.pop() ?? new GazelleDessinee();
-        if (!corps.objet.parent) this.scene.add(corps.objet);
-        this.corpsDe.set(a, (x = { corps, pied: new THREE.Vector3(), attente: 0, vu: null }));
-      }
-      x.vu = this.situer(u, vue, a.marche, x.pied);
+      if (!x) this.corpsDe.set(a, (x = { corps: this.prendre(formeDe(a)), pied: new THREE.Vector3(), attente: 0, vu: null }));
+      const suivie = a === o.gazelle;
+      if (suivie) [this.gazelle, x.vu] = [x.corps, this.gazelleVue];
+      else x.vu = this.situer(u, vue, a.marche, x.pied);
+      if (suivie) x.pied.copy(this.piedGazelle);
       x.attente += dt;
       // Plus loin, ses plis se refont moins souvent : l'œil ne le voit pas.
-      const loin = this.camera.position.distanceTo(x.pied) / vue.echelle;
+      const loin = suivie ? 0 : this.camera.position.distanceTo(x.pied) / vue.echelle;
       const pli = x.attente > (loin < 25 ? 0 : loin < 60 ? 0.045 : 0.1);
-      this.poserGazelle(x.attente, u, vue, o, a, x.corps, x.pied, !!x.vu, `bete${a.vie.id}`, pli, loin);
+      this.poserGazelle(x.attente, u, vue, o, a, x.corps, x.pied, !!x.vu, suivie ? 'gazelle' : `bete${a.vie.id}`, pli, loin);
       if (pli) x.attente = 0;
     }
   }
-  private poserGazelle(dt: number, u: Univers, vue: Vue, o: { gazelle: Animal; choix: string | null; allure: number }, a: Animal, corps: GazelleDessinee, p: THREE.Vector3, vu: boolean, cle: string, pli = true, loin = 0): void {
+  private poserGazelle(dt: number, u: Univers, vue: Vue, o: { gazelle: Animal; choix: string | null; allure: number }, a: Animal, corps: BeteDessinee, p: THREE.Vector3, vu: boolean, cle: string, pli = true, loin = 0): void {
     const [m, k] = [a.marche, vue.echelle];
     const f = vu ? Math.min(1, Math.max(0, (400 - this.camera.position.distanceTo(p) / k) / 200)) : 0;
     if (f <= 0) return void (corps.objet.visible = false);
@@ -560,13 +565,13 @@ export class Dessin {
       pied: p, k, f, axiome: vue.axiome, soleil: vue.tournerVers(u.versSoleil), lumiere: this.terrain.matiere.uniforms,
       est: -m.normale[0] / m.normale[2], nord: -m.normale[1] / m.normale[2], bas: sol - y, vif: o.allure > 0,
     }, pli);
-    const t = a.echelle;
+    const t = a.echelle * (a instanceof Lion ? 1.65 : 1);
     // Toutes ont leurs flèches ; les noms ne se lisent que sur les plus proches.
     if (o.allure && loin < 45 && pli) this.forcesCorps(cle, dt, m, k, p, 0.51 * k * t, 0.46 * k * t, loin < 12);
     if (a !== o.gazelle) return;
     if (vue.axiome > 0.5 && vue.D < 40) for (const n of corps.percues) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
     // L'œil des lois ouvert sur elle, en Axiome : chaque organe dit son nom.
-    if (o.choix === 'gazelle' && vue.axiome > 0.5 && vue.D < 14) for (const n of corps.noms(a)) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
+    if ((o.choix === 'gazelle' || o.choix === 'lion') && vue.axiome > 0.5 && vue.D < 14) for (const n of corps.noms(a)) this.etiquettes.push({ ...n, alpha: vue.axiome, gauche: false });
   }
 
   /** Toutes les forces d'un corps, au moment où elles agissent. Un pas régulier sur le plat ne montre que la vitesse ; au repos, tout s'efface. */
@@ -585,11 +590,11 @@ export class Dessin {
     const long = (c: string) => agit!.forces.get(c)?.length() ?? 0;
     agit.repos = m.auSol && vite < 0.1 ? agit.repos + dt : 0;
     // Ce qui sort de l'ordinaire : partir, freiner, une vraie pente, l'eau, un grand vent, un tronc, le vide.
-    const special = !m.auSol || long('f') > 1.9 || long('arbre') > 0.3 || long('vent') > 0.4 || m.trempe > 0.1 || m.etat === 'glisse';
+    const special = !m.auSol || long('f') > 1.9 || long('arbre') > 0.3 || long('vent') > 0.4 || long('prise') > 0.2 || m.trempe > 0.1 || m.etat === 'glisse';
     agit.calme = special ? 0 : agit.calme + dt;
-    if (agit.repos > 2.5) return;
+    if (agit.repos > 2.5 && long('prise') < 0.2) return;
     const n1 = (x: number) => x.toFixed(1).replace('.', ',');
-    const NOMS: Record<NomForce, string> = { P: `P = m g, g = ${n1(long('P'))} m/s²`, N: 'N', f: 'f', vent: 'vent', archimede: 'Archimède', eau: 'eau', arbre: 'N tronc', bras: 'f' };
+    const NOMS: Record<NomForce, string> = { P: `P = m g, g = ${n1(long('P'))} m/s²`, N: 'N', f: 'f', vent: 'vent', archimede: 'Archimède', eau: 'eau', arbre: 'N tronc', bras: 'f', prise: 'prise' };
     const liste: ForceAffichee[] = [];
     if (agit.calme < 0.8) for (const [cle, a] of agit.forces) if (a.length() > (cle === 'P' || cle === 'N' ? 0.05 : 0.25)) liste.push({ cle, nom: NOMS[cle as NomForce], a: a.clone(), echelle: 0.06 * k });
     // Une flèche de vitesse garde une longueur lisible, même à 80 km/h.
@@ -597,6 +602,9 @@ export class Dessin {
     this.fleches.corps(qui, new THREE.Vector3(0, centre, 0).add(pied), rayon, liste, { etiqueter, sol: m.auSol ? pied.y : undefined });
   }
 }
+
+/** Un jeune mâle n'a pas encore sa crinière. */
+const formeDe = (a: Animal): Forme => (!(a instanceof Lion) ? 'gazelle' : a.vie.sexe === 'm' && a.vie.age > 2.5 ? 'lion' : 'lionne');
 
 /** Depuis quand un corps est au repos, et depuis quand ses forces ont changé (s) : elles se montrent quand elles agissent, puis s'effacent. */
 class Agit { repos = 0; calme = 0; readonly forces = new Map<string, THREE.Vector3>(); }

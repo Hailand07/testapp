@@ -9,7 +9,7 @@ const TEMPS = [0, 0.7, 1.4, 2.1, 2.9, 4.3];
 const CYCLES = [0, 0.13, 0.27, 0.41, 0.55, 0.69, 0.83, 0.97];
 const ETRES: Record<string, Pliage[]> = {
   humain: [...TEMPS.flatMap((t) => [repos(t), accroupi(t), assis(t), garde(t), salut(t), baisser(t)]), ...CYCLES.flatMap((c) => [marche(c, 0), marche(c, 1)])].map((s) => humain(s, GENS)),
-  lion: [...TEMPS.flatMap((t) => [repos4('lion', t), rugir(t)]), ...CYCLES.flatMap((c) => [allure4('lion', c, 0, 1), allure4('lion', c, 1, 1)])].map(lion),
+  lion: [...TEMPS.flatMap((t) => [repos4('lion', t), rugir(t)]), ...CYCLES.flatMap((c) => [allure4('lion', c, 0, 1), allure4('lion', c, 1, 1)])].map((q) => lion(q)),
   gazelle: [...TEMPS.map((t) => repos4('gazelle', t)), ...CYCLES.flatMap((c) => [allure4('gazelle', c, 0, 1), allure4('gazelle', c, 1, 1)])].map((q, i) => gazelle(q, i % 3 / 2)),
   criquet: [...TEMPS.flatMap((t) => [criquetRepos(t), criquetSaut(t)]), ...CYCLES.map((c) => criquetMarche(c, 1))].map((q) => criquet(q, 1)),
   abeille: [...TEMPS.flatMap((t) => [abeilleVol(t), abeillePosee(t, t, 0)]), ...CYCLES.map((c) => abeillePosee(c, 1, 1))].map((q) => abeille(q, 1)),

@@ -15,10 +15,10 @@ export interface LoisSens { /** Plus petit angle vu (degrés). */ acuite: number
 export const loisSens = (u: Univers): LoisSens => { const v = (c: string) => u.registre.valeur(c); return { acuite: v('acuite'), ouie: v('ouie'), odorat: v('odorat'), peur: v('peur') }; };
 
 /** Ce qui sépare le corps de l'animal de ses sens. */
-export interface Air { /** Lumière du moment (0 à 1). */ lumiere: number; /** Part du sol sous les arbres. */ arbres: number; /** Vers l'est, vers le nord (m/s). */ vent: [number, number] }
+export interface Air { /** Lumière du moment (0 à 1). */ lumiere: number; /** Part du sol sous les arbres, sous l'herbe. */ arbres: number; herbe?: number; /** Vers l'est, vers le nord (m/s). */ vent: [number, number] }
 /** Un corps autour de lui : où il est (m, est et nord), sa vitesse, sa hauteur. */
-export interface Autre { e: number; n: number; v: [number, number]; taille: number; /** Une hauteur du sol le cache. */ cache?: boolean }
-export interface Percu { par: Sens[]; loin: number; /** Vers où, comme `Marche.cap`. */ cap: number; /** Vitesse à laquelle il se rapproche (m/s). */ approche: number; vite: number }
+export interface Autre { e: number; n: number; v: [number, number]; taille: number; /** Une hauteur du sol le cache. */ cache?: boolean; /** Couché dans l'herbe, il s'y cache. */ tapi?: boolean; /** Un chasseur : la vitesse dont elle le sait capable (m/s). */ elan?: number }
+export interface Percu { par: Sens[]; loin: number; /** Vers où, comme `Marche.cap`. */ cap: number; /** Vitesse à laquelle il se rapproche (m/s). */ approche: number; vite: number; elan?: number }
 
 const RAD = Math.PI / 180;
 /** Ses yeux sont sur les côtés : seul un coin derrière elle lui échappe. */
@@ -48,14 +48,20 @@ export function percevoir(x: Autre, cap: number, basse: boolean, air: Air, l: Lo
   const vers = capVers(x.e, x.n);
   const vite = Math.hypot(...x.v);
   const par: Sens[] = [];
-  if (!x.cache && Math.abs(ecart(vers, cap)) < Math.PI - DOS && loin < porteeVue(x.taille, vite > 0.3, air, l) * (basse ? 0.3 : 1)) par.push('vue');
-  if (vite > 0.1 && loin < porteeOuie(vite, air, l)) par.push('ouie');
+  // À ras de terre, chaque touffe entre eux cache un peu plus ; dans une herbe serrée, à douze mètres on ne le distingue plus.
+  const vue = 1 / (1 / porteeVue(x.taille, vite > 0.3, air, l) + (x.tapi ? (air.herbe ?? 0) / 18 : 0));
+  if (!x.cache && Math.abs(ecart(vers, cap)) < Math.PI - DOS && loin < vue * (basse ? 0.3 : 1)) par.push('vue');
+  if (vite > 0.1 && loin < porteeOuie(x.tapi ? vite * 0.3 : vite, air, l)) par.push('ouie');
   if (sousLeVent(x.e, x.n, air.vent) && loin < porteeOdeur(1, Math.hypot(...air.vent), l)) par.push('odorat');
-  return par.length ? { par, loin, cap: vers, vite, approche: -(x.e * x.v[0] + x.n * x.v[1]) / Math.max(0.3, loin) } : null;
+  return par.length ? { par, loin, cap: vers, vite, approche: -(x.e * x.v[0] + x.n * x.v[1]) / Math.max(0.3, loin), elan: x.elan } : null;
 }
 
 /** Le danger : 1 quand l'autre serait sur elle dans le temps qu'elle veut garder. Ce qui ne s'approche pas n'en est pas un. */
-export const danger = (p: Percu, l: LoisSens): number => (p.approche > 0.2 ? (l.peur * p.approche) / Math.max(0.3, p.loin) : 0);
+export const danger = (p: Percu, l: LoisSens): number => {
+  // D'un chasseur, elle craint l'élan qu'il peut prendre : en moyenne, la moitié de sa pleine course.
+  const vite = Math.max(p.approche, (p.elan ?? 0) / 2);
+  return vite > 0.2 ? (l.peur * vite) / Math.max(0.3, p.loin) : 0;
+};
 
 /** Le sol arrête-t-il le regard, d'un œil à `oeil` mètres du sol vers le haut d'un corps de `taille` mètres, à (e, n) d'ici ? */
 export function sousLHorizon(u: Univers, l: Lieu, oeil: number, e: number, n: number, taille: number): boolean {
@@ -71,6 +77,7 @@ export function sousLHorizon(u: Univers, l: Lieu, oeil: number, e: number, n: nu
 export const airIci = (u: Univers, l: Lieu): Air => ({
   lumiere: Math.min(1, Math.max(0.08, (Math.sin(u.hauteurSoleil(l)) + 0.1) / 0.25)),
   arbres: u.vert(l)?.arbres ?? 0,
+  herbe: (u.vert(l)?.herbe ?? 0) * u.paturage.base(l),
   vent: u.vent(l),
 });
 

@@ -1,4 +1,5 @@
 import { Animal, auRepos, eauParJour, GAZELLE, herbeParJour, loisVie, parMetre, prise, tableDe, type Table } from './animal';
+import { guerir, saigner } from './blessures';
 import { croissance, heriter, lenteur, loisLignee, MURE, NEUTRE, risque, SEVRAGE, type Genes } from './lignee';
 import { avance } from './marche';
 import { lireCarte } from './pluie';
@@ -29,7 +30,7 @@ const REPAS = 1.7;
 /** Journées calculées au plus en une image (ms) : au-delà, le troupeau vit moins vite que la Terre. */
 const PLAFOND = 5;
 
-export interface Suivi { table: Table & { visee: Touffe | null }; lue: number; ou: Lieu }
+interface Suivi { table: Table & { visee: Touffe | null }; lue: number; ou: Lieu }
 export interface Evenement { quoi: 'naissance' | 'mort'; bete: Animal }
 
 export class Troupeau {
@@ -37,9 +38,13 @@ export class Troupeau {
   /** Naissances et morts depuis la dernière lecture. */
   readonly evenements: Evenement[] = [];
   naissances = 0;
-  readonly morts = { faim: 0, soif: 0, age: 0 };
+  readonly morts = { faim: 0, soif: 0, age: 0, lion: 0 };
+  /** Ceux qui les chassent, s'il y en a : ils vivent les mêmes journées. */
+  clan: { journees(u: Univers, h: number, pres: ReadonlySet<Animal>, deja: number): void } | null = null;
   /** Le troupeau ne vit qu'une fois vu : avant, personne ne l'a rencontré. */
   eveille = false;
+  /** Infini dans les tests : leur histoire ne doit pas dépendre de la machine. */
+  plafond = PLAFOND;
   private horloge: number | null = null;
   private suivant = 1;
   private graine: number;
@@ -74,7 +79,7 @@ export class Troupeau {
       this.betes.push(a);
     }
     [this.naissances, this.horloge, this.reste] = [0, null, 0];
-    Object.assign(this.morts, { faim: 0, soif: 0, age: 0 });
+    Object.assign(this.morts, { faim: 0, soif: 0, age: 0, lion: 0 });
   }
   private place(l: Lieu): Lieu {
     const [d, c] = [5 + 14 * Math.sqrt(this.al()), 6.28 * this.al()];
@@ -147,7 +152,7 @@ export class Troupeau {
     const plein = v ? debout(v.pousse) * AIRE * PART * v.herbe : 0;
     const vite = v && v.pousse > 0 ? ((u.registre.valeur('repousse') / 100) * v.pousse) / debout(v.pousse) / AN : 0;
     const lois = loisLignee(u);
-    const fin = performance.now() + PLAFOND;
+    const fin = performance.now() + this.plafond;
     const vecu = corps / JOUR;
     while (this.reste > 0) {
       const h = Math.min(PAS, this.reste);
@@ -160,10 +165,11 @@ export class Troupeau {
       this.rangsA -= h;
       for (const a of this.betes) if (!a.mort) mange += this.journee(u.g, a, pres.has(a) && deja > 0.999 ? 0 : h * (pres.has(a) ? 1 - deja : 1), h, l, T, p && plein > 0 ? Math.max(0, p.reste - RAS) / (1 - RAS) : 0, (v?.eau ?? 0) * 2.5, lois);
       if (p && plein > 0) p.reste = Math.max(RAS, p.reste - mange / plein);
+      this.clan?.journees(u, h, pres, deja);
       if (performance.now() > fin) { this.reste = 0; break; }
     }
     // Les morts retournent à la terre en quelques jours.
-    this.betes = this.betes.filter((a) => !a.mort || (a.mortDepuis += dt) < 3 || pres.has(a) && a.mortDepuis < 30);
+    this.betes = this.betes.filter((a) => !a.mort || (a.mortDepuis += dt) < 3 && a.viande > 0.2 || pres.has(a) && a.mortDepuis < 30);
     if (p && Math.abs(p.reste - this.vu) > 0.02) [this.vu, u.paturage.version] = [p.reste, u.paturage.version + 1];
     // Elles se retrouvent : loin du regard, personne ne reste seul.
     const c = p?.lieu;
@@ -188,7 +194,12 @@ export class Troupeau {
     const mere = vie.age * AN < SEVRAGE * lenteur(vie.genes) ? this.betes.find((b) => b.vie.id === vie.mere && !b.mort) ?? null : null;
     let mange = 0;
     // Une heure passée sans être vue : sa peur est retombée.
-    if (h > 0.04) a.frayeur = 0;
+    if (h > 0.04) [a.frayeur, a.tenue, a.marche.tire] = [0, null, null];
+    if (h > 0 && (a.plaies.length || a.sang < 1)) {
+      saigner(a, M, h * JOUR, l.plaies!);
+      if (a.sang < 1 - l.plaies!.fatal) { a.mourir('sang'); this.noter(a); return 0; }
+      guerir(a, h);
+    }
     if (h > 0) {
       if (mere && mere.energie > 0.12 * mere.espece.reserve) a.energie = Math.min(e.reserve, a.energie + 0.4 * depense * h);
       else {
@@ -216,12 +227,12 @@ export class Troupeau {
     return mange;
   }
   private mourir(a: Animal, de: 'faim' | 'soif' | 'age', mange: number): number {
-    a.mort = de;
+    a.mourir(de);
     this.noter(a);
     return mange;
   }
   /** Une bête est morte, ici ou dans son corps. */
-  private noter(a: Animal): void { a.note = true; this.morts[a.mort!]++; this.evenements.push({ quoi: 'mort', bete: a }); }
+  noter(a: Animal): void { a.note = true; this.morts[a.mort === 'etouffee' || a.mort === 'sang' ? 'lion' : a.mort!]++; this.evenements.push({ quoi: 'mort', bete: a }); }
 
   private porter(a: Animal, jours: number, lois: ReturnType<typeof loisLignee>): void {
     const { vie } = a;
@@ -280,7 +291,7 @@ export class Troupeau {
   }
 
   /** Relit ce que la bête perçoit, quatre fois par seconde. */
-  lire(u: Univers, a: Animal, temps: number, autre: Autre | null, pres: Iterable<Animal>): Suivi {
+  lire(u: Univers, a: Animal, temps: number, autre: Autre | null | readonly Autre[], pres: Iterable<Animal>): Suivi {
     let s = this.suivis.get(a);
     const saute = !!s && this.loin(a, s.ou) > 20;
     if (saute) a.frayeur = 0;

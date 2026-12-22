@@ -565,6 +565,8 @@ export class Univers {
       coutGazelle: `${fr(parMetre(GAZELLE.corps.masse, this.g, vie))} kJ`,
       voitIci: this.pluies ? `${fr(rond(porteeVue(1.7, true, airIci(this, l), loisSens(this))))} m` : '…',
       gazellesIci: !this.pluies ? '…' : `${fr(rond(vert ? nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) : 0))} par km²`,
+      // Dix tonnes de proies portent environ 90 kg de chasseurs (Carbone et Gittleman, 2002) ; plus si la chair rend plus, moins si vivre coûte plus.
+      lionsIci: !this.pluies ? '…' : `${fr(rond(vert ? (100 * nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) * GAZELLE.corps.masse * 0.009 * (vie.viande! / 6) * (3.4 / vie.feu)) / 140 : 0))} pour 100 km²`,
       forets: this.pluies ? `${fr(this.boisees * 100)} %` : '…',
       glace: `${fr(this.climat.glace * 100)} %`,
       eau: ici < 273.15 ? 'gelée' : ici > 373.15 ? 'partie en vapeur' : 'liquide',

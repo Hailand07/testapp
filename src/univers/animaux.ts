@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { interieur, ORGANES, type Interieur, type NomOrgane } from '../style/organes';
-import { doux, melanger, Pliage, souffle, type P3 } from '../style/pliage';
-import { allure4, gazelle, repos4, type Pose4 } from '../style/quadrupede';
+import { melanger, Pliage, type P3 } from '../style/pliage';
+import { allure4, baisser, gazelle, lion, repos4, type Pose4 } from '../style/quadrupede';
 import { TraitsVivants } from '../visualisation/vues';
 import type { Animal } from './animal';
+import type { Endroit } from './blessures';
 import { FACETTE } from './verdure';
 
 /**
@@ -60,6 +61,11 @@ const OMBRE = /* glsl */ `
     gl_FragColor = vec4(0.0, 0.0, 0.0, force);
   }`;
 
+/** Un pli ouvert : brun sombre, sans éclat. */
+const SANG = new THREE.Color('#4a120d').toArray();
+/** Où se trouvent les plaies, dans les mesures d'une gazelle au repos (voir `Pliage.place`). */
+const PLAIES: Record<Endroit, P3> = { croupe: [-0.27, 0.6, 0.09], flanc: [0.02, 0.56, 0.1], gorge: [0.3, 0.62, 0.05] };
+
 /** Une peau pliée qui bouge : toujours les mêmes facettes, des points qui se déplacent. */
 class Peau {
   readonly geo = new THREE.BufferGeometry();
@@ -79,6 +85,16 @@ class Peau {
     this.geo.setAttribute('peint', new THREE.BufferAttribute(peint, 3));
     this.maj(p);
   }
+  private propre: Float32Array | null = null;
+  /** Assombrir quelques facettes, chacune de 0 à 1 ; les autres reprennent leur couleur. */
+  tacher(taches: readonly { facette: number; fort: number }[]): void {
+    const a = this.geo.attributes.peint as THREE.BufferAttribute;
+    const t = a.array as Float32Array;
+    this.propre ??= t.slice();
+    t.set(this.propre);
+    for (const { facette: f, fort } of taches) for (let i = f * 9; i < f * 9 + 9; i++) t[i] += (SANG[i % 3] - t[i]) * fort;
+    a.needsUpdate = true;
+  }
   maj(p: Pliage): void {
     const a = this.geo.attributes.position as THREE.BufferAttribute;
     const t = a.array as Float32Array;
@@ -87,8 +103,9 @@ class Peau {
   }
 }
 
-/** Le pliage de la planche a 81 cm à l'épaule ; une gazelle de Thomson, 66. */
-const TAILLE = 0.82;
+/** Le pliage de la gazelle a 81 cm à l'épaule ; une gazelle de Thomson, 66. Celui du lion, 1,1 m : un peu moins pour une lionne, un peu plus pour un mâle. */
+export type Forme = 'gazelle' | 'lionne' | 'lion';
+const TAILLES: Record<Forme, number> = { gazelle: 0.82, lionne: 0.95, lion: 1.08 };
 export interface Cadre {
   /** Ses pieds dans l'image, unités de l'image par mètre, fondu de 0 à 1. */
   pied: THREE.Vector3; k: number; f: number; axiome: number;
@@ -99,7 +116,7 @@ export interface Cadre {
   /** Le temps passe-t-il ? */ vif: boolean;
 }
 
-export class GazelleDessinee {
+export class BeteDessinee {
   readonly objet = new THREE.Group();
   private readonly peau: Peau;
   private readonly coeur: Peau;
@@ -120,9 +137,14 @@ export class GazelleDessinee {
   private readonly matrice = new THREE.Matrix4();
   private dedans: Interieur;
 
-  constructor() {
-    this.pose = repos4('gazelle', 0);
-    const p = gazelle(this.pose, this.cou);
+  /** Un seul plan pour les quadrupèdes : seuls changent la peau et les mesures. */
+  private readonly espece: 'gazelle' | 'lion';
+  private get peauPliee(): Pliage { return this.forme === 'gazelle' ? gazelle(this.pose, this.cou) : lion(this.pose, this.forme === 'lion'); }
+
+  constructor(readonly forme: Forme = 'gazelle') {
+    this.espece = forme === 'gazelle' ? 'gazelle' : 'lion';
+    this.pose = repos4(this.espece, 0);
+    const p = this.peauPliee;
     this.dedans = interieur(p, { battement: 0, souffle: 0, panse: 0.5, vit: 1 });
     [this.peau, this.coeur, this.autres] = [new Peau(p), new Peau(this.dedans.coeur), new Peau(this.dedans.autres)];
     const matiere = (fragmentShader: string, plus: THREE.ShaderMaterialParameters = {}, vitre = 0.08, fin = 1) => {
@@ -161,7 +183,9 @@ export class GazelleDessinee {
   /** `plier` : refaire ses plis, ou seulement la remettre à sa place. */
   maj(dt: number, a: Animal, cadre: Cadre, plier = true): void {
     // Tout ce qui suit se compte dans les mesures du pliage.
-    const taille = TAILLE * a.echelle;
+    const taille = TAILLES[this.forme] * a.echelle;
+    const fauve = this.espece === 'lion';
+    const l = a as unknown as { tapi?: boolean; couche?: boolean; tient?: unknown };
     const c = { ...cadre, k: cadre.k * taille, bas: cadre.bas / taille };
     this.objet.visible = c.f > 0.01;
     if (!this.objet.visible) return;
@@ -182,24 +206,30 @@ export class GazelleDessinee {
     const sol = (x: number, z: number) => monte * x + cote * z;
     // --- L'allure : la foulée s'allonge avec la vitesse, au rythme que permettent ses pattes ---
     const court = m.etat === 'course' || m.etat === 'glisse';
-    const foulee = court ? Math.max(1.7, vite / 3.2) : 0.72;
+    const foulee = fauve ? (court ? Math.max(2.4, vite / 2.9) : 1.12) : court ? Math.max(1.7, vite / 3.2) : 0.72;
     let voulue: Pose4;
     let cou = 0.9;
-    if (a.mort) [voulue, cou] = [repos4('gazelle', 0), 0.35];
+    if (a.mort) [voulue, cou] = [repos4(this.espece, 0), 0.35];
     else if (!m.auSol && m.etat !== 'nage') {
       // En l'air : les pattes se rassemblent, le corps suit sa trajectoire.
-      voulue = { ...allure4('gazelle', 0.42, 1, this.t), tangage: Math.max(-0.35, Math.min(0.35, m.v[2] * 0.06)) };
+      voulue = { ...allure4(this.espece, 0.42, 1, this.t), tangage: Math.max(-0.35, Math.min(0.35, m.v[2] * 0.06)) };
       cou = 0.95;
     } else if (m.etat === 'marche' || court || m.etat === 'nage') {
       this.phase += (Math.max(vite, m.etat === 'nage' ? 0.9 : 0) * pas) / foulee;
-      voulue = allure4('gazelle', this.phase, court ? 1 : 0, this.t, sol, foulee);
+      voulue = allure4(this.espece, this.phase, court ? 1 : 0, this.t, sol, foulee);
       cou = court ? 0.72 : a.occupation === 'broute' ? 0.12 : 0.9 + 0.04 * Math.sin(this.phase * 12.6);
     } else {
-      voulue = repos4('gazelle', this.t, sol);
+      voulue = repos4(this.espece, this.t, sol);
       // Elle broute, puis lève la tête un moment.
-      if (a.occupation === 'broute') cou = 0.04 + 0.9 * doux(souffle(this.t * 0.25, 2) * 3 - 0.7);
-      else if (a.occupation === 'boit') cou = 0.02;
+      if (a.occupation === 'broute') cou = a.basse ? 0.04 : 0.94;
+      else if (a.occupation === 'boit' || a.occupation === 'mange') cou = 0.02 + (a.occupation === 'mange' ? 0.1 * Math.max(0, Math.sin(this.t * 2.6)) : 0);
       else cou = 0.94 + 0.04 * Math.sin(this.t * 0.5);
+    }
+    if (l.tient) cou = 0.12 + 0.06 * Math.sin(this.t * 7);
+    if (a.tenue) { cou = 0.45 + 0.25 * Math.sin(this.t * 6); voulue.tete = [0, 0, 0.5 * Math.sin(this.t * 4.3), 0]; }
+    if (fauve && !a.mort) {
+      if (l.couche) voulue = baisser(voulue, 1);
+      else if (l.tapi) { voulue = baisser(voulue, 0.5); cou = Math.min(cou, 0.7); }
     }
     // La tête se tourne vers ce qu'elle perçoit ; les oreilles aussi, si le bruit vient de derrière.
     const vers = a.regard();
@@ -214,6 +244,11 @@ export class GazelleDessinee {
     }
     this.pose = melanger(this.pose, voulue, 1 - Math.exp(-dt * (m.etat === 'marche' || court ? 22 : 9)));
     this.cou += (cou - this.cou) * (1 - Math.exp(-dt * 4));
+    if (fauve) {
+      // Son cou est court : pour baisser la tête, c'est l'épaule qui descend.
+      const b = 0.94 - this.cou;
+      this.pose = { ...this.pose, tete: [this.pose.tete[0] * 0.5 + 0.1 * b, -0.36 * b, this.pose.tete[2] * 0.6, -0.55 * b], tangage: this.pose.tangage };
+    }
     this.couchee += ((a.mort ? 1 : 0) - this.couchee) * (a.mort ? 1 - Math.exp(-dt * 2.2) : 1);
 
     // --- Sa place dans l'image ; morte, elle est couchée sur le flanc ---
@@ -228,8 +263,9 @@ export class GazelleDessinee {
     for (const x of this.mailles) { x.matrix.copy(this.matrice); x.matrixWorldNeedsUpdate = true; }
 
     // --- Ses plis ---
-    const p = gazelle(this.pose, this.cou);
+    const p = this.peauPliee;
     this.peau.maj(p);
+    this.blesser(a, p);
     const voit = c.axiome > 0.02;
     for (const x of this.interieurs) x.visible = voit;
     if (voit) {
@@ -251,7 +287,9 @@ export class GazelleDessinee {
       this.percues.push({ cle: `sens:${texte}`, texte, point: de.clone().lerp(a2, Math.min(0.5, (1.2 * cadre.k) / Math.max(1e-9, d))).add(new THREE.Vector3(0, 0.22 * cadre.k, 0)) });
     };
     if (voit && !a.mort) {
-      if (a.percu && vers !== null) file(a.percu.cap, a.percu.loin, 1.2, a.percu.par.map((x) => ({ vue: 'elle le voit', ouie: 'l’entend', odorat: 'le sent' })[x]).join(', '));
+      if (a.percu && vers !== null) file(a.percu.cap, a.percu.loin, 1.2, a.percu.par.map((x) => ({ vue: fauve ? 'le voit' : 'elle le voit', ouie: 'l’entend', odorat: 'le sent' })[x]).join(', '));
+      const proie = (a as unknown as { proie?: { loin: number; e: number; n: number } | null }).proie;
+      if (fauve && proie && a.besoin === 'chasse') file(Math.atan2(proie.e, -proie.n), proie.loin, 0.6, 'sa proie');
       if (a.eau && a.besoin === 'soif' && a.occupation !== 'boit') file(a.eau.cap, a.eau.loin, 0.1, { vue: 'elle voit l’eau', odorat: 'elle sent l’eau', souvenir: 'elle se souvient', pente: 'elle descend' }[a.eau.par]);
     }
     this.sens.envoyer();
@@ -274,11 +312,33 @@ export class GazelleDessinee {
     x.force.value = 0.34 * c.f * (1 - c.axiome) * Math.min(1, (L.y - 0.08) * 6);
   }
 
+  private signe = '';
+  /** Ses plaies : une facette chacune, d'autant plus sombre que la plaie est profonde. */
+  private blesser(a: Animal, p: Pliage): void {
+    const l = a.plaies.slice(-4);
+    const signe = l.map((x) => x.ou + Math.round(x.profond * 400)).join();
+    if (signe === this.signe) return;
+    this.signe = signe;
+    const prises = new Set<number>();
+    this.peau.tacher(l.map((x, i) => {
+      const [X, Y, Z] = PLAIES[x.ou];
+      const o = p.place!.tronc([X, Y, i % 2 ? -Z : Z]);
+      let [mieux, facette] = [Infinity, 0];
+      p.facettes.forEach((f, k) => {
+        const [A, B, C] = [p.points[f.a], p.points[f.b], p.points[f.c]];
+        const d = Math.hypot(...[0, 1, 2].map((j) => (A[j] + B[j] + C[j]) / 3 - o[j]));
+        if (d < mieux && !prises.has(k)) [mieux, facette] = [d, k];
+      });
+      prises.add(facette);
+      return { facette, fort: Math.min(0.9, 0.35 + x.profond / 0.04) };
+    }));
+  }
+
   /** Le nom de chaque organe, là où il est. */
   noms(a: Animal): { cle: string; texte: string; point: THREE.Vector3 }[] {
     return (Object.keys(ORGANES) as NomOrgane[]).map((n) => ({
       cle: `organe:${n}`, point: this.place(this.dedans.centres[n]),
-      texte: n === 'coeur' ? `${ORGANES[n]}, ${Math.round(a.coeur)} par minute` : ORGANES[n],
+      texte: n === 'panse' && this.espece === 'lion' ? 'estomac' : n === 'coeur' ? `${ORGANES[n]}, ${Math.round(a.coeur)} par minute` : ORGANES[n],
     }));
   }
 }

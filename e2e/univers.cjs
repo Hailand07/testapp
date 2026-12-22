@@ -587,6 +587,56 @@ async function troupeau(nav) {
   verifier('l’œil des lois dit son âge, sa lignée et son troupeau', await attendre(page, () => /génération|premières/.test(document.getElementById('lois').textContent) && /Elles sont \d+/.test(document.getElementById('lois').textContent)));
 }
 
+/** Le lion : l'appeler, le voir chasser, tenir, manger ; une plaie se voit ; et revenir à la gazelle. */
+async function lion(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle, troupeau } = window.__univers;
+    const l = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    vue.foyer = 'terre'; vue.D = 14; vue.lieu = l;
+    gazelle.naitre(l); troupeau.rejoindre(l, gazelle);
+    marcheur.poser({ latitude: l.latitude, longitude: l.longitude - 9e-5 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(l) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
+  await page.keyboard.press('p');
+  verifier('avant qu’on l’appelle, aucun lion', await A(() => window.__univers.clan.betes.length === 0));
+  await page.keyboard.press('l');
+  verifier('L : un clan arrive, on suit une lionne, dessinée', await attendre(page, () => { const { clan, gazelle: g, dessin, etat } = window.__univers; return clan.vivants.length === 4 && clan.betes.includes(g) && etat().incarne === 'gazelle' && dessin.gazelle.forme === 'lionne' && dessin.gazelle.objet.visible; }));
+  verifier('laissée seule, elle part en chasse', await attendre(page, () => window.__univers.gazelle.besoin === 'chasse'));
+  await page.waitForFunction(() => !window.__univers.vue.route, null, { timeout: 20000 });
+  // Une prise, telle que ses pattes la font.
+  await A(() => {
+    const { gazelle: g, troupeau: t, vue } = window.__univers;
+    const b = t.vivantes.find((a) => a.vie.age > 2);
+    const l = g.marche.lieu;
+    b.marche.poser({ latitude: l.latitude, longitude: l.longitude + 1.3e-7 });
+    [g.tient, b.tenue, window.proie] = [b, g, b];
+    b.blesser('croupe', 100, 0.04, { chair: 2500, fatal: 0.4, caille: 60 });
+    vue.D = 5; vue.lieu = l;
+  });
+  verifier('elle la tient : la même force, en sens contraire, sur les deux corps', await attendre(page, () => { const { gazelle: g } = window.__univers; const [a, b] = [g.marche.parts.prise, window.proie.marche.parts.prise]; return a && b && Math.hypot(...b) > 0.3 && a[0] * b[0] + a[1] * b[1] < 0; }));
+  verifier('la flèche de la prise se voit', await attendre(page, () => document.body.textContent.includes('prise')));
+  verifier('sa plaie se voit : une facette s’assombrit', await A(() => [...window.__univers.dessin.corpsDe].some(([a, x]) => a === window.proie && x.corps.signe !== '')));
+  await page.screenshot({ path: path.join(dossier, 'univers-lion.png') });
+  await page.keyboard.press('Enter');
+  verifier('l’œil des lois dit ce qu’elle fait, en mots justes', await attendre(page, () => { const t = document.getElementById('lois').textContent; return /Lionne, sa proie à la gorge/.test(t) && /de son oxygène/.test(t) && !/NaN|undefined/.test(t); }));
+  await page.keyboard.press('Escape');
+  const avant = await A(() => { window.proie.mourir('etouffee'); return window.__univers.gazelle.panse; });
+  verifier('la proie morte, elle mange', await attendre(page, (p) => window.__univers.gazelle.occupation === 'mange' && window.__univers.gazelle.panse > p + 0.05, avant));
+  // Des mois, puis elle vit toujours par ses prises.
+  const x = await A(() => { const { u, troupeau: t, clan: c } = window.__univers; for (let k = 0; k < 400; k++) { u.age += 1 / 365.25; t.avancer(u); } const m = c.morts; return { v: c.vivants.length + c.errants.length, du: 4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis }; });
+  verifier('un an passe : le compte des lions est juste', x.v === x.du, JSON.stringify(x));
+  await page.keyboard.press('g');
+  verifier('G : on redevient une gazelle', await attendre(page, () => { const { troupeau: t, gazelle: g, dessin } = window.__univers; return t.betes.includes(g) && dessin.gazelle.forme === 'gazelle'; }));
+  await page.waitForFunction(() => !window.__univers.vue.route, null, { timeout: 20000 });
+  await A(() => { window.__univers.vue.D = 300; });
+  await page.mouse.click(120, 330, { button: 'right' });
+  await attendre(page, () => !!document.querySelector('[data-qui=lion]'));
+  await A(() => document.querySelector('[data-qui=lion]').click());
+  verifier('par le sol, on fait venir les lions ici', await attendre(page, () => { const { clan, gazelle: g } = window.__univers; return clan.betes.includes(g) && !g.mort; }));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -596,7 +646,7 @@ async function troupeau(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

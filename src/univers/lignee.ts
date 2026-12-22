@@ -23,9 +23,9 @@ export const MURE = 0.85;
 export const SEVRAGE = 90;
 /** Risque de mourir de vieillesse à la naissance (par an) : avec un doublement en deux ans, la moitié vit autour de neuf ans. */
 const RISQUE = 0.01;
-/** Part de sa masse adulte à la naissance, et temps (années) pour rattraper l'essentiel du reste. */
-const NE = 0.13;
-const POUSSE = 0.35;
+/** Le rythme d'une espèce : part de sa masse adulte à la naissance, temps (années) pour rattraper l'essentiel du reste, âge où son corps est fini. */
+export interface Rythme { ne: number; pousse: number; adulte: number }
+export const RYTHME: Rythme = { ne: 0.13, pousse: 0.35, adulte: 2.5 };
 
 /** Un nombre au hasard autour de zéro, d'écart moyen un. */
 export const autour = (al: () => number): number => Math.sqrt(-2 * Math.log(1 - al())) * Math.cos(2 * Math.PI * al());
@@ -37,7 +37,7 @@ export function heriter(a: Genes, b: Genes, ecart: number, al: () => number): Ge
 /** Un corps lourd fait tout plus lentement : grandir, porter, vieillir durent comme masse^¼, de la souris à la baleine. */
 export const lenteur = (g: Genes): number => g.masse ** 0.25;
 /** Part de sa taille adulte, en masse, à `age` ans. */
-export const croissance = (age: number): number => 1 - (1 - NE) * Math.exp(-Math.max(0, age) / POUSSE);
+export const croissance = (age: number, r: Rythme = RYTHME): number => 1 - (1 - r.ne) * Math.exp(-Math.max(0, age) / r.pousse);
 /** Risque de mourir de vieillesse pendant `ans` années, à partir de `age`. */
 export function risque(age: number, ans: number, double: number): number {
   const b = Math.LN2 / Math.max(1e-3, double);
@@ -46,7 +46,8 @@ export function risque(age: number, ans: number, double: number): number {
 
 /** Le corps qui va avec ces gènes et cet âge. Deux corps semblables : longueur ∝ masse^⅓, surface ∝ masse^⅔, bouche et feu ∝ masse^¾. */
 export function corpsDe(base: Espece, g: Genes, age: number): Espece {
-  const m = g.masse * croissance(age / lenteur(g));
+  const pousse = croissance(age / lenteur(g), base.rythme);
+  const m = g.masse * pousse;
   const s = Math.cbrt(m);
   const c = base.corps;
   const p = g.pattes;
@@ -54,7 +55,7 @@ export function corpsDe(base: Espece, g: Genes, age: number): Espece {
     ...base,
     corps: { ...c, masse: c.masse * m, jambe: c.jambe * s * p, taille: c.taille * s * Math.sqrt(p), profond: c.profond * s, largeur: c.largeur * s, surface: c.surface * s * s,
       // La foulée suit la patte ; un petit court déjà bien, pas encore comme sa mère.
-      course: c.course * Math.sqrt(p) * Math.min(1, 0.45 + 0.6 * croissance(age / lenteur(g))) },
+      course: c.course * Math.sqrt(p) * Math.min(1, 0.45 + 0.6 * pousse) },
     panse: base.panse * m, bouchee: base.bouchee * m ** 0.75, reserve: base.reserve * m, soif: base.soif * m, gorgee: base.gorgee * m ** 0.75,
   };
 }

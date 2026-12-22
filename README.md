@@ -38,8 +38,9 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - 🔨 Phase 3, étape 1 — Le corps de la gazelle (à valider) : mêmes lois de marche que le Marcheur, d'autres chiffres. Son cœur, ses poumons, sa panse et sa graisse suivent des lois d'échelle modifiables ; elle court à 80 km/h, s'essouffle, broute, boit, et meurt de faim ou de soif. On peut la devenir. En Axiome, on voit ses organes et son cœur rouge battre au vrai rythme.
 - ✅ Phase 3, étape 2 — L'herbe s'use et repousse : chaque touffe est une réserve. La gazelle la raccourcit, puis va vers une meilleure ; l'herbe repousse de ses feuilles, jamais plus que ce que la lumière et la pluie donnent, et attend quand il fait trop sec ou trop froid. Clic droit sur un pré brouté : ce qu'il en reste et quand il sera refait.
 - ✅ Phase 3, étape 3 — Sa tête : elle ne sait que ce qu'elle voit, entend ou sent, et son besoin le plus pressant décide. Tu marches vers elle : elle se fige et te regarde ; tu cours : elle fuit. Assoiffée, elle cherche l'eau par la vue, l'odeur que porte le vent, le souvenir, ou en descendant. En Axiome, un trait va d'elle à ce qu'elle perçoit.
-- 🔨 Phase 3, étape 4 — Le troupeau et les générations (à valider) : une douzaine de gazelles au départ, chacune avec son corps, son âge et ses gènes. Elles restent ensemble, se transmettent la peur par la vue, font des petits qui leur ressemblent à peu près, vieillissent et meurent. Leur nombre n'est réglé nulle part : l'herbe en décide. Touche une autre gazelle pour devenir celle-là. Une colline cache, un tronc se contourne, un homme calme finit par être toléré ; loin de toi, elles vivent encore.
-- Suite (les fondements d'abord, demande du fondateur) : le lion, puis les autres espèces. La flèche et les blessures viendront avec l'humain. Voir [`VISION.md`](./VISION.md).
+- ✅ Phase 3, étape 4 (validée le 2026-12-22) — Le troupeau et les générations : une douzaine de gazelles au départ, chacune avec son corps, son âge et ses gènes. Elles restent ensemble, se transmettent la peur par la vue, font des petits qui leur ressemblent à peu près, vieillissent et meurent. Leur nombre n'est réglé nulle part : l'herbe en décide. Touche une autre gazelle pour devenir celle-là. Une colline cache, un tronc se contourne, un homme calme finit par être toléré ; loin de toi, elles vivent encore.
+- 🔨 Phase 3, étape 5 — Le lion (à valider) : touche L, un clan arrive. Une lionne laissée seule contourne le vent, rampe dans l'herbe, se fige quand la gazelle lève la tête, puis charge. Rien ne décide du résultat : elle part plus fort, la gazelle court plus vite et plus longtemps. Seule, elle a réussi 9 chasses sur 66 ; à deux, 17 sur 66. Une proie tenue à la gorge manque d'oxygène et se débat ; ses cornes blessent. Une plaie assombrit une facette, saigne, ralentit, puis se ferme. Aucun point de vie. Le nombre de lions suit leurs prises. Simplifié : un seul clan au monde, sans voisins ; il vit de 25 à 90 ans, puis s'éteint.
+- Suite (les fondements d'abord, demande du fondateur) : le criquet, l'abeille, le poisson, puis l'équilibre de tous sur plusieurs générations. La flèche viendra avec l'humain. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -50,10 +51,12 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Aller sur un astre, descendre au sol | double toucher | double-clic | |
 | Retrouver le Marcheur, là où il est | toucher « Retrouver le Marcheur » (affiché s'il est hors de vue) | idem | M |
 | Devenir la gazelle | la toucher (deux fois si elle est loin) | clic (double-clic si elle est loin) | G |
+| Suivre une lionne, la mener | la toucher | clic | L |
+| Faire venir les lions ici | appui long sur le sol, puis « Faire venir les lions ici » | clic droit, puis idem | Maj + L |
 | Mener, faire sauter la gazelle | comme le Marcheur | idem | idem |
 | La faire brouter ou boire | la laisser sur l'herbe, ou face à une rivière quand elle a soif | idem | idem |
 | Pourquoi elle va ainsi | appui long sur elle | clic droit | Entrée |
-| Faire venir la gazelle ici | appui long sur le sol, puis « Faire venir la gazelle ici » | clic droit, puis idem | Maj + G |
+| Faire venir la gazelle ici | appui long sur le sol, puis « Faire venir le troupeau ici » | clic droit, puis idem | Maj + G |
 | Faire venir le Marcheur ici | appui long sur le sol, puis « Faire venir le Marcheur ici » | clic droit, puis idem | Maj + M |
 | L'œil des lois | appui long | clic droit | Entrée |
 | Régler le temps, d'une seconde à un million d'années par seconde | tourner deux doigts | Maj + molette | , et . |

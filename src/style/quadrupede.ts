@@ -64,7 +64,8 @@ function corps(p: Pliage, q: Pose4, e: { rangs: [number, number, number, number]
     const [cx, cy] = [d.canon[0], d.canon[1]];
     const bout: P3 = [P[0], P[1] + d.canon[2], P[2]];
     const ch: P3 = [bout[0] + cx * Math.cos(an) - cy * Math.sin(an), bout[1] + cx * Math.sin(an) + cy * Math.cos(an), P[2]];
-    const pole: P3 = [d.genou, 0.12, 0];
+    // Couché, le genou et le coude se posent par terre au lieu de monter.
+    const pole: P3 = [d.genou, q.y < -0.35 ? -0.8 : 0.12, 0];
     const [ge, ch1] = plier(at, ch, d.os[0], d.os[1], pole);
     const cote = charniere(at, ge, pole, [0, 0, s]);
     const r = { cote, sens: s as 1 | -1 };
@@ -119,6 +120,14 @@ export function repos4(qui: 'lion' | 'gazelle', t: number, sol: Sol = PLAT): Pos
   p.queue = [0, 1, 2, 3, 4, 5].map((i) => 0.55 * souffle(t * 1.1 - i * 0.42, 6) * (0.3 + i * 0.2));
   p.yeux = (t * 0.23) % 1 > 0.97 ? 0.05 : 1;
   p.vent = t;
+  return p;
+}
+
+/** Couché, les pattes repliées sous lui (1), ou tapi, prêt à ramper (0,5) : le corps descend, la tête reste. */
+export function baisser(p: Pose4, k: number): Pose4 {
+  p.y -= 0.5 * k;
+  p.pieds = p.pieds.map(([x, y, z], g) => [x + (k > 0.7 ? (g % 2 ? 0.55 : 0.64) : 0.13) * k, y + 0.03 * (k > 0.7 ? 1 : 0), z * (1 + 0.5 * k)]) as Pose4['pieds'];
+  p.queueH -= 0.1 * k;
   return p;
 }
 
@@ -222,7 +231,8 @@ function queue(p: Pliage, depart: number[], o: P3, long: number, r0: number, q: 
   return pts[n];
 }
 
-export function lion(q: Pose4): Pliage {
+/** `criniere` : le mâle adulte. Sans elle, la lionne et les jeunes. */
+export function lion(q: Pose4, criniere = true): Pliage {
   const p = new Pliage();
   const [F, S, V] = [0xc99a5b, 0xbd8c4d, 0xe0c08c];
   const poil = (c: number, n: number): Teinte => ({ c, m: 'poil', n });
@@ -256,6 +266,7 @@ export function lion(q: Pose4): Pliage {
     const O = (x: number, y: number, w: number) => T([x, y, w * z]);
     p.tendre([[O(0.86, 1.325, 0.045), O(0.835, 1.27, 0.1), O(0.88, 1.275, 0.112), O(0.905, 1.325, 0.075)], [O(0.85 - b, 1.4, 0.075), O(0.828 - b, 1.365, 0.128), O(0.868 - b, 1.36, 0.136), O(0.89 - b, 1.395, 0.105)], [O(0.858 - b * 1.6, 1.422, 0.112)]], (_, k) => (k === 2 || k === 3 ? 0x7c5834 : S));
   });
+  if (criniere) {
   // La crinière : trois collerettes plissées. Celle du visage suit la tête, celle des épaules suit le corps.
   const n = 26;
   const v = (i: number, a: number): P3 => [a * Math.sin(q.vent * 2.1 + i * 0.8), a * 0.7 * Math.sin(q.vent * 1.7 + i * 1.3), a * 0.5 * Math.sin(q.vent * 1.3 + i)];
@@ -269,13 +280,20 @@ export function lion(q: Pose4): Pliage {
   ].map((r) => boucle(p, r));
   const brun = [0x9a673a, 0x7a4c2b, 0x633c22, 0x563320];
   for (let i = 0; i < 4; i++) coudre(p, C[i], C[i + 1], (k) => ({ c: nuance(brun[i], k % 2 ? 0.9 : 1.08), m: 'poil', n: 1 }), i);
+  }
 
   const f = queue(p, rangs[0], tr([-0.755, 0.93, 0]), 0.82, 0.05, q, [-0.75, -1.05, -1.2, -1.0, -0.5, 0.0], F);
   const g = Math.sin(q.queue[5] ?? 0);
   p.tendre([[plus(f, [0.05, 0.005, 0])], anneau(plus(f, [-0.03, 0.0, g * 0.03]), [1, 0, -g], 0.044, 0.05, 6, 0.8), [plus(f, [-0.19, -0.02, g * 0.14])]], (_, k) => nuance(0x4a3020, k % 2 ? 1.15 : 0.95));
   os(p, tr, [[-0.72, 0.94, 0], [-0.5, 0.98, 0], [-0.1, 0.95, 0], [0.3, 0.98, 0], [0.62, 1.05, 0]], T, [[0.8, 1.17, 0], [0.98, 1.2, 0], [1.18, 1.13, 0]]);
+  // Les organes sont rangés dans les mesures d'une gazelle : ici, le même plan, à la taille d'un lion.
+  p.place = {
+    tronc: ([x, y, z]) => tr([0.06 + x * 1.55, 0.67 + (y - 0.53) * 1.5, z * 1.55]),
+    tete: ([x, y, z]) => T([0.93 + x * 1.35, 1.2 + y * 1.5, z * 1.7]),
+    cou: [entre(tr([0.6, 1.0, 0]), T([0.8, 1.12, 0]), 0.2), entre(tr([0.65, 1.02, 0]), T([0.84, 1.15, 0]), 0.6), T([0.88, 1.17, 0])],
+  };
   p.centre = tr([0.06, 0.84, 0]);
-  p.masse = 190;
+  p.masse = criniere ? 190 : 126;
   return p;
 }
 function os(p: Pliage, tr: (v: P3) => P3, dos: P3[], T: (v: P3) => P3, tete: P3[]): void {
