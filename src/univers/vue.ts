@@ -1,6 +1,6 @@
-import { ASTRES, type V3 } from './astres';
+import { ASTRES, DEG, type V3 } from './astres';
 import type { Lieu, Univers } from './univers';
-import { norme } from './gravitation';
+import { moins, norme } from './gravitation';
 
 /**
  * Le regard : un seul zoom, du système solaire au sol (VISION.md §4).
@@ -12,6 +12,12 @@ export type M3 = [V3, V3, V3];
 
 export const D_MIN = 4;
 export const D_MAX = 1.6e13;
+/** Demi-angle de l'image, de bas en haut (tangente). */
+export const TAN = Math.tan((45 / 2) * DEG);
+/** Au-dessus de cette distance (m) on explore : le sol suit le doigt. En dessous, on est avec le Marcheur : on tourne autour de lui. */
+export const D_PIED = 60;
+/** Au-delà, on tient le globe entier ou l'espace. */
+const D_GLOBE = 6e7;
 /** En dessous de cette distance (m), une unité vaut un mètre. */
 const METRES = 1000;
 
@@ -81,16 +87,114 @@ export class Vue {
 
   zoomer(k: number, u: Univers): void {
     this.voyage = null;
+    const avant = this.D;
     this.D = Math.min(D_MAX, Math.max(this.min(u), this.D * k));
+    // Un astre qu'on vient de viser glisse vers le milieu à mesure qu'on s'en approche.
+    const reste = Math.min(1, this.D / avant) ** 1.7;
+    this.decalage = this.decalage.map((x) => x * reste) as V3;
+  }
+
+  /** Écart (m) entre le point regardé et l'astre visé, le temps d'y arriver. */
+  private decalage: V3 = [0, 0, 0];
+
+  /** Zoome sur ce qui est sous le doigt ou la souris : ce lieu ne bouge pas de l'écran. (x, y) : de −1 à 1, vers la droite et vers le haut. */
+  zoomerVers(k: number, u: Univers, x: number, y: number, aspect: number): void {
+    const a = this.ancre;
+    const l = !this.explore || this.D >= D_GLOBE ? null : a && Math.hypot(a.x - x, a.y - y) < 0.01 ? a.l : this.lieuVu(u, x, y, aspect);
+    this.zoomer(k, u);
+    if (!l) return;
+    this.route = null;
+    this.ancre = { l, x, y, aspect, t: 1 };
+    // Vers l'horizon, on ne bondit pas : on avance au plus de ce qu'on gagne en hauteur.
+    this.tenir(l, u, x, y, aspect, (Math.abs(1 - k) * this.D * 3) / u.systeme.de('terre').rayon);
+  }
+
+  /** Le lieu visé par un zoom en cours : le globe finit de se redresser autour de lui, et non du centre de l'image. */
+  private ancre: { l: Lieu; x: number; y: number; aspect: number; t: number } | null = null;
+
+  /** Vise un autre astre sans rien changer à l'image : le zoom fera le reste. Trop loin derrière, on ne change pas de sujet. */
+  viser(id: string, u: Univers): void {
+    if (id === this.foyer) return;
+    const avant = this.point(u);
+    if (norme(moins(avant, u.systeme.position(u.systeme.de(id)))) > this.D * 4) return;
+    this.voyage = null;
+    this.foyer = id;
+    this.decalage = [0, 0, 0];
+    this.decalage = moins(avant, this.point(u));
+  }
+
+  /** Assez haut au-dessus de la Terre pour se déplacer librement. */
+  get explore(): boolean {
+    return this.foyer === 'terre' && this.D >= D_PIED;
+  }
+
+  /** Attrape le sol : le lieu sous le doigt suit le doigt. Rend faux si on ne tient rien. */
+  trainer(u: Univers, x0: number, y0: number, x1: number, y1: number, aspect: number): boolean {
+    if (!this.explore || this.D > D_GLOBE) return false;
+    const l = this.lieuVu(u, x0, y0, aspect);
+    if (!l) return false;
+    this.route = this.ancre = null;
+    this.tenir(l, u, x1, y1, aspect, (Math.hypot((x1 - x0) * aspect, y1 - y0) * TAN * this.D * 4) / u.systeme.de('terre').rayon);
+    return true;
+  }
+
+  /** Déplace le regard pour que ce lieu se retrouve à ce point de l'écran, sans dépasser `max` (rad). */
+  private tenir(l: Lieu, u: Univers, x: number, y: number, aspect: number, max: number): void {
+    const altitude = this.altitude;
+    const depart = { ...this.lieu };
+    for (let n = 0; n < 3; n++) {
+      this.placer(0, u);
+      this.altitude = altitude;
+      const la = this.lieuVu(u, x, y, aspect);
+      if (!la) break;
+      this.lieu = tourner(this.lieu, la, l);
+    }
+    const loin = arc(depart, this.lieu);
+    if (loin > max) {
+      const k = max / loin;
+      const [a, b] = [direction(depart), direction(this.lieu)];
+      this.lieu = lieuDe([0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as V3);
+    }
+    // Près des pôles, les méridiens se croisent : le nord en haut n'aurait plus de sens.
+    this.lieu.latitude = Math.max(-1.53, Math.min(1.53, this.lieu.latitude));
+    this.placer(0, u);
+    this.altitude = altitude;
+  }
+
+  /** Le lieu de la Terre qu'on voit à ce point de l'écran ; rien si c'est le ciel. */
+  lieuVu(u: Univers, x: number, y: number, aspect: number): Lieu | null {
+    if (this.foyer !== 'terre' || u.terreAbsorbee) return null;
+    const c = this.camera;
+    const z = unitaire(c);
+    const X = unitaire([z[2], 0, -z[0]]);
+    const Y: V3 = [z[1] * X[2] - z[2] * X[1], z[2] * X[0] - z[0] * X[2], z[0] * X[1] - z[1] * X[0]];
+    const d = unitaire([0, 1, 2].map((i) => X[i] * x * TAN * aspect + Y[i] * y * TAN - z[i]) as V3);
+    const o = moins(c, this.versImage(u.systeme.position(u.systeme.de('terre'))));
+    const [b, cc] = [o[0] * d[0] + o[1] * d[1] + o[2] * d[2], o[0] ** 2 + o[1] ** 2 + o[2] ** 2];
+    const [A, B, C] = this.repere;
+    let lieu: Lieu | null = null;
+    // Le doigt touche le relief, pas une boule lisse : on ajuste la hauteur trouvée.
+    for (let n = 0, h = this.altitude || 0; n < 4; n++) {
+      const r = (u.systeme.de('terre').rayon + h * this.exageration) * this.echelle;
+      const delta = b * b - cc + r * r;
+      const t = -b - Math.sqrt(delta);
+      if (!(delta >= 0) || t < 0) break;
+      const p = [0, 1, 2].map((i) => o[i] + d[i] * t);
+      lieu = u.lieuSous([0, 1, 2].map((i) => p[0] * A[i] + p[1] * B[i] + p[2] * C[i]) as V3);
+      h = this.hauteur(u, lieu);
+    }
+    return lieu;
   }
 
   tourner(dx: number, dy: number): void {
+    this.ancre = null;
     this.azimut -= dx * 0.006;
     this.penche += dy * 0.005;
   }
 
   /** Choisir un autre lieu de la Terre : le globe tourne jusqu'à lui. */
   choisirLieu(l: Lieu): void {
+    this.ancre = null;
     this.route = { de: { ...this.lieu }, vers: l, t: 0, penche: this.penche };
   }
 
@@ -101,6 +205,8 @@ export class Vue {
 
   aller(id: string, D: number, u: Univers): void {
     const avant = this.point(u);
+    this.ancre = null;
+    this.decalage = [0, 0, 0];
     const avantId = this.foyer;
     this.foyer = id;
     const d1 = Math.min(D_MAX, Math.max(this.min(u), D));
@@ -125,7 +231,7 @@ export class Vue {
 
   /** Le point regardé : le centre de l'astre, puis, en approchant de la Terre, le sol du lieu. */
   private point(u: Univers): V3 {
-    const c = u.systeme.position(u.systeme.de(this.foyer));
+    const c = u.systeme.position(u.systeme.de(this.foyer)).map((x, i) => x + this.decalage[i]) as V3;
     if (this.foyer !== 'terre') return c;
     const k = (1 - lisse(6.75, 7.35, Math.log10(this.D))) * (u.systeme.de('terre').rayon + (this.altitude || 0) * this.exageration + this.suivi);
     if (k === 0) return c;
@@ -134,6 +240,15 @@ export class Vue {
   }
 
   placer(dt: number, u: Univers): void {
+    this.cadrer(dt, u);
+    const a = this.ancre;
+    if (!a || !dt) return;
+    a.t -= dt;
+    if (a.t <= 0 || !this.explore) this.ancre = null;
+    else if (this.D > 3e6) this.tenir(a.l, u, a.x, a.y, a.aspect, 0.2);
+  }
+
+  private cadrer(dt: number, u: Univers): void {
     // Un astre avalé par un autre : le regard passe à celui qui reste.
     const absorbe = u.systeme.de(this.foyer).absorbe;
     if (absorbe) {
@@ -165,6 +280,8 @@ export class Vue {
       if (v.t >= 1) this.voyage = null;
     }
     this.D = Math.max(this.D, this.min(u));
+    if (norme(this.decalage) < this.D * 1e-4) this.decalage = [0, 0, 0];
+    else if (this.D < 1.02 * this.min(u) || (this.foyer === 'terre' && this.D < D_GLOBE)) this.decalage = this.decalage.map((x) => x * Math.exp(-dt * 3)) as V3;
     this.axiome += (this.versAxiome - this.axiome) * (1 - Math.exp(-dt * 7));
     if (Math.abs(this.versAxiome - this.axiome) < 0.002) this.axiome = this.versAxiome;
     if (this.foyer === 'terre') {
@@ -228,6 +345,23 @@ export class Vue {
     if (this.foyer !== 'terre' && this.foyer !== 'lune') return selon(this.D, [[8, 3600], [10.5, 20 * 86400]]);
     return 10 ** selon(this.D, [[3, Math.log10(60)], [6.5, Math.log10(1200)], [8, Math.log10(3600)], [10.5, Math.log10(20 * 86400)]]);
   }
+}
+
+// --- Déplacer un lieu sur la boule ---
+const direction = (l: Lieu): V3 => [Math.cos(l.latitude) * Math.cos(l.longitude), Math.cos(l.latitude) * Math.sin(l.longitude), Math.sin(l.latitude)];
+const lieuDe = (v: V3): Lieu => ({ latitude: Math.atan2(v[2], Math.hypot(v[0], v[1])), longitude: Math.atan2(v[1], v[0]) });
+export const arc = (a: Lieu, b: Lieu): number => {
+  const [p, q] = [direction(a), direction(b)];
+  return 2 * Math.asin(Math.min(1, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 2));
+};
+/** Fait subir à `l` la rotation qui amène `de` sur `vers`, par le plus court chemin. */
+function tourner(l: Lieu, de: Lieu, vers: Lieu): Lieu {
+  const [a, b, v] = [direction(de), direction(vers), direction(l)];
+  const w: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const x = (p: V3): V3 => [w[1] * p[2] - w[2] * p[1], w[2] * p[0] - w[0] * p[2], w[0] * p[1] - w[1] * p[0]];
+  const [e, f] = [x(v), x(x(v))];
+  return lieuDe([0, 1, 2].map((i) => v[i] + e[i] + f[i] / (1 + c)) as V3);
 }
 
 export const nomDe = (id: string): string => ASTRES.find((a) => a.id === id)?.nom ?? id;

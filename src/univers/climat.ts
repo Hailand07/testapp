@@ -11,7 +11,7 @@ import { DEG } from './astres';
 export const BANDES = 24;
 /** Chaleur nécessaire pour réchauffer 1 m² d'un degré (≈ 14 m d'eau brassée). */
 const CAPACITE = 6e7;
-const DIFFUSION = 0.36;
+const DIFFUSION = 0.4;
 /** Sous cette température moyenne, la neige et la glace tiennent (K). */
 export const T_GLACE = 263.15;
 const ALBEDO_GLACE_EN_PLUS = 0.3;

@@ -24,7 +24,7 @@ function ombrelle(p: Pliage, [x, y, z]: P3, r: number, tirage: Tirage, c: number
 }
 
 /** Un arbre : un tronc qui se divise, et du feuillage au bout des branches, là où il prend la lumière. */
-export function arbre(h: number, parasol: boolean, tirage: Tirage): Pliage {
+export function arbre(h: number, parasol: boolean, tirage: Tirage, tronc = 0.036): Pliage {
   const p = new Pliage();
   const pousser = (a: P3, dir: P3, l: number, r: number, n: number): void => {
     const b = plus(a, dir, l);
@@ -45,7 +45,21 @@ export function arbre(h: number, parasol: boolean, tirage: Tirage): Pliage {
       pousser(b, [d[0] / u, d[1] / u, d[2] / u], l * (parasol ? 0.62 : 0.66), r * 0.62, n - 1);
     }
   };
-  pousser([0, -0.2, 0], [0.12, 0.99, 0], h * 0.4, h * 0.036, parasol ? 1 : 2);
+  pousser([0, -Math.min(0.2, h * 0.04), 0], [0.12, 0.99, 0], h * 0.4, h * tronc, parasol ? 1 : 2);
+  return p;
+}
+
+/** Un conifère : des jupes de papier plissé, empilées ; la neige glisse dessus. */
+export function sapin(tirage: Tirage): Pliage {
+  const p = new Pliage();
+  p.membre([[0, -0.03, 0], [0, 0.3, 0]], [[0.022, 0.022], [0.016, 0.016]], () => ({ c: 0x5b432e, m: 'ecorce' }), 5);
+  const n = 10;
+  for (let i = 0; i < 4; i++) {
+    const [bas, haut, r] = [0.13 + i * 0.19, 0.44 + i * 0.187, 0.175 - i * 0.036];
+    const d = tirage() * 6;
+    const bord = anneau([0, bas, 0], [0, 1, 0], r, r, n, 0.68, d).map((q): P3 => [q[0] * (0.9 + tirage() * 0.2), q[1] + (tirage() - 0.5) * 0.025, q[2] * (0.9 + tirage() * 0.2)]);
+    p.tendre([[[0, bas + 0.06, 0]], bord, [[0, haut, 0]]], 0x43604a);
+  }
   return p;
 }
 

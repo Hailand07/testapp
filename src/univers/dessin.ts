@@ -12,12 +12,12 @@ import { Airs } from './airs';
 import { R0 } from './relief';
 import { Terrain } from './terrain';
 import type { Univers } from './univers';
-import type { Vue } from './vue';
+import { Verdure } from './verdure';
+import { TAN, type Vue } from './vue';
 
 /** L'univers en traits : astres voilés, orbites, côtes, étoiles réelles, sol, ciel et Marcheur. Aucun calcul de loi ici. */
 
 const N_ORBITE = 220;
-const TAN = Math.tan((45 / 2) * DEG);
 const unitaire = (v: V3): V3 => { const n = norme(v) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -85,6 +85,7 @@ export class Dessin {
   private readonly ombre = new TraitsVivants(SEGMENTS.length + 28);
   private readonly fleches = new FlechesCorps(1, 60);
   private readonly airs = new Airs();
+  readonly verdure = new Verdure();
   projetes: Projete[] = [];
   /** Le ciel est clair : les textes passent en sombre. */
   jour = false;
@@ -134,7 +135,7 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
+    this.scene.add(this.terrain.objet, this.verdure.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
     this.redimensionner();
   }
 
@@ -196,7 +197,7 @@ export class Dessin {
     for (let i = 0; i < n; i++) t.segment(p(i), p(i + 1));
   }
 
-  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; saut: { y: number; vy: number; pousse: boolean }; temps: number }): void {
+  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; saut: { y: number; vy: number; pousse: boolean }; temps: number; allure: number }): void {
     const cam = this.camera;
     cam.position.set(...vue.camera);
     cam.lookAt(0, 0, 0);
@@ -210,7 +211,7 @@ export class Dessin {
     const auSol = vue.foyer === 'terre' && D < 1.5e5;
     this.projetes = [];
     this.reperes.vider();
-    this.terrain.objet.visible = false;
+    this.terrain.objet.visible = this.verdure.objet.visible = false;
     for (const a of this.astres) {
       const c = s.de(a.id);
       a.groupe.visible = !c.absorbe;
@@ -319,7 +320,7 @@ export class Dessin {
     if (this.airs.objet.visible) {
       const pT = s.position(s.de('terre'));
       this.airs.maj(dt, u, {
-        axiome: vue.axiome, D, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
+        axiome: vue.axiome, D, calme: o.allure > 10800, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
         placer: (latitude, longitude, hauteur) => {
           const v = u.verticale({ latitude, longitude });
           const r = R + hauteur;
@@ -356,6 +357,8 @@ export class Dessin {
     m.mer.value = u.mer;
     m.axiome.value = vue.axiome;
     m.gamma.value = u.registre.valeur('gamma');
+    m.photo.value = u.registre.valeur('photo');
+    m.bois.value = u.registre.valeur('bois');
     m.echelle.value = vue.echelle * k;
     m.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361));
     m.parPixel.value = (2 * TAN) / this.hauteur / (vue.echelle * k);
@@ -372,6 +375,9 @@ export class Dessin {
       return d < r || Math.acos(Math.min(1, (v[0] * vers[0] + v[1] * vers[1] + v[2] * vers[2]) / d)) - Math.asin(r / d) < ouvert;
     };
     t.maj(dt, oeil, cible, axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], vue.echelle * k, devant);
+    // En hiver, les feuilles tombent et l'herbe jaunit : la chaleur du moment, à cet endroit.
+    const feuille = Math.min(1, Math.max(0.1, (u.temperatureIci(vue.lieu) - 273) / 11));
+    this.verdure.maj(dt, u, { D: vue.D, oeil, cible, axes: axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], echelle: vue.echelle * k, lumiere: m, feuille, k });
   }
 
   private forcesAstre(id: string, u: Univers, vue: Vue): void {

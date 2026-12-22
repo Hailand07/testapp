@@ -26,13 +26,13 @@ export class Airs {
   }
 
   /** `placer` rend le point de l'image d'un lieu et d'une hauteur (m). */
-  maj(dt: number, u: Univers, o: { axiome: number; D: number; echelle: number; lieu: { latitude: number; longitude: number }; placer: (lat: number, lon: number, h: number) => THREE.Vector3; sol: number }): void {
+  maj(dt: number, u: Univers, o: { axiome: number; D: number; /** Le temps file : les averses se confondent, on n'en montre plus. */ calme: boolean; echelle: number; lieu: { latitude: number; longitude: number }; placer: (lat: number, lon: number, h: number) => THREE.Vector3; sol: number }): void {
     const { D, axiome, lieu } = o;
     const haut = axiome * Math.min(1, Math.max(0, (Math.log10(D) - 5) / 0.5)) * Math.min(1, Math.max(0, (8.3 - Math.log10(D)) / 0.5));
     this.vents.alpha = u.pluies ? haut * 0.85 : 0;
     if (u.pluies && haut > 0.005) this.souffler(dt, u, o);
     // Au sol : il pleut, ou pas.
-    const cible = D < 3000 && u.pluies ? u.pleut(lieu) : 0;
+    const cible = D < 3000 && u.pluies && !o.calme ? u.pleut(lieu) : 0;
     this.force += (cible - this.force) * (1 - Math.exp(-dt * 1.5));
     this.pluie.alpha = Math.min(1, this.force * 1.6) * 0.55 * Math.min(1, Math.max(0, (3000 - D) / 1500));
     if (this.force > 0.01 && D < 3000) this.tomber(dt, u, o);

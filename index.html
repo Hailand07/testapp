@@ -27,8 +27,8 @@
     /* En plein jour, le ciel est clair : l'encre devient sombre */
     header, #noms, #sous { color: var(--ink); }
     header p { color: var(--dim); }
-    .jour :is(header, #noms, #sous) { --ink: #1d1e21; --dim: #3c3e43; text-shadow: none; }
-    .jour #noms span { text-shadow: none; }
+    .jour :is(header, #noms, #sous) { --ink: #1d1e21; --dim: #33353a; text-shadow: 0 0 2px #fffc, 0 0 6px #fffb, 0 0 14px #fff8; }
+    .jour #noms span { text-shadow: inherit; }
     .oeil header { opacity: 0; }
 
     /* L'œil des lois : du texte posé sur le monde, assombri sur les bords seulement */

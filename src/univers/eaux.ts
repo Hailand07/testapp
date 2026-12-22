@@ -314,10 +314,16 @@ export class Eaux {
 
   /** Niveau de la rivière qui passe exactement ici (m), ou A_SEC. */
   riviereA(d: V3, flots: Flots): number {
+    const r = this.rive(d, flots);
+    return r.dedans ? r.surface : A_SEC;
+  }
+
+  /** La rivière la plus proche de ce point, à quelques kilomètres près : niveau de l'eau, distance à la rive (m), débit ; `dedans` : ce point est dans son lit. */
+  rive(d: V3, flots: Flots): { dedans: boolean; surface: number; loin: number; debit: number } {
     const x = Math.floor(((Math.atan2(-d[2], d[0]) + Math.PI) / (2 * Math.PI)) * LF);
     const y = Math.floor(((Math.PI / 2 - Math.asin(Math.max(-1, Math.min(1, d[1])))) / Math.PI) * HF);
     const rx = Math.min(6, Math.ceil(1.1 / Math.max(0.15, Math.hypot(d[0], d[2]))));
-    let r = A_SEC;
+    const r = { dedans: false, surface: A_SEC, loin: Infinity, debit: 0 };
     for (let j = y - 1; j <= y + 1; j++) for (let i = x - rx; i <= x + rx; i++) {
       const n = j < 0 || j >= HF ? -1 : this.trouver(i, j);
       if (n < 0 || this.aval[n] < 0 || flots.debit[n] < 0.4) continue;
@@ -329,7 +335,10 @@ export class Eaux {
         const w = [d[0] * R0 - P[0], d[1] * R0 - P[1], d[2] * R0 - P[2]];
         const t = Math.max(0, Math.min(1, (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / (u[0] ** 2 + u[1] ** 2 + u[2] ** 2 || 1)));
         const T = (k - 1 + t) / PLIS;
-        if (Math.hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t) < demiLargeur(flots.debit[n]) * 1.3) r = Math.max(r, flots.surface[n] * (1 - T) + flots.surface[v] * T);
+        const loin = Math.hypot(w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t) - demiLargeur(flots.debit[n]) * 1.3;
+        const surface = flots.surface[n] * (1 - T) + flots.surface[v] * T;
+        // Dans deux lits à la fois, l'eau la plus haute compte ; hors de l'eau, la rive la plus proche.
+        if (loin < 0 ? !r.dedans || surface > r.surface : !r.dedans && loin < r.loin) [r.dedans, r.surface, r.loin, r.debit] = [loin < 0, surface, Math.max(0, loin), flots.debit[n]];
         [P[0], P[1], P[2]] = Q;
       }
     }

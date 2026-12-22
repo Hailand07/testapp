@@ -5,6 +5,7 @@ import { moins, norme, scal, Systeme } from './gravitation';
 import { creerRegistre, L_SOLEIL } from './lois';
 import type { Eaux, Flots } from './eaux';
 import { lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Pluies } from './pluie';
+import { boisees, nommer, vertA, type Reglage, type Vert } from './plantes';
 import { direction, type Relief } from './relief';
 
 /** Un point de la Terre (radians). */
@@ -32,7 +33,7 @@ export class Univers {
   readonly systeme = new Systeme();
   readonly climat = new Climat();
   /** Le relief de la Terre, le même pour tous les mondes ; absent, elle est lisse. */
-  relief: Pick<Relief, 'a' | 'emergee'> | null = null;
+  relief: Pick<Relief, 'a' | 'emergee' | 'version'> | null = null;
   /** Les chemins de l'eau, les mêmes pour tous les mondes. */
   eaux: Eaux | null = null;
   /** La pluie et les rivières sous les lois du moment, une fois calculées (meteo.ts). */
@@ -95,10 +96,42 @@ export class Univers {
   /** Niveau de l'eau dont ce lieu dépend (m) : la mer, un lac, ou une rivière qui passe juste là. */
   niveauEau(l: Lieu): number {
     if (!this.eaux || !this.flots) return this.mer;
-    const k = this.eaux.lacA(l.latitude, l.longitude);
-    const lac = k >= 0 && this.mer <= this.eaux.lacs[k].trop ? this.flots.lacs[k] : this.mer;
-    return Math.max(lac, this.eaux.riviereA(direction(l.latitude, l.longitude), this.flots));
+    return Math.max(this.nappe(l), this.eaux.riviereA(direction(l.latitude, l.longitude), this.flots));
   }
+  /** La mer, ou le lac dont ce lieu dépend. */
+  private nappe(l: Lieu): number {
+    const k = this.eaux?.lacA(l.latitude, l.longitude) ?? -1;
+    return k >= 0 && this.flots && this.mer <= this.eaux!.lacs[k].trop ? this.flots.lacs[k] : this.mer;
+  }
+
+  /** Les nombres dont dépendent les plantes. */
+  get reglagePlantes(): Reglage {
+    const v = (c: string) => this.registre.valeur(c);
+    return { photo: v('photo'), bois: v('bois'), gamma: v('gamma'), mer: this.mer };
+  }
+
+  /** Ce qui pousse ici ; rien sous l'eau, ni tant que la pluie n'est pas connue. `altitude` : si on la connaît déjà. */
+  vert(l: Lieu, altitude = this.altitude(l), r = this.reglagePlantes): Vert | null {
+    if (!this.pluies || altitude < this.nappe(l)) return null;
+    let rive = 0;
+    if (this.eaux && this.flots) {
+      const q = this.eaux.rive(direction(l.latitude, l.longitude), this.flots);
+      if (q.dedans && altitude < q.surface) return null;
+      // Les racines trouvent l'eau de la rivière tant que la terre est basse et proche.
+      rive = Math.exp(-q.loin / (40 + 5 * Math.sqrt(q.debit))) * Math.min(1, Math.max(0, 1.6 - (altitude - q.surface) / 20));
+    }
+    return vertA(this.pluies, l.latitude, l.longitude, altitude, r, rive);
+  }
+
+  /** Part des terres sous les arbres. */
+  get boisees(): number {
+    const [p, r] = [this.pluies, this.reglagePlantes];
+    if (!p || !this.relief) return NaN;
+    const cle = [r.photo, r.bois, r.gamma].join('/');
+    if (this.bois.p !== p || this.bois.cle !== cle) this.bois = { p, cle, x: boisees(p, r) };
+    return this.bois.x;
+  }
+  private bois: { p: Pluies | null; cle: string; x: number } = { p: null, cle: '', x: 0 };
 
   /** La saison en cours, de 0 à SAISONS − 1 (0 : l'hiver du nord). */
   get saison(): number {
@@ -262,6 +295,7 @@ export class Univers {
     const alt = h < eau ? h - eau : h - this.mer;
     const vent = this.pluies ? [lireCarte(this.pluies.est[this.saison], l.latitude, l.longitude), lireCarte(this.pluies.nord[this.saison], l.latitude, l.longitude)] : null;
     const js = this.jourSolaire;
+    const vert = this.vert(l, h);
     const v0 = this.registre.valeur('v0');
     const vers = this.temperatureVisee;
     const moy = this.climat.moyenne;
@@ -282,6 +316,9 @@ export class Univers {
       riviere: texteDebit(this.debitPres(l)),
       emergee: `${fr((this.relief?.emergee(this.mer) ?? 0.29) * 100)} %`,
       ici: celsius(ici),
+      pousseIci: vert ? `${fr(vert.pousse, 1)} kg/m² par an` : this.pluies ? 'rien : c’est de l’eau' : '…',
+      plantesIci: vert ? nommer(vert) : this.pluies ? 'aucune' : '…',
+      forets: this.pluies ? `${fr(this.boisees * 100)} %` : '…',
       glace: `${fr(this.climat.glace * 100)} %`,
       eau: ici < 273.15 ? 'gelée' : ici > 373.15 ? 'partie en vapeur' : 'liquide',
     };

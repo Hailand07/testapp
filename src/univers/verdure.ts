@@ -1,0 +1,404 @@
+import * as THREE from 'three';
+import { arbre, brin, sapin } from '../style/decor';
+import { Pliage } from '../style/pliage';
+import type { V3 } from './astres';
+import { dureeVie, forme, hauteurArbre, TAILLE, type Reglage, type Vert } from './plantes';
+import { lireCarte } from './pluie';
+import { direction, PAS, R0 } from './relief';
+import type { Univers } from './univers';
+
+/**
+ * Les arbres et l'herbe pliés, autour du regard. Aucun calcul de loi ici : `Univers.vert` dit ce qui pousse en chaque point.
+ * Chaque place a son arbre, toujours le même (sa graine vient de sa position) ; la loi dit s'il tient, sa hauteur et sa forme.
+ * De près, un arbre complet ; plus loin, une feuille pliée en volume ; plus loin encore, un pli pour un bouquet d'arbres.
+ */
+/** Écart entre deux places (m), et portée du premier cercle. */
+const PLACE = 7;
+const CERCLE = 130;
+const ETAGES = 5;
+const DETAIL = 48;
+/** Au-delà de cette distance, les arbres se confondent avec le sol, qui en porte la couleur. */
+export const D_ARBRES = 3500;
+const D_HERBE = 90;
+const TOUFFE = 0.8;
+const PORTEE_HERBE = 15;
+/** Plus loin, des touffes plus larges et plus espacées, jusqu'à cette distance. */
+const LOIN_HERBE = 62;
+
+interface Plante { x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number }
+
+/** Un tirage qui ne dépend que de la place. */
+function hasard(a: number, b: number, c: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35) ^ Math.imul(c + 0x165667b1, 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+const lin = (c: number): [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
+const mix = (a: number[], b: number[], k: number) => a.map((x, i) => x + (b[i] - x) * k) as [number, number, number];
+export const TEINTES = { tropique: lin(0x4b6b41), feuillu: lin(0x667c4e), cone: lin(0x43604a), parasol: lin(0x7c8a4c), verte: lin(0x7f9148), seche: lin(0xb9a266), morte: lin(0x806c58) };
+const teinteArbre = (v: Vert, f: { cone: number; parasol: number }) => mix(mix(mix(TEINTES.feuillu, TEINTES.tropique, Math.min(1, Math.max(0, (v.ete - 294) / 6))), TEINTES.parasol, f.parasol), TEINTES.cone, f.cone);
+const teinteHerbe = (v: Vert) => mix(TEINTES.seche, TEINTES.verte, Math.min(1, Math.max(0, (v.eau - 0.15) / 0.4)));
+
+const SOMMET = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  // genre : 0 tronc et 1 feuillage d'une forme qui se plie selon le climat ; 2 feuillage et 3 bois d'un arbre complet.
+  attribute vec3 bar; attribute vec4 modele; attribute vec3 peint;
+  attribute vec4 ou; attribute vec4 quoi; attribute vec4 etre; attribute vec3 teinte;
+  uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float grandit;
+  uniform float ans; uniform float temps; uniform vec2 vent; uniform float feuille; uniform float bord;
+  varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
+  ${TAILLE}
+  // Le profil du feuillage : hauteurs et largeurs de ses plis, rond, en cône ou en parasol.
+  vec2 profil(float i) {
+    vec2 rond = i < 0.5 ? vec2(0.0, 0.26) : i < 1.5 ? vec2(1.0, 0.50) : i < 2.5 ? vec2(0.70, 0.89) : vec2(0.0, 1.0);
+    vec2 cone = i < 0.5 ? vec2(0.0, 0.16) : i < 1.5 ? vec2(1.0, 0.14) : i < 2.5 ? vec2(0.52, 0.55) : vec2(0.0, 1.0);
+    vec2 ombre = i < 0.5 ? vec2(0.0, 0.68) : i < 1.5 ? vec2(1.0, 0.82) : i < 2.5 ? vec2(0.66, 0.95) : vec2(0.0, 1.0);
+    return mix(mix(rond, ombre, quoi.w), cone, quoi.z);
+  }
+  void main() {
+    float t = etre.y > 0.0 ? taille(etre.x, etre.y) : 0.86;
+    t *= grandit * smoothstep(0.0, 0.7, temps - etre.z);
+    if (bord > 0.0) t *= 1.0 - smoothstep(bord * 0.7, bord, length(ou.xyz - pied));
+    float H = quoi.x * t;
+    float L = quoi.y * mix(t, sqrt(t), 0.5);
+    // Entre l'œil et le Marcheur, les arbres s'écartent.
+    if (ecarte > 0.0) {
+      vec2 a = vec2(dot(ou.xyz - pied, est), dot(ou.xyz - pied, sud));
+      vec2 b = vec2(dot(oeil - pied, est), dot(oeil - pied, sud));
+      float k = clamp(dot(a, b) / max(dot(b, b), 1e-3), 0.0, 1.0);
+      float s = mix(1.0, smoothstep(L + 0.6, L + 1.4, length(a - b * k)), ecarte);
+      // Et rien ne se colle à l'œil.
+      s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte);
+      H *= s; L *= s;
+    }
+    vec3 q;
+    float g = modele.w;
+    if (g < 0.5) q = vec3(position.xz * 0.022 * H, position.y * (profil(0.0).y + 0.2) * H - 0.08 * H).xzy;
+    else if (g < 1.5) {
+      vec2 p = profil(modele.z);
+      // Aucune feuille n'est pliée deux fois pareil.
+      float n = 0.82 + 0.36 * fract(sin(dot(modele.xyz, vec3(12.9, 78.2, 37.7)) + etre.w * 40.0) * 4375.5);
+      q = vec3(modele.x * p.x * L * n, (p.y + (n - 1.0) * 0.18 * step(0.5, modele.z) * step(modele.z, 2.5)) * H, modele.y * p.x * L * n);
+    } else q = position * vec3(H, H, H);
+    float cc = cos(ou.w), ss = sin(ou.w);
+    q = vec3(q.x * cc - q.z * ss, q.y, q.x * ss + q.z * cc);
+    // Le vent plie ce qui est haut et mince.
+    float y = clamp(q.y / max(H, 1e-3), 0.0, 1.0);
+    q.xz += vent * y * y * H * (0.6 + 0.4 * sin(temps * 1.6 + etre.w * 6.28 + dot(ou.xz, vec2(0.05, 0.07))));
+    vec4 p = modelViewMatrix * vec4(ou.xyz + est * q.x + haut * q.y + sud * q.z, 1.0);
+    vP = p.xyz; vBar = bar; vH = mat3(modelViewMatrix) * haut;
+    bool bois = g < 0.5 || g > 2.5;
+    float nu = (1.0 - feuille) * (1.0 - quoi.z);
+    vec3 vert = mix(teinte, vec3(${TEINTES.morte.map((x) => x.toFixed(4)).join(', ')}), nu * 0.85);
+    fC = bois ? peint : vert * (0.82 + 0.36 * fract(peint.x * 7.13 + etre.w * 3.7));
+    // Une plante réduite à rien ne laisse pas de poussière.
+    if (t < 0.01) p = vec4(0.0, 0.0, 1e9, 1.0);
+    gl_Position = projectionMatrix * p;
+    #include <logdepthbuf_vertex>
+  }`;
+
+const FACETTE = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
+  uniform vec3 soleil; uniform float force; uniform vec3 teinteSoleil; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float axiome;
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    if (dot(n, vP) > 0.0) n = -n;
+    vec3 haut = normalize(vH);
+    float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
+    float l = max(dot(n, soleil), 0.0) + 0.22 * max(dot(-n, soleil), 0.0);
+    vec3 ciel = vec3(0.8, 0.95, 1.25);
+    vec3 vu = fC * (0.07 * ciel + (0.16 + 0.10 * dot(n, haut)) * jour * ciel + 1.12 * l * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinteSoleil);
+    // Les plis, tracés comme ceux du sol ; trop petits, ils s'effacent.
+    vec3 w = fwidth(vBar);
+    vec3 e = vBar / max(w, 1e-6);
+    float pli = (1.0 - smoothstep(finesse * 0.6, finesse * 0.6 + 0.9, min(e.x, min(e.y, e.z)))) * (1.0 - smoothstep(0.10, 0.28, max(w.x, max(w.y, w.z))));
+    vu = mix(vu, vu * 0.55, 0.4 * pli);
+    vu = mix(vu, horizon, air * (1.0 - exp(-length(vP) / visibilite)));
+    float fond = exp(-length(vP) / visibilite * air * 0.9);
+    vec3 traits = vec3(0.0168, 0.0176, 0.0212) * (1.15 + 1.3 * max(0.0, dot(n, normalize(haut + vec3(0.5, 0.2, 0.6)))));
+    traits = mix(traits, vec3(0.62), fond * 0.42 * pli);
+    gl_FragColor = vec4(mix(vu, traits, axiome), 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+const BAR = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+type Forme = { position: number[]; modele: number[]; peint: number[] };
+/** La feuille qui se plie selon le climat : un tronc à trois pans, un feuillage à six. */
+function souple(): Forme {
+  const f: Forme = { position: [], modele: [], peint: [] };
+  const bois = lin(0x6b5138);
+  const N = 6;
+  const tri = (...s: [number[], number[]][]) => { const c = Math.random(); for (const [p, m] of s) { f.position.push(...p); f.modele.push(...m); f.peint.push(...(m[3] ? [c, c, c] : bois)); } };
+  const T = (i: number, y: number): [number[], number[]] => [[Math.cos((i * 2 * Math.PI) / 3), y, Math.sin((i * 2 * Math.PI) / 3)], [0, 0, 0, 0]];
+  for (let i = 0; i < 3; i++) { tri(T(i, 0), T(i, 1), T(i + 1, 0)); tri(T(i + 1, 0), T(i, 1), T(i + 1, 1)); }
+  const F = (i: number, a: number): [number[], number[]] => { const an = (((i % N) + (a === 2 ? 0.5 : 0)) * 2 * Math.PI) / N; return [[0, 0, 0], [a % 3 ? Math.cos(an) : 0, a % 3 ? Math.sin(an) : 0, a, 1]]; };
+  for (let i = 0; i < N; i++) { tri(F(i, 0), F(i, 1), F(i + 1, 1)); tri(F(i, 1), F(i, 2), F(i + 1, 1)); tri(F(i + 1, 1), F(i, 2), F(i + 1, 2)); tri(F(i, 2), F(i, 3), F(i + 1, 2)); }
+  return f;
+}
+/** Un pliage du style (decor.ts), ramené à une hauteur de 1. */
+function complet(p: Pliage): Forme {
+  const f: Forme = { position: [], modele: [], peint: [] };
+  const H = Math.max(...p.points.map((q) => q[1]));
+  for (const t of p.facettes) {
+    const bois = t.matiere === 'ecorce';
+    const c = Math.random();
+    for (const i of [t.a, t.b, t.c]) {
+      f.position.push(...p.points[i].map((x) => x / H));
+      f.modele.push(0, 0, 0, bois ? 3 : 2);
+      f.peint.push(...(bois ? lin(t.couleur) : [c, c, c]));
+    }
+  }
+  return f;
+}
+
+class Peuple {
+  readonly objet: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  n = 0;
+  private readonly t: [string, number, Float32Array][];
+  constructor(f: Forme, m: THREE.ShaderMaterial, max: number) {
+    const g = new THREE.InstancedBufferGeometry();
+    const N = f.position.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(f.position, 3));
+    g.setAttribute('modele', new THREE.Float32BufferAttribute(f.modele, 4));
+    g.setAttribute('peint', new THREE.Float32BufferAttribute(f.peint, 3));
+    g.setAttribute('bar', new THREE.Float32BufferAttribute(Array.from({ length: N * 3 }, (_, i) => BAR[i % 9]), 3));
+    this.t = ([['ou', 4], ['quoi', 4], ['etre', 4], ['teinte', 3]] as [string, number][]).map(([c, k]) => {
+      const t = new Float32Array(max * k);
+      g.setAttribute(c, new THREE.InstancedBufferAttribute(t, k).setUsage(THREE.DynamicDrawUsage));
+      return [c, k, t];
+    });
+    g.instanceCount = 0;
+    this.max = max;
+    this.objet = new THREE.Mesh(g, m);
+    this.objet.frustumCulled = false;
+    this.objet.matrixAutoUpdate = false;
+    this.objet.visible = false;
+  }
+  private readonly max: number;
+  remplir(l: Plante[], c: V3): void {
+    this.n = Math.min(this.max, l.length);
+    const [ou, quoi, etre, teinte] = this.t.map((x) => x[2]);
+    for (let i = 0; i < this.n; i++) {
+      const p = l[i];
+      ou.set([p.x - c[0], p.y - c[1], p.z - c[2], p.cap], i * 4);
+      quoi.set([p.h, p.l, p.cone, p.parasol], i * 4);
+      etre.set([p.phase, p.vie, p.ne, p.hasard], i * 4);
+      teinte.set([p.r, p.v, p.b], i * 3);
+    }
+    for (const [nom, k] of this.t) {
+      const a = this.objet.geometry.getAttribute(nom) as THREE.InstancedBufferAttribute;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * k);
+      a.needsUpdate = true;
+    }
+    this.objet.geometry.instanceCount = this.n;
+  }
+}
+
+export interface Scene { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; /** Uniformes du terrain : même lumière, même air. */ lumiere: Record<string, THREE.IUniform>; feuille: number; k: number }
+
+export class Verdure {
+  readonly objet = new THREE.Group();
+  private readonly m: THREE.ShaderMaterial;
+  private readonly mh: THREE.ShaderMaterial;
+  /** Arbres complets : deux ronds, deux parasols, deux cônes. */
+  private readonly complets: Peuple[];
+  private readonly souples: Peuple;
+  private readonly herbes: Peuple;
+  private readonly centre: V3 = [0, 0, 0];
+  private readonly centreH: V3 = [0, 0, 0];
+  private places = new Map<string, Plante | null>();
+  private fait = { c: [0, 0, 0] as V3, k0: -1, cle: '', v: null as unknown };
+  private faitH = { c: [0, 0, 0] as V3, cle: '', v: null as unknown };
+  private travail: Generator<void> | null = null;
+  private travailH: Generator<void> | null = null;
+  private temps = 0;
+
+  constructor() {
+    const uniforms = () => ({
+      est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, grandit: { value: 1 },
+      ans: { value: 0 }, temps: { value: 0 }, vent: { value: new THREE.Vector2() }, feuille: { value: 1 }, bord: { value: 0 },
+      soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 },
+    });
+    const matiere = () => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: FACETTE, uniforms: uniforms(), side: THREE.DoubleSide });
+    this.m = matiere();
+    this.mh = matiere();
+    let graine = 7;
+    const tirage = () => { graine = (graine * 16807) % 2147483647; return graine / 2147483647; };
+    this.complets = [arbre(1, false, tirage, 0.021), arbre(1, false, tirage, 0.021), arbre(1, true, tirage, 0.026), arbre(1, true, tirage, 0.026), sapin(tirage), sapin(tirage)].map((p) => new Peuple(complet(p), this.m, 260));
+    this.souples = new Peuple(souple(), this.m, 9000);
+    const touffe = new Pliage();
+    for (let i = 0; i < 6; i++) brin(touffe, [Math.cos(i * 1.35) * 0.16, -0.03, Math.sin(i * 1.35) * 0.16], i * 1.35, 0.7 + 0.12 * ((i * 7) % 4), 0.05, 0x7f9148);
+    this.herbes = new Peuple(complet(touffe), this.mh, 2600);
+    this.objet.add(...this.complets.map((c) => c.objet), this.souples.objet, this.herbes.objet);
+  }
+
+  get nombre(): { arbres: number; herbes: number } {
+    return { arbres: this.souples.n + this.complets.reduce((s, c) => s + c.n, 0), herbes: this.herbes.n };
+  }
+
+  maj(dt: number, u: Univers, s: Scene): void {
+    this.temps += dt;
+    const { D, cible } = s;
+    this.objet.visible = D < D_ARBRES && !!u.pluies && !!u.relief;
+    if (!this.objet.visible) return;
+    const r = u.reglagePlantes;
+    const cle = [...Object.values(r), u.relief!.version].join('/');
+    const loin = (a: V3) => Math.hypot(a[0] - cible[0], a[1] - cible[1], a[2] - cible[2]);
+    const k0 = Math.min(ETAGES - 1, Math.max(0, Math.floor(Math.log2(D / CERCLE))));
+    const f = this.fait;
+    if (f.cle !== cle || f.v !== u.flots || f.k0 !== k0 || loin(f.c) > (k0 ? 0.12 * CERCLE * 2 ** k0 : 10)) {
+      if (f.cle !== cle || f.v !== u.flots || this.places.size > 60000) this.places.clear();
+      // On finit le tracé en cours avant d'en ouvrir un autre : pendant un glissé, il suit par bonds.
+      if (!this.travail || f.cle !== cle || f.v !== u.flots) {
+        this.fait = { c: [...cible], k0, cle, v: u.flots };
+        this.travail = this.planter(u, r, [...cible], k0);
+      }
+    }
+    const g = this.faitH;
+    if (D < D_HERBE && !this.travailH && (g.cle !== cle || g.v !== u.flots || loin(g.c) > 2)) {
+      this.faitH = { c: [...cible], cle, v: u.flots };
+      this.travailH = this.semer(u, r, [...cible]);
+    }
+    const t0 = performance.now();
+    while (this.travailH && performance.now() - t0 < 3) if (this.travailH.next().done) this.travailH = null;
+    while (this.travail && performance.now() - t0 < Math.max(5, dt * 200)) if (this.travail.next().done) this.travail = null;
+    this.regler(this.m, u, s, this.centre);
+    this.regler(this.mh, u, s, this.centreH);
+    this.m.uniforms.grandit.value = Math.min(1, Math.max(0, (D_ARBRES - D) / 900));
+    this.mh.uniforms.grandit.value = Math.min(1, Math.max(0, (D_HERBE - D) / 35)) * (0.55 + 0.45 * s.feuille);
+    this.mh.uniforms.bord.value = LOIN_HERBE;
+    this.mh.uniforms.ecarte.value = 0;
+    this.placer([...this.complets, this.souples], this.centre, s);
+    this.placer([this.herbes], this.centreH, s);
+    this.herbes.objet.visible = this.herbes.n > 0 && D < D_HERBE;
+  }
+
+  private placer(l: Peuple[], c: V3, { cible, axes: [X, Y, Z], echelle: e }: Scene): void {
+    const [x, y, z] = [c[0] - cible[0], c[1] - cible[1], c[2] - cible[2]];
+    for (const p of l) {
+      p.objet.visible = p.n > 0;
+      p.objet.matrix.set(
+        X[0] * e, Y[0] * e, Z[0] * e, (x * X[0] + y * Y[0] + z * Z[0]) * e,
+        X[1] * e, Y[1] * e, Z[1] * e, (x * X[1] + y * Y[1] + z * Z[1]) * e,
+        X[2] * e, Y[2] * e, Z[2] * e, (x * X[2] + y * Y[2] + z * Z[2]) * e,
+        0, 0, 0, 1,
+      );
+      p.objet.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  private regler(m: THREE.ShaderMaterial, u: Univers, { D, oeil, cible, lumiere, feuille }: Scene, c: V3): void {
+    const n = Math.hypot(...cible) || 1;
+    const h = cible.map((v) => v / n) as V3;
+    const q = Math.hypot(h[0], h[2]) || 1e-9;
+    const est: V3 = [h[2] / q, 0, -h[0] / q];
+    const x = m.uniforms;
+    (x.haut.value as THREE.Vector3).set(...h);
+    (x.est.value as THREE.Vector3).set(...est);
+    (x.sud.value as THREE.Vector3).set(est[1] * h[2] - est[2] * h[1], est[2] * h[0] - est[0] * h[2], est[0] * h[1] - est[1] * h[0]);
+    (x.oeil.value as THREE.Vector3).set(oeil[0] - c[0], oeil[1] - c[1], oeil[2] - c[2]);
+    (x.pied.value as THREE.Vector3).set(cible[0] - c[0], cible[1] - c[1], cible[2] - c[2]);
+    x.ecarte.value = Math.min(1, Math.max(0, (160 - D) / 60));
+    // Les ans, comptés depuis une borne ronde : assez précis pour voir pousser.
+    x.ans.value = u.systeme.maintenant / (365.25 * 86400);
+    x.temps.value = this.temps;
+    x.feuille.value = feuille;
+    const lieu = { latitude: Math.asin(h[1]), longitude: Math.atan2(-h[2], h[0]) };
+    const p = u.pluies!;
+    (x.vent.value as THREE.Vector2).set(lireCarte(p.est[u.saison], lieu.latitude, lieu.longitude), -lireCarte(p.nord[u.saison], lieu.latitude, lieu.longitude)).multiplyScalar(CALME ? 0 : m === this.mh ? 0.03 : 0.0035);
+    for (const k of ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome']) x[k].value = lumiere[k].value;
+    x.teinteSoleil.value = lumiere.teinte.value;
+  }
+
+  /** Les places d'une grille de pas `s` autour d'un point : leur rang, puis leur position tirée au sort dans leur case. */
+  private *cases(c: V3, s: number, dedans: number, dehors: number, sel: number): Generator<{ d: V3; loin: number; j: number; i: number }> {
+    const n = Math.hypot(...c);
+    const [la0, lo0] = [Math.asin(c[1] / n), Math.atan2(-c[2], c[0])];
+    const m = Math.ceil(dehors / s);
+    const j0 = Math.round((la0 * R0) / s);
+    for (let j = j0 - m; j <= j0 + m; j++) {
+      const cos = Math.cos((j * s) / R0);
+      const tour = Math.max(1, Math.floor((2 * Math.PI * R0 * cos) / s));
+      const i0 = Math.round((lo0 / (2 * Math.PI)) * tour);
+      for (let i = i0 - m; i <= i0 + m; i++) {
+        const [x, y] = [(i - i0) * s, (j - j0) * s];
+        const loin = Math.hypot(x, y);
+        if (loin >= dehors || loin < dedans) continue;
+        const rang = ((i % tour) + tour) % tour;
+        const la = ((j + (hasard(rang, j, sel) - 0.5) * 0.8) * s) / R0;
+        const lo = ((rang + (hasard(rang, j, sel + 1) - 0.5) * 0.8) / tour) * 2 * Math.PI;
+        yield { d: direction(la, lo), loin, j, i: rang };
+      }
+    }
+  }
+
+  private *planter(u: Univers, r: Reglage, c: V3, k0: number): Generator<void> {
+    const pres: Plante[][] = this.complets.map(() => []);
+    const reste: Plante[] = [];
+    let n = 0;
+    for (let k = k0; k < ETAGES; k++) {
+      const s = PLACE * 2 ** k;
+      for (const { d, loin, j, i } of this.cases(c, s, k === k0 ? 0 : CERCLE * 2 ** (k - 1), CERCLE * 2 ** k, k * 7)) {
+        if (++n % 24 === 0) yield;
+        const cle = `${k}/${j}/${i}`;
+        let p = this.places.get(cle);
+        if (p === undefined) {
+          p = this.arbreEn(u, r, d, k, s, i, j);
+          this.places.set(cle, p);
+        }
+        if (!p) continue;
+        if (k === 0 && loin < DETAIL) pres[(p.cone > 0.5 ? 4 : p.parasol > 0.5 ? 2 : 0) + (p.hasard > 0.5 ? 1 : 0)].push(p);
+        else reste.push(p);
+      }
+    }
+    this.centre.splice(0, 3, ...c);
+    pres.forEach((l, i) => this.complets[i].remplir(l, c));
+    this.souples.remplir(reste, c);
+  }
+
+  private arbreEn(u: Univers, r: Reglage, d: V3, k: number, s: number, i: number, j: number): Plante | null {
+    const q = hasard(i, j, 90 + k);
+    const l = { latitude: Math.asin(d[1]), longitude: Math.atan2(-d[2], d[0]) };
+    const alt = u.relief!.a(l.latitude, l.longitude, Math.max(PAS, s / 7));
+    const v = u.vert(l, alt, r);
+    // La loi donne la part du sol sous les arbres ; la graine de cette place dit si elle en est.
+    if (!v || q >= v.arbres * 0.96) return null;
+    const f = forme(v);
+    const g = hasard(i, j, 70 + k);
+    const h = hauteurArbre(v) * (0.75 + 0.5 * g);
+    const large = h * (0.27 * (1 - f.parasol - f.cone) + 0.42 * f.parasol + 0.16 * f.cone);
+    const t = teinteArbre(v, f);
+    // Un bouquet couvre sa case : serré en forêt, à peine plus large qu'un arbre dans la savane.
+    const l2 = k ? Math.max(large, large + (s * 0.62 - large) * v.arbres ** 1.5) : large;
+    const R = R0 + alt - (k ? 0.04 * h : 0);
+    return { x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: l2, cone: f.cone, parasol: f.parasol, phase: hasard(i, j, 50), vie: k ? 0 : dureeVie(v, g), hasard: g, r: t[0], v: t[1], b: t[2], ne: this.temps };
+  }
+
+  private *semer(u: Univers, r: Reglage, c: V3): Generator<void> {
+    const l: Plante[] = [];
+    let n = 0;
+    for (const [s, dedans, dehors, k] of [[TOUFFE, 0, PORTEE_HERBE, 1], [TOUFFE * 3.4, PORTEE_HERBE, LOIN_HERBE, 1.5]]) for (const { d, j, i } of this.cases(c, s, dedans, dehors, 30)) {
+      if (++n % 24 === 0) yield;
+      const q = hasard(i, j, 33);
+      const la = { latitude: Math.asin(d[1]), longitude: Math.atan2(-d[2], d[0]) };
+      const alt = u.relief!.a(la.latitude, la.longitude, PAS);
+      const v = u.vert(la, alt, r);
+      if (!v || q >= v.herbe) continue;
+      const t = teinteHerbe(v);
+      const g = hasard(i, j, 34);
+      const h = (0.12 + 0.75 * (1 - Math.exp(-v.pousse / 0.5))) * (0.6 + 0.8 * g) * (1 - 0.45 * v.arbres) * k;
+      const R = R0 + alt;
+      l.push({ x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: h, cone: 0, parasol: 0, phase: 0, vie: 0, hasard: g, r: t[0], v: t[1], b: t[2], ne: -1 });
+    }
+    this.centreH.splice(0, 3, ...c);
+    this.herbes.remplir(l, c);
+  }
+}
+const CALME = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;

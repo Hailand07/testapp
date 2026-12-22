@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASTRES, DEG, JOUR, type V3 } from './astres';
+import { ASTRES, DEG, JOUR } from './astres';
 import { Dessin } from './dessin';
 import { brancherGestes } from './gestes';
 import { altitudesClimat, cleClimat, Meteo } from './meteo';
@@ -52,6 +52,22 @@ let choisi: string | null = null;
 /** Le temps choisi au geste : multiplie l'allure qui convient à l'échelle. */
 let facteur = 1;
 let pause = false;
+const AN_PAR_S = 3.2e7;
+/** Secondes de l'univers par seconde. */
+const allureDuTemps = () => Math.min(vue.allure * facteur, Math.max(AN_PAR_S, vue.allure * 20));
+/** Quand le temps file près du sol, il saute de jour en jour, à la même heure : sinon le jour et la nuit clignoteraient. */
+let enAttente = 0;
+function passer(dt: number): number {
+  const js = u.jourSolaire;
+  if (vue.foyer !== 'terre' || vue.D > 6e7 || allureDuTemps() < 0.4 * JOUR || js > 40 * JOUR) {
+    enAttente = 0;
+    return dt;
+  }
+  enAttente += dt;
+  const n = Math.floor(enAttente / js);
+  enAttente -= n * js;
+  return n * js;
+}
 let temps = 0;
 const saut = { y: 0, vy: 0, pousse: false };
 
@@ -70,10 +86,11 @@ function dire(titre: string, texte: string, duree = 3 + (titre.length + texte.le
 const doigt = matchMedia('(pointer: coarse)').matches;
 const APPRENDRE: [string, string, string][] = [
   ['echelle', 'Plonge.', doigt ? 'Pince l’écran pour changer d’échelle, du système solaire au sol.' : 'Molette : change d’échelle, du système solaire au sol.'],
+  ['glisser', 'Explore.', doigt ? 'Glisse le doigt : le sol suit. Pince là où tu veux descendre.' : 'Glisse : le sol suit la souris. La molette descend là où elle pointe, le bouton droit fait tourner la vue.'],
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
   ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
   ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
-  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer ou le ralentir, Espace pour l’arrêter.'],
+  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres. Espace pour l’arrêter.'],
 ];
 const appris = new Set<string>();
 let prochainConseil = 2;
@@ -108,25 +125,10 @@ function astreSous(x: number, y: number): string | null {
   return r;
 }
 
+/** Un point de l'écran, de −1 à 1. */
+const versEcran = (x: number, y: number): [number, number] => [(x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2];
 /** Le lieu de la Terre sous le doigt, si on la voit d'assez près. */
-function lieuSous(x: number, y: number) {
-  if (vue.foyer !== 'terre' || u.terreAbsorbee) return null;
-  const rayon = new THREE.Raycaster();
-  rayon.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), dessin.camera);
-  const c = vue.versImage(u.systeme.position(u.systeme.de('terre')));
-  const centre = new THREE.Vector3(...c);
-  const [X, Y, Z] = vue.repere;
-  let lieu: ReturnType<typeof u.lieuSous> | null = null;
-  // Le doigt touche le relief, pas une boule lisse : on ajuste la hauteur trouvée.
-  for (let n = 0, h = vue.altitude || 0; n < 4; n++) {
-    const i = rayon.ray.intersectSphere(new THREE.Sphere(centre, (u.systeme.de('terre').rayon + h * vue.exageration) * vue.echelle), new THREE.Vector3());
-    if (!i) break;
-    const d = i.sub(centre);
-    lieu = u.lieuSous([0, 1, 2].map((k) => d.x * X[k] + d.y * Y[k] + d.z * Z[k]) as V3);
-    h = Math.max(u.niveauEau(lieu), u.altitude(lieu));
-  }
-  return lieu;
-}
+const lieuSous = (x: number, y: number) => vue.lieuVu(u, ...versEcran(x, y), innerWidth / innerHeight);
 
 const angle = (rad: number, plus: string, moins: string) => `${Math.abs(rad / DEG).toFixed(0)}° ${rad >= 0 ? plus : moins}`;
 /** « Tchad » → « Lac Tchad » ; « mer Morte » se dit telle quelle. */
@@ -139,7 +141,7 @@ function direLieu(l: { latitude: number; longitude: number }): void {
   const nom = eau <= u.mer && lac < 0 ? 'Mer' : lac >= 0 && u.eaux!.lacs[lac].trop >= u.mer && u.flots?.lacs[lac] === eau ? nomDuLac(u.eaux!.lacs[lac].nom) : 'Rivière';
   const quoi = sous ? `${nom}, ${(-h).toLocaleString('fr-FR')} m de profondeur` : `Terre ferme, ${h.toLocaleString('fr-FR')} m d’altitude`;
   const q = sous ? 0 : u.debitPres(l, 30000);
-  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.temperatureIci(l) - 273.15).toFixed(0)} °C en moyenne${u.pluies ? `, ${u.texte('pluieIci', l)} de pluie` : ''}${q >= 20 ? `. Une rivière proche : ${texteDebit(q)}` : ''}.`);
+  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.temperatureIci(l) - 273.15).toFixed(0)} °C en moyenne${u.pluies ? `, ${u.texte('pluieIci', l)} de pluie` : ''}${!sous && u.pluies ? `, ${u.texte('plantesIci', l)}` : ''}${q >= 20 ? `. Une rivière proche : ${texteDebit(q)}` : ''}.`);
 }
 
 function sauter(): void {
@@ -192,15 +194,23 @@ brancherGestes(toile, {
     oeil.ouvrir(auSol() ? 'sol' : choisi!);
     sous.classList.remove('la');
   },
-  glisser: (dx, dy) => vue.tourner(dx, dy),
-  echelle(k) {
+  glisser(dx, dy, x, y) {
+    if (vue.trainer(u, ...versEcran(x - dx, y - dy), ...versEcran(x, y), innerWidth / innerHeight)) appris.add('glisser');
+    else vue.tourner(dx, dy);
+  },
+  orbite: (dx, dy) => vue.tourner(dx, dy),
+  echelle(k, x, y) {
     appris.add('echelle');
-    vue.zoomer(k, u);
+    // On plonge vers ce qu'on montre : un autre astre, ou un endroit précis de la Terre.
+    const id = k < 1 && !auSol() && !(vue.D < 6e7 && lieuSous(x, y)) ? astreSous(x, y) : null;
+    if (id) vue.viser(id, u);
+    vue.zoomerVers(k, u, ...versEcran(x, y), innerWidth / innerHeight);
   },
   temps(k) {
     appris.add('temps');
     pause = false;
-    facteur = Math.min(20, Math.max(1 / 60, facteur * k));
+    // Au sol, on peut aller jusqu'à un an par seconde : le temps de voir une graine devenir arbre.
+    facteur = Math.min(Math.max(20, AN_PAR_S / vue.allure), Math.max(1 / 60, facteur * k));
   },
   regard(d) {
     appris.add('regard');
@@ -246,6 +256,9 @@ function surveiller(): void {
   if (u.pluies && jumeau.pluies && u.pluies !== jumeau.pluies) {
     const [a, b] = [u.deserts, jumeau.deserts];
     une('sec', a > b + 0.12, 'Les déserts avancent.', 'L’air laisse moins d’eau sur les terres : les rivières baissent.');
+    const [f, g] = [u.boisees, jumeau.boisees];
+    une('foret-', f < g - 0.08, 'Les forêts reculent.', 'Les arbres ne gagnent plus de quoi payer leur bois : l’herbe ou le sol nu prend leur place.');
+    une('foret+', f > g + 0.08, 'Les forêts avancent.', 'Les arbres gagnent assez pour tenir là où il n’y avait que de l’herbe.');
     une('mouille', a < b - 0.08, 'Les déserts reculent.', 'Il pleut là où il ne pleuvait pas : des rivières reviennent.');
   }
   une('ebullition', u.climat.moyenne > 373.15, 'Les océans bouent.', 'Il n’y a plus d’eau liquide : plus de vie possible.');
@@ -302,7 +315,8 @@ const allureTexte = (a: number) => {
   if (a < 45) return a < 1.5 ? 'temps réel' : `1 s = ${Math.round(a)} s`;
   if (a < 5400) return `1 s = ${Math.round(a / 60)} min`;
   if (a < 1.5 * JOUR) return `1 s = ${Math.round(a / 3600)} h`;
-  return `1 s = ${Math.round(a / JOUR)} jours`;
+  if (a < 330 * JOUR) return `1 s = ${Math.round(a / JOUR)} jours`;
+  return `1 s = ${nombre(+(a / JOUR / 365.25).toPrecision(2))} an`;
 };
 let dernierTexte = -1;
 function ecrireTemps(allure: number): void {
@@ -317,10 +331,10 @@ function ecrireTemps(allure: number): void {
 
 function avancer(dt: number): void {
   temps += dt;
-  const allure = vue.allure * facteur;
   if (!pause) {
-    u.avancer(dt * allure);
-    jumeau?.avancer(dt * allure);
+    const t = passer(dt * allureDuTemps());
+    u.avancer(t);
+    jumeau?.avancer(t);
   }
   // Le saut se vit au temps du corps, pas à celui des astres.
   saut.pousse = false;
@@ -338,14 +352,14 @@ function avancer(dt: number): void {
 }
 
 function dessiner(dt: number): void {
-  dessin.dessiner(dt, u, vue, { jumeau, choisi, saut, temps });
+  dessin.dessiner(dt, u, vue, { jumeau, choisi, saut, temps, allure: pause ? 0 : allureDuTemps() });
   document.body.classList.toggle('jour', dessin.jour);
   ecrireNoms();
-  ecrireTemps(vue.allure * facteur);
+  ecrireTemps(allureDuTemps());
   oeil.suivre(temps, vue.lieu, jumeau);
   if (temps > finSous) sous.classList.remove('la');
   if (temps > prochainConseil && temps > finSous && !oeil.sujet) {
-    const c = APPRENDRE.find(([cle]) => !appris.has(cle));
+    const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || (vue.explore && vue.D < 3e7)));
     if (c) dire(c[1], c[2], 6);
     prochainConseil = temps + 13;
   }

@@ -24,6 +24,8 @@ export function creerRegistre(): Registre {
       ajout('mer', 'niveau de la mer', 'm', 0, -3000, 3000, 'fait'),
       ajout('gamma', 'refroidissement par km', '°C/km', 6.5, 0, 15, 'loi'),
       ajout('vapeur', 'vapeur en plus par degré', '%', 7, 0, 20, 'loi'),
+      ajout('photo', 'part de lumière que la plante garde', '%', 0.6, 0, 5, 'loi'),
+      ajout('bois', 'ce que coûte le bois', 'kg/m²/an', 0.25, 0, 3, 'loi'),
       rapport('v0', 'élan du saut', 'm/s', 3, 'fait', 5),
     ],
     [
@@ -39,6 +41,8 @@ export function creerRegistre(): Registre {
       { id: 'pluie', etage: 2, nom: 'L’air chaud porte plus d’eau', equation: 'vapeur portée : + {vapeur} par degré', note: 'La mer remplit l’air. S’il monte ou grimpe une montagne, il refroidit et lâche sa pluie. S’il retombe, il est sec : d’où les déserts.' },
       { id: 'ecoulement', etage: 2, nom: 'L’eau descend toujours', equation: 'débit = Σ (pluie − évaporation) × terre en amont', note: 'Un creux devient un lac ; il monte jusqu’à perdre autant qu’il reçoit, ou jusqu’à déborder.' },
       { id: 'altitude', etage: 2, nom: 'Plus on monte, plus il fait froid', equation: 'T = T en bas − {gamma} × altitude', note: 'L’air qui monte se détend et se refroidit : d’où la neige des sommets.' },
+      { id: 'photosynthese', etage: 3, nom: 'La plante est faite de lumière et d’eau', equation: 'pousse = lumière × {photo} × chaleur × eau', note: 'Rien ne pousse sous 5 °C, ni sans eau. L’herbe se contente de peu.' },
+      { id: 'arbre', etage: 3, nom: 'L’arbre prend la lumière à l’herbe, s’il peut payer son bois', equation: 'il tient si pousse > {bois}, et s’il boit assez', note: 'Sinon l’herbe garde la place : savane, prairie, toundra. Au froid il devient cône ; au sec, parasol.' },
     ],
     [
       { id: 'orbite', etage: 1, nom: 'Distance au Soleil', loi: 'gravitation', causes: ['G', ...ASTRES.map((a) => `m_${a.id}`)] },
@@ -59,6 +63,9 @@ export function creerRegistre(): Registre {
       { id: 'riviere', etage: 2, nom: 'Plus grosse rivière proche', loi: 'ecoulement', causes: ['pluieIci', 'temperature'] },
       { id: 'glace', etage: 2, nom: 'Terre prise par la glace', loi: 'chaleur', causes: ['temperature'] },
       { id: 'eau', etage: 2, nom: 'L’eau, là où tu es', loi: 'chaleur', causes: ['ici'] },
+      { id: 'pousseIci', etage: 3, nom: 'Ce qui pousse ici', loi: 'photosynthese', causes: ['lumiere', 'ici', 'pluieIci', 'riviere', 'photo'] },
+      { id: 'plantesIci', etage: 3, nom: 'Plantes d’ici', loi: 'arbre', causes: ['pousseIci', 'bois'] },
+      { id: 'forets', etage: 3, nom: 'Terres boisées', loi: 'arbre', causes: ['lumiere', 'temperature', 'pluieIci', 'photo', 'bois'] },
     ],
   );
 }

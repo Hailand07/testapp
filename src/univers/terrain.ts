@@ -3,9 +3,11 @@ import type { V3 } from './astres';
 import { BANDES, T_GLACE } from './climat';
 import { Eaux, type Carnet, type Flots } from './eaux';
 import type { Demande } from './ouvrier';
+import { VERT } from './plantes';
 import { HP, LP, type Pluies } from './pluie';
 import { EAU_ICI, Rubans } from './ruban';
 import { boule, choisir, cote, facettes, FINESSE, maille, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
+import { TEINTES } from './verdure';
 import { CARREAU, decoder, R0, Relief } from './relief';
 
 /** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
@@ -32,6 +34,8 @@ async function lireImage(nom: string): Promise<Float32Array | null> {
   const gris = await lireGris(nom);
   return gris && decoder(gris, nom === 'globe' ? gris.length / 2 : (CARREAU + 2) ** 2);
 }
+
+const glsl = (c: number[]) => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
 
 const SOMMET = /* glsl */ `
   #include <common>
@@ -69,9 +73,10 @@ const FACETTE = /* glsl */ `
   #include <logdepthbuf_pars_fragment>
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph; varying vec2 vUv2; varying float vJupe;
   flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
-  uniform sampler2D climat; uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float axiome; uniform float gamma;
+  uniform sampler2D climat; uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float axiome; uniform float gamma; uniform float echelle;
   uniform vec3 soleil; uniform float force; uniform vec3 teinte; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float parPixel;
   ${EAU_ICI}
+  ${VERT}
   float pentePx(float x) { return length(vec2(dFdx(x), dFdy(x))); }
   /** Un trait là où x passe par un entier ; il s'efface quand ses voisins se serrent. */
   float trait(float x, float px, float serre) { float w = pentePx(x); return w < 1e-7 ? 0.0 : (1.0 - smoothstep(px - 0.5, px + 0.5, abs(fract(x - 0.5) - 0.5) / w)) * (1.0 - smoothstep(serre * 0.4, serre, w)); }
@@ -102,17 +107,30 @@ const FACETTE = /* glsl */ `
     float c = clamp(dot(n, haut), 0.02, 1.0);
     float pente = sqrt(1.0 - c * c) / c / relief;
 
-    // --- Habillé : une couleur par facette. Terre nue : les plantes viendront de leurs propres lois. ---
+    // --- Habillé : une couleur par facette. La terre nue d'abord, puis ce qui y pousse. ---
     float a = max(0.0, fAlt - mer);
     float T = fT - gamma * a / 1000.0;
     // Le climat de l'endroit : pluie et soif de l'air (mm par an). Leur rapport dit si le sol est du sable ou de la terre noire.
-    vec4 cl = texture2D(climat, vec2(atan(-fG.z, fG.x) / 6.2831853 + 0.5, asin(clamp(fG.y, -1.0, 1.0)) / 3.14159265 + 0.5));
+    vec2 ou = vec2(atan(-fG.z, fG.x) / 6.2831853 + 0.5, asin(clamp(fG.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+    vec4 cl = texture2D(climat, ou);
     float humide = smoothstep(0.08, 0.95, (cl.r + 20.0) / (cl.g + 200.0));
     vec3 chaud = mix(vec3(0.60, 0.44, 0.255), vec3(0.40, 0.275, 0.175), smoothstep(150.0, 2600.0, a));
     chaud = mix(chaud, vec3(0.215, 0.135, 0.085), humide);
     vec3 froid = mix(vec3(0.44, 0.375, 0.27), vec3(0.30, 0.26, 0.21), smoothstep(150.0, 2600.0, a));
     froid = mix(froid, vec3(0.20, 0.16, 0.115), humide);
     vec3 sol = mix(froid, chaud, smoothstep(274.0, 297.0, fT));
+    // Les plantes : la même loi que pour chaque arbre (plantes.ts), lue par facette.
+    vec3 vi = texture2D(vivant, ou).rgb;
+    vec4 pl = pousser(vi, a);
+    float cone = 1.0 - smoothstep(288.0, 292.0, pl.w);
+    float feuille = mix(0.35, 1.0, smoothstep(273.0, 284.0, T));
+    vec3 pre = mix(mix(${glsl(TEINTES.seche)}, ${glsl(TEINTES.verte)}, clamp((vi.z - 0.15) / 0.4, 0.0, 1.0)), ${glsl(TEINTES.morte)}, 0.6 * (1.0 - feuille));
+    vec3 bois = mix(mix(${glsl(TEINTES.feuillu)}, ${glsl(TEINTES.tropique)}, clamp((pl.w - 294.0) / 6.0, 0.0, 1.0)), ${glsl(TEINTES.morte)}, 0.85 * (1.0 - feuille));
+    bois = mix(bois, ${glsl(TEINTES.cone)}, cone) * (0.62 + 0.5 * fGrain);
+    // Sous les arbres, de près, des feuilles mortes.
+    bois = mix(vec3(0.115, 0.085, 0.045), bois, smoothstep(60.0, 700.0, length(vP) / echelle));
+    sol = mix(sol, pre, 0.88 * pl.y);
+    sol = mix(sol, bois, 0.94 * pl.z);
     sol = mix(sol, vec3(0.27, 0.255, 0.24), max(smoothstep(0.32, 0.75, pente), 0.75 * smoothstep(2400.0, 4600.0, a)));
     sol = mix(sol, vec3(0.70, 0.735, 0.77), smoothstep(${T_GLACE.toFixed(2)} + 3.0, ${T_GLACE.toFixed(2)} - 1.0, T + 6.0 * smoothstep(0.6, 1.3, pente) + 13.0 * (1.0 - smoothstep(60.0, 420.0, cl.r))));
     vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - nappe) / 5200.0, 0.0, 1.0))));
@@ -195,7 +213,7 @@ export class Terrain {
       uniforms: {
         centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
-        carte: { value: null }, climat: { value: null }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
+        carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
       },
     });
@@ -269,20 +287,23 @@ export class Terrain {
 
   /** Le climat vient d'être recalculé : le sol, les lacs et les rivières le montrent. */
   pleuvoir(p: Pluies): void {
+    const u = this.matiere.uniforms;
+    this.peindre(u.climat, p.annee, p.soif, p.terre);
+    this.peindre(u.vivant, p.soleil, p.ete, p.boit);
+  }
+  private peindre(u: THREE.IUniform, rouge: Float32Array, verte: Float32Array, bleu: Float32Array): void {
     const t = new Float32Array(LP * HP * 4);
     for (let j = 0; j < HP; j++) for (let i = 0; i < LP; i++) {
       const [a, b] = [(j * LP + i) * 4, (HP - 1 - j) * LP + i];
-      t[a] = p.annee[b];
-      t[a + 1] = p.soif[b];
-      t[a + 2] = p.terre[b];
+      [t[a], t[a + 1], t[a + 2]] = [rouge[b], verte[b], bleu[b]];
     }
     const demi = Uint16Array.from(t, (x) => THREE.DataUtils.toHalfFloat(Math.min(60000, x)));
     const x = new THREE.DataTexture(demi, LP, HP, THREE.RGBAFormat, THREE.HalfFloatType);
     x.magFilter = x.minFilter = THREE.LinearFilter;
     x.wrapS = THREE.RepeatWrapping;
     x.needsUpdate = true;
-    (this.matiere.uniforms.climat.value as THREE.Texture | null)?.dispose();
-    this.matiere.uniforms.climat.value = x;
+    (u.value as THREE.Texture | null)?.dispose();
+    u.value = x;
   }
 
   get pret(): boolean {

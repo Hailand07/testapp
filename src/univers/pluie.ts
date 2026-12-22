@@ -1,5 +1,5 @@
 import { DEG, JOUR } from './astres';
-import { BANDES, Climat, type Reglages } from './climat';
+import { BANDES, Climat, lumiereDuJour, type Reglages } from './climat';
 
 /**
  * D'où vient la pluie (VISION.md §11, phase 2). Sans affichage. Aucun désert n'est dessiné : ils sortent de la chaîne
@@ -18,7 +18,7 @@ const PAS = JOUR / 2;
 const FU = 2.5;
 /** Les réglages du modèle. Trouvés en comparant la pluie calculée à celle mesurée dans une quarantaine de lieux. */
 export const REGLAGES = {
-  sommet: 51800.0, desseche: 0.325, polaire: 0.948, tournoie: 1.5, epais: 1830.0, suit: 0.555, nord0: 7.1, bute: 0.167, alize: 6.0, ouest: 1.04, tourne: 3.97, tourneLoin: 4.58, appel: 1.02, monteTerre: 0.786, seche: 0.2, chute: 0.325, monte: 0.826, relief: 0.097, ombre: 0.434, rend: 0.77, prend: 0.115, brasse: 0.0106, brasseLoin: 0.2, plein: 24.7, chaleurTerre: 0.468,
+  sommet: 34900.0, desseche: 0.24, polaire: 1.0, tournoie: 1.5, epais: 4000.0, suit: 0.938, nord0: 17.8, bute: 0.217, alize: 6.0, ouest: 2.28, tourne: 4.99, tourneLoin: 2.54, appel: 0.536, monteTerre: 0.666, seche: 0.132, chute: 0.51, monte: 0.366, relief: 0.08, ombre: 0.308, rend: 0.631, prend: 0.0948, brasse: 0.0179, brasseLoin: 0.0941, plein: 23.4, chaleurTerre: 0.0328,
 };
 const X = REGLAGES;
 
@@ -43,13 +43,15 @@ export interface Pluies {
   terre: Float32Array;
   /** 1 : terre ferme. */
   sol: Float32Array;
+  /** Pour les plantes (plantes.ts) : température de la plus belle saison au niveau de la mer (K), part de la soif de l'air que l'eau du sol peut étancher, lumière moyenne de l'année (W/m²), hauteur moyenne au-dessus de la mer (m). */
+  ete: Float32Array; boit: Float32Array; soleil: Float32Array; sommets: Float32Array;
   /** Température moyenne de l'année, bande par bande (K). */
   moyennes: Float64Array;
 }
 
 export const latitudeDe = (j: number): number => (90 - ((j + 0.5) * 180) / HP) * DEG;
 /** La mer amortit les saisons, la terre les accentue. */
-export const ecartSaison = (terre: number): number => 0.5 + 0.9 * terre;
+export const ecartSaison = (terre: number): number => 0.6 + 1.7 * terre;
 
 /** Lit une carte entre ses cases. */
 export function lireCarte(c: ArrayLike<number>, latitude: number, longitude: number): number {
@@ -96,9 +98,10 @@ export function saisonsDe(e: Entree): { T: Float64Array[]; moyennes: Float64Arra
   const c = new Climat(e.T);
   const T = Array.from({ length: SAISONS }, () => new Float64Array(BANDES));
   const moyennes = new Float64Array(BANDES);
-  const AN = 73;
+  // Un nombre de pas divisible par quatre : sinon une saison en compte un de plus et paraît bien plus chaude.
+  const AN = 72;
   for (let a = 0; a < 8; a++) for (let j = 0; j < AN; j++) {
-    c.avancer(5 * JOUR, { ...e, declinaison: Math.asin(Math.sin(e.eps) * Math.sin((2 * Math.PI * (j - 16)) / AN)) });
+    c.avancer((365.25 / AN) * JOUR, { ...e, declinaison: Math.asin(Math.sin(e.eps) * Math.sin((2 * Math.PI * (j - 16)) / AN)) });
     if (a < 7) continue;
     for (let b = 0; b < BANDES; b++) {
       T[Math.min(SAISONS - 1, Math.floor((j / AN) * SAISONS))][b] += (c.T[b] * SAISONS) / AN;
@@ -118,7 +121,7 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     const i = Math.floor(u);
     return T[i] + (T[i + 1] - T[i]) * (u - i);
   };
-  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes };
+  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
   const cellule = largeurCellule(e.jour, e.R, e.g);
   const Tm = new Float32Array(NP);
   for (let s = 0; s < SAISONS; s++) {
@@ -132,6 +135,7 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
         Tair[k] = m + (t - m) * ecartSaison(terre[k] * X.chaleurTerre);
         T[k] = Tmer[k] - (e.gamma * Math.max(0, e.alt[k] - e.mer)) / 1000;
         Tm[k] += T[k] / SAISONS;
+        r.ete[k] = Math.max(r.ete[k], Tmer[k]);
       }
     }
     const { est, nord, monte } = vents(Tmer, cellule, e.R);
@@ -143,15 +147,21 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
       r.annee[k] += P[k] / SAISONS;
       // La soif de l'air suit sa chaleur ; en altitude il fait froid, mais le soleil y tape aussi fort : elle baisse trois fois moins vite.
       const chaleur = T[k] + (0.65 * e.gamma * Math.max(0, e.alt[k] - e.mer)) / 1000;
-      r.soif[k] += (55 * Math.max(0, chaleur - 263)) / SAISONS;
+      r.soif[k] += (50 * Math.max(0, chaleur - 263)) / SAISONS;
     }
   }
   for (let k = 0; k < NP; k++) {
     // Loi de Budyko (forme de Fu) : une terre assoiffée rend presque tout à l'air ; une terre fraîche ou noyée laisse couler le reste.
     const [p, x] = [r.annee[k], r.soif[k] / Math.max(1, r.annee[k])];
     const rendue = p * (1 + x - (1 + x ** FU) ** (1 / FU));
+    r.boit[k] = r.soif[k] > 1 ? Math.min(1, rendue / r.soif[k]) : 0;
     // Trop froid toute l'année : l'eau reste en glace.
     r.ruisselle[k] = Math.max(0, p - rendue) * Math.min(1, Math.max(0, (Tm[k] - 255) / 8));
+  }
+  for (let j = 0; j < HP; j++) {
+    let S = 0;
+    for (let n = 0; n < 24; n++) S += lumiereDuJour(e.S, latitudeDe(j), Math.asin(Math.sin(e.eps) * Math.sin((n / 12) * Math.PI))) / 24;
+    r.soleil.fill(S, j * LP, (j + 1) * LP);
   }
   return r;
 }

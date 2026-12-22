@@ -1,16 +1,19 @@
 /**
  * Les gestes d'AXIOME : aucun bouton, les mêmes partout (VISION.md §8).
- * Toucher, double toucher, appui long, glisser ; à deux doigts : pincer (échelle), tourner (temps) ou glisser de haut en bas (regard).
- * À la souris : clic, double-clic, clic droit ou appui long, glisser, molette (échelle), Maj + molette (temps), Alt + molette (regard).
- * Au clavier : flèches (vue), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), Entrée (œil des lois), Échap.
+ * Toucher, double toucher, appui long, glisser (déplace le sol, ou tourne autour) ; à deux doigts : pincer (échelle, là où sont les doigts), tourner (temps), glisser de haut en bas (regard) ou de côté (tourner autour).
+ * À la souris : clic, double-clic, clic droit ou appui long, glisser, glisser avec le bouton droit (tourner autour), molette (échelle, là où est la souris), Maj + molette (temps), Alt + molette (regard).
+ * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), Espace (pause), A (regard Axiome), Entrée (œil des lois), Échap.
  */
 export interface Reactions {
   toucher(x: number, y: number): void;
   double(x: number, y: number): void;
   appuiLong(x: number, y: number): void;
-  glisser(dx: number, dy: number): void;
-  /** k > 1 : on s'éloigne. */
-  echelle(k: number): void;
+  /** Du point (x − dx, y − dy) au point (x, y). */
+  glisser(dx: number, dy: number, x: number, y: number): void;
+  /** Tourner autour de ce qu'on regarde, à toute hauteur. */
+  orbite(dx: number, dy: number): void;
+  /** k > 1 : on s'éloigne. Autour du point (x, y). */
+  echelle(k: number, x: number, y: number): void;
   /** k > 1 : le temps passe plus vite. */
   temps(k: number): void;
   /** Du monde habillé (−) aux seuls traits (+), part de 0 à 1. */
@@ -33,12 +36,13 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
   let long: number | undefined;
   let faitLong = false;
   let attente: { id: number; x: number; y: number } | null = null;
-  let paire: { d: number; a: number; d0: number; tourne: number; y: number; y0: number; mode: 'libre' | 'echelle' | 'temps' | 'regard' } | null = null;
+  let paire: { d: number; a: number; d0: number; tourne: number; y: number; y0: number; x: number; x0: number; mode: 'libre' | 'echelle' | 'temps' | 'regard' | 'orbite' } | null = null;
   let deuxDoigts = false;
+  let droit: { x: number; y: number; bouge: boolean } | null = null;
 
   const mesurer = () => {
     const [p, q] = [...doigts.values()];
-    return { d: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), a: Math.atan2(q.y - p.y, q.x - p.x), y: (p.y + q.y) / 2 };
+    return { d: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   };
   const oublierToucher = () => {
     if (attente) clearTimeout(attente.id);
@@ -46,7 +50,11 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
   };
 
   zone.addEventListener('pointerdown', (e) => {
-    if (e.button === 2) return;
+    if (e.button === 2) {
+      droit = { x: e.clientX, y: e.clientY, bouge: false };
+      try { zone.setPointerCapture(e.pointerId); } catch { /* déjà relâché */ }
+      return;
+    }
     try { zone.setPointerCapture(e.pointerId); } catch { /* doigt déjà levé */ }
     if (doigts.size >= 2) return;
     doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -54,19 +62,34 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     if (doigts.size === 1) {
       depart = { x: e.clientX, y: e.clientY };
       bouge = faitLong = deuxDoigts = false;
-      long = window.setTimeout(() => {
+      const debut = performance.now();
+      const appuyer = () => {
+        // L'image a pris du retard : un glissé attend peut-être son tour, on le laisse passer d'abord.
+        if (performance.now() - debut > LONG + 50 && !relance) {
+          relance = true;
+          long = window.setTimeout(appuyer, 90);
+          return;
+        }
         faitLong = true;
         oublierToucher();
         r.appuiLong(depart.x, depart.y);
-      }, LONG);
+      };
+      let relance = false;
+      long = window.setTimeout(appuyer, LONG);
     } else {
       deuxDoigts = true;
       const m = mesurer();
-      paire = { ...m, d0: m.d, y0: m.y, tourne: 0, mode: 'libre' };
+      paire = { ...m, d0: m.d, y0: m.y, x0: m.x, tourne: 0, mode: 'libre' };
     }
   });
 
   zone.addEventListener('pointermove', (e) => {
+    if (droit && e.buttons & 2) {
+      const [dx, dy] = [e.clientX - droit.x, e.clientY - droit.y];
+      if (!droit.bouge && Math.hypot(dx, dy) <= BOUGE) return;
+      droit = { x: e.clientX, y: e.clientY, bouge: true };
+      return r.orbite(dx, dy);
+    }
     const p = doigts.get(e.pointerId);
     if (!p) return;
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
@@ -83,12 +106,15 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
         if (Math.abs(Math.log(m.d / paire.d0)) > 0.12) paire.mode = 'echelle';
         else if (Math.abs(paire.tourne) > 0.2) paire.mode = 'temps';
         else if (Math.abs(m.y - paire.y0) > 34) paire.mode = 'regard';
-      } else if (paire.mode === 'echelle') r.echelle(paire.d / m.d);
+        else if (Math.abs(m.x - paire.x0) > 34) paire.mode = 'orbite';
+      } else if (paire.mode === 'echelle') r.echelle(paire.d / m.d, m.x, m.y);
+      else if (paire.mode === 'orbite') r.orbite(m.x - paire.x, m.y - paire.y);
       else if (paire.mode === 'temps') r.temps(Math.exp(da * 1.5));
       else r.regard((m.y - paire.y) / 170);
       paire.d = m.d;
       paire.a = m.a;
       paire.y = m.y;
+      paire.x = m.x;
       return;
     }
     if (deuxDoigts || faitLong) return;
@@ -96,7 +122,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       bouge = true;
       clearTimeout(long);
     }
-    if (bouge) r.glisser(dx, dy);
+    if (bouge) r.glisser(dx, dy, e.clientX, e.clientY);
   });
 
   const lever = (e: PointerEvent, annule: boolean) => {
@@ -113,20 +139,25 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
     oublierToucher();
     attente = { x, y, id: window.setTimeout(() => { attente = null; r.toucher(x, y); }, DOUBLE) };
   };
-  zone.addEventListener('pointerup', (e) => lever(e, false));
+  zone.addEventListener('pointerup', (e) => {
+    if (e.button === 2 && droit) {
+      const d = droit;
+      droit = null;
+      if (!d.bouge) r.appuiLong(e.clientX, e.clientY);
+      return;
+    }
+    lever(e, false);
+  });
   zone.addEventListener('pointercancel', (e) => lever(e, true));
 
-  zone.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    if (e.button === 2) r.appuiLong(e.clientX, e.clientY);
-  });
+  zone.addEventListener('contextmenu', (e) => e.preventDefault());
   zone.addEventListener('wheel', (e) => {
     e.preventDefault();
     const d = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 30 : 1);
     const pas = Math.max(-120, Math.min(120, d));
     if (e.altKey) r.regard(pas * 0.0025);
     else if (e.shiftKey) r.temps(Math.exp(-pas * 0.004));
-    else r.echelle(Math.exp(pas * 0.0032));
+    else r.echelle(Math.exp(pas * 0.0032), e.clientX, e.clientY);
   }, { passive: false });
 
   addEventListener('keydown', (e) => {
@@ -134,9 +165,11 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): void {
       if (e.key === 'Escape') r.fermer();
       return;
     }
+    const [cx, cy] = [innerWidth / 2, innerHeight / 2];
+    const aller = (dx: number, dy: number) => (e.shiftKey ? r.orbite(dx, dy) : r.glisser(dx, dy, cx + dx, cy + dy));
     const actions: Record<string, () => void> = {
-      ArrowLeft: () => r.glisser(30, 0), ArrowRight: () => r.glisser(-30, 0), ArrowUp: () => r.glisser(0, 30), ArrowDown: () => r.glisser(0, -30),
-      '+': () => r.echelle(0.7), '=': () => r.echelle(0.7), '-': () => r.echelle(1.43), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
+      ArrowLeft: () => aller(40, 0), ArrowRight: () => aller(-40, 0), ArrowUp: () => aller(0, 40), ArrowDown: () => aller(0, -40),
+      '+': () => r.echelle(0.7, cx, cy), '=': () => r.echelle(0.7, cx, cy), '-': () => r.echelle(1.43, cx, cy), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
       ' ': r.pause, a: r.basculer, A: r.basculer, Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];

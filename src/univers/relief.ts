@@ -18,7 +18,7 @@ const HF = LF / 2;
 /** En dessous de cet écart entre deux sommets (m), on lit les données fines. */
 export const MAILLE_FINE = 20000;
 /** Écart entre deux sommets au plus près (m) : le sol tel qu'on marche dessus. */
-const PAS = 1.6;
+export const PAS = 1.6;
 /** Premier pli du détail calculé (m) : la maille des données. */
 const LAMBDA = 6000;
 const GRAINE = 20260;
@@ -99,6 +99,8 @@ export class Relief {
   private readonly fins = new Map<number, Float32Array | null>();
   /** Va chercher un carreau de données ; rend `null` s'il n'existe pas. */
   constructor(private readonly chercher: (nom: string) => Promise<Float32Array | null>) {}
+  /** Change à chaque donnée qui arrive : ce qui a été posé sur l'ancien sol est à refaire. */
+  version = 0;
   /** Prévenu à chaque nouvelle donnée, pour la partager. */
   arrivee: (nom: 'globe' | number, t: Float32Array) => void = () => {};
 
@@ -119,10 +121,12 @@ export class Relief {
   }
   recevoir(cle: number, t: Float32Array): void {
     this.fins.set(cle, t);
+    this.version++;
     this.arrivee(cle, t);
   }
   poser(t: Float32Array): void {
     this.arrivee('globe', t);
+    this.version++;
     let [l, h] = [LG, HG];
     this.etages.length = 0;
     this.etages.push({ l, h, t });
