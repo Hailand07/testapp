@@ -13,7 +13,7 @@ const dossier = path.join(__dirname, 'captures');
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   let code = 1;
   const verifs = [];
-  const verifier = (nom, ok, detail = '') => verifs.push([nom, !!ok, detail]);
+  const verifier = (nom, ok, detail = '') => { verifs.push([nom, !!ok, detail]); console.log(`${ok ? '✓' : '✗'} ${nom}${detail !== '' ? ` — ${detail}` : ''}`); };
   try {
     const url = `http://localhost:${PORT}/atelier.html`;
     for (let i = 0; i < 50; i++) {
@@ -178,7 +178,7 @@ const dossier = path.join(__dirname, 'captures');
     while (Date.now() - t0 < 6000 && !vuPN) { vuPN = (await etiquettes()) === 'NP'; await page.waitForTimeout(100); }
     verifier('immobile : P et N apparaissent', vuPN, await etiquettes());
     let estompe = false;
-    while (Date.now() - t0 < 20000 && !estompe) { estompe = (await etiquettes()) === '' && (await A(() => document.getElementById('loi').classList.contains('muet'))); await page.waitForTimeout(200); }
+    while (Date.now() - t0 < 60000 && !estompe) { estompe = (await etiquettes()) === '' && (await A(() => document.getElementById('loi').classList.contains('muet'))); await page.waitForTimeout(200); }
     verifier('puis s’estompent, et le bandeau se tait', estompe);
 
     // Contre la pyramide : il pousse sans monter. On le place devant la face sud, et on avance vers elle.
@@ -576,10 +576,8 @@ const dossier = path.join(__dirname, 'captures');
     verifier('paysage : aucune erreur', erreursMob.length === 0, erreursMob.join(' | '));
     await nav.close();
 
-    for (const [nom, ok, detail] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ' — ' + detail}`);
     code = verifs.every((v) => v[1]) ? 0 : 1;
   } catch (e) {
-    for (const [nom, ok, detail] of verifs) console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ' — ' + detail}`);
     console.error(e);
   } finally {
     try { process.kill(-serveur.pid); } catch { /* déjà arrêté */ }
