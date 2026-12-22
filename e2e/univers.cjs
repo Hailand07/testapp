@@ -76,9 +76,16 @@ async function bureau(nav) {
   await A(() => window.__univers.u.registre.changer('mer', -120));
   verifier('mer 120 m plus bas : plus de terre ferme', await A(() => window.__univers.u.relief.emergee(-120)) > terres + 0.03, `${(terres * 100).toFixed(1)} % au départ`);
   await A(() => window.__univers.u.registre.retablir());
+  const venu = (f) => page.waitForFunction(f, null, { timeout: 40000 }).then(() => true, () => false);
+  verifier('la pluie et les rivières arrivent', await venu(() => window.__univers.dessin.terrain.rubans.mailles > 100));
+  const desert = await A(() => window.__univers.u.deserts);
+  await A(() => window.__univers.u.registre.changer('tau', 0));
+  verifier('sans effet de serre, la pluie se recalcule seule et les déserts avancent', await venu(`window.__univers.u.deserts > ${desert}`), `${(desert * 100).toFixed(0)} % → ${await A(() => (window.__univers.u.deserts * 100).toFixed(0))} %`);
+  await A(() => window.__univers.u.registre.retablir());
+  await venu(`Math.abs(window.__univers.u.deserts - ${desert}) < 0.02`);
   for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -120);
   verifier('la molette mène jusqu’au sol', await attendre(page, () => window.__univers.vue.D < 5), String(await A(() => window.__univers.vue.D)));
-  verifier('le regard est posé sur le relief, à la vraie altitude', await attendre(page, () => { const { u, vue } = window.__univers; return Math.abs(vue.altitude - Math.max(u.mer, u.altitude(vue.lieu))) < 0.1 && u.altitude(vue.lieu) > 1000; }), `${await A(() => Math.round(window.__univers.vue.altitude))} m`);
+  verifier('le regard est posé sur le relief, à la vraie altitude', await attendre(page, () => { const { u, vue } = window.__univers; return Math.abs(vue.altitude - Math.max(u.niveauEau(vue.lieu), u.altitude(vue.lieu))) < 0.1 && u.altitude(vue.lieu) > 1000; }), `${await A(() => Math.round(window.__univers.vue.altitude))} m`);
   verifier('le sol arrive à la taille des pas', await page.waitForFunction(() => window.__univers.dessin.terrain.visibles.some((x) => x.n.l === 18), null, { timeout: 60000 }).then(() => true, () => false));
   await page.screenshot({ path: path.join(dossier, 'univers-sol.png') });
   await page.keyboard.press('a');

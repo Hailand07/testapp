@@ -1,29 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEG, type V3 } from '../src/univers/astres';
 import { boule, choisir, cote, maille, N, noeud, NIVEAUX, RANGS, sommet, tailler, type Noeud } from '../src/univers/carreaux';
-import { CARREAU, decoder, detail, direction, R0, Relief } from '../src/univers/relief';
+import { detail, direction, R0, Relief } from '../src/univers/relief';
 import { Univers } from '../src/univers/univers';
-
-/** Lit une image grise de 8 bits (les nôtres), sans navigateur. */
-function lire(nom: string): Float32Array {
-  const f = readFileSync(`public/relief/${nom}.png`);
-  const [l, h] = [f.readUInt32BE(16), f.readUInt32BE(20)];
-  const morceaux: Buffer[] = [];
-  for (let p = 8; p < f.length; p += f.readUInt32BE(p) + 12) if (f.toString('latin1', p + 4, p + 8) === 'IDAT') morceaux.push(f.subarray(p + 8, p + 8 + f.readUInt32BE(p)));
-  const b = inflateSync(Buffer.concat(morceaux));
-  const g = new Uint8Array(l * h);
-  for (let y = 0; y < h; y++) {
-    const t = b[y * (l + 1)];
-    for (let x = 0; x < l; x++) {
-      const [a, u, c] = [x ? g[y * l + x - 1] : 0, y ? g[(y - 1) * l + x] : 0, x && y ? g[(y - 1) * l + x - 1] : 0];
-      const [pa, pb, pc] = [Math.abs(u - c), Math.abs(a - c), Math.abs(a + u - 2 * c)];
-      g[y * l + x] = b[y * (l + 1) + 1 + x] + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][t];
-    }
-  }
-  return decoder(g, nom === 'globe' ? g.length / 2 : (CARREAU + 2) ** 2);
-}
+import { lire } from './images';
 
 const relief = new Relief(async (nom) => lire(nom));
 const a = (lat: number, lon: number, m = 10000) => relief.a(lat * DEG, lon * DEG, m);
@@ -139,7 +119,7 @@ describe('les lois et le relief', () => {
   });
   it('le niveau de la mer change l’altitude, la terre ferme et la chaleur ici, pas l’orbite', () => {
     const t = u.registre.touchees(['mer']);
-    expect([...t].sort()).toEqual(['altitudeIci', 'eau', 'emergee', 'ici']);
+    expect([...t].sort()).toEqual(['altitudeIci', 'deserts', 'eau', 'emergee', 'ici', 'pluieIci', 'riviere']);
     const dit = (l: { latitude: number; longitude: number }) => u.consequences(l, null).find((c) => c.id === 'altitudeIci')!.texte;
     expect(dit(everest)).toMatch(/^\S.* m$/);
     expect(dit({ latitude: 0.5, longitude: -0.8 })).toMatch(/^sous /);

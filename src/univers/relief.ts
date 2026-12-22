@@ -102,6 +102,9 @@ export class Relief {
   /** Prévenu à chaque nouvelle donnée, pour la partager. */
   arrivee: (nom: 'globe' | number, t: Float32Array) => void = () => {};
 
+  /** Les vallées creusées par les rivières (eaux.ts), une fois leur carte arrivée. */
+  creuser: ((d: V3, h: number) => number) | null = null;
+
   get pret(): boolean {
     return this.etages.length > 0;
   }
@@ -202,7 +205,8 @@ export class Relief {
     r += o;
     if (!fin || maille * 2 >= LAMBDA) return r;
     // De combien le vrai terrain varie alentour : un écart-type, qui passe sans marche d'une maille à l'autre.
-    return r + detail(d[0] * R0, d[1] * R0, d[2] * R0, 4.5 * Math.sqrt(Math.max(0, m2 - m * m)), maille);
+    const pli = r + detail(d[0] * R0, d[1] * R0, d[2] * R0, 4.5 * Math.sqrt(Math.max(0, m2 - m * m)), maille);
+    return this.creuser ? this.creuser(d, pli) : pli;
   }
 
   a(latitude: number, longitude: number, maille = PAS): number {

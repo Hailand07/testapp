@@ -8,6 +8,7 @@ import { ASTRES, DEG, type V3 } from './astres';
 import { T_GLACE } from './climat';
 import etoiles from './donnees/etoiles.json';
 import { moins, norme } from './gravitation';
+import { Airs } from './airs';
 import { R0 } from './relief';
 import { Terrain } from './terrain';
 import type { Univers } from './univers';
@@ -83,6 +84,7 @@ export class Dessin {
   private readonly bonhomme = new TraitsVivants(SEGMENTS.length + 28);
   private readonly ombre = new TraitsVivants(SEGMENTS.length + 28);
   private readonly fleches = new FlechesCorps(1, 60);
+  private readonly airs = new Airs();
   projetes: Projete[] = [];
   /** Le ciel est clair : les textes passent en sombre. */
   jour = false;
@@ -132,7 +134,7 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet);
+    this.scene.add(this.terrain.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
     this.redimensionner();
   }
 
@@ -312,6 +314,20 @@ export class Dessin {
     const fMarcheur = auSol && !u.terreAbsorbee && this.tient(u, vue) ? Math.min(1, Math.max(0, (400 - D) / 200)) : 0;
     this.poserMarcheur(dt, fMarcheur, u, vue, o);
 
+    // --- Le vent et la pluie ---
+    this.airs.objet.visible = surTerre && D < 3e8;
+    if (this.airs.objet.visible) {
+      const pT = s.position(s.de('terre'));
+      this.airs.maj(dt, u, {
+        axiome: vue.axiome, D, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
+        placer: (latitude, longitude, hauteur) => {
+          const v = u.verticale({ latitude, longitude });
+          const r = R + hauteur;
+          return v3(vue.versImage([pT[0] + v[0] * r, pT[1] + v[1] * r, pT[2] + v[2] * r]));
+        },
+      });
+    }
+
     // --- Règle d'AXIOME : les forces de l'astre choisi, au moment où on le regarde ---
     if (o.choisi && !auSol && o.choisi !== 'soleil' && !s.de(o.choisi).absorbe) this.forcesAstre(o.choisi, u, vue);
     this.fleches.dessiner(dt, cam, true);
@@ -322,7 +338,7 @@ export class Dessin {
 
   /** Peut-on se tenir debout ici ? Sur la terre, ou sur la mer gelée. */
   tient(u: Univers, vue: Vue): boolean {
-    return u.altitude(vue.lieu) >= u.mer || u.climat.a(vue.lieu.latitude) < T_GLACE;
+    return u.altitude(vue.lieu) >= u.niveauEau(vue.lieu) || u.climat.a(vue.lieu.latitude) < T_GLACE;
   }
 
   /** La Terre pliée : on lui dit d'où on la regarde, dans son propre repère. */
@@ -402,7 +418,8 @@ export class Dessin {
     const R = u.systeme.de('terre').rayon;
     const { latitude: la, longitude: lo } = vue.lieu;
     const pas = 1.5 / R;
-    const h = (dn: number, de: number) => Math.max(u.mer, u.altitude({ latitude: la + dn, longitude: lo + de / Math.max(0.01, Math.cos(la)) }));
+    const eau = u.niveauEau(vue.lieu);
+    const h = (dn: number, de: number) => Math.max(eau, u.altitude({ latitude: la + dn, longitude: lo + de / Math.max(0.01, Math.cos(la)) }));
     const [px, pz] = [(h(0, pas) - h(0, -pas)) / 3, (h(-pas, 0) - h(pas, 0)) / 3];
     const versPente = L[1] - px * L[0] - pz * L[2];
     if (L[1] > 0.06 && versPente > 0.05) {

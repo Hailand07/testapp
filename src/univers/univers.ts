@@ -3,7 +3,9 @@ import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
 import { Climat, demiJour, equilibre } from './climat';
 import { moins, norme, scal, Systeme } from './gravitation';
 import { creerRegistre, L_SOLEIL } from './lois';
-import type { Relief } from './relief';
+import type { Eaux, Flots } from './eaux';
+import { lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Pluies } from './pluie';
+import { direction, type Relief } from './relief';
 
 /** Un point de la Terre (radians). */
 export interface Lieu {
@@ -31,6 +33,11 @@ export class Univers {
   readonly climat = new Climat();
   /** Le relief de la Terre, le même pour tous les mondes ; absent, elle est lisse. */
   relief: Pick<Relief, 'a' | 'emergee'> | null = null;
+  /** Les chemins de l'eau, les mêmes pour tous les mondes. */
+  eaux: Eaux | null = null;
+  /** La pluie et les rivières sous les lois du moment, une fois calculées (meteo.ts). */
+  pluies: Pluies | null = null;
+  flots: Flots | null = null;
   /** Angle dont la Terre a tourné (rad). */
   angle = ANGLE_DEPART * DEG;
 
@@ -52,6 +59,7 @@ export class Univers {
   jumeau(): Univers {
     const j = new Univers(creerRegistre(), this);
     j.relief = this.relief;
+    [j.eaux, j.pluies, j.flots] = [this.eaux, this.pluies, this.flots];
     return j;
   }
 
@@ -61,6 +69,7 @@ export class Univers {
     this.angle = u.angle;
     this.systeme.copier(u.systeme);
     this.climat.T.set(u.climat.T);
+    [this.pluies, this.flots] = [u.pluies, u.flots];
     this.appliquer();
   }
 
@@ -81,6 +90,59 @@ export class Univers {
   /** Altitude du terrain, fond marin compris, au-dessus de la mer d'aujourd'hui (m). */
   altitude(l: Lieu): number {
     return this.relief?.a(l.latitude, l.longitude) ?? 0;
+  }
+
+  /** Niveau de l'eau dont ce lieu dépend (m) : la mer, un lac, ou une rivière qui passe juste là. */
+  niveauEau(l: Lieu): number {
+    if (!this.eaux || !this.flots) return this.mer;
+    const k = this.eaux.lacA(l.latitude, l.longitude);
+    const lac = k >= 0 && this.mer <= this.eaux.lacs[k].trop ? this.flots.lacs[k] : this.mer;
+    return Math.max(lac, this.eaux.riviereA(direction(l.latitude, l.longitude), this.flots));
+  }
+
+  /** La saison en cours, de 0 à SAISONS − 1 (0 : l'hiver du nord). */
+  get saison(): number {
+    // Longitude du Soleil, comptée depuis l'équinoxe de mars.
+    const [x, y] = this.versSoleil;
+    const an = Math.atan2(y, x) / (2 * Math.PI) + 16 / 73 + 1;
+    return Math.floor((an % 1) * SAISONS) % SAISONS;
+  }
+
+  /** Pleut-il ici en ce moment ? De 0 à 1. La loi donne la pluie de la saison ; le moment exact est tiré au sort, par tranches de six heures. */
+  pleut(l: Lieu): number {
+    if (!this.pluies) return 0;
+    const P = lireCarte(this.pluies.saisons[this.saison], l.latitude, l.longitude);
+    const part = Math.min(0.75, P / 4500);
+    const n = Math.sin(Math.floor(this.systeme.maintenant / 21600) * 12.9898 + Math.round(l.latitude * 20) * 78.233 + Math.round(l.longitude * 20) * 37.719) * 43758.5453;
+    return n - Math.floor(n) < part ? Math.min(1, 0.3 + P / 4000) : 0;
+  }
+
+  /** Part des terres où il tombe moins du cinquième de ce que l'air réclame, ou moins de 100 mm par an : les pôles aussi sont des déserts. */
+  get deserts(): number {
+    const p = this.pluies;
+    if (!p) return NaN;
+    if (this.part.p === p) return this.part.x;
+    let [s, n] = [0, 0];
+    for (let j = 0; j < HP; j++) {
+      const c = Math.cos(latitudeDe(j));
+      for (let k = j * LP; k < (j + 1) * LP; k++) if (p.sol[k]) {
+        n += c;
+        if (p.annee[k] < Math.max(0.2 * p.soif[k], 100)) s += c;
+      }
+    }
+    this.part = { p, x: n ? s / n : 0 };
+    return this.part.x;
+  }
+  private part: { p: Pluies | null; x: number } = { p: null, x: 0 };
+
+  /** Ce qu'il faut pour calculer le climat de ces lois. `alt` : altitudes moyennes des cases. */
+  entree(alt: Float32Array): Entree {
+    const v = (c: string) => this.registre.valeur(c);
+    const o = this.systeme.orbite('terre');
+    const L = L_SOLEIL * (this.systeme.de('soleil').masse / M_SOLEIL) ** v('p');
+    // La lumière d'une année entière : pas celle du jour, que l'orbite fait un peu varier.
+    const S = o.liee ? L / (4 * Math.PI * o.a * o.a * Math.sqrt(Math.max(0.05, 1 - o.e * o.e))) : this.lumiere;
+    return { T: Float64Array.from(this.climat.T), S, albedo: v('A'), serre: v('tau'), sigma: v('sigma'), eps: this.inclinaison, gamma: v('gamma'), mer: this.mer, jour: v('jour'), R: v('R'), g: this.g, vapeur: v('vapeur'), alt };
   }
 
   /** Température moyenne du moment en un lieu : celle de sa latitude, moins ce que l'altitude enlève (K). */
@@ -195,7 +257,10 @@ export class Univers {
     const o = s.orbite('terre');
     const dL = norme(moins(s.de('lune').p, s.de('terre').p)) / 1000;
     const ici = this.temperatureIci(l);
-    const alt = this.altitude(l) - this.mer;
+    const eau = this.niveauEau(l);
+    const h = this.altitude(l);
+    const alt = h < eau ? h - eau : h - this.mer;
+    const vent = this.pluies ? [lireCarte(this.pluies.est[this.saison], l.latitude, l.longitude), lireCarte(this.pluies.nord[this.saison], l.latitude, l.longitude)] : null;
     const js = this.jourSolaire;
     const v0 = this.registre.valeur('v0');
     const vers = this.temperatureVisee;
@@ -211,11 +276,27 @@ export class Univers {
       hauteurSaut: `${fr(((v0 * v0) / (2 * this.g)) * 100)} cm`,
       temperature: Math.abs(vers - moy) > 4 ? `${celsius(moy)}, en route vers ${celsius(vers)}` : celsius(moy),
       altitudeIci: alt < 0 ? `sous ${fr(-alt)} m d’eau` : `${fr(alt)} m`,
+      ventIci: vent ? texteVent(vent[0], vent[1]) : '…',
+      pluieIci: this.pluies ? `${fr(rond(lireCarte(this.pluies.annee, l.latitude, l.longitude)))} mm par an` : '…',
+      deserts: this.pluies ? `${fr(this.deserts * 100)} %` : '…',
+      riviere: texteDebit(this.debitPres(l)),
       emergee: `${fr((this.relief?.emergee(this.mer) ?? 0.29) * 100)} %`,
       ici: celsius(ici),
       glace: `${fr(this.climat.glace * 100)} %`,
       eau: ici < 273.15 ? 'gelée' : ici > 373.15 ? 'partie en vapeur' : 'liquide',
     };
+  }
+
+  /** Débit de la plus grosse rivière à moins de 100 km (m³/s) ; NaN tant qu'on ne sait pas. */
+  debitPres(l: Lieu, rayon = 100000): number {
+    if (!this.eaux || !this.flots) return NaN;
+    const i = this.eaux.pres(l.latitude, l.longitude, rayon, this.flots.debit);
+    return i < 0 ? 0 : this.flots.debit[i];
+  }
+
+  /** Une seule conséquence, en clair. */
+  texte(id: string, l: Lieu): string {
+    return this.textes(l)[id];
   }
 
   /** Les conséquences sur la Terre, comparées au monde réel (l'univers jumeau, au même instant). */
@@ -224,6 +305,17 @@ export class Univers {
     const la = jumeau?.textes(l);
     return [...this.registre.consequences.values()].map((c) => ({ id: c.id, nom: c.nom, texte: ici[c.id], reel: la && la[c.id] !== ici[c.id] ? la[c.id] : null }));
   }
+}
+
+/** Deux chiffres suffisent : le modèle n'en sait pas plus. */
+const rond = (x: number): number => (x < 10 ? Math.round(x) : +x.toPrecision(2));
+export const texteDebit = (q: number): string => (Number.isNaN(q) ? '…' : q < 1 ? 'aucune, ou à sec' : `${fr(rond(q))} m³/s`);
+function texteVent(e: number, n: number): string {
+  const v = Math.hypot(e, n);
+  if (v < 0.5) return 'presque aucun';
+  // Un vent porte le nom de l'endroit d'où il vient.
+  const d = ['du sud', 'du sud-ouest', 'd’ouest', 'du nord-ouest', 'du nord', 'du nord-est', 'd’est', 'du sud-est'][((Math.round(Math.atan2(e, n) / (Math.PI / 4)) % 8) + 8) % 8];
+  return `${d}, ${fr(v * 3.6)} km/h`;
 }
 
 /** Le temps écoulé, en clair. */

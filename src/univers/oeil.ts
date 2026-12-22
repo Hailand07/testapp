@@ -30,9 +30,9 @@ export function ecart(c: Constante, v: number): string {
 
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
-  if (sujet === 'sol') return { lois: ['pesanteur', 'saut', 'mer', 'altitude', 'rotation', 'chaleur'], masse: null };
+  if (sujet === 'sol') return { lois: ['ecoulement', 'pluie', 'vents', 'altitude', 'mer', 'pesanteur', 'saut', 'rotation', 'chaleur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
-  if (sujet === 'terre') return { lois: ['mer', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
+  if (sujet === 'terre') return { lois: ['mer', 'pluie', 'vents', 'ecoulement', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
 }
 
@@ -87,7 +87,10 @@ export class Oeil {
     const t2 = document.createElement('h2');
     t2.textContent = 'Sur la Terre, maintenant';
     const ul = document.createElement('ul');
-    for (const c of this.u.registre.consequences.values()) {
+    // Au sol, ce qui se passe ici d'abord ; ailleurs, l'ordre de la chaîne.
+    const toutes = [...this.u.registre.consequences.values()];
+    if (this.sujet === 'sol') toutes.sort((a, b) => b.etage - a.etage);
+    for (const c of toutes) {
       const li = document.createElement('li');
       const b = document.createElement('button');
       const [nom, valeur, reel] = ['span', 'b', 'small'].map((x) => document.createElement(x));
@@ -201,7 +204,7 @@ export class Oeil {
     for (const [cle, liste] of this.nombres) {
       const c = this.u.registre.constantes.get(cle)!;
       const v = this.u.registre.valeur(cle);
-      const texte = `${nombre(v)}${c.unite === '°' ? '' : ' '}${c.unite}${ecart(c, v)}`.trim();
+      const texte = `${nombre(v)}${c.unite === '°' ? '' : '\u00a0'}${c.unite}${ecart(c, v)}`.trim();
       for (const s of liste) {
         s.textContent = texte;
         s.setAttribute('aria-valuenow', String(v));

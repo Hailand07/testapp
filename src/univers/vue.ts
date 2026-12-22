@@ -59,7 +59,7 @@ export class Vue {
   /** Hauteur du sol sous le regard (m), adoucie quand la donnée s'affine. */
   altitude = NaN;
   private hauteur(u: Univers, l: Lieu): number {
-    return Math.max(u.altitude(l), u.mer);
+    return Math.max(u.altitude(l), u.niveauEau(l));
   }
 
   /** Calculés par `placer`. */

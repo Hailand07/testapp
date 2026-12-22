@@ -49,8 +49,9 @@ export class Climat {
   private readonly flux = new Float64Array(BANDES + 1);
   private readonly dx = 2 / BANDES;
 
-  constructor() {
-    for (let i = 0; i < BANDES; i++) this.T[i] = 302 - 45 * this.x(i) ** 2;
+  constructor(depart?: ArrayLike<number>) {
+    if (depart) this.T.set(depart);
+    else for (let i = 0; i < BANDES; i++) this.T[i] = 302 - 45 * this.x(i) ** 2;
   }
 
   private x(i: number): number {

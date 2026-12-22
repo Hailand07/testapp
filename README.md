@@ -26,8 +26,9 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 ### L'univers (page d'accueil)
 
 - ✅ Phase 1 — L'univers et ses lois : Soleil, neuf planètes et Lune qui s'attirent tous ; zoom continu du système solaire au sol ; œil des lois (nombres à glisser dans l'équation) ; effets sur la Terre en direct (année, lumière, saisons, température, glace, pesanteur, saut), comparés au monde réel.
-- 🔨 Phase 2, étape 1 — Le globe et le vrai relief : la Terre pliée en facettes, avec ses vraies montagnes et ses fonds marins, de l'espace jusqu'aux pieds du Marcheur ; deux regards (habillé, Axiome) ; niveau de la mer et refroidissement par l'altitude modifiables. À valider par le fondateur.
-- Suite : l'eau et le climat, les plantes, le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+- ✅ Phase 2, étape 1 (validée le 2026-12-22) — Le globe et le vrai relief : la Terre pliée en facettes, avec ses vraies montagnes et ses fonds marins, de l'espace jusqu'aux pieds du Marcheur ; deux regards (habillé, Axiome) ; niveau de la mer et refroidissement par l'altitude modifiables. À valider par le fondateur.
+- 🔨 Phase 2, étape 2 — L'eau et le climat (à valider) : la pluie sort des lois (air qui monte et retombe, vents tournés par la rotation, vapeur, montagnes, mousson), donc les déserts aussi ; les rivières suivent la pente du vrai relief, creusent leur vallée, remplissent les lacs ou s'assèchent. En Axiome, vents et pluie en traits ; au sol, il pleut ou il neige. Changer une loi recalcule tout en une à deux secondes. Modèle simplifié : ni nuages, ni courants marins ; l'Amazone y coule trop peu, le Nil et le Murray trop fort.
+- Suite : les plantes, le Marcheur sur le relief, puis l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -41,7 +42,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Arrêter le temps | | | Espace |
 | Changer une loi | glisser un nombre souligné ; deux touchers : valeur réelle | idem | flèches ; Début : valeur réelle |
 
-Données : orbites du JPL (J2000), altitudes et fonds marins ETOPO 2022 (NOAA NCEI, doi:10.25921/fd45-gt74, domaine public CC0 ; préparés par `outils/relief.py` dans `public/relief/`, 12 Mo dont seuls les carreaux regardés sont chargés), étoiles Hipparcos (via `d3-celestial`, licence BSD ; `scripts/donnees-univers.mjs`).
+Données : orbites du JPL (J2000), altitudes et fonds marins ETOPO 2022 (NOAA NCEI, doi:10.25921/fd45-gt74, domaine public CC0 ; préparés par `outils/eaux.py` puis `outils/relief.py` dans `public/relief/`, 12 Mo dont seuls les carreaux regardés sont chargés), étoiles Hipparcos (via `d3-celestial`, licence BSD ; `scripts/donnees-univers.mjs`).
 
 ### L'atelier de la v1 (`/atelier.html`)
 

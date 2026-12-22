@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { V3 } from './astres';
 import { BANDES, T_GLACE } from './climat';
+import { Eaux, type Carnet, type Flots } from './eaux';
 import type { Demande } from './ouvrier';
+import { HP, LP, type Pluies } from './pluie';
+import { EAU_ICI, Rubans } from './ruban';
 import { boule, choisir, cote, facettes, FINESSE, maille, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
 import { CARREAU, decoder, R0, Relief } from './relief';
 
 /** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
 
-/** Lit les altitudes rangées dans une image grise. */
-async function lireImage(nom: string): Promise<Float32Array | null> {
+async function lireGris(nom: string): Promise<Uint8Array | null> {
   try {
     const rep = await fetch(`${import.meta.env.BASE_URL}relief/${nom}.png`);
     if (!rep.ok) return null;
@@ -20,10 +22,15 @@ async function lireImage(nom: string): Promise<Float32Array | null> {
     const d = g.getImageData(0, 0, c.width, c.height).data;
     const gris = new Uint8Array(d.length / 4);
     for (let i = 0; i < gris.length; i++) gris[i] = d[i * 4];
-    return decoder(gris, nom === 'globe' ? gris.length / 2 : (CARREAU + 2) ** 2);
+    return gris;
   } catch {
     return null;
   }
+}
+/** Lit les altitudes rangées dans une image grise. */
+async function lireImage(nom: string): Promise<Float32Array | null> {
+  const gris = await lireGris(nom);
+  return gris && decoder(gris, nom === 'globe' ? gris.length / 2 : (CARREAU + 2) ** 2);
 }
 
 const SOMMET = /* glsl */ `
@@ -31,23 +38,26 @@ const SOMMET = /* glsl */ `
   #include <logdepthbuf_pars_vertex>
   attribute vec4 ici; attribute vec4 dessus; attribute vec3 grille;
   uniform vec3 centre; uniform float portee; uniform float naissance; uniform float cote; uniform float echelle;
-  uniform float relief; uniform float mer; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
+  uniform float relief; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
+  ${EAU_ICI}
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph;
-  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying float fLat;
+  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
   float bande(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u); return mix(temperatures[i], temperatures[i + 1], u - float(i)); }
   void main() {
-    vec4 loin = modelViewMatrix * vec4(ici.xyz + normalize(ici.xyz + centre) * mix(max(ici.w, mer), ici.w, axiome) * relief, 1.0);
+    vec3 di = normalize(ici.xyz + centre);
+    float eau = niveauEau(di);
+    vec4 loin = modelViewMatrix * vec4(ici.xyz + di * mix(max(ici.w, eau), ici.w, axiome) * relief, 1.0);
     float m = max(naissance, smoothstep(0.88, 0.99, length(loin.xyz) / (portee * echelle)));
     vec4 q = mix(ici, dessus, m);
     vMorph = m;
     vG = normalize(q.xyz + centre);
     vAlt = q.w;
     // Habillé, la mer remplit les creux ; en Axiome, on voit son fond.
-    float h = mix(max(q.w, mer), q.w, axiome) * relief - grille.z * cote * 0.03;
+    float h = mix(max(q.w, eau), q.w, axiome) * relief - grille.z * cote * 0.03;
     vec4 p = modelViewMatrix * vec4(q.xyz + vG * h, 1.0);
     vP = p.xyz;
     vH = mat3(modelViewMatrix) * vG;
-    fAlt = q.w; fLat = vG.y;
+    fAlt = q.w; fG = vG;
     fT = bande(vG.y);
     fGrain = fract(sin(dot(grille.xy, vec2(12.9898, 78.233)) + centre.x * 1e-4) * 43758.5453);
     gl_Position = projectionMatrix * p;
@@ -58,9 +68,10 @@ const FACETTE = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_fragment>
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph; varying vec2 vUv2; varying float vJupe;
-  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying float fLat;
-  uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float mer; uniform float axiome; uniform float gamma;
+  flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
+  uniform sampler2D climat; uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float axiome; uniform float gamma;
   uniform vec3 soleil; uniform float force; uniform vec3 teinte; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float parPixel;
+  ${EAU_ICI}
   float pentePx(float x) { return length(vec2(dFdx(x), dFdy(x))); }
   /** Un trait là où x passe par un entier ; il s'efface quand ses voisins se serrent. */
   float trait(float x, float px, float serre) { float w = pentePx(x); return w < 1e-7 ? 0.0 : (1.0 - smoothstep(px - 0.5, px + 0.5, abs(fract(x - 0.5) - 0.5) / w)) * (1.0 - smoothstep(serre * 0.4, serre, w)); }
@@ -85,7 +96,8 @@ const FACETTE = /* glsl */ `
       float lod = log2(max(length(fwidth(vG)) * 172.0, 1.0)) + 0.35;
       alt = mix(alt, textureLod(carte, vec2(atan(-vG.z, vG.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(vG.y, -1.0, 1.0)) / 3.14159265), lod).r, parCarte);
     }
-    float h = alt - mer;
+    float nappe = niveauEau(normalize(vG));
+    float h = alt - nappe;
     float eau = step(h, 0.0);
     float c = clamp(dot(n, haut), 0.02, 1.0);
     float pente = sqrt(1.0 - c * c) / c / relief;
@@ -93,13 +105,18 @@ const FACETTE = /* glsl */ `
     // --- Habillé : une couleur par facette. Terre nue : les plantes viendront de leurs propres lois. ---
     float a = max(0.0, fAlt - mer);
     float T = fT - gamma * a / 1000.0;
-    vec3 chaud = mix(vec3(0.50, 0.355, 0.205), vec3(0.335, 0.225, 0.15), smoothstep(150.0, 2200.0, a));
-    vec3 froid = mix(vec3(0.33, 0.29, 0.22), vec3(0.25, 0.225, 0.195), smoothstep(150.0, 1800.0, a));
+    // Le climat de l'endroit : pluie et soif de l'air (mm par an). Leur rapport dit si le sol est du sable ou de la terre noire.
+    vec4 cl = texture2D(climat, vec2(atan(-fG.z, fG.x) / 6.2831853 + 0.5, asin(clamp(fG.y, -1.0, 1.0)) / 3.14159265 + 0.5));
+    float humide = smoothstep(0.08, 0.95, (cl.r + 20.0) / (cl.g + 200.0));
+    vec3 chaud = mix(vec3(0.60, 0.44, 0.255), vec3(0.40, 0.275, 0.175), smoothstep(150.0, 2600.0, a));
+    chaud = mix(chaud, vec3(0.215, 0.135, 0.085), humide);
+    vec3 froid = mix(vec3(0.44, 0.375, 0.27), vec3(0.30, 0.26, 0.21), smoothstep(150.0, 2600.0, a));
+    froid = mix(froid, vec3(0.20, 0.16, 0.115), humide);
     vec3 sol = mix(froid, chaud, smoothstep(274.0, 297.0, fT));
     sol = mix(sol, vec3(0.27, 0.255, 0.24), max(smoothstep(0.32, 0.75, pente), 0.75 * smoothstep(2400.0, 4600.0, a)));
-    sol = mix(sol, vec3(0.70, 0.735, 0.77), smoothstep(${T_GLACE.toFixed(2)} + 3.0, ${T_GLACE.toFixed(2)} - 1.0, T + 6.0 * smoothstep(0.6, 1.3, pente)));
-    vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - mer) / 5200.0, 0.0, 1.0))));
-    mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, fT));
+    sol = mix(sol, vec3(0.70, 0.735, 0.77), smoothstep(${T_GLACE.toFixed(2)} + 3.0, ${T_GLACE.toFixed(2)} - 1.0, T + 6.0 * smoothstep(0.6, 1.3, pente) + 13.0 * (1.0 - smoothstep(60.0, 420.0, cl.r))));
+    vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - nappe) / 5200.0, 0.0, 1.0))));
+    mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, fT - gamma * max(0.0, nappe - mer) / 1000.0));
     vec3 base = mix(sol, mers, eau) * (0.90 + 0.20 * fGrain);
     float l = dot(mix(n, haut, eau * (1.0 - axiome)), soleil);
     float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
@@ -111,8 +128,10 @@ const FACETTE = /* glsl */ `
 float place = 1.0 - smoothstep(0.07, 0.17, max(pentePx(g.x), pentePx(g.y)));
     // Trop serrés, tous les plis d'un endroit s'effacent ensemble : il reste les courbes de niveau.
     float pli = place * max(trait(g.x, finesse, 1.0) * fin.x, max(trait(g.y, finesse, 1.0) * fin.y, trait(g.x - g.y, finesse, 1.0) * (1.0 - vMorph)));
-    float niveau = courbes(alt - mer);
+    float niveau = courbes(alt - (h < 0.0 ? nappe : mer));
     float rive = 1.0 - smoothstep(finesse * 0.7, finesse * 0.7 + 0.8, abs(h) / max(pentePx(h), 1e-6));
+    // D'un creux fermé à son voisin, l'eau change de niveau : ce n'est pas un rivage.
+    if (fwidth(nappe) > 0.5) rive = 0.0;
     // Une jupe vue par la tranche étire tout à l'infini : pas de trait sur elle.
     if (jupe > 0.5) pli = niveau = rive = 0.0;
     vu = mix(vu, vu * 0.55, 0.45 * pli * (1.0 - eau) + 0.12 * pli * eau);
@@ -129,6 +148,12 @@ float place = 1.0 - smoothstep(0.07, 0.17, max(pentePx(g.x), pentePx(g.y)));
     #include <colorspace_fragment>
   }`;
 
+const vide = () => {
+  const t = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  t.needsUpdate = true;
+  return t;
+};
+
 interface Piece { objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; ne: number; vu: number; centre: V3 }
 
 const cleDe = (n: Noeud) => `${n.f}/${n.l}/${n.i}/${n.j}`;
@@ -141,6 +166,13 @@ export class Terrain {
   private readonly pieces = new Map<string, Piece>();
   private readonly index = new THREE.BufferAttribute(facettes(), 1);
   private readonly grille: THREE.BufferAttribute;
+  /** Les chemins de l'eau, une fois chargés, et ce qui y coule. */
+  eaux: Eaux | null = null;
+  flots: Flots | null = null;
+  /** Prévenu quand la carte des eaux arrive (ou manque). */
+  quandEaux: (gris: Uint8Array | null, carnet: Carnet | null) => void = () => {};
+  private eauxVenues = false;
+  readonly rubans: Rubans;
   private visibles: { n: Noeud; p: Piece }[] = [];
   private image = 0;
   private ouvrier: Worker | null = null;
@@ -163,12 +195,15 @@ export class Terrain {
       uniforms: {
         centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
-        carte: { value: null }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
+        carte: { value: null }, climat: { value: null }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
       },
     });
+    this.rubans = new Rubans(this.matiere.uniforms);
+    this.objet.add(this.rubans.objet);
     this.objet.matrixAutoUpdate = false;
     this.embaucher();
+    void this.chercherEaux();
     this.relief.charger().then(() => {
       if (!this.relief.pret) return;
       const etages = this.relief.globes.slice(0, 3).map(({ l, h, t }) => {
@@ -202,6 +237,52 @@ export class Terrain {
       this.ouvrier = o;
       this.relief.arrivee = (nom, donnees) => this.ouvrier?.postMessage({ nom, donnees } satisfies Demande);
     } catch { /* pas d'ouvrier : on s'en passe */ }
+  }
+
+  private async chercherEaux(): Promise<void> {
+    try {
+      const [gris, carnet] = await Promise.all([lireGris('eaux'), fetch(`${import.meta.env.BASE_URL}relief/eaux.json`).then((r) => r.json() as Promise<Carnet>)]);
+      if (!gris) throw new Error('pas de carte des eaux');
+      this.eaux = new Eaux(gris, carnet);
+      this.relief.creuser = (d, h) => this.eaux!.creuser(d, h);
+      this.ouvrier?.postMessage({ gris, carnet } satisfies Demande);
+      this.matiere.uniforms.nappes.value = this.peindreLacs(carnet);
+      this.quandEaux(gris, carnet);
+    } catch {
+      this.quandEaux(null, null);
+    }
+    this.eauxVenues = true;
+  }
+
+  /** Quel lac peut couvrir chaque endroit : son numéro, dans une petite carte. */
+  private peindreLacs(c: Carnet): THREE.DataTexture {
+    const [l, h] = [3600, 1800];
+    const t = new Uint8Array(l * h);
+    c.lacs.forEach(({ cases }, id) => {
+      for (let k = 0; k < cases.length; k += 3) t.fill(id + 1, (cases[k] >> 1) * l + (cases[k + 1] >> 1), (cases[k] >> 1) * l + ((cases[k + 1] + cases[k + 2] - 1) >> 1) + 1);
+    });
+    const x = new THREE.DataTexture(t, l, h, THREE.RedFormat, THREE.UnsignedByteType);
+    x.wrapS = THREE.RepeatWrapping;
+    x.needsUpdate = true;
+    return x;
+  }
+
+  /** Le climat vient d'être recalculé : le sol, les lacs et les rivières le montrent. */
+  pleuvoir(p: Pluies): void {
+    const t = new Float32Array(LP * HP * 4);
+    for (let j = 0; j < HP; j++) for (let i = 0; i < LP; i++) {
+      const [a, b] = [(j * LP + i) * 4, (HP - 1 - j) * LP + i];
+      t[a] = p.annee[b];
+      t[a + 1] = p.soif[b];
+      t[a + 2] = p.terre[b];
+    }
+    const demi = Uint16Array.from(t, (x) => THREE.DataUtils.toHalfFloat(Math.min(60000, x)));
+    const x = new THREE.DataTexture(demi, LP, HP, THREE.RGBAFormat, THREE.HalfFloatType);
+    x.magFilter = x.minFilter = THREE.LinearFilter;
+    x.wrapS = THREE.RepeatWrapping;
+    x.needsUpdate = true;
+    (this.matiere.uniforms.climat.value as THREE.Texture | null)?.dispose();
+    this.matiere.uniforms.climat.value = x;
   }
 
   get pret(): boolean {
@@ -256,6 +337,23 @@ export class Terrain {
     for (const { p } of this.visibles) p.objet.visible = false;
     this.visibles = liste.map((n) => ({ n, p: this.pieces.get(cleDe(n))! }));
     const [X, Y, Z] = axes;
+    const placer = (o: THREE.Object3D, c: V3) => {
+      // La soustraction se fait en double précision : au sol, un centimètre reste un centimètre.
+      const [x, y, z] = [c[0] - cible[0], c[1] - cible[1], c[2] - cible[2]];
+      o.matrix.set(
+        X[0] * echelle, Y[0] * echelle, Z[0] * echelle, (x * X[0] + y * Y[0] + z * Z[0]) * echelle,
+        X[1] * echelle, Y[1] * echelle, Z[1] * echelle, (x * X[1] + y * Y[1] + z * Z[1]) * echelle,
+        X[2] * echelle, Y[2] * echelle, Z[2] * echelle, (x * X[2] + y * Y[2] + z * Z[2]) * echelle,
+        0, 0, 0, 1,
+      );
+      o.matrixWorldNeedsUpdate = true;
+    };
+    const lacs = this.matiere.uniforms.lacs.value as Float32Array;
+    if (this.eaux && this.flots) {
+      // Une mer plus haute que le seuil d'un creux y entre.
+      this.eaux.lacs.forEach((l, i) => { lacs[i] = mer.value > l.trop ? 1e5 : this.flots!.lacs[i]; });
+      this.rubans.maj(dt, this.eaux, this.flots, cible, Math.hypot(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]), placer, mer.value, (d) => this.relief.altitude(d, 6000));
+    }
     for (const { n, p } of this.visibles) {
       const { c, r } = ou(n);
       const boite = p.objet.geometry.boundingSphere!;
@@ -263,15 +361,7 @@ export class Terrain {
       boite.radius = r * 1.04;
       p.vu = this.image;
       p.objet.visible = true;
-      // La soustraction se fait en double précision : au sol, un centimètre reste un centimètre.
-      const [x, y, z] = [p.centre[0] - cible[0], p.centre[1] - cible[1], p.centre[2] - cible[2]];
-      p.objet.matrix.set(
-        X[0] * echelle, Y[0] * echelle, Z[0] * echelle, (x * X[0] + y * Y[0] + z * Z[0]) * echelle,
-        X[1] * echelle, Y[1] * echelle, Z[1] * echelle, (x * X[1] + y * Y[1] + z * Z[1]) * echelle,
-        X[2] * echelle, Y[2] * echelle, Z[2] * echelle, (x * X[2] + y * Y[2] + z * Z[2]) * echelle,
-        0, 0, 0, 1,
-      );
-      p.objet.matrixWorldNeedsUpdate = true;
+      placer(p.objet, p.centre);
     }
     // On taille d'abord ce qu'on regarde, du plus grossier au plus fin, sans jamais retenir l'image longtemps.
     const rang = new Map(aFaire.map((n) => {
@@ -282,6 +372,7 @@ export class Terrain {
     const t0 = performance.now();
     let fait = 0;
     for (const n of aFaire) {
+      if (veutFin(n.l) && !this.eauxVenues) continue;
       if (veutFin(n.l) && !this.relief.demander(n.latitude, n.longitude, n.r / R0)) continue;
       const cle = cleDe(n);
       if (this.ouvrier) {

@@ -4,7 +4,7 @@ Source : ETOPO_2022_v1_60s_N90W180_surface.tif (une minute d'arc, surface de la 
 https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_surface_elev_gtif/
 Citation : NOAA NCEI, 2022, ETOPO 2022 15 Arc-Second Global Relief Model, doi:10.25921/fd45-gt74.
 
-  python3 outils/relief.py ETOPO_2022_v1_60s_N90W180_surface.tif     (numpy, tifffile, imagecodecs, pillow)
+  python3 outils/relief.py ETOPO_2022_v1_60s_N90W180_surface.tif [lacs.npy]     (numpy, tifffile, imagecodecs, pillow)
 
 Sorties : public/relief/globe.png (20', 1080 × 540) et 16 × 8 carreaux de 22,5° (3', 450 × 450, plus un point de bord).
 Une altitude h (m) s'écrit |h| = 2 n + 0,015 n² : pas de 2 m au bord de la mer, de 20 m environ au sommet de l'Everest.
@@ -43,7 +43,8 @@ def main():
     SORTIE.mkdir(parents=True, exist_ok=True)
     brut = tifffile.imread(sys.argv[1]).astype('f4')
     ecrire(moyenner(brut, 20), 'globe.png')
-    f = moyenner(brut, 3)
+    # Le relief avec le fond des grands lacs, si eaux.py l'a fait (ETOPO ne donne que leur surface).
+    f = np.load(sys.argv[2]) if len(sys.argv) > 2 else moyenner(brut, 3)
     d = f
     for _ in range(2):
         d = adoucir(d)

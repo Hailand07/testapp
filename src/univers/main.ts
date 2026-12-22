@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { ASTRES, DEG, JOUR, type V3 } from './astres';
 import { Dessin } from './dessin';
 import { brancherGestes } from './gestes';
+import { altitudesClimat, cleClimat, Meteo } from './meteo';
 import { nombre, Oeil } from './oeil';
-import { texteDistance, texteTemps, Univers } from './univers';
+import { texteDebit, texteDistance, texteTemps, Univers } from './univers';
 import { nomDe, Vue } from './vue';
 
 /** La page de l'univers : le temps passe, les lois agissent, le regard suit. */
@@ -14,6 +15,39 @@ const vue = new Vue();
 const dessin = new Dessin(toile);
 u.relief = dessin.terrain.relief;
 let jumeau: Univers | null = null;
+
+// --- La pluie et les rivières : recalculées à part quand une loi qui les fait a changé ---
+const meteo = new Meteo();
+let cartePrete = false;
+let cleFaite = '';
+let cleVue = '';
+let depuis = 0;
+let altClimat: Float32Array | null = null;
+dessin.terrain.quandEaux = (gris, carnet) => {
+  u.eaux = dessin.terrain.eaux;
+  if (gris && carnet && u.eaux) meteo.recevoir(gris, carnet, u.eaux);
+  cartePrete = true;
+};
+let montre: unknown = null;
+function suivreClimat(): void {
+  const g = dessin.terrain.relief.globes[0];
+  if (cartePrete && g && !u.terreAbsorbee) {
+    altClimat ??= altitudesClimat(g.t, g.l, g.h);
+    const e = u.entree(altClimat);
+    const cle = cleClimat(e);
+    if (cle !== cleVue) [cleVue, depuis] = [cle, temps];
+    // On attend que le doigt se pose : une seule demande par changement.
+    if (cle !== cleFaite && (temps - depuis > 0.35 || !cleFaite)) {
+      cleFaite = cle;
+      meteo.demander(e, (t) => [u.pluies, u.flots] = [t.pluies, t.flots]);
+    }
+  }
+  if (u.pluies && montre !== u.pluies) {
+    montre = u.pluies;
+    dessin.terrain.pleuvoir(u.pluies);
+    dessin.terrain.flots = u.flots;
+  }
+}
 let choisi: string | null = null;
 /** Le temps choisi au geste : multiplie l'allure qui convient à l'échelle. */
 let facteur = 1;
@@ -89,16 +123,23 @@ function lieuSous(x: number, y: number) {
     if (!i) break;
     const d = i.sub(centre);
     lieu = u.lieuSous([0, 1, 2].map((k) => d.x * X[k] + d.y * Y[k] + d.z * Z[k]) as V3);
-    h = Math.max(u.mer, u.altitude(lieu));
+    h = Math.max(u.niveauEau(lieu), u.altitude(lieu));
   }
   return lieu;
 }
 
 const angle = (rad: number, plus: string, moins: string) => `${Math.abs(rad / DEG).toFixed(0)}° ${rad >= 0 ? plus : moins}`;
+/** « Tchad » → « Lac Tchad » ; « mer Morte » se dit telle quelle. */
+const nomDuLac = (n: string) => (/^(mer|Grand) /i.test(n) ? n[0].toUpperCase() + n.slice(1) : `Lac ${n}`);
 function direLieu(l: { latitude: number; longitude: number }): void {
-  const h = Math.round(u.altitude(l) - u.mer);
-  const quoi = h >= 0 ? `Terre ferme, ${h.toLocaleString('fr-FR')} m d’altitude` : `Mer, ${(-h).toLocaleString('fr-FR')} m de profondeur`;
-  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.temperatureIci(l) - 273.15).toFixed(0)} °C en moyenne.`);
+  const eau = u.niveauEau(l);
+  const sous = u.altitude(l) < eau;
+  const h = Math.round(u.altitude(l) - (sous ? eau : u.mer));
+  const lac = u.eaux?.lacA(l.latitude, l.longitude) ?? -1;
+  const nom = eau <= u.mer && lac < 0 ? 'Mer' : lac >= 0 && u.eaux!.lacs[lac].trop >= u.mer && u.flots?.lacs[lac] === eau ? nomDuLac(u.eaux!.lacs[lac].nom) : 'Rivière';
+  const quoi = sous ? `${nom}, ${(-h).toLocaleString('fr-FR')} m de profondeur` : `Terre ferme, ${h.toLocaleString('fr-FR')} m d’altitude`;
+  const q = sous ? 0 : u.debitPres(l, 30000);
+  dire(`${angle(l.latitude, 'nord', 'sud')}, ${angle(l.longitude, 'est', 'ouest')}.`, `${quoi}, ${(u.temperatureIci(l) - 273.15).toFixed(0)} °C en moyenne${u.pluies ? `, ${u.texte('pluieIci', l)} de pluie` : ''}${q >= 20 ? `. Une rivière proche : ${texteDebit(q)}` : ''}.`);
 }
 
 function sauter(): void {
@@ -202,6 +243,11 @@ function surveiller(): void {
   une('lune', !u.systeme.de('lune').absorbe && !u.systeme.orbite('lune', 'terre').liee, 'La Lune s’en va.', 'La Terre ne la retient plus.');
   une('gel', u.climat.glace >= 0.99, 'Tout a gelé.', 'La glace renvoie la lumière, donc il fait encore plus froid.');
   une('fonte', u.climat.glace === 0, 'Plus aucune glace.', 'Même les pôles ont fondu.');
+  if (u.pluies && jumeau.pluies && u.pluies !== jumeau.pluies) {
+    const [a, b] = [u.deserts, jumeau.deserts];
+    une('sec', a > b + 0.12, 'Les déserts avancent.', 'L’air laisse moins d’eau sur les terres : les rivières baissent.');
+    une('mouille', a < b - 0.08, 'Les déserts reculent.', 'Il pleut là où il ne pleuvait pas : des rivières reviennent.');
+  }
   une('ebullition', u.climat.moyenne > 373.15, 'Les océans bouent.', 'Il n’y a plus d’eau liquide : plus de vie possible.');
 }
 
@@ -287,6 +333,7 @@ function avancer(dt: number): void {
   // Près de lui, on le regarde à hauteur de taille, et on le suit s'il monte haut.
   vue.suivi = 0.85 * Math.min(1, Math.max(0, (60 - vue.D) / 50)) + Math.max(0, saut.y - 0.8);
   vue.placer(dt, u);
+  suivreClimat();
   surveiller();
 }
 
