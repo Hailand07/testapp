@@ -4,393 +4,564 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { attitude, CORPS, SEGMENTS, squelette } from '../marcheur/pose';
-import { surface, type P3 } from './enveloppe';
-import { abeille, ACCROUPI, arbre, ASSIS, criquet, DEBOUT, gazelle, humain, LANCE, lion, touffe, type Allure, type Etre } from './etres';
+import { anneau, partage, Pliage, plus, type P3, type Teinte } from './pliage';
+import { abeille, ACCROUPI, arbre, ASSIS, brin, criquet, DEBOUT, gazelle, humain, lance, LANCE, lion, montagne, touffe, type Allure } from './etres';
 
-/** La planche de style : une même scène, trois écritures. Sert à choisir avec le fondateur, pas à jouer. */
+/**
+ * La planche de style : un monde plié. Un seul monde, deux regards qui se fondent l'un dans l'autre :
+ * « Axiome » (les plis, les os, les forces, à travers les corps) et « habillé » (les facettes et leur matière).
+ */
 const $ = (id: string) => document.getElementById(id)!;
 let graine = 7;
 const alea = () => ((graine = (graine * 16807) % 2147483647) - 1) / 2147483646;
+const PAPIER = new THREE.Color(0x242528);
+const TRAIT = new THREE.Color(0xc4c6c8);
 
-// --- Les trois styles ---
-interface Style {
-  trait: number; traitA: number; sol: number; ciel: number[]; brume: number; soleil: number; force: number; ambiance: number; cielAmb: number; solAmb: number; dir: P3; feu: number; clair: boolean; texte: string;
-}
-const STYLES: Record<string, Style> = {
-  trait: { trait: 0xb9bbbd, traitA: 0.8, sol: 0x242528, ciel: [0x242528], brume: 0x242528, soleil: 0xffffff, force: 0, ambiance: 1, cielAmb: 0xffffff, solAmb: 0xffffff, dir: [-0.5, 0.6, 0.45], feu: 0, clair: false, texte: 'Trait seul. La forme se lit par les contours, les courbes de niveau et les hachures. Aucune couleur.' },
-  aplats: { trait: 0x2b2623, traitA: 0.85, sol: 0, ciel: [0x7fa9c4, 0x93b7cc, 0xa9c5d2, 0xbfd2d6, 0xd3ddd6], brume: 0xc3d2d2, soleil: 0xfff3dc, force: 1.75, ambiance: 1.25, cielAmb: 0xd6e6f2, solAmb: 0x9c8a6c, dir: [-0.62, 0.62, 0.42], feu: 0.9, clair: true, texte: 'Trait et aplats. Chaque couleur a sa cause : la chlorophylle, l’eau, la terre, l’air qui diffuse le bleu.' },
-  soir: { trait: 0x1c1621, traitA: 0.85, sol: 0, ciel: [0x3d4468, 0x5f5a7c, 0x8c6d83, 0xbd8580, 0xdf9f78, 0xefb97c], brume: 0xb98a86, soleil: 0xffa866, force: 1.45, ambiance: 1.0, cielAmb: 0x8c8cb8, solAmb: 0x7a5a5c, dir: [-0.86, 0.17, -0.2], feu: 6, clair: true, texte: 'Trait, aplats et lumière du soir. Le soleil bas traverse plus d’air : il ne reste que l’orange. Les ombres s’allongent, le feu éclaire.' },
-};
-let style = STYLES.aplats;
+/** L'état du regard : `axiome` 1 = que des traits ; `soir` 1 = soleil bas. Tout le reste en découle. */
+const regard = { axiome: 0, soir: 0 };
+const vise = { axiome: 0, soir: 0 };
 
 const rendu = new THREE.WebGLRenderer({ canvas: $('toile') as HTMLCanvasElement, antialias: true });
 rendu.setPixelRatio(Math.min(2, devicePixelRatio));
 rendu.shadowMap.enabled = true;
 rendu.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xffffff, 60, 620);
+const brume = new THREE.Fog(0xffffff, 60, 640);
+scene.fog = brume;
 const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 1500);
 const orbite = new OrbitControls(camera, rendu.domElement);
-orbite.enableDamping = true;
-orbite.enablePan = false;
-orbite.maxPolarAngle = 1.53;
-// Le décor n’existe que devant : on tourne largement autour, sans passer derrière lui.
-orbite.minAzimuthAngle = -1.25;
-orbite.maxAzimuthAngle = 1.25;
+Object.assign(orbite, { enableDamping: true, enablePan: false, maxPolarAngle: 1.53, minAzimuthAngle: -1.25, maxAzimuthAngle: 1.25, minDistance: 1, maxDistance: 24 });
 
 const soleil = new THREE.DirectionalLight(0xffffff, 1);
 soleil.castShadow = true;
 soleil.shadow.mapSize.set(2048, 2048);
 Object.assign(soleil.shadow.camera, { left: -26, right: 26, top: 22, bottom: -22, near: 1, far: 160 });
-soleil.shadow.bias = -0.0006;
-soleil.shadow.normalBias = 0.03;
+soleil.shadow.bias = -0.0015;
 const hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
 const flammeLum = new THREE.PointLight(0xff8a3c, 0, 9, 1.6);
 scene.add(soleil, soleil.target, hemi, flammeLum);
 
-// --- Matières : deux tons francs (éclairé, ombre), jamais de dégradé ---
-const tons = new THREE.DataTexture(new Uint8Array([0, 0, 255, 255]), 4, 1, THREE.RedFormat);
-tons.minFilter = tons.magFilter = THREE.NearestFilter;
-tons.needsUpdate = true;
-const toon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: tons });
-/** La matière d'une robe : ses zones, chacune en aplat au bord net. */
-function robe(zones: [string, number][]): THREE.MeshToonMaterial {
-  const m = toon.clone();
-  const v = (c: number) => { const k = new THREE.Color(c); return `vec3(${[k.r, k.g, k.b].map((x) => x.toFixed(5)).join(', ')})`; };
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCorps;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCorps = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCorps;').replace('#include <color_fragment>', `#include <color_fragment>\nvec3 p = vCorps;\n${zones.map(([c, k]) => `if (${c}) diffuseColor.rgb = ${v(k)};`).join('\n')}`);
-  };
-  m.customProgramCacheKey = () => JSON.stringify(zones);
+// --- Matière : une facette, une couleur ; seul son angle avec la lumière l'éclaire ou l'assombrit ---
+const uAx = { value: 0 };
+const uPapier = { value: PAPIER };
+const facettes = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.2, polygonOffsetUnits: 2 });
+const versPapier = (s: { uniforms: Record<string, unknown>; fragmentShader: string }) => {
+  Object.assign(s.uniforms, { uAx, uPapier });
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uAx; uniform vec3 uPapier;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uPapier, uAx);\n#include <opaque_fragment>');
+};
+facettes.onBeforeCompile = versPapier;
+const lueur = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
+lueur.onBeforeCompile = versPapier;
+
+/** Les familles de traits : `ax` et `hab` sont leurs opacités dans chaque regard. */
+interface Encre { ax: number; hab: number; px: number; cache?: boolean; dessus?: boolean }
+const encres: { m: LineMaterial; e: Encre }[] = [];
+function encre(e: Encre): LineMaterial {
+  const m = new LineMaterial({ linewidth: e.px, transparent: true, fog: true, depthWrite: false, depthTest: !e.dessus });
+  // Les traits cachés derrière une facette : on ne dessine que ce qui est derrière, en plus pâle.
+  if (e.cache) m.depthFunc = THREE.GreaterDepth;
+  encres.push({ m, e });
   return m;
 }
-const uni = new THREE.MeshBasicMaterial({ color: 0x242528 });
-const contour = new THREE.ShaderMaterial({
-  side: THREE.BackSide, transparent: true,
-  uniforms: { taille: { value: new THREE.Vector2(1, 1) }, couleur: { value: new THREE.Color() }, brume: { value: new THREE.Color() }, a: { value: 1 }, px: { value: 1.15 } },
-  vertexShader: `uniform vec2 taille; uniform float px; varying float vD;
-    void main() { vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec3 n = mat3(projectionMatrix * modelViewMatrix) * normal; p.xy += normalize(n.xy + 1e-6) * px * 2.0 / taille * p.w; p.z += 0.00002 * p.w; vD = p.w; gl_Position = p; }`,
-  fragmentShader: `uniform vec3 couleur; uniform vec3 brume; uniform float a; varying float vD;
-    void main() { gl_FragColor = vec4(mix(couleur, brume, clamp((vD - 60.0) / 560.0, 0.0, 1.0)), 1.0); 
-    #include <colorspace_fragment>
-    }`,
-});
-contour.transparent = false;
+const E = {
+  pli: encre({ ax: 0.85, hab: 0.6, px: 1.1 }), pliCache: encre({ ax: 0.26, hab: 0, px: 0.9, cache: true }),
+  sol: encre({ ax: 0.42, hab: 0.16, px: 0.9 }), solCache: encre({ ax: 0.09, hab: 0, px: 0.9, cache: true }),
+  loin: encre({ ax: 0.42, hab: 0.3, px: 0.9 }), herbe: encre({ ax: 0.38, hab: 0.42, px: 0.9 }),
+  matiere: encre({ ax: 0, hab: 0.3, px: 0.9 }), roche: encre({ ax: 0, hab: 0.32, px: 0.9 }),
+  os: encre({ ax: 0.95, hab: 0, px: 1.3, dessus: true }), force: encre({ ax: 0.9, hab: 0, px: 1.3, dessus: true }),
+  eau: encre({ ax: 0.6, hab: 0.55, px: 1 }), marcheur: encre({ ax: 0.95, hab: 0.95, px: 1.5 }),
+};
 
-const lignes: LineMaterial[] = [];
-function traits(points: number[], o: { alpha?: number; px?: number; couleur?: number; devant?: boolean } = {}): LineSegments2 {
+const hasard = (i: number) => { const s = Math.sin(i * 91.7 + 13.1) * 43758.5453; return s - Math.floor(s); };
+
+function lignes(n: number, m: LineMaterial): LineSegments2 {
   const g = new LineSegmentsGeometry();
-  g.setPositions(points);
-  const m = new LineMaterial({ linewidth: o.px ?? 1.1, transparent: true, fog: true, depthTest: !o.devant });
-  m.userData = { alpha: o.alpha ?? 1, couleur: o.couleur };
-  lignes.push(m);
+  g.setPositions(new Float32Array(n * 6));
   const l = new LineSegments2(g, m);
   l.frustumCulled = false;
-  l.renderOrder = o.devant ? 9 : 3;
+  l.renderOrder = m.depthTest ? 3 : 9;
   return l;
 }
-
-const pleins: THREE.Mesh[] = [];
-const squelettes: THREE.Object3D[] = [];
-const cacheRobe = new Map<Etre, THREE.Material[]>();
-const cacheGeo = new Map<Etre, THREE.BufferGeometry[]>();
-function poser(e: Etre, x: number, z: number, cap: number, k = 1, dy = 0): THREE.Group {
-  let geos = cacheGeo.get(e);
-  if (!geos) cacheGeo.set(e, (geos = e.pieces.map(surface)));
-  if (!cacheRobe.has(e)) cacheRobe.set(e, e.pieces.map((p) => (p.robe ? robe(p.robe) : toon)));
-  const g = new THREE.Group();
-  geos.forEach((geo, i) => {
-    const m = new THREE.Mesh(geo, toon);
-    m.castShadow = m.receiveShadow = true;
-    // Les yeux et le museau restent à l'encre, même en trait seul.
-    m.userData.toon = cacheRobe.get(e)![i];
-    m.userData.encre = !!e.pieces[i].sansTrait;
-    pleins.push(m);
-    g.add(m);
-    if (!e.pieces[i].sansTrait) g.add(new THREE.Mesh(geo, contour));
-  });
-  if (e.nom !== 'Arbre') {
-    const s = traits(e.os.flatMap((o) => [...o.a, ...o.b]), { devant: true, px: 1.6, couleur: 0xf3ece0 });
-    const art = traits(e.os.flatMap((o) => { const r = 0.011 / k ** 0.5; const [X, Y, Z] = o.b; return [X - r, Y, Z, X, Y + r, Z, X, Y + r, Z, X + r, Y, Z, X + r, Y, Z, X, Y - r, Z, X, Y - r, Z, X - r, Y, Z]; }), { devant: true, couleur: 0xf3ece0 });
-    s.visible = art.visible = false;
-    squelettes.push(s, art);
-    g.add(s, art);
-  }
-  g.position.set(x, hauteur(x, z) + dy, z);
-  g.rotation.y = cap;
-  g.scale.setScalar(k);
-  scene.add(g);
-  return g;
+function tracer(l: LineSegments2, f: (t: Float32Array) => void): void {
+  const b = (l.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data;
+  f(b.array as Float32Array);
+  b.needsUpdate = true;
 }
 
-// --- Le terrain : bosses larges et fines superposées, et une rivière qui a creusé son lit ---
+/** Un corps affiché : les facettes d'un pliage, ses plis, sa matière, ses os et ses forces. Se remet à jour quand il bouge. */
+class Corps {
+  groupe = new THREE.Group();
+  private pos: THREE.BufferAttribute;
+  private plis: [number, number][];
+  private stries: number[][] = [];
+  private lPlis: LineSegments2;
+  private lCache?: LineSegments2;
+  private lStries?: LineSegments2;
+  private lOs?: LineSegments2;
+  private lForces?: LineSegments2;
+  /** Jusqu'où on voit à travers (m) : au-delà, seuls les traits visibles sont dessinés. */
+  portee = 18;
+  /** Un corps vivant perd ses plis les plus plats en s'éloignant ; un décor fixe les garde. */
+  private allege = false;
+  centre = new THREE.Vector3();
+
+  constructor(p: Pliage, o: { pli?: LineMaterial; cache?: LineMaterial | null; mat?: THREE.Material; ombre?: boolean; seuil?: number; vivant?: boolean; grain?: number } = {}) {
+    const n = p.facettes.length;
+    const g = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 9), 3);
+    const c = new Float32Array(n * 9);
+    const k = new THREE.Color();
+    p.facettes.forEach((f, i) => {
+      k.set(f.couleur).multiplyScalar(1 + ((hasard(i) - 0.5) * (o.grain ?? 0.1)));
+      for (let j = 0; j < 3; j++) c.set([k.r, k.g, k.b], i * 9 + j * 3);
+      // La matière : des traits couchés dans le plan de la facette, dans le sens du corps. Ils la suivent quand elle bouge.
+      for (let j = 0; j < (f.traits ?? 0); j++) {
+        const h = (q: number) => hasard(i * 7.3 + j * 3.1 + q);
+        if (f.matiere === 'roche') {
+          const t = (j + 0.6) / ((f.traits ?? 1) + 0.4);
+          this.stries.push([f.a, f.b, f.c, 1 - t, t * 0.94, t * 0.06, 1 - t, t * (0.35 - 0.25 * h(1)), t * (0.65 + 0.25 * h(1))]);
+        } else {
+          const l = f.matiere === 'ecorce' ? 0.3 + 0.35 * h(1) : 0.12 + 0.12 * h(1);
+          const u = l + h(2) * (0.92 - l);
+          const v = h(3) * (0.95 - u);
+          this.stries.push([f.a, f.b, f.c, u, v, 1 - u - v, u - l, v + l, 1 - u - v]);
+        }
+      }
+    });
+    g.setAttribute('position', this.pos);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const m = new THREE.Mesh(g, o.mat ?? facettes);
+    m.castShadow = m.receiveShadow = o.ombre ?? true;
+    m.frustumCulled = false;
+    this.groupe.add(m);
+    this.plis = p.plis(o.seuil);
+    this.lPlis = lignes(this.plis.length, o.pli ?? E.pli);
+    this.groupe.add(this.lPlis);
+    if (o.cache !== null) {
+      this.lCache = new LineSegments2(this.lPlis.geometry, o.cache ?? E.pliCache);
+      this.lCache.frustumCulled = false;
+      this.lCache.renderOrder = 2;
+      this.groupe.add(this.lCache);
+    }
+    if (this.stries.length) this.groupe.add((this.lStries = lignes(this.stries.length, p.facettes.some((f) => f.matiere === 'roche') ? E.roche : E.matiere)));
+    if (o.vivant) {
+      this.allege = true;
+      this.groupe.add((this.lOs = lignes(p.os.length * 5, E.os)));
+      this.groupe.add((this.lForces = lignes(3 * 6, E.force)));
+    }
+    this.maj(p);
+    scene.add(this.groupe);
+  }
+
+  maj(p: Pliage): void {
+    const P = p.points;
+    const a = this.pos.array as Float32Array;
+    p.facettes.forEach((f, i) => { a.set(P[f.a], i * 9); a.set(P[f.b], i * 9 + 3); a.set(P[f.c], i * 9 + 6); });
+    this.pos.needsUpdate = true;
+    tracer(this.lPlis, (t) => this.plis.forEach(([x, y], i) => { t.set(P[x], i * 6); t.set(P[y], i * 6 + 3); }));
+    if (this.lStries) tracer(this.lStries, (t) => this.stries.forEach(([x, y, z, u, v, w, q, r, s], i) => {
+      for (let j = 0; j < 3; j++) { t[i * 6 + j] = P[x][j] * u + P[y][j] * v + P[z][j] * w; t[i * 6 + 3 + j] = P[x][j] * q + P[y][j] * r + P[z][j] * s; }
+    }));
+    if (this.lOs) tracer(this.lOs, (t) => p.os.forEach(([x, y], i) => {
+      const r = 0.013;
+      const l: P3[] = [plus(y, [-r, 0, 0]), plus(y, [0, r, 0]), plus(y, [r, 0, 0]), plus(y, [0, -r, 0])];
+      t.set([...x, ...y, ...l[0], ...l[1], ...l[1], ...l[2], ...l[2], ...l[3], ...l[3], ...l[0]], i * 30);
+    }));
+    if (this.lForces && p.centre && p.appuis.length) {
+      const s: number[] = [];
+      // Longueur ∝ racine cubique du poids, pour qu'une gazelle et un lion tiennent sur la même image.
+      const L = 0.155 * Math.cbrt(p.masse);
+      fleche(s, p.centre, plus(p.centre, [0, -L, 0]));
+      const [x0, z0] = [p.centre[0], p.centre[2]];
+      const [u, w] = [this.cap[0], this.cap[1]];
+      const part = partage(0, p.appuis.map((q) => (q[0] - x0) * u + (q[2] - z0) * w));
+      p.appuis.forEach((q, i) => fleche(s, q, plus(q, [0, L * part[i], 0])));
+      tracer(this.lForces, (t) => { t.fill(0); t.set(s.slice(0, t.length)); });
+    }
+    if (p.centre) this.centre.set(...p.centre);
+    else if (!this.centre.lengthSq()) this.centre.set(...P[0]);
+  }
+  /** Direction de l'avant, au sol. */
+  cap: [number, number] = [1, 0];
+
+  /** La limite de calcul : près, on voit à travers ; loin, il ne reste que les plis visibles, sans matière. */
+  limiter(): void {
+    const d = this.centre.distanceTo(camera.position);
+    if (this.allege) (this.lPlis.geometry as LineSegmentsGeometry).instanceCount = Math.ceil(this.plis.length * Math.min(1, Math.max(0.3, 6.5 / d)));
+    if (this.lCache) this.lCache.visible = regard.axiome > 0.02 && d < this.portee;
+    if (this.lOs) this.lOs.visible = regard.axiome > 0.02 && d < this.portee;
+    if (this.lForces) this.lForces.visible = regard.axiome > 0.02 && d < 20;
+    if (this.lStries) this.lStries.visible = regard.axiome < 0.98 && (d < 26 || this.lStries.material === E.roche);
+  }
+}
+/** Une flèche fine : une hampe et deux traits, qui fait face à l'œil. */
+function fleche(s: number[], a: P3, b: P3): void {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  if (l < 1e-3) { s.push(...a, ...a, ...a, ...a, ...a, ...a); return; }
+  const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).divideScalar(l);
+  const c = v.clone().cross(camera.position.clone().sub(new THREE.Vector3(...b))).normalize();
+  const t = Math.min(0.06, l * 0.35);
+  const Q = (k: number): P3 => [b[0] - v.x * t + c.x * t * 0.5 * k, b[1] - v.y * t + c.y * t * 0.5 * k, b[2] - v.z * t + c.z * t * 0.5 * k];
+  s.push(...a, ...b, ...b, ...Q(1), ...b, ...Q(-1));
+}
+const corps: Corps[] = [];
+const ajouter = (c: Corps) => { corps.push(c); return c; };
+
+// --- Le terrain : une grande feuille froissée, dont le pli le plus bas est la rivière ---
 const h2 = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 function bruit(x: number, y: number): number {
   const [i, j] = [Math.floor(x), Math.floor(y)];
-  const [u, v] = [x - i, y - j].map((t) => t * t * t * (t * (t * 6 - 15) + 10));
+  const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
   return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v - 0.5;
 }
 const pas = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const lit = (z: number) => { const d = -z; return -9.5 + 9 * pas(4, 24, d) - 13 * pas(26, 62, d) + 30 * pas(60, 130, d) - 26 * pas(130, 250, d); };
-const largeur = (z: number) => 1.7 + 0.012 * Math.max(0, -z);
-function hauteur(x: number, z: number): number {
-  const d = Math.hypot(x, z);
-  const g = (cx: number, cz: number, sx: number, sz: number) => Math.exp(-((x - cx) ** 2) / (2 * sx * sx) - (z - cz) ** 2 / (2 * sz * sz));
-  let y = 0.35 + 0.7 * bruit(x / 14 + 3, z / 14) + 0.16 * bruit(x / 3.1, z / 3.1);
-  y += g(52, -112, 26, 24) * (34 + 16 * bruit(x / 17, z / 17)) + g(-72, -150, 38, 30) * (24 + 14 * bruit(x / 19, z / 19));
-  let m = 0;
-  if (d > 230) {
-    let [a, f] = [1, 1 / 130];
-    for (let i = 0; i < 5; i++) { m += a * (0.5 - Math.abs(bruit(x * f + 9, z * f + 4)) * 2 * 0.9); a *= 0.5; f *= 2.05; }
-    m = Math.max(0, m) * 118 * pas(230, 430, d);
-  }
-  y += m;
-  const e = Math.abs(x - lit(z));
-  const L = largeur(z);
-  return d > 300 ? y : -0.75 + (y + 0.75) * pas(L * 0.55, L + 3.2 + d * 0.03, e);
-}
 const EAU = -0.1;
-const pente = (x: number, z: number, e = 0.6): [number, number] => [(hauteur(x + e, z) - hauteur(x - e, z)) / (2 * e), (hauteur(x, z + e) - hauteur(x, z - e)) / (2 * e)];
-
+/** Les coudes de la rivière : z, x et demi-largeur. Entre deux coudes, elle va tout droit. */
+const COUDES: P3[] = [[30, -13, 2.1], [15, -10.4, 1.9], [5, -9.4, 1.7], [-3, -8.3, 1.7], [-9, -4.6, 1.8], [-16, -1.0, 2.0], [-25, -0.6, 2.2], [-36, -6.5, 2.4], [-50, -12, 2.8], [-68, -11, 3.2], [-90, -1, 3.8], [-118, 10, 4.6], [-155, 8, 5.6], [-205, -10, 7], [-280, -16, 9], [-420, -10, 12]];
+function lit(z: number): [number, number] {
+  let i = 0;
+  while (i < COUDES.length - 2 && COUDES[i + 1][0] > z) i++;
+  const [a, b] = [COUDES[i], COUDES[i + 1]];
+  const t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])));
+  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+function relief(x: number, z: number): number {
+  const g = (cx: number, cz: number, sx: number, sz: number) => Math.exp(-((x - cx) ** 2) / (2 * sx * sx) - (z - cz) ** 2 / (2 * sz * sz));
+  let y = 0.34 + 0.5 * bruit(x / 9 + 3, z / 9);
+  y += g(56, -112, 25, 26) * (38 + 18 * bruit(x / 15, z / 15)) + g(-78, -150, 38, 32) * (28 + 20 * bruit(x / 17, z / 17)) + g(120, -60, 40, 60) * 18;
+  return y + pas(100, 300, -z) * 7 * (bruit(x / 40, z / 40) + 0.5);
+}
+const COLONNES = [-150, -112, -84, -63, -47, -35, -26, -19.5, -14.5, -10.8, -8, -5.8, -4, -2.6];
+let triSol: [P3, P3, P3][] = [];
+/** Hauteur exacte de la feuille sous un point : les pieds se posent sur les facettes, pas sur une formule. */
+function sol(x: number, z: number): number {
+  for (const [a, b, c] of triSol) {
+    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d;
+    const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return a[1] * u + b[1] * v + c[1] * (1 - u - v);
+  }
+  return relief(x, z);
+}
 function terrain(): void {
-  const [A, R] = [520, 330];
-  const pos = new Float32Array((A + 1) * (R + 1) * 3);
-  const humide = new Float32Array((A + 1) * (R + 1));
-  const [cx, cz] = [0, 27];
-  for (let j = 0; j <= R; j++) {
-    const r = 1.2 * (760 / 1.2) ** (j / R);
-    for (let i = 0; i <= A; i++) {
-      const an = -Math.PI / 2 + ((i / A) - 0.5) * 2.7;
-      const [x, z] = [cx + Math.cos(an) * r, cz + Math.sin(an) * r];
-      const k = j * (A + 1) + i;
-      const y = hauteur(x, z);
-      pos.set([x, y, z], k * 3);
-      // L'eau du sol : beaucoup près de la rivière, moins en montant.
-      humide[k] = Math.exp(-Math.abs(x - lit(z)) / (15 + 0.12 * r)) + 0.55 * bruit(x / 11, z / 11) - y * 0.004;
+  // Les rangs passent exactement par les coudes : les berges sont des arêtes.
+  const rangs: number[] = [];
+  for (let i = 0; i < COUDES.length - 1; i++) {
+    const [a, b] = [COUDES[i][0], COUDES[i + 1][0]];
+    const n = Math.max(1, Math.round((a - b) / (2.6 + Math.max(0, -a) * 0.085)));
+    for (let k = 0; k < n; k++) rangs.push(a + ((b - a) * k) / n);
+  }
+  rangs.push(COUDES[COUDES.length - 1][0]);
+  const pts = rangs.map((z, j) => {
+    const [cx, l] = lit(z);
+    const e = 1 + Math.max(0, -z) * 0.011;
+    const cote = (s: number): P3[] => COLONNES.map((c, k): P3 => {
+      const jx = (alea() - 0.5) * 0.45 * -(COLONNES[k + 1] ?? -1.9) * 0.32;
+      const zz = z + (j && j < rangs.length - 1 ? (alea() - 0.5) * 0.5 * (rangs[j - 1] - z) : 0);
+      const x = cx + s * (-c * e + l + jx);
+      return [x, Math.max(0.12, relief(x, zz) * pas(0, 7, -c - 1.2)) + 0.06, zz];
+    });
+    const rive = (s: number): P3 => [cx + s * l, EAU + 0.02, z];
+    const fond = (s: number): P3 => [cx + s * l * 0.45, -0.8 - 0.15 * alea(), z];
+    return [...cote(-1), rive(-1), fond(-1), fond(1), rive(1), ...cote(1).reverse()];
+  });
+  const proche = new Pliage();
+  const loin = new Pliage();
+  const nc = pts[0].length;
+  const iBerge = COLONNES.length;
+  for (let j = 0; j < pts.length - 1; j++) {
+    const p = rangs[j] > -34 ? proche : loin;
+    for (let i = 0; i < nc - 1; i++) {
+      const q = [pts[j][i], pts[j][i + 1], pts[j + 1][i], pts[j + 1][i + 1]];
+      const T = (i + j) % 2 ? [[0, 1, 2], [1, 3, 2]] : [[0, 1, 3], [0, 3, 2]];
+      for (const t of T) {
+        const [a, b, c] = t.map((k) => q[k]) as [P3, P3, P3];
+        const [x, y, z] = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+        const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const N = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        const aire = Math.hypot(N[0], N[1], N[2]);
+        const droit = Math.abs(N[1]) / aire;
+        // L'eau du sol : beaucoup près de la rivière, moins en montant. C'est elle qui verdit.
+        const e = Math.max(0, Math.abs(x - lit(z)[0]) - lit(z)[1]);
+        const h = Math.exp(-e / (11 - z * 0.12)) + 0.5 * bruit(x / 9, z / 9) - y * 0.005;
+        const lit0 = i >= iBerge - 1 && i <= iBerge + 3;
+        let coul: number | Teinte = lit0 ? 0x8a6d4b : h > 0.6 ? 0x7d9150 : h > 0.42 ? 0x94994f : h > 0.24 ? 0xaaa05a : 0xbd9f63;
+        if (y > 3 && droit < 0.86) coul = { c: 0x94816c, m: 'roche', n: Math.min(9, Math.round(2 + Math.sqrt(aire) * 0.35)) };
+        p.pan([a, b, c], coul);
+        if (z > -20 && Math.abs(x) < 26) triSol.push([a, b, c]);
+      }
     }
   }
-  const idx: number[] = [];
-  for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i; idx.push(a, a + 1, a + A + 1, a + 1, a + A + 2, a + A + 1); }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('humide', new THREE.BufferAttribute(humide, 1));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const m = new THREE.MeshToonMaterial({ gradientMap: tons });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, solU);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float humide; varying float vH; varying vec3 vM; varying float vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = humide; vM = position; vP = normal.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vH; varying vec3 vM; varying float vP; uniform vec3 encre; uniform float encreA; uniform vec3 uniC; uniform float couleurs;
-      float niveau(float pas) { float f = vM.y / pas; float w = fwidth(f); float d = abs(fract(f - 0.5) - 0.5) / max(w, 1e-5); return (1.0 - smoothstep(0.25, 1.15, d)) * (1.0 - smoothstep(0.16, 0.42, w)); }`)
-      .replace('#include <color_fragment>', `
-        vec3 c = vec3(0.60, 0.46, 0.25);
-        c = mix(c, vec3(0.46, 0.43, 0.19), step(0.22, vH));
-        c = mix(c, vec3(0.30, 0.36, 0.15), step(0.55, vH));
-        c = mix(c, vec3(0.50, 0.37, 0.24), step(vM.y, 0.12) * step(-0.12, vM.y) * step(-40.0, vM.z));
-        c = mix(c, vec3(0.40, 0.33, 0.27), step(vP, 0.80) * step(6.0, vM.y));
-        c = mix(c, vec3(0.86, 0.88, 0.90), step(62.0 + 16.0 * (1.0 - vP), vM.y));
-        diffuseColor.rgb = c;`)
-      .replace('#include <opaque_fragment>', `outgoingLight = mix(uniC, outgoingLight, couleurs);
-        float n = max(max(niveau(0.5) * (1.0 - smoothstep(25.0, 60.0, length(vViewPosition))) * 0.42, niveau(4.0) * 0.55), niveau(20.0) * 0.8);
-        outgoingLight = mix(outgoingLight, encre, n * encreA);
-        #include <opaque_fragment>`);
-  };
-  const sol = new THREE.Mesh(geo, m);
-  sol.receiveShadow = true;
-  scene.add(sol);
+  for (const [p, o] of [[proche, { pli: E.sol, cache: E.solCache }], [loin, { pli: E.sol, cache: null }]] as const) ajouter(new Corps(souder(p), { ...o, seuil: 0.035, grain: 0.09 })).portee = 1e9;
 }
-const solU = { encre: { value: new THREE.Color() }, encreA: { value: 0.6 }, uniC: { value: new THREE.Color() }, couleurs: { value: 1 } };
+/** Réunit les sommets confondus, pour que deux facettes voisines partagent leur pli. */
+function souder(p: Pliage): Pliage {
+  const r = new Pliage();
+  const m = new Map<string, number>();
+  const id = p.points.map((q) => { const c = q.map((v) => v.toFixed(3)).join(); let i = m.get(c); if (i === undefined) m.set(c, (i = r.point(q))); return i; });
+  r.facettes = p.facettes.map((f) => ({ ...f, a: id[f.a], b: id[f.b], c: id[f.c] }));
+  return r;
+}
 
-const eauM = new THREE.MeshToonMaterial({ color: 0x5c8a99, gradientMap: tons });
-function eau(): void {
-  const p: number[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i <= 200; i++) {
-    const z = 26 - (i / 200) ** 1.6 * 313;
-    const l = largeur(z) + 3 + -z * 0.02;
-    p.push(lit(z) - l, EAU, z, lit(z) + l, EAU, z);
-    if (i) { const a = i * 2; idx.push(a - 2, a - 1, a, a - 1, a + 1, a); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, eauM);
-  m.receiveShadow = true;
-  scene.add(m);
+// --- L'eau : une bande de papier qui ondule, en plans brisés ---
+const EAUZ: number[] = [];
+for (let z = 30; z > -300; z -= 1.5 + Math.max(0, -z) * 0.05) EAUZ.push(z);
+function eau(t: number): Pliage {
+  const p = new Pliage();
+  p.tendre(EAUZ.map((z, j) => {
+    const [x, l] = lit(z);
+    const a = 0.035 * (1 + Math.max(0, -z) * 0.02);
+    return [-1.12, -0.5, 0.05, 0.55, 1.12].map((u, i): P3 => [x + u * l + (i % 4 ? 0.3 * Math.sin(j * 2.3 + i) : 0), EAU + (i % 4 ? a * Math.sin(t * 1.5 + j * 1.9 + i * 2.1) : 0), z]);
+  }), (i, k) => [0x4f8294, 0x5b8f9e, 0x46788b][(i + k * 2) % 3], [false, false]);
+  // La bande n'est pas un tube : on retire les pans qui refermeraient l'anneau.
+  p.facettes = p.facettes.filter((f) => { const c = [f.a % 5, f.b % 5, f.c % 5]; return !(c.includes(0) && c.includes(4)); });
+  return p;
 }
-/** Le courant : des traits qui descendent la rivière, plus rapides au milieu. */
-const COURANT = Array.from({ length: 95 }, () => ({ u: (alea() - 0.5) * 1.75, z: 11 - alea() ** 1.5 * 100, l: 0.5 + alea() * 1.6 }));
+/** Le courant : des flèches qui descendent la rivière, plus vite au milieu. */
+const COURANT = Array.from({ length: 60 }, () => ({ u: (alea() - 0.5) * 1.7, z: 24 - alea() ** 1.4 * 100 }));
 let courant: LineSegments2;
 function majCourant(dt: number): void {
-  const pts: number[] = [];
+  const s: number[] = [];
   for (const c of COURANT) {
-    c.z += dt * 0.9 * (1.15 - Math.abs(c.u) * 0.7);
-    if (c.z > 12) c.z = -90;
-    const l = c.l * (1 - c.z * 0.02);
-    const X = (z: number) => lit(z) + c.u * largeur(z) + 0.05 * Math.sin(z * 2.2 + c.u * 9);
-    for (let i = 0; i < 4; i++) { const [a, b] = [c.z - (l * i) / 4, c.z - (l * (i + 1)) / 4]; pts.push(X(a), EAU + 0.012, a, X(b), EAU + 0.012, b); }
+    const v = 1.15 - 0.95 * c.u * c.u;
+    c.z += dt * 0.9 * v;
+    if (c.z > 26) c.z = -80;
+    const Q = (z: number): P3 => { const [x, l] = lit(z); return [x + c.u * l, EAU + 0.05, z]; };
+    fleche(s, Q(c.z - 1.1 * v * (1 - c.z * 0.012)), Q(c.z));
   }
-  const g = courant.geometry as LineSegmentsGeometry;
-  const at = g.attributes.instanceStart as THREE.InterleavedBufferAttribute | undefined;
-  if (at) { (at.data.array as Float32Array).set(pts); at.data.needsUpdate = true; } else g.setPositions(pts);
+  tracer(courant, (t) => t.set(s));
 }
 
-function hachuresEtHerbe(): void {
-  // Hachures : dans le sens de la pente, là où elle est forte, comme sur une carte dessinée.
-  const p: number[] = [];
-  for (let i = 0; i < 15000; i++) {
-    const an = (alea() - 0.5) * 1.5;
-    const r = 60 + alea() ** 1.4 * 520;
-    const [x, z] = [Math.sin(an) * r, 14 - Math.cos(an) * r];
-    const [gx, gz] = pente(x, z, 1.2);
-    const g = Math.hypot(gx, gz);
-    // Seulement le versant à l'ombre (soleil à gauche).
-    if (g < 0.42 || gx > -0.12 || alea() > (g - 0.35) * 1.5) continue;
-    const l = (0.012 * r + 0.6) * (0.6 + alea());
-    let [a, b] = [x, z];
-    for (let s = 0; s < 3; s++) {
-      const [qx, qz] = pente(a, b, 1.2);
-      const q = Math.hypot(qx, qz) || 1;
-      const [c, d] = [a - (qx / q) * (l / 3), b - (qz / q) * (l / 3)];
-      const e = 0.05 + r * 0.0009;
-      p.push(a, hauteur(a, b) + e, b, c, hauteur(c, d) + e, d);
-      [a, b] = [c, d];
-    }
-  }
-  scene.add(traits(p, { alpha: 0.5, px: 0.9 }));
-  const q: number[] = [];
+function herbes(): void {
+  const p = new Pliage();
+  const s: number[] = [];
   for (let i = 0; i < 1500; i++) {
-    const z = 10 - alea() ** 1.5 * 60;
-    const x = (alea() - 0.5) * (22 + -z * 1.1);
-    const y = hauteur(x, z);
-    if (y < 0.02 || Math.hypot(x - 3.6, z - 1.6) < 1.9) continue;
-    const pres = Math.abs(x - lit(z)) < 6;
-    const h = (pres ? 0.34 : 0.2) * (0.6 + alea());
-    for (let b = 0; b < 4; b++) {
-      const [ox, vx] = [(alea() - 0.5) * 0.12, (alea() - 0.35) * 0.16];
-      q.push(x + ox, y, z, x + ox + vx * 0.35, y + h * 0.6, z, x + ox + vx * 0.35, y + h * 0.6, z, x + ox + vx, y + h, z);
-    }
+    const z = 13 - alea() ** 1.5 * 62;
+    const x = (alea() - 0.5) * (24 + -z * 1.1);
+    const e = Math.abs(x - lit(z)[0]) - lit(z)[1];
+    if (e < 0.6 || Math.hypot(x - 3.6, z - 1.6) < 1.9 || (x > 10 && x < 13.6 && z > 3 && z < 6.5)) continue;
+    const y = z > -20 ? sol(x, z) : relief(x, z);
+    const h = (e < 6 ? 0.34 : 0.2) * (0.6 + alea());
+    if (z > -9) for (let b = 0; b < 3; b++) brin(p, [x + (alea() - 0.5) * 0.14, y - 0.01, z + (alea() - 0.5) * 0.14], alea() * 6.28, h * (0.7 + alea() * 0.5), 0.012 + 0.008 * alea(), e < 6 ? 0x7d9150 : 0xb0a05a);
+    else for (let b = 0; b < 3; b++) { const d = (alea() - 0.5) * 0.2; s.push(x + d, y, z, x + d * 1.6, y + h, z); }
   }
-  scene.add(traits(q, { alpha: 0.6, px: 0.9 }));
+  ajouter(new Corps(p, { pli: E.herbe, cache: null, ombre: false }));
+  const l = lignes(s.length / 6, E.herbe);
+  tracer(l, (t) => t.set(s));
+  scene.add(l);
 }
 
-// --- Le ciel : des bandes franches, comme des papiers découpés ---
+// --- Le ciel : lui aussi plié ; sa couleur dépend de l'épaisseur d'air que la lumière traverse ---
 const cielM = new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, depthTest: false,
-  uniforms: { c: { value: Array.from({ length: 6 }, () => new THREE.Color()) }, n: { value: 1 }, soleil: { value: new THREE.Vector3() }, astre: { value: new THREE.Color() }, vu: { value: 0 } },
-  vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); }',
-  fragmentShader: `varying vec3 v; uniform vec3 c[6]; uniform float n; uniform vec3 soleil; uniform vec3 astre; uniform float vu;
-    void main() { vec3 d = normalize(v); float h = d.y + 0.012 * sin(atan(d.x, d.z) * 7.0) + 0.006 * sin(atan(d.x, d.z) * 17.0); float k = n - 1.0 - clamp(floor(h / 0.068), 0.0, n - 1.0);
-      vec3 o = c[0]; for (int i = 1; i < 6; i++) o = mix(o, c[i], step(float(i) - 0.5, k)); float a = acos(clamp(dot(d, soleil), -1.0, 1.0));
-      o = mix(o, astre, vu * (1.0 - smoothstep(0.048, 0.0495, a))); gl_FragColor = vec4(o, 1.0);
-      #include <colorspace_fragment>
-    }`,
+  side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { uAx, uPapier, soir: { value: 0 } },
+  vertexShader: 'attribute vec3 jourC; attribute vec3 soirC; varying vec3 vJ; varying vec3 vS; void main() { vJ = jourC; vS = soirC; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); }',
+  fragmentShader: 'varying vec3 vJ; varying vec3 vS; uniform float uAx; uniform float soir; uniform vec3 uPapier; void main() { gl_FragColor = vec4(mix(mix(vJ, vS, soir), uPapier, uAx), 1.0);\n#include <colorspace_fragment>\n}',
 });
-const ciel = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), cielM);
-ciel.renderOrder = -9;
-ciel.frustumCulled = false;
-scene.add(ciel);
-
-// --- Le feu : sa couleur vient de sa chaleur ---
-const flammes: { m: THREE.Mesh; f: number }[] = [];
-const FEU: P3 = [3.55, 0, 1.55];
-function feu(): void {
-  const y = hauteur(FEU[0], FEU[2]);
-  const buche = (a: number): Etre => ({ nom: 'Arbre', os: [], pieces: [{ os: [{ a: [Math.cos(a) * 0.34, 0.05, Math.sin(a) * 0.34], b: [-Math.cos(a) * 0.05, 0.17, -Math.sin(a) * 0.05], ra: 0.05, rb: 0.042 }], couleur: 0x4d3727, maille: 0.014 }] });
-  for (const a of [0.2, 1.4, 2.7, 3.9, 5.2]) poser(buche(a), FEU[0], FEU[2], 0);
-  const forme = (l: number, h: number) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.bezierCurveTo(l, 0, l * 1.05, h * 0.42, l * 0.28, h * 0.66); s.bezierCurveTo(l * 0.1, h * 0.76, l * 0.12, h * 0.9, 0.02, h); s.bezierCurveTo(-l * 0.1, h * 0.8, -l * 0.95, h * 0.55, -l * 0.92, h * 0.26); s.bezierCurveTo(-l * 0.9, 0.02, -l * 0.4, 0, 0, 0); return s; };
-  for (const [l, h, c, z] of [[0.2, 0.68, 0xd9622b, 0], [0.135, 0.46, 0xefa03c, 0.02], [0.075, 0.27, 0xfbe3a0, 0.04]] as const) {
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(forme(l, h), 14), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, fog: false }));
-    m.position.set(FEU[0], y + 0.09, FEU[2] + z);
-    m.userData.feu = c;
-    scene.add(m);
-    flammes.push({ m, f: 5 + l * 20 });
+const DIR = { jour: new THREE.Vector3(-0.62, 0.62, 0.42).normalize(), soir: new THREE.Vector3(-0.86, 0.19, -0.2).normalize() };
+function ciel(): void {
+  const g = new THREE.IcosahedronGeometry(1, 9);
+  const P = g.attributes.position;
+  const [J, S] = [new Float32Array(P.count * 3), new Float32Array(P.count * 3)];
+  const rampe = (cs: number[], h: number) => { const x = Math.min(0.999, Math.max(0, h)) * (cs.length - 1); return new THREE.Color(cs[Math.floor(x)]).lerp(new THREE.Color(cs[Math.floor(x) + 1]), x % 1); };
+  for (let i = 0; i < P.count; i += 3) {
+    const c = new THREE.Vector3();
+    for (let j = 0; j < 3; j++) c.add(new THREE.Vector3().fromBufferAttribute(P, i + j));
+    c.normalize();
+    const h = c.y * 1.5 + (hasard(i) - 0.5) * 0.07;
+    const pres = Math.max(0, c.dot(DIR.soir)) ** 6;
+    const j = rampe([0xdbe3dc, 0xb7ced6, 0x94b8cd, 0x7aa4c2], h);
+    const s = rampe([0xf0b67a, 0xd99378, 0xa9767f, 0x6d6080, 0x3f466a], h).lerp(new THREE.Color(0xffd08a), pres * 0.6);
+    for (let k = 0; k < 3; k++) { J.set([j.r, j.g, j.b], (i + k) * 3); S.set([s.r, s.g, s.b], (i + k) * 3); }
   }
-  flammeLum.position.set(FEU[0], y + 0.6, FEU[2]);
+  g.setAttribute('jourC', new THREE.BufferAttribute(J, 3));
+  g.setAttribute('soirC', new THREE.BufferAttribute(S, 3));
+  const m = new THREE.Mesh(g, cielM);
+  m.renderOrder = -9;
+  m.frustumCulled = false;
+  scene.add(m);
+}
+/** Le Soleil : un octogone à pans, là d'où vient vraiment la lumière. */
+let astre: Corps;
+function majAstre(d: THREE.Vector3): void {
+  astre.groupe.position.copy(camera.position).addScaledVector(d, 900);
+  astre.groupe.lookAt(camera.position);
 }
 
-// --- Le Marcheur, lui, reste un bonhomme bâton : ce n'est pas un être de la nature ---
-let marcheur: LineSegments2;
+// --- Le feu : des langues pliées, plus claires là où il fait plus chaud ---
+const FEU: P3 = [3.55, 0, 1.55];
+function feu(t: number): Pliage {
+  const p = new Pliage();
+  const y = FEU[1] + 0.08;
+  // Une grande langue et cinq petites autour. Le bas, plus chaud, tire vers le jaune ; la pointe refroidit et rougit.
+  const teintes = [[0xfbe3a0, 0xf7d583], [0xf2ab48, 0xe99a37], [0xdc6a2e, 0xc95622]];
+  for (let j = 0; j < 6; j++) {
+    const a = j * 1.2566 + 0.4;
+    const [x, z] = j ? [FEU[0] + Math.cos(a) * 0.13, FEU[2] + Math.sin(a) * 0.13] : [FEU[0], FEU[2]];
+    const [r, h] = j ? [0.075, 0.3 + 0.1 * ((j * 3) % 4) / 3] : [0.115, 0.7];
+    const v = (k: number) => Math.sin(t * (5 + k + j * 0.7) + k * 2 + j * 1.9);
+    const H = h * (1 + 0.14 * v(0));
+    const A = (R: number, f: number) => anneau([x + v(1) * 0.03 * f, y + H * f, z + v(2) * 0.03 * f], [0, 1, 0], R * r, R * r, 5, 1, f * 0.8);
+    p.tendre([A(0.6, 0), A(1, 0.24), A(0.62, 0.56), [[x + v(3) * 0.05 + (j ? Math.cos(a) * 0.03 : 0), y + H, z + v(4) * 0.04]]], (i, k) => teintes[i][k % 2]);
+  }
+  return p;
+}
+function buches(): Pliage {
+  const p = new Pliage();
+  for (const a of [0.2, 1.4, 2.7, 3.9, 5.2]) p.membre([[FEU[0] + Math.cos(a) * 0.38, FEU[1] + 0.05, FEU[2] + Math.sin(a) * 0.38], [FEU[0] - Math.cos(a) * 0.05, FEU[1] + 0.17, FEU[2] - Math.sin(a) * 0.05]], [[0.05, 0.05], [0.042, 0.042]], (_, k) => ({ c: k % 2 ? 0x5d4330 : 0x4d3727, m: 'ecorce', n: 2 }), 5);
+  return p;
+}
+
+/** Pose un corps immobile : tourné, mis à l'échelle, les pieds sur la feuille. */
+function repere(x: number, z: number, cap: number, k = 1, dy = 0): (q: P3) => P3 {
+  const [c, s, y] = [Math.cos(cap), Math.sin(cap), sol(x, z) + dy];
+  return ([a, b, d]) => [x + (a * c + d * s) * k, y + b * k, z + (-a * s + d * c) * k];
+}
+/** Le sol vu depuis ce corps : chaque pied trouve la hauteur de la facette où il se pose. */
+const solDe = (x: number, z: number, cap: number, k = 1) => { const r = repere(x, z, cap, k); const y0 = sol(x, z); return (a: number, d: number) => { const q = r([a, 0, d]); return (sol(q[0], q[2]) - y0) / k; }; };
+
+interface Vivant { c: Corps; f: (t: number) => Pliage }
+const vivants: Vivant[] = [];
+function vivre(f: (t: number) => Pliage, cap = 0): Corps {
+  const c = ajouter(new Corps(f(0), { vivant: true }));
+  c.cap = [Math.cos(cap), -Math.sin(cap)];
+  vivants.push({ c, f });
+  return c;
+}
+const poser = (faire: (t: number, s: (x: number, z: number) => number) => Pliage, x: number, z: number, cap: number, k = 1, dy = 0) => {
+  const [r, s] = [repere(x, z, cap, k, dy), solDe(x, z, cap, k)];
+  return vivre((t) => faire(t + x * 3, s).placer(r), cap);
+};
+
+/** Une ronde : l'animal suit son chemin, et son corps se plie le long de la courbe. Avancer = la foulée × la cadence. */
+class Ronde {
+  private t: { s: number; a: number }[] = [];
+  long = 0;
+  constructor(private c: [number, number], private rx: number, private rz: number, private s0: number) {
+    let q = this.p(0);
+    for (let i = 0; i <= 360; i++) { const a = (i / 360) * Math.PI * 2; const n = this.p(a); this.long += Math.hypot(n[0] - q[0], n[1] - q[1]); this.t.push({ s: this.long, a }); q = n; }
+  }
+  private p(a: number): [number, number] { return [this.c[0] - Math.cos(a) * this.rx, this.c[1] + Math.sin(a) * this.rz]; }
+  /** Point à la distance `s` le long du chemin, décalé de `d` sur le côté. */
+  en(s: number, d: number): [number, number] {
+    s = (((s + this.s0) % this.long) + this.long) % this.long;
+    let i = 1;
+    while (this.t[i].s < s) i++;
+    const [u, v] = [this.t[i - 1], this.t[i]];
+    const a = u.a + ((v.a - u.a) * (s - u.s)) / (v.s - u.s);
+    const [x, z] = this.p(a);
+    const [tx, tz] = [Math.sin(a) * this.rx, Math.cos(a) * this.rz];
+    const l = Math.hypot(tx, tz);
+    return [x - (tz / l) * d, z + (tx / l) * d];
+  }
+}
+function marcher(r: Ronde, vitesse: number, foulee: number, k: number, f: (cycle: number, sol: (x: number, z: number) => number, t: number) => Pliage): Corps {
+  let c: Corps | undefined;
+  const g = (t: number): Pliage => {
+    const s = vitesse * t;
+    const o = r.en(s, 0);
+    const y0 = sol(...o);
+    const q = r.en(s + 0.1, 0);
+    if (c) c.cap = [(q[0] - o[0]) / 0.1, (q[1] - o[1]) / 0.1];
+    return f(s / (foulee * k), (x, z) => (sol(...r.en(s + x * k, z * k)) - y0) / k, t).placer(([x, y, z]) => { const w = r.en(s + x * k, z * k); return [w[0], y0 + y * k, w[1]]; });
+  };
+  c = vivre(g);
+  return c;
+}
+
+// --- Le Marcheur reste un bonhomme bâton : il est déjà un pur vecteur ---
 let tete: LineSegments2;
-const MARCHEUR: P3 = [6.35, 0, 1.9];
 function poserMarcheur(): void {
+  const M: P3 = [6.35, 0, 1.9];
   const s = squelette(attitude('marche', 0.9, 0));
-  marcheur = traits(SEGMENTS.flatMap(([a, b]) => [...s[a], ...s[b]]), { px: 1.5 });
+  const pts = SEGMENTS.flatMap(([a, b]) => [...s[a], ...s[b]]);
+  const l = lignes(pts.length / 6, E.marcheur);
+  tracer(l, (t) => t.set(pts));
   const c: number[] = [];
   for (let i = 0; i < 28; i++) for (const k of [i, i + 1]) c.push(Math.cos((k / 28) * 6.2832) * CORPS.tete, Math.sin((k / 28) * 6.2832) * CORPS.tete, 0);
-  tete = traits(c, { px: 1.5 });
-  const y = hauteur(MARCHEUR[0], MARCHEUR[2]);
-  marcheur.position.set(MARCHEUR[0], y, MARCHEUR[2]);
-  marcheur.rotation.y = -1.1;
-  tete.position.set(...s.tete).applyEuler(marcheur.rotation).add(marcheur.position);
-  scene.add(marcheur, tete);
+  tete = lignes(28, E.marcheur);
+  tracer(tete, (t) => t.set(c));
+  l.position.set(M[0], sol(M[0], M[2]), M[2]);
+  l.rotation.y = -1.1;
+  tete.position.set(...s.tete).applyEuler(l.rotation).add(l.position);
+  scene.add(l, tete);
 }
 
-// --- Les vues ---
-const VUES: Record<string, { de: P3; vers: P3; texte: string }> = {
-  paysage: { de: [0.6, 2.7, 12.6], vers: [0.1, 1.55, 0], texte: '' },
-  humains: { de: [3.6, 1.8, 8.3], vers: [3.75, 1.12, 1.4], texte: 'Des corps pleins, de la peau, des cheveux, des vêtements de peau, un âge. Le bonhomme bâton, à droite, c’est toi, le Marcheur.' },
-  lion: { de: [-2.6, 1.35, 7.4], vers: [-3.3, 0.74, 3.2], texte: 'Le poids se lit sur la forme : poitrail large, pattes épaisses, démarche lourde.' },
-  gazelles: { de: [-1.4, 1.25, 1.7], vers: [-1.95, 0.55, -2.4], texte: 'Des os fins pour courir. Le petit est le même corps, en plus jeune : pas encore de cornes.' },
-  insectes: { de: [11.5, 1.2, 7.6], vers: [11.5, 0.93, 5.2], texte: 'Vus de très près, un criquet et une abeille, avec les mêmes traits que le reste.' },
+const PEAU = [0x7a4f36, 0x8a5b3d, 0x68422f, 0x966544];
+const GENS: Record<string, Allure> = {
+  chasseur: { peau: PEAU[0], cheveux: 0x2a211d, habit: 0xa67a4c, coiffure: 'courte', barbe: true, ourlet: 0.62, carrure: 1.08, masse: 64 },
+  mere: { peau: PEAU[1], cheveux: 0x2f231d, habit: 0xb58a5c, coiffure: 'longue', carrure: 0.92, masse: 56 },
+  ancien: { peau: PEAU[2], cheveux: 0xb9b2a6, habit: 0x86684b, coiffure: 'courte', barbe: true, masse: 55 },
+  enfant: { peau: PEAU[3], cheveux: 0x2f231d, habit: 0xc29a68, coiffure: 'boule', ourlet: 0.58, carrure: 0.9, masse: 60 },
 };
 
-const PEAU = [0x6d4630, 0x7d5237, 0x5e3b29, 0x8a5c3e];
-const gens: Record<string, Allure> = {
-  chasseur: { peau: PEAU[0], cheveux: 0x1f1815, habit: 0xa67a4c, coiffure: 'courte', barbe: true, ourlet: 0.66, carrure: 1.08 },
-  mere: { peau: PEAU[1], cheveux: 0x241a16, habit: 0xb58a5c, coiffure: 'longue', carrure: 0.92 },
-  ancien: { peau: PEAU[2], cheveux: 0xb9b2a6, habit: 0x7c5f45, coiffure: 'courte', barbe: true },
-  enfant: { peau: PEAU[3], cheveux: 0x241a16, habit: 0xc29a68, coiffure: 'boule', ourlet: 0.6, carrure: 0.9 },
-};
-
+let leLion: Corps;
+let eauC: Corps;
+let feuC: Corps;
 async function construire(): Promise<void> {
   const etapes: [string, () => void][] = [
-    ['Le relief', () => { terrain(); eau(); courant = traits(new Array<number>(COURANT.length * 24).fill(0), { alpha: 0.75, px: 1 }); scene.add(courant); majCourant(0); hachuresEtHerbe(); }],
+    ['Le relief', () => {
+      ciel();
+      const a = new Pliage();
+      a.tendre([[[0, 0, 0]], anneau([0, 0, 0], [0, 0, 1], 42, 42, 8, 1, 0.5)], (_, k) => (k % 2 ? 0xffe9c0 : 0xfff3d6), [true, false]);
+      astre = new Corps(a, { mat: lueur, cache: null, ombre: false, pli: E.loin });
+      terrain();
+      const m = new Pliage();
+      for (const [x, z, h, r] of [[-250, -300, 95, 120], [-165, -345, 130, 120], [-95, -400, 118, 110], [-40, -350, 150, 105], [35, -430, 135, 125], [95, -370, 105, 95], [160, -330, 120, 110], [245, -290, 90, 120], [330, -230, 80, 110], [-340, -220, 85, 120]]) m.ajouter(montagne([x, -6, z], h, r, alea));
+      ajouter(new Corps(m, { pli: E.loin, cache: null, ombre: false }));
+      eauC = ajouter(new Corps(eau(0), { pli: E.sol, cache: null, ombre: false, grain: 0.05 }));
+      courant = lignes(COURANT.length * 3, E.eau);
+      scene.add(courant);
+      majCourant(0);
+      herbes();
+    }],
     ['Les arbres', () => {
-      poser(arbre(5.4, true, alea), 7.6, -7.5, 0.4);
-      const [p, q] = [arbre(5, true, alea), arbre(6, false, alea)];
-      poser(q, -11.5, -13, 1);
+      const planter = (x: number, z: number, h: number, parasol: boolean) => {
+        const y = z > -20 && Math.abs(x) < 26 ? sol(x, z) : relief(x, z) - 0.3;
+        return arbre(h, parasol, alea).placer(([a, b, c]) => [x + a, y + b, z + c]);
+      };
+      for (const [x, z, h, s] of [[7.6, -7.5, 5.4, true], [-12.6, -12, 6.2, false], [-14.8, -3, 4.6, false]] as const) ajouter(new Corps(planter(x, z, h, s)));
       const plantes: [number, number][] = [];
-      for (let i = 0, n = 0; i < 1500 && n < 48; i++) {
+      const bois = new Pliage();
+      for (let i = 0; i < 1500 && plantes.length < 46; i++) {
         const z = -20 - alea() * 130;
         const x = (alea() - 0.5) * (40 - z * 1.25);
-        const e = Math.abs(x - lit(z));
-        const y = hauteur(x, z);
-        const [gx, gz] = pente(x, z);
+        const [lx, ll] = lit(z);
+        const e = Math.abs(x - lx) - ll;
+        const y = relief(x, z);
+        const pente = Math.hypot(relief(x + 1, z) - y, relief(x, z + 1) - y);
         // Un arbre pousse où il trouve de l'eau et où la pente le tient.
-        if (e < largeur(z) + 3.5 || y > 22 || Math.hypot(gx, gz) > 0.42 || alea() > 0.12 + 0.9 * Math.exp(-e / 13)) continue;
-        if (plantes.some(([a, b]) => Math.hypot(a - x, b - z) < 6.5)) continue;
+        if (e < 3 || y > 20 || pente > 0.42 || alea() > 0.12 + 0.9 * Math.exp(-e / 13) || plantes.some(([a, b]) => Math.hypot(a - x, b - z) < 6.5)) continue;
         plantes.push([x, z]);
-        poser(e < 13 ? q : p, x, z, alea() * 6, 0.6 + alea() * 0.7);
-        n++;
+        bois.ajouter(planter(x, z, 3.6 + alea() * 3, e >= 13));
       }
+      ajouter(new Corps(bois, { cache: null, pli: E.loin }));
     }],
     ['Les animaux', () => {
-      poser(lion(), -3.55, 3.2, 0.25);
-      poser(gazelle('boit'), -2.75, -2.3, 2.7);
-      const g = gazelle();
-      poser(g, -1.45, -2.9, 3.5);
-      poser(gazelle('haute', false), -0.75, -1.9, 2.9, 0.6);
-      poser(g, 1.7, -8.5, 0.6);
-      poser(g, 0.4, -10, 2.6);
-      poser(criquet(), 11.1, 5.4, 0.35, 0.55);
-      poser(abeille(), 12.02, 5.35, 2.75, 0.42, 0.46);
-      const [f, t] = [touffe(true), touffe(false)];
-      poser(f, 11.62, 5.1, 0.3, 0.62);
-      for (const [x, z, k] of [[12.5, 4.6, 0.8], [10.5, 4.5, 0.75], [11.3, 3.9, 0.7], [12.1, 3.4, 0.9], [13.2, 3.9, 0.8]]) poser(t, x, z, x * 5, k);
+      const r = new Ronde([-2.3, 3.3], 2.75, 1.7, 1.9);
+      leLion = marcher(r, 0.95, 1.05, 1, (cycle, s, t) => lion({ cycle, foulee: 1.05, leve: 0.1 }, s, t));
+      const debout = { cycle: 0.06, foulee: 0.16, leve: 0 };
+      poser((t, s) => gazelle({ tete: 0.02 + 0.03 * Math.sin(t * 0.8), cornes: true, allure: { ...debout, cycle: 0.4 } }, s, t), -5.6, -3.1, 2.75);
+      poser((t, s) => gazelle({ tete: 0.95 + 0.06 * Math.sin(t * 0.5), cornes: true, allure: debout }, s, t), -1.5, -2.9, 3.5);
+      poser((t, s) => gazelle({ tete: 0.85 + 0.12 * Math.sin(t * 0.7), cornes: false, allure: debout }, s, t), -0.75, -1.9, 2.9, 0.6);
+      poser((t, s) => gazelle({ tete: 0.25 + 0.1 * Math.sin(t * 0.4), cornes: true, allure: debout }, s, t), 1.2, -7.2, 2.6);
+      marcher(new Ronde([4.2, -6.2], 3, 1.6, 2), 0.75, 0.62, 1, (cycle, s, t) => gazelle({ tete: 0.9 + 0.05 * Math.sin(cycle * 12.6), cornes: true, allure: { cycle, foulee: 0.62, leve: 0.09 } }, s, t));
+      poser((t) => criquet(t), 11.1, 5.4, 0.35, 0.55);
+      vivre((t) => abeille(t).placer(repere(12.02 + 0.03 * Math.sin(t * 1.3), 5.35, 2.75, 0.42, 0.46 + 0.03 * Math.sin(t * 2.1))));
+      const T = new Pliage();
+      T.ajouter(touffe(true), repere(11.62, 5.1, 0.3, 0.62));
+      for (const [x, z, k] of [[12.5, 4.6, 0.8], [10.5, 4.5, 0.75], [11.3, 3.9, 0.7], [12.1, 3.4, 0.9], [13.2, 3.9, 0.8]]) T.ajouter(touffe(false), repere(x, z, x * 5, k));
+      ajouter(new Corps(T)).centre.set(11.6, 0.5, 5);
     }],
     ['Les humains', () => {
-      feu();
-      const ch = poser(humain(LANCE, gens.chasseur), 2.15, 0.5, -0.35);
-      const lance: Etre = { nom: 'Arbre', os: [], pieces: [{ os: [{ a: [0.33, 0.04, 0.29], b: [0.31, 2.02, 0.29], ra: 0.014, rb: 0.012 }], couleur: 0x8a6a48, maille: 0.0085 }, { os: [{ a: [0.31, 2.02, 0.29], b: [0.31, 2.2, 0.29], ra: 0.034, rb: 0.004 }], couleur: 0x8d9091, maille: 0.0085 }] };
-      const l = poser(lance, 0, 0, 0);
-      l.position.set(0, 0, 0);
-      ch.add(l);
-      poser(humain(ACCROUPI, gens.mere), 2.75, 1.75, 0.18);
-      poser(humain(ASSIS, gens.ancien), 4.5, 1.35, 3.0);
-      poser(humain({ ...DEBOUT, coudes: [[0.1, 1.13, 0.25], [-0.02, 1.08, -0.26]], mains: [[0.33, 1.16, 0.2], [0.1, 0.88, -0.26]] }, gens.enfant), 5.35, 1.15, 3.35, 0.64);
+      FEU[1] = sol(FEU[0], FEU[2]);
+      ajouter(new Corps(buches()));
+      feuC = ajouter(new Corps(feu(0), { mat: lueur, ombre: false }));
+      flammeLum.position.set(FEU[0], FEU[1] + 0.6, FEU[2]);
+      poser((t) => humain(LANCE, GENS.chasseur, t), 2.15, 0.5, -0.35);
+      ajouter(new Corps(lance().placer(repere(2.15, 0.5, -0.35))));
+      poser((t) => humain(ACCROUPI, GENS.mere, t), 2.75, 1.75, 0.18);
+      poser((t) => humain(ASSIS, GENS.ancien, t), 4.5, 1.35, 3.0);
+      poser((t) => humain({ ...DEBOUT, coudes: [[0.1, 1.13, 0.25], [-0.02, 1.08, -0.26]], mains: [[0.33, 1.16 + 0.02 * Math.sin(t * 1.7), 0.2], [0.1, 0.88, -0.26]] }, GENS.enfant, t), 5.35, 1.15, 3.35, 0.64);
       poserMarcheur();
     }],
   ];
@@ -402,108 +573,131 @@ async function construire(): Promise<void> {
   $('attente').remove();
 }
 
-function appliquer(nom: string): void {
-  style = STYLES[nom];
-  const plat = nom === 'trait';
-  uni.color.set(style.sol);
-  for (const m of pleins) m.material = plat && !m.userData.encre ? uni : plat ? encreM : m.userData.toon;
-  encreM.color.set(style.trait);
-  for (const f of flammes) (f.m.material as THREE.MeshBasicMaterial).color.set(plat ? style.sol : f.m.userData.feu);
-  if (plat && flammes[0]) (flammes[1].m.material as THREE.MeshBasicMaterial).color.set(0x55575a), (flammes[2].m.material as THREE.MeshBasicMaterial).color.set(0x9a9c9e);
-  eauM.color.set(nom === 'soir' ? 0x8a7f97 : 0x4f8294);
-  contour.uniforms.couleur.value.set(style.trait);
-  contour.uniforms.brume.value.set(style.brume);
-  (scene.fog as THREE.Fog).color.set(style.brume);
-  for (const m of lignes) { m.color.set(m.userData.couleur ?? style.trait); m.opacity = style.traitA * m.userData.alpha; }
-  solU.encre.value.set(style.trait);
-  solU.encreA.value = plat ? 0.75 : 0.6;
-  solU.uniC.value.set(style.sol);
-  solU.couleurs.value = plat ? 0 : 1;
-  eauPlate(plat);
-  soleil.color.set(style.soleil);
-  soleil.intensity = style.force;
-  soleil.position.set(...style.dir).normalize().multiplyScalar(70);
-  soleil.castShadow = !plat;
-  hemi.color.set(style.cielAmb);
-  hemi.groundColor.set(style.solAmb);
-  hemi.intensity = style.ambiance;
-  const u = cielM.uniforms;
-  u.n.value = style.ciel.length;
-  (u.c.value as THREE.Color[]).forEach((c, i) => c.set(style.ciel[Math.min(i, style.ciel.length - 1)]));
-  // Le disque est là d'où vient la lumière : on le trouve en tournant la vue.
-  (u.soleil.value as THREE.Vector3).set(...style.dir).normalize();
-  (u.astre.value as THREE.Color).set(nom === 'soir' ? 0xffe2b0 : 0xfff8e6);
-  u.vu.value = plat ? 0 : 1;
-  document.body.dataset.style = nom;
-  choisir('styles', nom);
-  legende();
-}
-const encreM = new THREE.MeshBasicMaterial();
-/** En trait seul, l'eau prend exactement la teinte du papier. */
-function eauPlate(oui: boolean): void {
-  eauM.emissive.set(oui ? style.sol : 0x000000);
-  if (oui) eauM.color.set(0x000000);
+/** Applique l'état du regard : tout est un fondu entre le papier sombre et le monde habillé. */
+const D = new THREE.Vector3();
+function eclairer(t: number): void {
+  const { axiome: a, soir: s } = regard;
+  const L = (x: number, y: number) => new THREE.Color(x).lerp(new THREE.Color(y), s);
+  uAx.value = a;
+  cielM.uniforms.soir.value = s;
+  brume.color.copy(L(0xc6d5d6, 0xc08f86)).lerp(PAPIER, a);
+  soleil.color.copy(L(0xfff1d8, 0xffa463));
+  soleil.intensity = 2.7 + 0.9 * s;
+  D.copy(DIR.jour).lerp(DIR.soir, s).normalize();
+  soleil.position.copy(D).multiplyScalar(70);
+  soleil.castShadow = a < 0.98;
+  hemi.color.copy(L(0xcfe0ee, 0x8d8cbc));
+  hemi.groundColor.copy(L(0xb3a283, 0x94707a));
+  hemi.intensity = 1.7 + 0.35 * s;
+  majAstre(D);
+  flammeLum.intensity = (0.8 + 6 * s) * (1 - a) * (1 + 0.08 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23));
+  // L'encre est sombre sur les couleurs, claire sur le papier. Elle bascule vite, au milieu du fondu.
+  const c = L(0x2b2623, 0x1c1621).lerp(TRAIT, pas(0.4, 0.62, a));
+  for (const { m, e } of encres) {
+    m.color.copy(c);
+    m.opacity = e.hab + (e.ax - e.hab) * a;
+    m.visible = m.opacity > 0.005;
+  }
 }
 
+const TEXTES: Record<string, string> = {
+  axiome: 'Que des traits : les plis de chaque corps, vus à travers, avec leurs os, leur poids et la réponse du sol. Plus loin, il ne reste que les plis visibles.',
+  jour: 'Le même monde habillé. Chaque facette a une seule couleur\u00a0; son angle avec le Soleil la rend claire ou sombre.',
+  soir: 'Le Soleil est bas : sa lumière traverse plus d’air, il n’en reste que l’orange. Les ombres s’allongent, le feu éclaire.',
+};
+const VUES: Record<string, { de: P3; vers: P3 }> = {
+  paysage: { de: [0.6, 2.7, 12.6], vers: [0.1, 1.55, 0] },
+  humains: { de: [3.6, 1.8, 8.3], vers: [3.75, 1.12, 1.4] },
+  lion: { de: [0.5, 1.0, 4.4], vers: [0, 0.68, 0] },
+  gazelles: { de: [-1.6, 1.35, 2.6], vers: [-1.6, 0.7, -2.8] },
+  insectes: { de: [11.5, 1.2, 7.6], vers: [11.5, 1.04, 5.2] },
+};
 let vue = 'paysage';
-let vol: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; d: THREE.Vector3; t: number } | null = null;
+const suivi = new THREE.Vector3();
+let vol: { a: THREE.Vector3; c: THREE.Vector3; t: number } | null = null;
+const immobile = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function but(): { de: THREE.Vector3; vers: THREE.Vector3 } {
+  const v = VUES[vue];
+  const [de, vers] = [new THREE.Vector3(...v.de), new THREE.Vector3(...v.vers)];
+  // Écran étroit : on recule pour garder tout le sujet.
+  de.sub(vers).multiplyScalar(Math.max(1, 1.45 / camera.aspect)).add(vers);
+  if (vue === 'lion') for (const q of [de, vers]) { q.x += leLion.centre.x; q.z += leLion.centre.z; }
+  return { de, vers };
+}
+const choisir = (g: string, nom: string) => document.querySelectorAll<HTMLElement>(`#${g} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === nom)));
 function regarder(nom: string, vite = false): void {
   vue = nom;
-  const v = VUES[nom];
-  const vers = new THREE.Vector3(...v.vers);
-  const de = new THREE.Vector3(...v.de);
-  // Écran étroit : on recule pour garder tout le sujet.
-  const recul = Math.max(1, 1.45 / camera.aspect);
-  de.sub(vers).multiplyScalar(recul).add(vers);
-  vol = { a: camera.position.clone(), b: de, c: orbite.target.clone(), d: vers, t: vite || matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
+  document.body.dataset.vue = nom;
+  suivi.copy(leLion.centre);
+  vol = { a: camera.position.clone(), c: orbite.target.clone(), t: vite || immobile ? 1 : 0 };
   choisir('vues', nom);
-  legende();
 }
-const legende = () => { $('legende').textContent = vue === 'paysage' ? style.texte : VUES[vue].texte; };
-const choisir = (g: string, nom: string) => document.querySelectorAll<HTMLElement>(`#${g} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === nom)));
+function appliquer(nom: string, vite = false): void {
+  if (nom === 'axiome') vise.axiome = 1;
+  else Object.assign(vise, { axiome: 0, soir: nom === 'soir' ? 1 : 0 });
+  if (vite || immobile) Object.assign(regard, vise);
+  dire(nom);
+}
+function dire(nom: string): void {
+  choisir('styles', nom);
+  $('legende').textContent = TEXTES[nom];
+  document.body.dataset.style = nom;
+}
 
 function redimensionner(): void {
   rendu.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  contour.uniforms.taille.value.set(innerWidth, innerHeight);
-  for (const m of lignes) m.resolution.set(innerWidth, innerHeight);
+  for (const { m } of encres) m.resolution.set(innerWidth, innerHeight);
 }
-
+const curseur = $('fondu') as HTMLInputElement;
 $('styles').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) appliquer(v); };
 $('vues').onclick = (e) => { const v = (e.target as HTMLElement).dataset.v; if (v) regarder(v); };
-$('os').onclick = () => montrerOs(!squelettes[0]?.visible);
-function montrerOs(oui: boolean): void {
-  for (const s of squelettes) s.visible = oui;
-  $('os').setAttribute('aria-pressed', String(oui));
-}
+curseur.oninput = () => {
+  regard.axiome = vise.axiome = Number(curseur.value) / 100;
+  dire(vise.axiome > 0.5 ? 'axiome' : vise.soir > 0.5 ? 'soir' : 'jour');
+};
 orbite.addEventListener('start', () => { vol = null; });
 
 void construire().then(() => {
   redimensionner();
   addEventListener('resize', () => { redimensionner(); regarder(vue, true); });
-  appliquer('aplats');
+  appliquer('jour', true);
   regarder('paysage', true);
   let avant = performance.now();
-  rendu.setAnimationLoop((t: number) => {
-    const dt = Math.min(0.05, Math.max(0, (t - avant) / 1000));
-    avant = t;
+  let t = 0;
+  let calcul = 0;
+  rendu.setAnimationLoop((ms: number) => {
+    const dt = Math.min(0.05, Math.max(0, (ms - avant) / 1000));
+    avant = ms;
+    if (!immobile) t += dt;
+    for (const k of ['axiome', 'soir'] as const) { const d = vise[k] - regard[k]; regard[k] += Math.sign(d) * Math.min(Math.abs(d), dt / 1.4); }
+    if (document.activeElement !== curseur) curseur.value = String(Math.round(regard.axiome * 100));
+    const c0 = performance.now();
+    for (const { c, f } of vivants) if (c.centre.distanceTo(camera.position) < 40) c.maj(f(t));
+    eauC.maj(eau(t));
+    feuC.maj(feu(t));
+    majCourant(immobile ? 0 : dt);
+    calcul += (performance.now() - c0 - calcul) * 0.05;
     if (vol) {
       vol.t = Math.min(1, vol.t + dt / 1.3);
       const k = vol.t * vol.t * (3 - 2 * vol.t);
-      camera.position.lerpVectors(vol.a, vol.b, k);
-      orbite.target.lerpVectors(vol.c, vol.d, k);
+      const b = but();
+      camera.position.lerpVectors(vol.a, b.de, k);
+      orbite.target.lerpVectors(vol.c, b.vers, k);
       if (vol.t >= 1) vol = null;
+    } else if (vue === 'lion') {
+      const d = leLion.centre.clone().sub(suivi).setY(0);
+      camera.position.add(d);
+      orbite.target.add(d);
     }
-    orbite.minDistance = 1;
-    orbite.maxDistance = 24;
+    suivi.copy(leLion.centre);
     orbite.update();
-    camera.position.y = Math.max(camera.position.y, hauteur(camera.position.x, camera.position.z) + 0.25);
-    majCourant(dt);
-    for (const { m, f } of flammes) { m.scale.set(1 + 0.05 * Math.sin(t * 0.001 * f * 1.7), 1 + 0.09 * Math.sin(t * 0.001 * f), 1); m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z); }
+    camera.position.y = Math.max(camera.position.y, sol(camera.position.x, camera.position.z) + 0.25);
+    eclairer(t);
+    for (const c of corps) c.limiter();
     tete.quaternion.copy(camera.quaternion);
-    flammeLum.intensity = style.feu * (1 + 0.08 * Math.sin(t * 0.011) + 0.05 * Math.sin(t * 0.023));
     rendu.render(scene, camera);
   });
-  (window as unknown as { __planche: unknown }).__planche = { appliquer, regarder, montrerOs, rendu, camera, orbite };
+  (window as unknown as { __planche: unknown }).__planche = { appliquer, regarder, regard, vise, camera, orbite, mesure: () => ({ calcul, triangles: rendu.info.render.triangles, appels: rendu.info.render.calls }) };
 });
