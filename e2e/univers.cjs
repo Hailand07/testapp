@@ -119,8 +119,8 @@ async function explorer(nav) {
   await page.mouse.move(500, 400);
   await page.mouse.down();
   await page.mouse.move(760, 460, { steps: 12 });
-  // On s'arrête avant de lâcher : sinon le globe file sur son élan pendant la mesure.
-  await page.waitForTimeout(200);
+  // On s'arrête avant de lâcher, le temps de quelques images (lentes sans carte graphique) : sinon le globe file sur son élan pendant la mesure.
+  await A(() => new Promise((r) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : setTimeout(r, 200)); f(); }));
   await page.mouse.up();
   const apresGlisse = await sous(760, 460);
   verifier('glisser : le sol suit la souris', angle(avantGlisse, apresGlisse) < 0.02, `écart ${(angle(avantGlisse, apresGlisse) * 6371).toFixed(0)} km`);
@@ -244,6 +244,53 @@ async function marche(nav) {
   verifier('le regard, lui, n’a pas bougé', chemin(vc, await regard()) < 0.01);
 }
 
+/** Le temps filé jusqu'aux millénaires : le sol s'use, les deltas avancent, puis tout revient. */
+async function erosion(nav) {
+  const { page, A, venu } = await surTerre(nav, { viewport: { width: 640, height: 380 } });
+  const placer = (la, lo, D) => page.evaluate(([la, lo, D]) => { const { vue } = window.__univers; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 }; vue.D = D; }, [la, lo, D]);
+  const cote = () => A(() => { const { relief } = window.__univers.dessin.terrain; const h = (la, lo) => { const [a, o] = [la * Math.PI / 180, lo * Math.PI / 180]; return relief.altitude([Math.cos(a) * Math.cos(o), Math.sin(a), -Math.cos(a) * Math.sin(o)], 30000); }; return { delta: h(21.5, 90), mont: h(28, 86.9) }; });
+  const calme = () => venu(() => { const e = window.__univers.erosion(); return !e.enVol && !e.enRoute && !e.prepare && window.__univers.dessin.terrain.relief.mue >= 1; });
+  const filer = async (ans) => {
+    if (await A(() => window.__univers.etat().pause)) await page.keyboard.press('p');
+    await page.mouse.move(320, 190);
+    await page.keyboard.down('Shift');
+    for (let i = 0; i < 45; i++) await page.mouse.wheel(0, -200);
+    await page.keyboard.up('Shift');
+    const la = await page.waitForFunction((a) => window.__univers.u.age > a, ans, { timeout: 40000 }).then(() => true, () => false);
+    await page.keyboard.press('p');
+    return la && calme();
+  };
+  await placer(21.5, 90, 1.2e6);
+  const avant = await cote();
+  const jour = await A(() => window.__univers.u.systeme.maintenant);
+  verifier('Maj + molette : le temps file jusqu’aux millions d’années', await filer(3e6), await page.textContent('#temps'));
+  verifier('les astres sont restés à leur place', (await A(() => window.__univers.u.systeme.maintenant)) - jour < 400 * 86400);
+  const apres = await cote();
+  verifier('la montagne a baissé', apres.mont < avant.mont - 100, `${avant.mont.toFixed(0)} → ${apres.mont.toFixed(0)} m`);
+  verifier('le delta du Gange a gagné sur la mer', avant.delta < 0 && apres.delta > 0, `${avant.delta.toFixed(0)} → ${apres.delta.toFixed(0)} m`);
+  verifier('ce qu’on voit est taillé sur le nouveau sol', await venu(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.visibles.every((x) => x.p.age === t.age); }));
+  await page.screenshot({ path: path.join(dossier, 'univers-erosion.png') });
+
+  // Changer une loi, vieillir encore, puis revenir au monde réel : le sol d'avant le changement.
+  await page.keyboard.press('Enter');
+  verifier('l’œil des lois montre l’usure du sol', (await valeur(page, 'boue')).includes('tonnes'), `${await valeur(page, 'usureIci')} ; ${await valeur(page, 'boue')}`);
+  await page.locator('[data-cle=usure]').first().focus();
+  await page.keyboard.press('PageUp');
+  await page.keyboard.press('Escape');
+  verifier('sous l’usure doublée, le temps file encore', await filer(await A(() => window.__univers.u.age + 1e6)));
+  await page.keyboard.press('Enter');
+  await page.click('#revenir');
+  await venu(() => !window.__univers.erosion().prepare);
+  await calme();
+  const reel = await cote();
+  verifier('revenir au monde réel rend le sol d’avant le changement', Math.abs(reel.mont - apres.mont) < 0.01, `${reel.mont.toFixed(1)} m`);
+  await page.click('#rajeunir');
+  await calme();
+  const jeune = await cote();
+  verifier('retrouver le relief d’aujourd’hui : exactement le même', jeune.mont === avant.mont && await A(() => window.__univers.u.age === 0));
+  await page.close();
+}
+
 /** Au doigt : on le prend par la main, un second doigt le fait sauter. */
 async function doigt(nav) {
   const page = await ouvrir(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
@@ -313,7 +360,7 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

@@ -8,7 +8,8 @@ import { mer as merSous, type Mer } from './houle';
 import { agitation, couvert, type Air, type Cyclone, cyclones, depuis, humeur, seuilDe, vent } from './souffles';
 import { COUVERT, lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Pluies } from './pluie';
 import { boisees, nommer, vertA, type Reglage, type Vert } from './plantes';
-import { direction, type Relief } from './relief';
+import { direction, HG, LG, type Relief } from './relief';
+import type { Bilan, ReglageErosion } from './erosion';
 import { allureMarche, vitesseCourant } from './marche';
 
 /** Un point de la Terre (radians). */
@@ -35,8 +36,17 @@ const celsius = (k: number) => `${fr(k - 273.15).replace('-', '−')}\u00a0°C`;
 export class Univers {
   readonly systeme = new Systeme();
   readonly climat = new Climat();
-  /** Le relief de la Terre, le même pour tous les mondes ; absent, elle est lisse. */
-  relief: Pick<Relief, 'a' | 'emergee' | 'version'> | null = null;
+  /** Le relief de la Terre ; absent, elle est lisse. */
+  relief: (Pick<Relief, 'a' | 'emergee' | 'version'> & Partial<Pick<Relief, 'pose' | 'terme' | 'fige' | 'usure'>>) | null = null;
+  /** Les années qui ont passé d'un bloc, sans suivre chaque jour des astres : l'âge du sol. */
+  age = 0;
+  /** Les millénaires défilent-ils ? */
+  defile = false;
+  /** Ce que l'érosion prend et pose en ce moment (erosion.ts). */
+  bilan: Bilan | null = null;
+  /** Les années vécues par les plantes pendant que le reste défile : assez lentes pour qu'on les voie. */
+  private seve = 0;
+  private repos = 0;
   /** Les chemins de l'eau, les mêmes pour tous les mondes. */
   eaux: Eaux | null = null;
   /** La pluie et les rivières sous les lois du moment, une fois calculées (meteo.ts). */
@@ -54,6 +64,7 @@ export class Univers {
       this.angle = modele.angle;
       this.ciel = modele.ciel;
       this.pluies = modele.pluies;
+      [this.age, this.seve, this.bilan] = [modele.age, modele.seve, modele.bilan];
       this.systeme.copier(modele.systeme);
       this.climat.T.set(modele.climat.T);
       this.appliquer();
@@ -63,10 +74,10 @@ export class Univers {
     for (let j = 0; j < 30 * 73; j++) this.climat.avancer(5 * JOUR, this.reglagesClimat(Math.asin(Math.sin(this.inclinaison) * Math.sin((2 * Math.PI * (j * 5 - 80)) / 365.25))));
   }
 
-  /** Le même monde au même instant, avec les lois réelles : l'univers jumeau, pour comparer. */
+  /** Le même monde au même instant, avec les lois réelles : l'univers jumeau, pour comparer. Son sol ne s'use plus : c'est celui d'avant le changement. */
   jumeau(): Univers {
     const j = new Univers(creerRegistre(), this);
-    j.relief = this.relief;
+    j.relief = this.relief?.fige?.() ?? this.relief;
     [j.eaux, j.pluies, j.flots] = [this.eaux, this.pluies, this.flots];
     return j;
   }
@@ -79,6 +90,7 @@ export class Univers {
     this.systeme.copier(u.systeme);
     this.climat.T.set(u.climat.T);
     [this.pluies, this.flots] = [u.pluies, u.flots];
+    [this.age, this.seve, this.bilan] = [u.age, u.seve, u.bilan];
     this.appliquer();
   }
 
@@ -127,6 +139,25 @@ export class Univers {
   get reglagePlantes(): Reglage {
     const v = (c: string) => this.registre.valeur(c);
     return { photo: v('photo'), bois: v('bois'), gamma: v('gamma'), mer: this.mer };
+  }
+
+  /** Les nombres dont dépend l'érosion. */
+  get reglageErosion(): ReglageErosion {
+    return { usure: this.registre.valeur('usure'), remonte: this.registre.valeur('remonte') / 100, g: this.g, mer: this.mer };
+  }
+  /** Ce que le sol perd (+) ou gagne (−) ici, en mm par an ; NaN tant qu'on ne sait pas. */
+  usureIci(l: Lieu): number {
+    if (!this.bilan) return NaN;
+    const j = Math.min(HG - 1, Math.max(0, Math.floor((0.5 - l.latitude / Math.PI) * HG)));
+    const i = Math.floor((l.longitude / (2 * Math.PI) + 0.5) * LG);
+    return this.bilan.taux[j * LG + (((i % LG) + LG) % LG)];
+  }
+  /** Années écoulées, en tout. */
+  get ans(): number {
+    return this.systeme.maintenant / (365.25 * JOUR) + this.age;
+  }
+  get ansPlantes(): number {
+    return this.systeme.maintenant / (365.25 * JOUR) + this.seve;
   }
 
   /** Ce qui pousse ici ; rien sous l'eau, ni tant que la pluie n'est pas connue. `altitude` : si on la connaît déjà. */
@@ -256,11 +287,7 @@ export class Univers {
   /** Ce qu'il faut pour calculer le climat de ces lois. `alt` : altitudes moyennes des cases. */
   entree(alt: Float32Array): Entree {
     const v = (c: string) => this.registre.valeur(c);
-    const o = this.systeme.orbite('terre');
-    const L = L_SOLEIL * (this.systeme.de('soleil').masse / M_SOLEIL) ** v('p');
-    // La lumière d'une année entière : pas celle du jour, que l'orbite fait un peu varier.
-    const S = o.liee ? L / (4 * Math.PI * o.a * o.a * Math.sqrt(Math.max(0.05, 1 - o.e * o.e))) : this.lumiere;
-    return { T: Float64Array.from(this.climat.T), S, albedo: Math.round(this.renvoi * 100) / 100, serre: v('tau'), sigma: v('sigma'), eps: this.inclinaison, gamma: v('gamma'), mer: this.mer, jour: v('jour'), R: v('R'), g: this.g, vapeur: v('vapeur'), alt };
+    return { T: Float64Array.from(this.climat.T), S: this.lumiereAnnee, albedo: Math.round(this.renvoi * 100) / 100, serre: v('tau'), sigma: v('sigma'), eps: this.inclinaison, gamma: v('gamma'), mer: this.mer, jour: v('jour'), R: v('R'), g: this.g, vapeur: v('vapeur'), alt };
   }
 
   /** Pente du terrain ici, prise sur dix mètres (rad). */
@@ -308,9 +335,16 @@ export class Univers {
     return Math.min(0.95, this.registre.valeur('A') + (this.registre.valeur('nuage') / 100) * (this.pluies?.couvert ?? COUVERT));
   }
 
-  private reglagesClimat(declinaison: number) {
+  /** La lumière moyenne d'une année entière : pas celle du jour, que l'orbite fait un peu varier. */
+  private get lumiereAnnee(): number {
+    const o = this.systeme.orbite('terre');
+    const L = L_SOLEIL * (this.systeme.de('soleil').masse / M_SOLEIL) ** this.registre.valeur('p');
+    return o.liee ? L / (4 * Math.PI * o.a * o.a * Math.sqrt(Math.max(0.05, 1 - o.e * o.e))) : this.lumiere;
+  }
+
+  private reglagesClimat(declinaison: number, S = this.lumiere) {
     const r = this.registre;
-    return { S: this.lumiere, declinaison, albedo: this.renvoi, serre: r.valeur('tau'), sigma: r.valeur('sigma') };
+    return { S, declinaison, albedo: this.renvoi, serre: r.valeur('tau'), sigma: r.valeur('sigma') };
   }
 
   /** Fait passer le temps (s) : les astres, la rotation, puis le climat, dans l'ordre de la chaîne. */
@@ -324,6 +358,20 @@ export class Univers {
       if (!this.systeme.de('terre').absorbe) this.climat.avancer(h, this.reglagesClimat(this.declinaison));
       reste -= h;
     }
+  }
+
+  /** Fait passer des années d'un bloc, en `dt` secondes : les astres reviennent à la même place, le climat a tout le temps de trouver son équilibre. */
+  vieillir(ans: number, dt: number): void {
+    this.age += ans;
+    this.seve += Math.min(ans, 3 * dt);
+    this.repos += dt;
+    if (this.repos < 0.25 || this.terreAbsorbee) return;
+    this.repos = 0;
+    const [x, y] = this.versSoleil;
+    const o = this.systeme.orbite('terre');
+    const an = o.liee ? Math.min(o.periode, 800 * JOUR) : 365 * JOUR;
+    const S = this.lumiereAnnee;
+    for (let k = 1; k <= 73; k++) this.climat.avancer(an / 73, this.reglagesClimat(Math.asin(Math.sin(this.inclinaison) * Math.sin(Math.atan2(y, x) + (2 * Math.PI * k) / 73)), S));
   }
 
   get terreAbsorbee(): boolean {
@@ -424,6 +472,8 @@ export class Univers {
       vaguesIci: !this.pluies ? '…' : !mer ? 'pas d’eau libre ici' : mer.hauteur < 0.05 ? 'aucune' : `${fr(mer.hauteur, 1)} m, une toutes les ${fr(mer.periode)} s`,
       cyclones: !this.pluies ? '…' : tours.length ? `${tours.length}, jusqu’à ${fr(Math.max(...tours.map((c) => c.force)) * 3.6)} km/h` : 'aucun',
       emergee: `${fr((this.relief?.emergee(this.mer) ?? 0.29) * 100)} %`,
+      usureIci: texteUsure(this.usureIci(l)),
+      boue: this.bilan ? texteBoue(this.bilan.boue / 1e9) : '…',
       ici: celsius(ici),
       pousseIci: vert ? `${fr(vert.pousse, 1)} kg/m² par an` : this.pluies ? 'rien : c’est de l’eau' : '…',
       plantesIci: vert ? nommer(vert) : this.pluies ? 'aucune' : '…',
@@ -475,8 +525,19 @@ function texteVent(e: number, n: number): string {
   return `${d}, ${fr(v * 3.6)} km/h`;
 }
 
-/** Le temps écoulé, en clair. */
-export function texteTemps(s: number): string {
+function texteUsure(x: number): string {
+  if (Number.isNaN(x)) return '…';
+  const v = Math.abs(x);
+  if (v < 0.002) return 'ne bouge presque pas';
+  return `${x > 0 ? 's’use' : 'gagne'} de ${v < 100 ? `${fr(v, v < 0.1 ? 3 : v < 10 ? 2 : 0)} mm` : `${fr(v / 1000, 1)} m`} par an`;
+}
+const texteBoue = (gt: number): string => (gt < 0.05 ? 'presque rien' : `${gt < 10 ? fr(gt, 1) : fr(rond(gt))} milliard${gt >= 2 ? 's' : ''} de tonnes par an`);
+
+/** Des années, en clair. */
+export const texteAns = (an: number): string => (an >= 1e6 ? `${fr(an / 1e6, an < 1e7 ? 2 : 1)} million${an >= 2e6 ? 's' : ''} d’années` : `${fr(an)} an${an >= 2 ? 's' : ''}`);
+/** Le temps écoulé, en clair ; `age` : les années passées d'un bloc. */
+export function texteTemps(s: number, age = 0): string {
+  if (age > 0) return texteAns(Math.floor(s / JOUR / 365.25 + age));
   const j = Math.floor(s / JOUR);
   const an = Math.floor(j / 365.25);
   return an > 0 ? `${an} an${an > 1 ? 's' : ''} et ${Math.floor(j - an * 365.25)} jours` : `${j} jour${j > 1 ? 's' : ''}`;

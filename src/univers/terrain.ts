@@ -9,7 +9,7 @@ import { HP, LP, type Pluies } from './pluie';
 import { EAU_ICI, Rubans } from './ruban';
 import { boule, choisir, cote, facettes, FINESSE, maille, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
 import { TEINTES } from './verdure';
-import { CARREAU, decoder, R0, Relief } from './relief';
+import { CARREAU, decoder, R0, Relief, type Usure } from './relief';
 
 /** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
 
@@ -41,7 +41,7 @@ const glsl = (c: number[]) => `vec3(${c.map((x) => x.toFixed(4)).join(', ')})`;
 const SOMMET = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_vertex>
-  attribute vec4 ici; attribute vec4 dessus; attribute vec3 grille;
+  attribute vec4 ici; attribute vec4 dessus; attribute vec3 grille; attribute vec2 avant; uniform float mue;
   uniform vec3 centre; uniform float portee; uniform float naissance; uniform float cote; uniform float echelle;
   uniform float relief; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
   ${EAU_ICI}
@@ -52,11 +52,13 @@ const SOMMET = /* glsl */ `
   flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
   float bande(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u); return mix(temperatures[i], temperatures[i + 1], u - float(i)); }
   void main() {
+    // Le sol qui s'use passe en douceur de son ancienne hauteur à la nouvelle.
+    vec4 ici_ = vec4(ici.xyz, mix(avant.x, ici.w, mue)); vec4 dessus_ = vec4(dessus.xyz, mix(avant.y, dessus.w, mue));
     vec3 di = normalize(ici.xyz + centre);
     float eau = niveauEau(di);
-    vec4 loin = modelViewMatrix * vec4(ici.xyz + di * mix(max(ici.w, eau), ici.w, axiome) * relief, 1.0);
+    vec4 loin = modelViewMatrix * vec4(ici.xyz + di * mix(max(ici_.w, eau), ici_.w, axiome) * relief, 1.0);
     float m = max(naissance, smoothstep(0.88, 0.99, length(loin.xyz) / (portee * echelle)));
-    vec4 q = mix(ici, dessus, m);
+    vec4 q = mix(ici_, dessus_, m);
     vMorph = m;
     vG = normalize(q.xyz + centre);
     vAlt = q.w;
@@ -202,9 +204,16 @@ const vide = () => {
   return t;
 };
 
-interface Piece { objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; ne: number; vu: number; centre: V3 }
+interface Piece { objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; ne: number; vu: number; centre: V3; /** Le sol sur lequel il est taillé, et la mue qu'il suit. */ age: number; mue: number }
 
 const cleDe = (n: Noeud) => `${n.f}/${n.l}/${n.i}/${n.j}`;
+
+function jusquAuBout<T>(g: Generator<void, T>): T {
+  for (;;) {
+    const x = g.next();
+    if (x.done) return x.value;
+  }
+}
 
 export class Terrain {
   readonly objet = new THREE.Group();
@@ -227,6 +236,13 @@ export class Terrain {
   private ouvrier: Worker | null = null;
   /** Carreaux confiés à l'ouvrier, pas encore revenus. */
   private readonly partis = new Map<string, Noeud>();
+  /** Le sol qui vient : l'ouvrier le taille, et tout ce qu'on voit change ensemble quand il est prêt. */
+  private age = 0;
+  private attend: { usure: Usure | null; fait: () => void; depuis: number; tailles: Map<string, { n: Noeud; t: Taille }>; peintre: Generator<void, THREE.DataTexture>; carte: THREE.DataTexture | null } | null = null;
+  private derniereMue = -10;
+  private dureeMue = 1;
+  /** Numéro de la mue en cours. */
+  private mues = 0;
   /** Temps de taille de la dernière image (ms) et carreaux qui manquent encore : pour mesurer. */
   mesure = { taille: 0, manque: 0, carreaux: 0 };
 
@@ -242,7 +258,7 @@ export class Terrain {
       vertexShader: SOMMET,
       fragmentShader: FACETTE,
       uniforms: {
-        centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
+        centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, mue: { value: 1 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
         carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
@@ -255,29 +271,82 @@ export class Terrain {
     void this.chercherEaux();
     this.relief.charger().then(() => {
       if (!this.relief.pret) return;
-      const etages = this.relief.globes.slice(0, 3).map(({ l, h, t }) => {
-        const demi = new Uint16Array(t.length);
-        for (let i = 0; i < t.length; i++) demi[i] = THREE.DataUtils.toHalfFloat(t[i]);
-        return { data: demi, width: l, height: h };
-      });
-      const carte = new THREE.DataTexture(etages[0].data, etages[0].width, etages[0].height, THREE.RedFormat, THREE.HalfFloatType);
-      carte.mipmaps = etages;
-      carte.magFilter = THREE.LinearFilter;
-      carte.minFilter = THREE.LinearMipmapLinearFilter;
-      carte.wrapS = THREE.RepeatWrapping;
-      carte.needsUpdate = true;
-      this.matiere.uniforms.carte.value = carte;
+      this.poserCarte(jusquAuBout(this.peindreCarte(null)));
     });
+  }
+
+  /** La carte des altitudes, pour les grandes facettes vues de loin. Repeinte par petits bouts : l'image ne s'arrête pas. */
+  private *peindreCarte(usure: Usure | null): Generator<void, THREE.DataTexture> {
+    const { l, h } = this.relief.globes[0];
+    const etages: { data: Uint16Array; width: number; height: number }[] = [];
+    let t = this.relief.globe(usure);
+    yield;
+    for (let k = 0, [a, b] = [l, h]; k < 3; k++) {
+      const demi = new Uint16Array(a * b);
+      for (let i = 0; i < demi.length; i++) {
+        demi[i] = THREE.DataUtils.toHalfFloat(t[i]);
+        if (i % 40000 === 39999) yield;
+      }
+      etages.push({ data: demi, width: a, height: b });
+      const petit = new Float32Array((a * b) / 4);
+      for (let j = 0; j < b / 2; j++) {
+        if (j % 40 === 39) yield;
+        for (let i = 0; i < a / 2; i++) {
+          const q = 2 * j * a + 2 * i;
+          petit[(j * a) / 2 + i] = (t[q] + t[q + 1] + t[q + a] + t[q + a + 1]) / 4;
+        }
+      }
+      [t, a, b] = [petit, a / 2, b / 2];
+    }
+    const carte = new THREE.DataTexture(etages[0].data, l, h, THREE.RedFormat, THREE.HalfFloatType);
+    carte.mipmaps = etages;
+    carte.magFilter = THREE.LinearFilter;
+    carte.minFilter = THREE.LinearMipmapLinearFilter;
+    carte.wrapS = THREE.RepeatWrapping;
+    carte.needsUpdate = true;
+    return carte;
+  }
+  private poserCarte(carte: THREE.DataTexture): void {
+    (this.matiere.uniforms.carte.value as THREE.Texture | null)?.dispose();
+    this.matiere.uniforms.carte.value = carte;
+  }
+
+  /** Le sol a changé : `fait` est appelé quand il commence à se transformer sous les yeux. */
+  user(usure: Usure | null, fait: () => void = () => {}): void {
+    this.age++;
+    this.attend = { usure, fait, depuis: this.temps, tailles: new Map(), peintre: this.peindreCarte(usure), carte: null };
+    this.partis.clear();
+    this.ouvrier?.postMessage({ usure } satisfies Demande);
+    // Sans ouvrier, la page taille elle-même : elle a besoin du nouveau sol tout de suite.
+    if (!this.ouvrier) this.changer();
+  }
+  /** Un nouveau sol se prépare. */
+  get prepare(): boolean {
+    return this.attend !== null;
+  }
+  private changer(): void {
+    const a = this.attend!;
+    this.attend = null;
+    // Une mue dure le temps qu'il a fallu pour la préparer : l'une suit l'autre, et le mouvement ne s'arrête pas.
+    this.dureeMue = Math.min(2.5, Math.max(0.6, this.temps - this.derniereMue));
+    this.derniereMue = this.temps;
+    this.mues++;
+    this.relief.user(a.usure, true);
+    this.poserCarte(a.carte ?? jusquAuBout(a.peintre));
+    for (const { n, t } of a.tailles.values()) this.poser(n, t, this.age);
+    a.fait();
   }
 
   /** Un ouvrier taille les carreaux à part ; s'il est interdit ici, la page les taille elle-même, un peu à chaque image. */
   private embaucher(): void {
     try {
       const o = new Worker(new URL('./ouvrier.ts', import.meta.url), { type: 'module' });
-      o.onmessage = ({ data }: MessageEvent<{ cle: string; taille: Taille }>) => {
+      o.onmessage = ({ data }: MessageEvent<{ cle: string; age: number; taille: Taille }>) => {
         const n = this.partis.get(data.cle);
+        if (!n || data.age !== this.age) return;
         this.partis.delete(data.cle);
-        if (n) this.poser(n, data.taille);
+        if (this.attend && this.pieces.has(data.cle)) this.attend.tailles.set(data.cle, { n, t: data.taille });
+        else this.poser(n, data.taille, data.age);
       };
       o.onerror = () => {
         this.ouvrier = null;
@@ -293,7 +362,7 @@ export class Terrain {
       const [gris, carnet] = await Promise.all([lireGris('eaux'), fetch(`${import.meta.env.BASE_URL}relief/eaux.json`).then((r) => r.json() as Promise<Carnet>)]);
       if (!gris) throw new Error('pas de carte des eaux');
       this.eaux = new Eaux(gris, carnet);
-      this.relief.creuser = (d, h) => this.eaux!.creuser(d, h);
+      this.relief.creuser = (d, h, lit) => this.eaux!.creuser(d, h, lit);
       this.ouvrier?.postMessage({ gris, carnet } satisfies Demande);
       this.matiere.uniforms.nappes.value = this.peindreLacs(carnet);
       this.quandEaux(gris, carnet);
@@ -341,15 +410,30 @@ export class Terrain {
     return this.racines.every((n) => this.pieces.has(cleDe(n)));
   }
 
-  private poser(n: Noeud, t: Taille): void {
+  private poser(n: Noeud, t: Taille, age = this.age): void {
     [n.haut, n.bas] = [t.haut, t.bas];
+    const cle = cleDe(n);
+    const vieux = this.pieces.get(cle);
     const temps = this.temps;
+    // D'où part la mue de chaque sommet : sa hauteur affichée à l'instant.
+    const avant = new Float32Array(RANGS * RANGS * 2);
+    const de = vieux?.objet.geometry.attributes;
+    const k = vieux ? this.mueDe(vieux) : 1;
+    for (let i = 0; i < RANGS * RANGS; i++) {
+      avant[2 * i] = de ? de.avant.array[2 * i] * (1 - k) + de.ici.array[4 * i + 3] * k : t.ici[4 * i + 3];
+      avant[2 * i + 1] = de ? de.avant.array[2 * i + 1] * (1 - k) + de.dessus.array[4 * i + 3] * k : t.dessus[4 * i + 3];
+    }
+    if (vieux) {
+      this.objet.remove(vieux.objet);
+      vieux.objet.geometry.dispose();
+    }
     const geo = new THREE.BufferGeometry();
     geo.setIndex(this.index);
     geo.setAttribute('grille', this.grille);
     geo.setAttribute('position', new THREE.BufferAttribute(t.ici, 4));
     geo.setAttribute('ici', geo.attributes.position);
     geo.setAttribute('dessus', new THREE.BufferAttribute(t.dessus, 4));
+    geo.setAttribute('avant', new THREE.BufferAttribute(avant, 2));
     geo.boundingSphere = new THREE.Sphere();
     const objet = new THREE.Mesh(geo, this.matiere);
     objet.matrixAutoUpdate = false;
@@ -358,15 +442,20 @@ export class Terrain {
       u.centre.value.set(...t.centre);
       u.portee.value = n.l ? this.finesse * cote(n.l - 1) : 1e12;
       u.naissance.value = n.l ? 1 - Math.min(1, (this.temps - p.ne) / 0.5) : 0;
+      u.mue.value = this.mueDe(p);
       u.cote.value = cote(n.l);
       (u.ancre.value as THREE.Vector2).set(...this.vagues.ici(t.centre));
       u.parCarte.value = Math.min(1, Math.max(0, (Math.log2(maille(n.l) / 12000))));
       this.matiere.uniformsNeedUpdate = true;
     };
-    const p: Piece = { objet, ne: temps, vu: this.image, centre: t.centre };
-    this.pieces.set(cleDe(n), p);
+    const p: Piece = { objet, ne: vieux?.ne ?? temps, vu: this.image, centre: t.centre, age, mue: this.mues };
+    this.pieces.set(cle, p);
     objet.visible = false;
     this.objet.add(objet);
+  }
+
+  private mueDe(p: Piece): number {
+    return p.mue === this.mues ? this.relief.mue : 1;
   }
 
   private temps = 0;
@@ -377,6 +466,7 @@ export class Terrain {
     if (!this.relief.pret) return;
     this.image++;
     this.temps += dt;
+    this.relief.muer(dt / this.dureeMue);
     const { relief, mer, axiome } = this.matiere.uniforms;
     const ou = boule(relief.value, mer.value, axiome.value);
     const aFaire: Noeud[] = [];
@@ -388,6 +478,8 @@ export class Terrain {
     };
     const liste = choisir(this.racines, oeil, ou, pret, aFaire, this.finesse);
     for (const { p } of this.visibles) p.objet.visible = false;
+    // Ce qui est taillé sur l'ancien sol est à refaire ; tout change ensemble, quand tout est prêt.
+    const perimes = liste.filter((n) => this.pieces.get(cleDe(n))!.age !== this.age && !this.attend?.tailles.has(cleDe(n)));
     this.visibles = liste.map((n) => ({ n, p: this.pieces.get(cleDe(n))! }));
     const [X, Y, Z] = axes;
     const placer = (o: THREE.Object3D, c: V3) => {
@@ -405,7 +497,7 @@ export class Terrain {
     if (this.eaux && this.flots) {
       // Une mer plus haute que le seuil d'un creux y entre.
       this.eaux.lacs.forEach((l, i) => { lacs[i] = mer.value > l.trop ? 1e5 : this.flots!.lacs[i]; });
-      this.rubans.maj(dt, this.eaux, this.flots, cible, Math.hypot(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]), placer, mer.value, (d) => this.relief.altitude(d, 6000), moment);
+      this.rubans.maj(dt, this.eaux, this.flots, cible, Math.hypot(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]), placer, mer.value, (d, terme) => this.relief.altitude(d, 6000, terme ? this.relief.usure : undefined), moment);
     }
     for (const { n, p } of this.visibles) {
       const { c, r } = ou(n);
@@ -417,6 +509,13 @@ export class Terrain {
       placer(p.objet, p.centre);
     }
     // On taille d'abord ce qu'on regarde, du plus grossier au plus fin, sans jamais retenir l'image longtemps.
+    // Le sol qui vient n'attend que la fin de la mue en cours, et jamais un carreau qui tarde trop.
+    for (const t0 = performance.now(), a = this.attend; a && !a.carte && performance.now() - t0 < Math.max(2, dt * 100); ) {
+      const x = a.peintre.next();
+      if (x.done) a.carte = x.value;
+    }
+    if (this.attend?.carte && this.relief.mue >= 1 && (!perimes.length || this.temps - this.attend.depuis > 5)) this.changer();
+    aFaire.push(...perimes);
     const rang = new Map(aFaire.map((n) => {
       const { c, r } = ou(n);
       return [n, (devant(c, r) ? 0 : 1e12) + n.l * 1e9 + Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2])];
@@ -433,11 +532,11 @@ export class Terrain {
         if (this.partis.size >= 24) break;
         if (this.partis.has(cle)) continue;
         this.partis.set(cle, n);
-        this.ouvrier.postMessage({ cle, f: n.f, l: n.l, i: n.i, j: n.j } satisfies Demande);
+        this.ouvrier.postMessage({ cle, age: this.age, f: n.f, l: n.l, i: n.i, j: n.j } satisfies Demande);
         continue;
       }
       if (fait && performance.now() - t0 > budget) break;
-      this.poser(n, tailler(this.relief, n.f, n.l, n.i, n.j));
+      this.poser(n, tailler({ altitude: (d, m) => this.relief.altitude(d, m, this.relief.usure) }, n.f, n.l, n.i, n.j));
       fait++;
     }
     this.mesure = { taille: performance.now() - t0, manque: aFaire.length - fait, carreaux: this.visibles.length };

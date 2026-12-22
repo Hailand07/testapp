@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { ASTRES, DEG, JOUR } from './astres';
 import { Dessin } from './dessin';
+import type { Carnet } from './eaux';
 import { brancherGestes } from './gestes';
 import { Facettes, IMMOBILE, Marche, milieuDe, tient, type Ordre } from './marche';
-import { altitudesClimat, cleClimat, Meteo } from './meteo';
+import { altitudesClimat, cleClimat, Meteo, type Passage } from './meteo';
 import { nombre, Oeil } from './oeil';
-import { texteDebit, texteDistance, texteTemps, Univers } from './univers';
+import { direction } from './relief';
+import type { Usure } from './relief';
+import { texteAns, texteDebit, texteDistance, texteTemps, Univers } from './univers';
 import { arc, D_GLOBE, nomDe, Vue } from './vue';
 
 /** La page de l'univers : le temps passe, les lois agissent, le regard suit. */
@@ -20,27 +23,37 @@ let jumeau: Univers | null = null;
 // --- La pluie et les rivières : recalculées à part quand une loi qui les fait a changé ---
 const meteo = new Meteo();
 let cartePrete = false;
+let aDonner: { gris: Uint8Array; carnet: Carnet } | null = null;
 let cleFaite = '';
 let cleVue = '';
 let depuis = 0;
 let altClimat: Float32Array | null = null;
 dessin.terrain.quandEaux = (gris, carnet) => {
   u.eaux = dessin.terrain.eaux;
-  if (gris && carnet && u.eaux) meteo.recevoir(gris, carnet, u.eaux);
+  if (gris && carnet && u.eaux) aDonner = { gris, carnet };
   cartePrete = true;
 };
 let montre: unknown = null;
 function suivreClimat(): void {
   const g = dessin.terrain.relief.globes[0];
   if (cartePrete && g && !u.terreAbsorbee) {
-    altClimat ??= altitudesClimat(g.t, g.l, g.h);
-    const e = u.entree(altClimat);
-    const cle = cleClimat(e);
+    if (aDonner) meteo.recevoir(aDonner.gris, aDonner.carnet, g.t);
+    aDonner = null;
+    // Une montagne usée arrête moins de pluie : le climat suit le sol, de loin en loin tant que les millénaires défilent.
+    const sol = u.defile ? `~${Math.floor(ageSol / 2e6)}` : String(sols);
+    if (sol !== solClimat) [altClimat, solClimat] = [altitudesClimat(dessin.terrain.relief.globe(), g.l, g.h), sol];
+    const e = u.entree(altClimat!);
+    const cle = `${cleClimat(e)}|${sol}`;
     if (cle !== cleVue) [cleVue, depuis] = [cle, temps];
     // On attend que le doigt se pose : une seule demande par changement.
     if (cle !== cleFaite && (temps - depuis > 0.35 || !cleFaite)) {
       cleFaite = cle;
-      meteo.demander(e, (t) => [u.pluies, u.flots] = [t.pluies, t.flots]);
+      meteo.demander(e, (t) => {
+        u.pluies = t.pluies;
+        // Un sol usé attend son tour pour se montrer : l'eau attend avec lui.
+        if (enRoute && t.flots) enRoute.flots = t.flots;
+        else u.flots = t.flots;
+      });
     }
   }
   if (u.pluies && montre !== u.pluies) {
@@ -49,13 +62,82 @@ function suivreClimat(): void {
     dessin.terrain.flots = u.flots;
   }
 }
+
+// --- L'érosion : le sol suit l'horloge des millénaires, calculé à part ---
+/** L'âge du sol affiché ou en préparation (ans), et le nombre de sols qu'on a vus. */
+let ageSol = 0;
+let sols = 0;
+let solClimat = '';
+let enVol = false;
+let enRoute: Passage | null = null;
+let mesureEnVol = false;
+let mesure: { f: unknown; r: string } = { f: null, r: '' };
+/** Le sol ne prend jamais plus de ce retard sur l'horloge (ans) : elle l'attend. */
+const RETARD = 2e6;
+function suivreErosion(): void {
+  if (!u.pluies || !u.flots || u.terreAbsorbee) return;
+  const r = u.reglageErosion;
+  const du = u.age - ageSol;
+  if (!enVol && !dessin.terrain.prepare && (du >= 300 || (du > 0 && !u.defile))) {
+    enVol = true;
+    ageSol = u.age;
+    return meteo.eroder(du, r, (p) => {
+      enVol = false;
+      if (!p) return;
+      enRoute = p;
+      poserSol(p.usure, () => {
+        [u.flots, u.bilan, enRoute] = [p.flots, p.bilan, null];
+        dessin.terrain.flots = u.flots;
+      });
+    });
+  }
+  const cle = JSON.stringify(r);
+  if (!u.defile && !enVol && !enRoute && !mesureEnVol && (mesure.f !== u.flots || mesure.r !== cle)) {
+    mesure = { f: u.flots, r: cle };
+    mesureEnVol = true;
+    meteo.mesurer(r, (b) => {
+      mesureEnVol = false;
+      if (b) u.bilan = b;
+    });
+  }
+}
+function poserSol(usure: Usure | null, fait: () => void): void {
+  dessin.terrain.user(usure, () => {
+    sols++;
+    fait();
+  });
+}
+/** Rend au sol une forme connue, et à l'horloge l'âge de ce sol. */
+function remettreSol(usure: Usure | null, age: number): void {
+  if (!ageSol && !u.age && !enVol) return;
+  [enVol, enRoute, ageSol, u.age] = [false, null, age, age];
+  meteo.remettre(usure);
+  poserSol(usure, () => { dessin.terrain.flots = u.flots; });
+}
+/** Ce que le temps a fait au sol qu'on regarde : dit quand ça se voit. */
+let dernierSol = 0;
+function surveillerSol(): void {
+  const relief = dessin.terrain.relief;
+  if (!relief.usure || temps - dernierSol < 1 || vue.foyer !== 'terre') return;
+  dernierSol = temps;
+  const l = vue.lieu;
+  const h = relief.a(l.latitude, l.longitude) - relief.altitude(direction(l.latitude, l.longitude), undefined, null);
+  une('sol-', h < -150, 'La montagne s’use.', `Ici, le sol a perdu ${nombre(Math.round(-h / 10) * 10)} m. L’eau l’a emporté, un grain après l’autre.`);
+  une('sol+', h > 30 && u.altitude(l) > u.mer, 'La plaine monte.', `Ici, les rivières ont posé ${nombre(Math.round(h))} m de terre venue des montagnes.`);
+  une('delta', relief.emergee(u.mer) > (partAujourdhui ??= relief.fige(null).emergee(u.mer)) + 0.008, 'La terre avance sur la mer.', 'La boue des fleuves remplit les bords de mer : les deltas grandissent.');
+}
+let partAujourdhui: number | null = null;
+
 let choisi: string | null = null;
 /** Le temps choisi au geste : multiplie l'allure qui convient à l'échelle. */
 let facteur = 1;
 let pause = false;
 const AN_PAR_S = 3.2e7;
 /** Secondes de l'univers par seconde. */
-const allureDuTemps = () => Math.min(vue.allure * facteur, Math.max(AN_PAR_S, vue.allure * 20));
+const allureDuTemps = () => Math.min(vue.allure * facteur, allureMax());
+/** Autour de la Terre, on peut aller jusqu'à un million d'années par seconde : le temps d'user une montagne. */
+const allureMax = () => (surTerre() && u.flots ? 1e6 * AN_PAR_S : Math.max(AN_PAR_S, vue.allure * 20));
+const surTerre = () => vue.foyer === 'terre' && vue.D < 6e7 && !u.terreAbsorbee;
 /** Quand le temps file près du sol, il saute de jour en jour, à la même heure : sinon le jour et la nuit clignoteraient. */
 let enAttente = 0;
 function passer(dt: number): number {
@@ -108,7 +190,7 @@ const APPRENDRE: [string, string, string][] = [
   ['double', 'Va voir.', doigt ? 'Touche deux fois un astre pour y aller.' : 'Double-clic sur un astre pour y aller.'],
   ['long', 'L’œil des lois.', doigt ? 'Garde le doigt sur un astre : ses lois apparaissent, et tu peux les changer.' : 'Clic droit sur un astre : ses lois apparaissent, et tu peux les changer.'],
   ['regard', 'Deux regards.', doigt ? 'Glisse deux doigts vers le bas : le monde devient traits, vers le haut il se rhabille.' : 'Touche A : le monde devient traits, puis se rhabille.'],
-  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer ou le ralentir.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres. P pour l’arrêter.'],
+  ['temps', 'Le temps t’obéit.', doigt ? 'Tourne deux doigts, comme une horloge, pour l’accélérer, jusqu’à user les montagnes.' : 'Maj + molette pour l’accélérer, jusqu’à voir pousser les arbres, puis s’user les montagnes. P pour l’arrêter.'],
 ];
 const appris = new Set<string>();
 let prochainConseil = 2;
@@ -117,8 +199,20 @@ const oeil = new Oeil($('lois'), $('effets'), u, {
   avantChangement: () => { jumeau ??= u.jumeau(); },
   apresChangement: () => { dits.clear(); },
   venir: () => { oeil.fermer(); retrouver(true); },
+  rajeunir: () => {
+    remettreSol(null, 0);
+    // Au rythme des millénaires, il vieillirait aussitôt.
+    if (vue.allure * facteur > AN_PAR_S) facteur = 1;
+    dits.clear();
+    dire('Le relief d’aujourd’hui.', 'Les montagnes ont repris leur terre, et les rivières leur lit.');
+  },
   revenir: () => {
-    if (jumeau) u.reprendre(jumeau);
+    if (jumeau) {
+      const { age, relief } = jumeau;
+      const change = u.age !== age;
+      u.reprendre(jumeau);
+      if (change || ageSol !== age) remettreSol(relief?.usure ?? null, age);
+    }
     jumeau = null;
     dits.clear();
     dire('Le monde réel.', 'Les lois et les astres sont revenus comme si de rien n’était.');
@@ -220,7 +314,7 @@ function marcher(dt: number): void {
   if (v !== versionSol && marcheur.auSol) marcheur.y = NaN;
   versionSol = v;
   const avant = marcheur.lieu;
-  marcheur.avancer(dt, o, milieuDe(u, facettes, avant, (l) => dessin.verdure.troncs(l, u.systeme.maintenant / (365.25 * JOUR))));
+  marcheur.avancer(dt, o, milieuDe(u, facettes, avant, (l) => dessin.verdure.troncs(l, u.ansPlantes)));
   if (accompagne) vue.porter(avant, marcheur.lieu);
   une('marche:eau', marcheur.devantEau, 'Trop profond.', 'Il entre dans l’eau jusqu’à la taille, pas plus loin : il ne sait pas encore nager.');
   une('marche:glisse', marcheur.etat === 'glisse', 'Il glisse.', 'Ce qui l’entraîne dépasse ce que le frottement f peut donner.');
@@ -307,7 +401,9 @@ const touches = brancherGestes(toile, {
     appris.add('temps');
     pause = false;
     // Au sol, on peut aller jusqu'à un an par seconde : le temps de voir une graine devenir arbre.
-    facteur = Math.min(Math.max(20, AN_PAR_S / vue.allure), Math.max(1 / 60, facteur * k));
+    // Au-delà, le même geste compte double : il y a loin jusqu'au million.
+    const haut = vue.allure * facteur >= AN_PAR_S;
+    facteur = Math.min(allureMax() / vue.allure, Math.max(1 / 60, facteur * (haut ? k * k : k)));
   },
   regard(d) {
     appris.add('regard');
@@ -344,6 +440,7 @@ function une(cle: string, si: boolean, titre: string, texte: string): void {
   dire(titre, texte, 7);
 }
 function surveiller(): void {
+  surveillerSol();
   for (const c of u.systeme.corps) une(`fin:${c.id}`, !!c.absorbe, `${nomDe(c.id)} n’existe plus.`, `Sa matière a rejoint ${nomDe(c.absorbe ?? '')}.`);
   if (!jumeau || u.terreAbsorbee) return;
   une('libre', !u.systeme.orbite('terre').liee, 'La Terre s’échappe.', 'Le Soleil ne l’attire plus assez pour la retenir.');
@@ -419,7 +516,7 @@ const allureTexte = (a: number) => {
   if (a < 5400) return `1 s = ${Math.round(a / 60)} min`;
   if (a < 1.5 * JOUR) return `1 s = ${Math.round(a / 3600)} h`;
   if (a < 330 * JOUR) return `1 s = ${Math.round(a / JOUR)} jours`;
-  return `1 s = ${nombre(+(a / JOUR / 365.25).toPrecision(2))} an`;
+  return `1 s = ${texteAns(+(a / JOUR / 365.25).toPrecision(2))}`;
 };
 let dernierTexte = -1;
 function ecrireTemps(allure: number): void {
@@ -428,22 +525,27 @@ function ecrireTemps(allure: number): void {
   const pres = vue.foyer === 'terre' && vue.D < 3e7 && !u.terreAbsorbee;
   const h = u.heureSolaire(vue.lieu);
   const heure = `${Math.floor(h)} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
-  $('temps').textContent = `${texteTemps(u.systeme.maintenant)}${pres ? `, ${heure}` : ''} · ${allureTexte(allure)}`;
+  $('temps').textContent = `${texteTemps(u.systeme.maintenant, u.age)}${pres ? `, ${heure}` : ''} · ${allureTexte(allure)}`;
   $('ou').textContent = `${nomDe(vue.foyer)}, vu${vue.foyer === 'soleil' ? '' : 'e'} de ${texteDistance(vue.D)}${vue.foyer === 'terre' && vue.D < 5e8 && vue.exageration > 1.05 ? ` · relief × ${nombre(+vue.exageration.toPrecision(2))}` : ''}`;
 }
 
 function avancer(dt: number): void {
   temps += dt;
   if (!pause) {
-    const t = passer(dt * allureDuTemps());
+    // Plus vite qu'un an par seconde, le temps saute d'année en année, à la même date : astres et saisons ne clignotent pas.
+    u.defile = allureDuTemps() > 1.01 * AN_PAR_S && surTerre();
+    if (u.defile) u.vieillir(Math.max(0, Math.min((dt * allureDuTemps()) / (365.25 * JOUR), ageSol + RETARD - u.age)), dt);
+    const t = u.defile ? 0 : passer(dt * allureDuTemps());
     // Le temps qu'il fait suit l'horloge jusqu'à huit heures par seconde : plus vite, les tempêtes ne feraient que clignoter.
     const ciel = dt * Math.min(allureDuTemps(), 28800);
     u.avancer(t, ciel);
     jumeau?.avancer(t, ciel);
   }
+  else u.defile = false;
   marcher(dt);
   vue.placer(dt, u);
   suivreClimat();
+  suivreErosion();
   surveiller();
 }
 
@@ -478,4 +580,4 @@ dessin.rendu.setAnimationLoop((t: number) => {
 declare global {
   interface Window { __univers: unknown }
 }
-window.__univers = { u, vue, dessin, oeil, marcheur, etat: () => ({ accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer };
+window.__univers = { u, vue, dessin, oeil, marcheur, etat: () => ({ accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer, erosion: () => ({ ageSol, enVol, enRoute: !!enRoute, prepare: dessin.terrain.prepare }) };

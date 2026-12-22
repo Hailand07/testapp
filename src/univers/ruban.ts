@@ -24,6 +24,8 @@ const MAX_PRES = 5000;
 export class Rubans {
   readonly objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly centre: V3 = [0, 0, 0];
+  /** Altitude du sol au centre, quand on a tracé. */
+  private hauteur = 0;
   private fait = { D: 0, v: null as Flots | null, c: [0, 0, 0] as V3 };
   /** Le tracé en cours : quelques millisecondes par image, l'ancien reste visible en attendant. */
   private travail: Generator<void> | null = null;
@@ -47,6 +49,8 @@ export class Rubans {
           // En crue, elle s'élargit et monte ; au-delà de son lit, elle s'étale sur la plaine.
           float large = eau.x * sqrt(max(0.0, dot(crue, poids) * annee));
           float haute = eau.w + berge(large) - berge(eau.x);
+          // Près de la mer, même basse, elle ne descend pas sous elle : elle traverse le delta jusqu'au bord.
+          if (eau.w > mer) haute = max(haute, mer + 0.4);
           vec4 q = modelViewMatrix * vec4(position + h * haute * relief, 1.0);
           float k = length(mat3(modelViewMatrix) * h);
           float px = parPixel * length(q.xyz);
@@ -107,7 +111,7 @@ export class Rubans {
   }
 
   /** `oeil` et `cible` dans le repère du globe (m) ; `poser` rend la matrice d'un point du globe. */
-  maj(dt: number, eaux: Eaux, flots: Flots, cible: V3, D: number, poser: (o: THREE.Object3D, centre: V3) => void, mer: number, sol: (d: V3) => number, moment: Moment | null = null): void {
+  maj(dt: number, eaux: Eaux, flots: Flots, cible: V3, D: number, poser: (o: THREE.Object3D, centre: V3) => void, mer: number, sol: (d: V3, terme: boolean) => number, moment: Moment | null = null): void {
     if (moment) {
       this.objet.material.uniforms.poids.value.set(...moment.poids);
       this.objet.material.uniforms.annee.value = moment.annee;
@@ -121,15 +125,20 @@ export class Rubans {
       this.travail = this.construire(eaux, flots, cible, portee * 1.25, D, mer, sol);
     }
     for (const t0 = performance.now(); this.travail && performance.now() - t0 < Math.max(4, dt * 200); ) if (this.travail.next().done) this.travail = null;
-    poser(this.objet, this.centre);
+    // Le sol bouge encore, ou a bougé depuis le tracé : la rivière reste posée dessus.
+    const [cx, cy, cz] = this.centre;
+    const n = Math.hypot(cx, cy, cz);
+    const k = n ? 1 + (sol([cx / n, cy / n, cz / n], false) - this.hauteur) / n : 1;
+    poser(this.objet, [cx * k, cy * k, cz * k]);
     this.objet.visible = this.mailles > 0;
   }
 
-  private *construire(e: Eaux, flots: Flots, cible: V3, portee: number, D: number, mer: number, sol: (d: V3) => number): Generator<void> {
+  private *construire(e: Eaux, flots: Flots, cible: V3, portee: number, D: number, mer: number, sol: (d: V3, terme: boolean) => number): Generator<void> {
     const { p, aval } = e;
     const q = flots.debit;
     const n0 = Math.hypot(...cible) || 1;
     const c = cible.map((x) => (x / n0) * R0) as V3;
+    const hc = sol(cible.map((x) => x / n0) as V3, true);
     // Les plus grosses d'abord : on compte par ordre de grandeur, puis on fixe le seuil.
     const pris: number[] = [];
     const rangs = new Uint32Array(160);
@@ -146,7 +155,7 @@ export class Rubans {
     for (let s = rangs[159]; seuil > 0 && s + rangs[seuil - 1] < (D < 6e5 ? MAX_PRES : MAX); ) s += rangs[--seuil];
     const liste = pris.filter((i) => rang(q[i]) >= seuil);
     /** Un lit plus creux que la mer, mais au milieu des terres : l'eau y est au moins à son niveau. */
-    const niveau = (i: number) => (flots.surface[i] > mer || sol([p[3 * i] / R0, p[3 * i + 1] / R0, p[3 * i + 2] / R0]) < mer ? flots.surface[i] : mer + 0.5);
+    const niveau = (i: number) => (flots.surface[i] > mer || sol([p[3 * i] / R0, p[3 * i + 1] / R0, p[3 * i + 2] / R0], true) < mer ? flots.surface[i] : mer + 0.5);
     const plis = D < 6e5 ? PLIS : D < 4e6 ? 2 : 1;
     const N = liste.length * plis * 4;
     const [pos, cote, eau, grain] = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 4), new Float32Array(N)];
@@ -210,6 +219,7 @@ export class Rubans {
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     this.mailles = liste.length;
     this.centre.splice(0, 3, ...c);
+    this.hauteur = hc;
     this.objet.geometry.dispose();
     this.objet.geometry = geo;
     (this.objet.material.uniforms.centreRuban.value as THREE.Vector3).set(...c);

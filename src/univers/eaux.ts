@@ -36,6 +36,8 @@ export interface Flots {
   debit: Float32Array; surface: Float32Array;
   /** Niveau de chaque lac (m) ; −1e5 : à sec. */
   lacs: Float32Array;
+  /** Le même, sans l'érosion des seuils. */
+  lacs0: Float32Array;
   /** Débit de chaque saison, rapporté à celui de l'année : quatre nombres par maille. */
   crues: Float32Array;
 }
@@ -62,6 +64,7 @@ export class Eaux {
   /** Position sur le globe lisse (m), maille d'aval (−1 : la fin), hauteur de l'eau d'une année ordinaire (m), chemin jusqu'à la fin (m). */
   readonly p: Float32Array;
   readonly aval: Int32Array;
+  /** Le lit d'aujourd'hui ; celui d'après l'érosion (erosion.ts) se donne à `creuser` et à `poser`. */
   readonly lit: Float32Array;
   readonly chemin: Float32Array;
   /** Terre qui verse ici, et avec tout l'amont (km²). */
@@ -69,8 +72,8 @@ export class Eaux {
   readonly bassin: Float32Array;
   /** Lac où finit cette rivière (0 : aucun). */
   readonly fin: Uint8Array;
-  private readonly x: Int16Array;
-  private readonly y: Int16Array;
+  readonly x: Int16Array;
+  readonly y: Int16Array;
   private readonly cases: Int32Array;
   private readonly rangees = new Map<number, number[]>();
 
@@ -190,7 +193,7 @@ export class Eaux {
   }
 
   /** La vallée creusée par l'eau : rend l'altitude du sol en un point, près d'une rivière. */
-  creuser(d: V3, h: number): number {
+  creuser(d: V3, h: number, lit = this.lit): number {
     const la = Math.asin(Math.max(-1, Math.min(1, d[1])));
     const x = Math.floor(((Math.atan2(-d[2], d[0]) + Math.PI) / (2 * Math.PI)) * LF);
     const y = Math.floor(((Math.PI / 2 - la) / Math.PI) * HF);
@@ -206,7 +209,7 @@ export class Eaux {
       const v = this.aval[n];
       const p = this.p;
       // Plus la rivière coule bas sous les sommets, plus sa vallée s'évase : les versants tiennent, au lieu de tomber à pic.
-      const large = Math.min(4600, Math.max(900 + 5 * Math.sqrt(this.bassin[n]), 2.6 * (h - this.lit[v])));
+      const large = Math.min(4600, Math.max(900 + 5 * Math.sqrt(this.bassin[n]), 2.6 * (h - lit[v])));
       const [a, b] = [3 * n, 3 * v];
       const long = this.chemin[n] - this.chemin[v] || 1;
       if (Math.hypot((p[a] + p[b]) / 2 - X, (p[a + 1] + p[b + 1]) / 2 - Y, (p[a + 2] + p[b + 2]) / 2 - Z) > large + long * 0.75) continue;
@@ -230,7 +233,7 @@ export class Eaux {
       }
       VUS[3 * m] = D;
       VUS[3 * m + 2] = f;
-      VUS[3 * m + 1] = this.lit[n] * (1 - T) + this.lit[v] * T;
+      VUS[3 * m + 1] = lit[n] * (1 - T) + lit[v] * T;
       m++;
     }
     if (!m) return h;
@@ -307,13 +310,18 @@ export class Eaux {
       });
       if (!bouge) break;
     }
-    // Moins d'eau : elle baisse dans son lit. Et elle descend toujours.
-    for (let i = 0; i < n; i++) {
-      const [L, w] = [this.creux(i), demiLargeur(debit[i])];
-      surface[i] = this.lit[i] + (w < L ? BERGE : PLAINE) * (w - L);
+    return this.poser({ debit, surface, lacs, lacs0: lacs, crues: this.saisonner(m, apport, deborde) }, this.lit);
+  }
+
+  /** Pose l'eau dans ces lits. Moins d'eau : elle baisse dans le sien. Et elle descend toujours. */
+  poser(f: Flots, lit: Float32Array): Flots {
+    const surface = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const [L, w] = [this.creux(i), demiLargeur(f.debit[i])];
+      surface[i] = lit[i] + (w < L ? BERGE : PLAINE) * (w - L);
     }
-    for (let i = n - 1; i >= 0; i--) if (this.aval[i] >= 0) surface[this.aval[i]] = Math.min(surface[this.aval[i]], surface[i]);
-    return { debit, surface, lacs, crues: this.saisonner(m, apport, deborde) };
+    for (let i = this.n - 1; i >= 0; i--) if (this.aval[i] >= 0) surface[this.aval[i]] = Math.min(surface[this.aval[i]], surface[i]);
+    return { ...f, surface };
   }
 
   /** Les crues : chaque saison verse plus ou moins, et tout s'ajoute vers l'aval. Un lac plein rend une eau égale toute l'année. */

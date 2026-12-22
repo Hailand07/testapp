@@ -9,8 +9,8 @@ import type { V3 } from './astres';
  * Repère du globe : y vers le pôle Nord, x vers le méridien 0, z vers 90° ouest. Altitudes en mètres, 0 = la mer d'aujourd'hui.
  */
 export const R0 = 6.371e6;
-const LG = 1080;
-const HG = 540;
+export const LG = 1080;
+export const HG = 540;
 /** Côté d'un carreau de données (points utiles) et nombre de points sur un tour. */
 export const CARREAU = 450;
 export const LF = 16 * CARREAU;
@@ -31,6 +31,41 @@ export function decoder(gris: ArrayLike<number>, n: number): Float32Array {
     h[i] = c * (2 + 0.015 * Math.abs(c));
   }
   return h;
+}
+
+/** Ce que l'érosion (erosion.ts) a changé à chaque région de 37 km : le déplacement de ses vallées (m), et la part disparue de ce qui les domine. */
+export interface Usure { vallee: Float32Array; use: Float32Array; /** Le lit de chaque maille de rivière, après. */ lit?: Float32Array }
+/** Le niveau des vallées autour de chaque région : le plus bas des alentours, adouci. */
+export function basDe(t: Float32Array): Float32Array {
+  const tour = (f: (x: number, y: number, k: number) => number, de: Float32Array, dep: number, fin: (x: number) => number) => {
+    const r = new Float32Array(LG * HG);
+    for (let j = 0; j < HG; j++) for (let i = 0; i < LG; i++) {
+      let x = dep;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const y = Math.min(HG - 1, Math.max(0, j + b));
+        x = f(x, de[y * LG + ((i + a + LG) % LG)], (a ? 1 : 2) * (b ? 1 : 2));
+      }
+      r[j * LG + i] = fin(x);
+    }
+    return r;
+  };
+  return tour((x, y, k) => x + (y * k) / 16, tour((x, y) => Math.min(x, y), t, Infinity, (x) => x), 0, (x) => x);
+}
+/** L'altitude `h` après l'érosion, au point (x, y) compté en régions. Sans érosion : `h`, exactement. */
+export function sousUsure(e: Usure, bas: Float32Array, x: number, y: number, h: number): number {
+  const [i, j] = [Math.round(x), Math.round(y)];
+  const [u, v] = [x - i, y - j];
+  const wx = [(0.5 - u) ** 2 / 2, 0.75 - u * u, (0.5 + u) ** 2 / 2];
+  const wy = [(0.5 - v) ** 2 / 2, 0.75 - v * v, (0.5 + v) ** 2 / 2];
+  let r = 0;
+  for (let b = 0; b < 3; b++) {
+    const l = Math.min(HG - 1, Math.max(0, j + b - 1)) * LG;
+    for (let a = 0; a < 3; a++) {
+      const c = l + ((i + a - 1 + LG) % LG);
+      r += wx[a] * wy[b] * (e.vallee[c] - e.use[c] * (h - bas[c]));
+    }
+  }
+  return h + r;
 }
 
 const L = [new Float64Array(4), new Float64Array(4)];
@@ -101,11 +136,57 @@ export class Relief {
   constructor(private readonly chercher: (nom: string) => Promise<Float32Array | null>) {}
   /** Change à chaque donnée qui arrive : ce qui a été posé sur l'ancien sol est à refaire. */
   version = 0;
+  /** De même, mais une mue entière ne compte que pour un changement. */
+  pose = 0;
   /** Prévenu à chaque nouvelle donnée, pour la partager. */
   arrivee: (nom: 'globe' | number, t: Float32Array) => void = () => {};
 
   /** Les vallées creusées par les rivières (eaux.ts), une fois leur carte arrivée. */
-  creuser: ((d: V3, h: number) => number) | null = null;
+  creuser: ((d: V3, h: number, lit?: Float32Array) => number) | null = null;
+
+  /** Ce que l'érosion a fait au sol ; rien : le relief d'aujourd'hui. */
+  usure: Usure | null = null;
+  private bas: Float32Array | null = null;
+  /** Le sol d'avant, pendant qu'il se change en celui de `usure` : `mue` va de 0 à 1. */
+  private avant: Usure | null = null;
+  mue = 1;
+  /** Pose une érosion : d'un coup, ou en douceur (faire alors avancer `muer`). */
+  user(e: Usure | null, doux = false): void {
+    [this.avant, this.usure, this.mue] = [this.usure, e, doux ? 0 : 1];
+    this.version++;
+    this.pose++;
+  }
+  muer(part: number): void {
+    if (this.mue >= 1) return;
+    this.mue = Math.min(1, this.mue + part);
+    this.version++;
+  }
+  /** Ce même relief, arrêté à l'érosion d'aujourd'hui : pour l'univers jumeau. */
+  fige(e = this.usure): Pick<Relief, 'a' | 'emergee' | 'version' | 'usure'> {
+    let part = { mer: NaN, x: 0 };
+    return {
+      usure: e, version: 0,
+      a: (la, lo, m = PAS) => this.altitude(direction(la, lo), m, e),
+      emergee: (mer) => (part.mer === mer ? part : (part = { mer, x: this.partEmergee(mer, e) })).x,
+    };
+  }
+  /** L'altitude qu'aura ce lieu à la fin de la mue. */
+  terme(latitude: number, longitude: number, maille = PAS): number {
+    return this.altitude(direction(latitude, longitude), maille, this.usure);
+  }
+  private apres(d: V3, h: number, e: Usure | null): number {
+    if (!e || !this.etages.length) return h;
+    this.bas ??= basDe(this.etages[0].t);
+    const x = ((Math.atan2(-d[2], d[0]) + Math.PI) / (2 * Math.PI)) * LG - 0.5;
+    return sousUsure(e, this.bas, x, ((Math.PI / 2 - Math.asin(Math.max(-1, Math.min(1, d[1])))) / Math.PI) * HG - 0.5, h);
+  }
+  /** Les altitudes du globe entier, érosion comprise. */
+  globe(e = this.usure): Float32Array {
+    const { t } = this.etages[0];
+    if (!e) return t;
+    const bas = (this.bas ??= basDe(t));
+    return t.map((h, c) => h + e.vallee[c] - e.use[c] * (h - bas[c]));
+  }
 
   get pret(): boolean {
     return this.etages.length > 0;
@@ -122,6 +203,7 @@ export class Relief {
   recevoir(cle: number, t: Float32Array): void {
     this.fins.set(cle, t);
     this.version++;
+    this.pose++;
     this.arrivee(cle, t);
   }
   poser(t: Float32Array): void {
@@ -184,7 +266,14 @@ export class Relief {
   }
 
   /** Altitude (m) dans une direction du globe, pour des sommets écartés de `maille` mètres. */
-  altitude(d: V3, maille = PAS): number {
+  altitude(d: V3, maille = PAS, e?: Usure | null): number {
+    if (e !== undefined) return this.lire(d, maille, e);
+    const h = this.lire(d, maille, this.usure);
+    if (this.mue >= 1) return h;
+    const a = this.lire(d, maille, this.avant);
+    return a + (h - a) * this.mue;
+  }
+  private lire(d: V3, maille: number, usure: Usure | null): number {
     if (!this.pret) return 0;
     const fin = maille < MAILLE_FINE;
     let e = this.etages[0];
@@ -207,29 +296,34 @@ export class Relief {
       m2 += w * v * v;
     }
     r += o;
-    if (!fin || maille * 2 >= LAMBDA) return r;
+    if (!fin || maille * 2 >= LAMBDA) return this.apres(d, r, usure);
     // De combien le vrai terrain varie alentour : un écart-type, qui passe sans marche d'une maille à l'autre.
-    const pli = r + detail(d[0] * R0, d[1] * R0, d[2] * R0, 4.5 * Math.sqrt(Math.max(0, m2 - m * m)), maille);
-    return this.creuser ? this.creuser(d, pli) : pli;
+    const pli = this.apres(d, r + detail(d[0] * R0, d[1] * R0, d[2] * R0, 4.5 * Math.sqrt(Math.max(0, m2 - m * m)), maille), usure);
+    return this.creuser ? this.creuser(d, pli, usure?.lit) : pli;
   }
 
   a(latitude: number, longitude: number, maille = PAS): number {
     return this.altitude(direction(latitude, longitude), maille);
   }
 
-  private part = { mer: NaN, x: 0 };
+  private part = { mer: NaN, u: null as Usure | null, x: 0 };
   /** Part de la Terre au-dessus de la mer (0 à 1). */
   emergee(mer: number): number {
     if (!this.pret) return 0.29;
-    if (this.part.mer === mer) return this.part.x;
+    if (this.part.mer === mer && this.part.u === this.usure) return this.part.x;
+    this.part = { mer, u: this.usure, x: this.partEmergee(mer, this.usure) };
+    return this.part.x;
+  }
+  private partEmergee(mer: number, usure: Usure | null): number {
+    if (!this.pret) return 0.29;
     const e = this.etages[0];
+    const t = this.globe(usure);
     let [s, n] = [0, 0];
     for (let j = 0; j < e.h; j++) {
       const w = Math.sin(((j + 0.5) / e.h) * Math.PI);
-      for (let i = 0; i < e.l; i++) if (e.t[j * e.l + i] > mer) s += w;
+      for (let i = 0; i < e.l; i++) if (t[j * e.l + i] > mer) s += w;
       n += w * e.l;
     }
-    this.part = { mer, x: s / n };
     return s / n;
   }
 }

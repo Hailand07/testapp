@@ -251,38 +251,51 @@ export class Verdure {
     this.objet.visible = D < D_ARBRES && !!u.pluies && !!u.relief;
     if (!this.objet.visible) return;
     const r = u.reglagePlantes;
-    const cle = [...Object.values(r), u.relief!.version].join('/');
+    const sol = u.relief!.pose ?? u.relief!.version;
     const loin = (a: V3) => Math.hypot(a[0] - cible[0], a[1] - cible[1], a[2] - cible[2]);
     const k0 = Math.min(ETAGES - 1, Math.max(0, Math.floor(Math.log2(D / CERCLE))));
     const f = this.fait;
-    if (f.cle !== cle || f.v !== u.flots || f.k0 !== k0 || loin(f.c) > (k0 ? 0.12 * CERCLE * 2 ** k0 : 10)) {
-      if (f.cle !== cle || f.v !== u.flots || this.places.size > 60000) this.places.clear();
+    // Quand les millénaires défilent, le sol change sans cesse : les plantes en place le suivent, on ne replante qu'en se déplaçant.
+    const suivi = (x: { c: V3; cle: string }, assez: boolean) => (u.defile && !assez && x.cle ? x.cle.split('|')[1] : String(sol));
+    const bouge = f.k0 !== k0 || loin(f.c) > (k0 ? 0.12 * CERCLE * 2 ** k0 : 10);
+    const lois = Object.values(r).join('/');
+    const cle = `${lois}|${suivi(f, bouge)}`;
+    const v = u.defile && !bouge && f.v ? f.v : u.flots;
+    if (f.cle !== cle || f.v !== v || bouge) {
+      if (f.cle !== cle || f.v !== v || this.places.size > 60000) this.places.clear();
       // On finit le tracé en cours avant d'en ouvrir un autre : pendant un glissé, il suit par bonds.
-      if (!this.travail || f.cle !== cle || f.v !== u.flots) {
-        this.fait = { c: [...cible], k0, cle, v: u.flots };
+      if (!this.travail || f.cle !== cle || f.v !== v) {
+        this.fait = { c: [...cible], k0, cle, v };
         this.travail = this.planter(u, r, [...cible], k0);
       }
     }
     const g = this.faitH;
-    if (D < D_HERBE && !this.travailH && (g.cle !== cle || g.v !== u.flots || loin(g.c) > 2)) {
-      this.faitH = { c: [...cible], cle, v: u.flots };
+    const bougeH = loin(g.c) > 2;
+    const cleH = `${lois}|${suivi(g, bougeH)}`;
+    const vH = u.defile && !bougeH && g.v ? g.v : u.flots;
+    if (D < D_HERBE && !this.travailH && (g.cle !== cleH || g.v !== vH || bougeH)) {
+      this.faitH = { c: [...cible], cle: cleH, v: vH };
       this.travailH = this.semer(u, r, [...cible]);
     }
     const t0 = performance.now();
     while (this.travailH && performance.now() - t0 < 3) if (this.travailH.next().done) this.travailH = null;
     while (this.travail && performance.now() - t0 < Math.max(5, dt * 200)) if (this.travail.next().done) this.travail = null;
-    this.regler(this.m, u, s, this.centre);
-    this.regler(this.mh, u, s, this.centreH);
+    const [c, h] = [surLeSol(u, this.centre, this.hauteur), surLeSol(u, this.centreH, this.hauteurH)];
+    this.regler(this.m, u, s, c);
+    this.regler(this.mh, u, s, h);
     this.m.uniforms.grandit.value = Math.min(1, Math.max(0, (D_ARBRES - D) / 900));
     this.mh.uniforms.grandit.value = Math.min(1, Math.max(0, (D_HERBE - D) / 35)) * (0.55 + 0.45 * s.feuille);
     this.mh.uniforms.bord.value = LOIN_HERBE;
     this.mh.uniforms.ecarte.value = 0;
-    this.placer([...this.complets, this.souples], this.centre, s);
-    this.placer([this.herbes], this.centreH, s);
+    this.placer([...this.complets, this.souples], c, s);
+    this.placer([this.herbes], h, s);
     this.herbes.objet.visible = this.herbes.n > 0 && D < D_HERBE;
   }
 
   private proches: Plante[] = [];
+  /** Altitude du sol au centre, quand on a planté. */
+  private hauteur = 0;
+  private hauteurH = 0;
   private regard: Pick<Scene, 'oeil' | 'cible' | 'D'> | null = null;
   /** Les troncs à moins de six mètres d'un lieu, tels qu'on les voit : vers l'est, vers le nord, rayon (m). Un arbre qui s'est écarté du regard ne gêne pas. */
   troncs(l: { latitude: number; longitude: number }, ans: number): { e: number; n: number; r: number }[] {
@@ -339,7 +352,7 @@ export class Verdure {
     (x.pied.value as THREE.Vector3).set(cible[0] - c[0], cible[1] - c[1], cible[2] - c[2]);
     x.ecarte.value = Math.min(1, Math.max(0, (160 - D) / 60));
     // Les ans, comptés depuis une borne ronde : assez précis pour voir pousser.
-    x.ans.value = u.systeme.maintenant / (365.25 * 86400);
+    x.ans.value = u.ansPlantes;
     x.temps.value = this.temps;
     x.feuille.value = feuille;
     const lieu = { latitude: Math.asin(h[1]), longitude: Math.atan2(-h[2], h[0]) };
@@ -372,6 +385,7 @@ export class Verdure {
   }
 
   private *planter(u: Univers, r: Reglage, c: V3, k0: number): Generator<void> {
+    const hc = auTerme(u, lieuDe(c));
     const pres: Plante[][] = this.complets.map(() => []);
     const reste: Plante[] = [];
     let n = 0;
@@ -391,6 +405,7 @@ export class Verdure {
       }
     }
     this.centre.splice(0, 3, ...c);
+    this.hauteur = hc;
     this.proches = pres.flat();
     pres.forEach((l, i) => this.complets[i].remplir(l, c));
     this.souples.remplir(reste, c);
@@ -399,7 +414,7 @@ export class Verdure {
   private arbreEn(u: Univers, r: Reglage, d: V3, k: number, s: number, i: number, j: number): Plante | null {
     const q = hasard(i, j, 90 + k);
     const l = { latitude: Math.asin(d[1]), longitude: Math.atan2(-d[2], d[0]) };
-    const alt = u.relief!.a(l.latitude, l.longitude, Math.max(PAS, s / 7));
+    const alt = auTerme(u, l, Math.max(PAS, s / 7));
     const v = u.vert(l, alt, r);
     // La loi donne la part du sol sous les arbres ; la graine de cette place dit si elle en est.
     if (!v || q >= v.arbres * 0.96) return null;
@@ -415,13 +430,14 @@ export class Verdure {
   }
 
   private *semer(u: Univers, r: Reglage, c: V3): Generator<void> {
+    const hc = auTerme(u, lieuDe(c));
     const l: Plante[] = [];
     let n = 0;
     for (const [s, dedans, dehors, k] of [[TOUFFE, 0, PORTEE_HERBE, 1], [TOUFFE * 3.4, PORTEE_HERBE, LOIN_HERBE, 1.5]]) for (const { d, j, i } of this.cases(c, s, dedans, dehors, 30)) {
       if (++n % 24 === 0) yield;
       const q = hasard(i, j, 33);
       const la = { latitude: Math.asin(d[1]), longitude: Math.atan2(-d[2], d[0]) };
-      const alt = u.relief!.a(la.latitude, la.longitude, PAS);
+      const alt = auTerme(u, la);
       const v = u.vert(la, alt, r);
       if (!v || q >= v.herbe) continue;
       const t = teinteHerbe(v);
@@ -431,7 +447,20 @@ export class Verdure {
       l.push({ x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: h, cone: 0, parasol: 0, phase: 0, vie: 0, hasard: g, r: t[0], v: t[1], b: t[2], ne: -1 });
     }
     this.centreH.splice(0, 3, ...c);
+    this.hauteurH = hc;
     this.herbes.remplir(l, c);
   }
+}
+const lieuDe = (c: V3) => ({ latitude: Math.asin(c[1] / (Math.hypot(...c) || 1)), longitude: Math.atan2(-c[2], c[0]) });
+/** On plante sur le sol tel qu'il sera à la fin de sa mue. */
+function auTerme(u: Univers, { latitude, longitude }: { latitude: number; longitude: number }, maille = PAS): number {
+  const s = u.relief!;
+  return s.terme ? s.terme(latitude, longitude, maille) : s.a(latitude, longitude, maille);
+}
+/** Le sol a bougé depuis qu'on a planté là : tout le bosquet monte ou descend avec lui. */
+function surLeSol(u: Univers, c: V3, h: number): V3 {
+  const l = lieuDe(c);
+  const k = 1 + (u.relief!.a(l.latitude, l.longitude) - h) / (Math.hypot(...c) || 1);
+  return [c[0] * k, c[1] * k, c[2] * k];
 }
 const CALME = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
