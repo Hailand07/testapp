@@ -6,7 +6,7 @@ import { Univers } from '../src/univers/univers';
 
 const LOIS: LoisVie = { feu: 3.4, effort: 10.7, coeur: 241, digere: 8, soif: 0.075 };
 const COURSE: Ordre = { est: 0, nord: 1, courir: true, sauter: false };
-const PRE: Table = { herbe: 0.9, suc: 1.5, boire: false, T: 293 };
+const PRE: Table = { herbe: 0.9, suc: 1.5, boire: false, T: 293, touffe: { part: 1, kilos: 1, loin: 0, cap: 0 } };
 const plat = (plus: Partial<Milieu> = {}): Milieu => ({
   g: 9.81, R: R0, mu: 0.7, muGlace: 0.12, v0: 3, vent: [0, 0], troncs: () => [], sol: () => ({ h: 0, est: 0, nord: 0 }),
   eau: () => ({ niveau: -1e6, gelee: false, courant: [0, 0] }), ...plus,

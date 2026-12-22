@@ -1,3 +1,4 @@
+import { joursDeRepousse, Paturage } from './paturage';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
@@ -58,6 +59,8 @@ export class Univers {
   flots: Flots | null = null;
   /** L'horloge du temps qu'il fait. Quand les années défilent, elle suit de loin : sinon les tempêtes ne feraient que clignoter. */
   ciel = 0;
+  /** L'herbe broutée, et sa repousse. */
+  readonly paturage = new Paturage();
   /** Angle dont la Terre a tourné (rad). */
   angle = ANGLE_DEPART * DEG;
 
@@ -496,6 +499,7 @@ export class Univers {
     const js = this.jourSolaire;
     const vert = this.vert(l, h);
     const vie = loisVie(this);
+    const rase = vert ? joursDeRepousse(vert, this.registre.valeur('repousse')) : Infinity;
     const mange = herbeParJour(GAZELLE.corps.masse, vie);
     const v0 = this.registre.valeur('v0');
     const vers = this.temperatureVisee;
@@ -532,6 +536,7 @@ export class Univers {
       ici: celsius(ici),
       pousseIci: vert ? `${fr(vert.pousse, 1)} kg/m² par an` : !this.pluies ? '…' : h < eau ? 'rien : c’est de l’eau' : 'rien : trop de sel',
       plantesIci: vert ? nommer(vert) : this.pluies ? 'aucune' : '…',
+      repousseIci: !vert || vert.herbe < 0.05 ? 'pas d’herbe ici' : rase < 5000 ? `${fr(rond(rase))} jours` : 'jamais',
       feuGazelle: Number.isFinite(mange) ? `${fr(mange, 1)} kg par jour` : 'aucune ne suffit',
       coutGazelle: `${fr(parMetre(GAZELLE.corps.masse, this.g, vie))} kJ`,
       gazellesIci: !this.pluies ? '…' : `${fr(rond(vert ? nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) : 0))} par km²`,

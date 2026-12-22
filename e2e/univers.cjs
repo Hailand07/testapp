@@ -454,6 +454,18 @@ async function gazelle(nav) {
   verifier('laissée seule sur l’herbe, elle broute', await attendre(page, () => window.__univers.gazelle.occupation === 'broute'));
   const a = await lire();
   verifier('sa panse se remplit', await attendre(page, (p) => window.__univers.gazelle.panse > p + 0.005, a.panse));
+  verifier('la touffe qu’elle broute raccourcit, à l’image aussi', await attendre(page, () => { const { u, dessin } = window.__univers; const t = dessin.verdure.herbes.objet.geometry.getAttribute('etre'); let n = 0; for (let i = 0; i < dessin.verdure.herbes.n; i++) if (t.getX(i) > 0.005) n++; return u.paturage.nombre > 0 && n > 0; }));
+  verifier('un pré rasé repousse en un an', await A(() => {
+    const { u, gazelle: g } = window.__univers;
+    const l = g.marche.lieu;
+    for (const t of u.paturage.autour(u, l, 4)) u.paturage.brouter(u, t, 9);
+    const ras = u.paturage.etat(u, l).reste;
+    const age = u.age;
+    u.age += 1.5; u.paturage.avancer(u, 1e5);
+    const haut = u.paturage.etat(u, l).reste;
+    u.age = age;
+    return ras < 0.1 && haut > 0.95;
+  }));
   await page.keyboard.down('Shift');
   await page.keyboard.down('KeyD');
   verifier('Maj + D : elle court, son cœur accélère', await attendre(page, () => { const { gazelle: g } = window.__univers; return g.marche.etat === 'course' && g.coeur > 135; }));
@@ -470,7 +482,10 @@ async function gazelle(nav) {
     const png = (await page.screenshot()).toString('base64');
     return page.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const c = document.createElement('canvas'); [c.width, c.height] = [i.width, i.height]; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const p = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 140 && p[k + 1] < 90 && p[k + 2] < 90) n++; return n; }, png);
   };
-  await A(() => { window.__univers.vue.D = 3; window.__univers.gazelle.marche.cap = 1.4; });
+  // Panse pleine : elle ne cherche plus d'herbe et reste de profil.
+  await A(() => { const { vue, gazelle: g } = window.__univers; vue.D = 2.6; g.panse = g.espece.panse; });
+  await attendre(page, () => window.__univers.gazelle.marche.etat === 'debout');
+  await A(() => { window.__univers.gazelle.marche.cap = 1.4; });
   await page.waitForTimeout(500);
   const habillee = await rouges();
   await page.keyboard.press('q');

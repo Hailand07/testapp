@@ -1,4 +1,5 @@
 import { avance, forces, IMMOBILE, Marche, type Gabarit, type Milieu, type Ordre } from './marche';
+import type { Touffe } from './paturage';
 import type { Lecture, Maillon } from './pourquoi';
 import type { Lieu, Univers } from './univers';
 
@@ -59,8 +60,13 @@ export const nourrit = (herbe: number, m: number, l: LoisVie): number => (0.25 *
 export const eauParJour = (m: number, T: number, l: LoisVie): number => l.soif * m ** 0.75 * 2 ** (Math.min(60, Math.max(-20, T - 293)) / 15);
 
 /** Ce que le lieu lui offre. */
-export interface Table { /** Part du sol sous l'herbe. */ herbe: number; /** Eau dans l'herbe : litres par kilo sec. */ suc: number; /** De l'eau douce, juste devant elle. */ boire: boolean; /** Température de l'air (K). */ T: number }
-export const RIEN: Table = { herbe: 0, suc: 0, boire: false, T: 293 };
+export interface Table { /** Part du sol sous l'herbe. */ herbe: number; /** Eau dans l'herbe : litres par kilo sec. */ suc: number; /** De l'eau douce, juste devant elle. */ boire: boolean; /** Température de l'air (K). */ T: number; /** La touffe qui la tente le plus. */ touffe: Visee | null }
+export interface Visee { /** Part encore haute (0 à 1), et ce qu'elle offre (kg). */ part: number; kilos: number; /** Pas qui l'en sépare (m), et vers où. */ loin: number; cap: number }
+export const RIEN: Table = { herbe: 0, suc: 0, boire: false, T: 293, touffe: null };
+/** Du milieu du corps à la bouche, tête baissée (m). */
+const BOUCHE = 0.45;
+/** Ce qu'elle prend par bouchée quand l'herbe raccourcit : les dents n'attrapent plus grand-chose. */
+const prise = (part: number): number => (1.25 * part) / (part + 0.25);
 export type Occupation = 'repos' | 'broute' | 'boit' | 'bouge';
 
 export class Animal {
@@ -81,7 +87,8 @@ export class Animal {
   mort: null | 'faim' | 'soif' = null;
   /** Secondes depuis que personne ne la mène. */
   libre = 0;
-  private erre = 0;
+  /** Herbe sèche prise pendant la dernière image (kg) : elle manque à la touffe. */
+  bouchee = 0;
   private lois: LoisVie | null = null;
 
   constructor(readonly espece: Espece, lieu: Lieu) {
@@ -117,30 +124,32 @@ export class Animal {
     const { corps } = this.espece;
     const menee = !!(o.est || o.nord || o.sauter);
     this.libre = menee ? 0 : this.libre + dt;
-    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.seule(dt, m.g, table);
+    const ordre = this.mort ? IMMOBILE : menee ? { ...o, limite: this.limite(m.g, l) } : this.seule(m.g, table);
     if (bouge || !this.marche.auSol) this.marche.avancer(dt, bouge ? ordre : IMMOBILE, m);
     this.vivre(dt, Math.min(monde, HORLOGE_MAX * dt), m.g, table, l, corps.masse);
   }
 
   /** Sans personne pour la mener : elle boit si l'eau est là, elle broute si l'herbe est là. Ses sens et ses peurs viendront ensuite. */
-  private seule(dt: number, g: number, t: Table): Ordre {
+  private seule(g: number, t: Table): Ordre {
     const calme = this.marche.auSol && Math.hypot(...this.marche.v) < 0.6 && this.dette < 0.15 * this.espece.credit * this.espece.corps.masse;
     if (this.libre < 1.2 || !calme) { this.occupation = 'repos'; return IMMOBILE; }
     const encore = (o: Occupation, seuil: number) => (this.occupation === o ? 0.01 : seuil);
     if (t.boire && this.assoiffee > encore('boit', 0.25)) { this.occupation = 'boit'; return IMMOBILE; }
     const place = 1 - this.panse / this.espece.panse;
-    if (t.herbe < 0.08 || place < encore('broute', 0.2)) { this.occupation = 'repos'; return IMMOBILE; }
+    if ((!t.touffe && t.herbe < 0.08) || place < encore('broute', 0.2)) { this.occupation = 'repos'; return IMMOBILE; }
     this.occupation = 'broute';
-    // Une touffe finie, un pas vers la suivante, en tournant un peu.
-    this.erre += dt;
-    if (this.erre % 9 > 0.9 || g > 30) return IMMOBILE;
-    const c = this.marche.cap + 0.5 * Math.sin(Math.floor(this.erre / 9) * 2.4);
-    return { ...IMMOBILE, est: 0.45 * Math.sin(c), nord: -0.45 * Math.cos(c) };
+    if (g > 30) return IMMOBILE;
+    // La touffe devant elle, tant qu'elle en vaut la peine ; sinon quelques pas vers une meilleure ; sinon, droit devant, chercher.
+    if (t.touffe && t.touffe.loin < 0.15) return IMMOBILE;
+    const c = t.touffe?.cap ?? this.marche.cap;
+    const pas = t.touffe ? Math.min(0.5, 0.2 + t.touffe.loin) : 0.6;
+    return { ...IMMOBILE, est: pas * Math.sin(c), nord: -pas * Math.cos(c) };
   }
 
   private vivre(dt: number, monde: number, g: number, t: Table, l: LoisVie, M: number): void {
     const e = this.espece;
     const { marche } = this;
+    this.bouchee = 0;
     if (this.mort) {
       // Le cœur s'arrête : plus rien ne porte l'oxygène.
       this.coeur = Math.max(0, this.coeur - 40 * dt);
@@ -167,8 +176,9 @@ export class Animal {
     this.battement += (this.coeur * dt) / 60;
     this.souffle += (this.souffles * dt) / 60;
     // --- La panse, la graisse, l'eau ---
-    if (this.occupation === 'broute' && vite < 0.12) {
-      const mange = Math.min(e.panse - this.panse, e.bouchee * Math.min(1, t.herbe * 1.5) * monde);
+    if (this.occupation === 'broute' && vite < 0.12 && t.touffe && t.touffe.loin < 0.3) {
+      const mange = Math.max(0, Math.min(e.panse - this.panse, t.touffe.kilos, e.bouchee * prise(t.touffe.part) * monde));
+      this.bouchee = mange;
       this.panse += mange;
       this.assoiffee = Math.max(0, this.assoiffee - mange * t.suc);
     }
@@ -189,13 +199,32 @@ export class Animal {
   }
 }
 
+/** La touffe qui la tente le plus : la plus haute, la plus proche, la moins de côté. Elle quitte donc une touffe quand une autre vaut le déplacement. */
+export function choisir(l: readonly Touffe[], cap: number): (Visee & { touffe: Touffe }) | null {
+  let mieux: (Visee & { touffe: Touffe }) | null = null;
+  let note = 0;
+  for (const t of l) {
+    const d = Math.hypot(t.e, t.n);
+    const vers = Math.atan2(t.e, -t.n);
+    const cote = Math.abs(Math.atan2(Math.sin(vers - cap), Math.cos(vers - cap)));
+    // Entre ses pattes, ou contre son flanc : elle ne l'atteint pas sans reculer.
+    if (d < BOUCHE - 0.2 || (cote > 0.6 && d < BOUCHE + 0.2)) continue;
+    const loin = Math.max(0, d - BOUCHE);
+    const n = prise(t.part) / (1 + loin + 0.35 * cote);
+    if (t.part > 0.03 && n > note) [note, mieux] = [n, { part: t.part, kilos: t.kilos, loin, cap: vers, touffe: t }];
+  }
+  return mieux;
+}
+
 /** Ce que le lieu offre, sous les lois du moment. `cap` : vers où elle regarde. */
-export function tableDe(u: Univers, l: Lieu, cap: number): Table {
+export function tableDe(u: Univers, l: Lieu, cap: number): Table & { visee: Touffe | null } {
   const devant = avance(l, 0.7 * Math.sin(cap), -0.7 * Math.cos(cap), u.systeme.de('terre').rayon);
   const eau = u.niveauEau(devant);
   const lac = (u.eaux?.lacA(devant.latitude, devant.longitude) ?? -1) >= 0;
   const v = u.vert(l);
+  const vise = choisir(v ? u.paturage.autour(u, l, 3, v) : [], cap);
   return {
+    touffe: vise, visee: vise?.touffe ?? null,
     herbe: v?.herbe ?? 0,
     // Une herbe bien arrosée porte deux litres et demi d'eau par kilo sec ; une herbe de désert, presque rien.
     suc: 2.5 * (v?.eau ?? 0),

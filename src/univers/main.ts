@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Animal, GAZELLE, lireAnimal, loisVie, RIEN, tableDe, type Table } from './animal';
+import { Animal, GAZELLE, lireAnimal, loisVie, RIEN, tableDe } from './animal';
 import { ASTRES, DEG, JOUR } from './astres';
 import { Dessin } from './dessin';
 import type { Carnet } from './eaux';
@@ -360,7 +360,7 @@ function marcher(dt: number): void {
 }
 
 /** La gazelle : son corps, puis ce qui le fait vivre. */
-let table: Table = RIEN;
+let table: ReturnType<typeof tableDe> = { ...RIEN, visee: null };
 let tableLue = -1;
 let versionGazelle = -1;
 function vivreGazelle(dt: number, o: Ordre): void {
@@ -373,9 +373,15 @@ function vivreGazelle(dt: number, o: Ordre): void {
   const pres = vue.foyer === 'terre' && vue.D < 2000;
   // De loin, elle reste sur place : on n'en suit que la faim et la soif.
   gazelle.avancer(dt, dt * allureDuTemps(), o, milieuDe(u, facettes, avant, (l) => (pres ? dessin.verdure.troncs(l, u.ansPlantes) : [])), table, loisVie(u), pres);
+  // Ce qu'elle mange manque à la touffe.
+  if (table.visee && gazelle.bouchee > 0) {
+    u.paturage.brouter(u, table.visee, gazelle.bouchee);
+    table.touffe!.kilos -= gazelle.bouchee;
+  }
   if (accompagne && incarne === 'gazelle') vue.porter(avant, m.lieu);
   if (!pres && !gazelle.mort) return;
   une('gazelle:broute', gazelle.occupation === 'broute', 'Elle broute.', 'La lumière gardée par l’herbe devient son énergie.');
+  une('gazelle:touffe', table.visee !== null && u.paturage.nombre > 3, 'L’herbe raccourcit.', 'Ce qu’elle mange manque aux autres. La lumière et la pluie la referont.');
   une('gazelle:boit', gazelle.occupation === 'boit', 'Elle boit.', 'Elle rend à son sang l’eau que son souffle et sa peau ont perdue.');
   une('gazelle:souffle', gazelle.haleine < 0.25, 'Elle s’essouffle.', 'Ses muscles brûlent plus d’oxygène que son cœur n’en porte : il faut ralentir.');
   une('gazelle:eau', m.devantEau, 'Trop profond.', 'Elle s’arrête au bord.');
@@ -629,6 +635,7 @@ function avancer(dt: number): void {
   }
   else u.defile = false;
   marcher(dt);
+  u.paturage.avancer(u);
   vue.placer(dt, u);
   suivreClimat();
   suivreErosion();

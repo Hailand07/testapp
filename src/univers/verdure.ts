@@ -1,3 +1,4 @@
+import { cleTouffe, hasard, placeDe, SEL_TOUFFE, TOUFFE, touffeLa, tourDe } from './paturage';
 import { legere } from './profondeur';
 import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
@@ -20,20 +21,11 @@ const DETAIL = 48;
 /** Au-delà de cette distance, les arbres se confondent avec le sol, qui en porte la couleur. */
 export const D_ARBRES = 3500;
 const D_HERBE = 90;
-const TOUFFE = 0.8;
 const PORTEE_HERBE = 15;
 /** Plus loin, des touffes plus larges et plus espacées, jusqu'à cette distance. */
 const LOIN_HERBE = 62;
 
 interface Plante { x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number }
-
-/** Un tirage qui ne dépend que de la place. */
-function hasard(a: number, b: number, c: number): number {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35) ^ Math.imul(c + 0x165667b1, 0x27d4eb2f);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-}
 
 const lin = (c: number): [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
 const mix = (a: number[], b: number[], k: number) => a.map((x, i) => x + (b[i] - x) * k) as [number, number, number];
@@ -84,7 +76,7 @@ const SOMMET = /* glsl */ `
       // Aucune feuille n'est pliée deux fois pareil.
       float n = 0.82 + 0.36 * fract(sin(dot(modele.xyz, vec3(12.9, 78.2, 37.7)) + etre.w * 40.0) * 4375.5);
       q = vec3(modele.x * p.x * L * n, (p.y + (n - 1.0) * 0.18 * step(0.5, modele.z) * step(modele.z, 2.5)) * H, modele.y * p.x * L * n);
-    } else q = position * vec3(H, H, H);
+    } else q = position * vec3(H, etre.y > 0.0 ? H : H * (1.0 - 0.9 * etre.x), H);
     float cc = cos(ou.w), ss = sin(ou.w);
     q = vec3(q.x * cc - q.z * ss, q.y, q.x * ss + q.z * cc);
     // Le vent plie ce qui est haut et mince.
@@ -183,6 +175,15 @@ class Peuple {
     this.objet.visible = false;
   }
   private readonly max: number;
+  /** Pour l'herbe, la première case d'« etre » dit ce qui lui manque : la part broutée. */
+  couper(part: (i: number) => number): void {
+    const t = this.t[2][2];
+    for (let i = 0; i < this.n; i++) t[i * 4] = part(i);
+    const a = this.objet.geometry.getAttribute('etre') as THREE.InstancedBufferAttribute;
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, this.n * 4);
+    a.needsUpdate = true;
+  }
   remplir(l: Plante[], c: V3): void {
     this.n = Math.min(this.max, l.length);
     const [ou, quoi, etre, teinte] = this.t.map((x) => x[2]);
@@ -305,9 +306,16 @@ export class Verdure {
     this.mh.uniforms.ecarte.value = 0;
     this.placer([...this.complets, this.souples], c, s);
     this.placer([this.herbes, this.herbesLoin], h, s);
+    if (this.herbeLue !== u.paturage.version) {
+      this.herbeLue = u.paturage.version;
+      this.herbes.couper((i) => 1 - u.paturage.reste(this.cles[i]));
+    }
     for (const x of [this.herbes, this.herbesLoin]) x.objet.visible = x.n > 0 && D < D_HERBE;
   }
 
+  /** Les touffes proches, dans l'ordre où elles sont dessinées, et l'état de l'herbe qu'elles montrent. */
+  private cles: number[] = [];
+  private herbeLue = 0;
   private proches: Plante[] = [];
   /** Altitude du sol au centre, quand on a planté. */
   private hauteur = 0;
@@ -385,17 +393,15 @@ export class Verdure {
     const m = Math.ceil(dehors / s);
     const j0 = Math.round((la0 * R0) / s);
     for (let j = j0 - m; j <= j0 + m; j++) {
-      const cos = Math.cos((j * s) / R0);
-      const tour = Math.max(1, Math.floor((2 * Math.PI * R0 * cos) / s));
+      const tour = tourDe(j, s);
       const i0 = Math.round((lo0 / (2 * Math.PI)) * tour);
       for (let i = i0 - m; i <= i0 + m; i++) {
         const [x, y] = [(i - i0) * s, (j - j0) * s];
         const loin = Math.hypot(x, y);
         if (loin >= dehors || loin < dedans) continue;
         const rang = ((i % tour) + tour) % tour;
-        const la = ((j + (hasard(rang, j, sel) - 0.5) * 0.8) * s) / R0;
-        const lo = ((rang + (hasard(rang, j, sel + 1) - 0.5) * 0.8) / tour) * 2 * Math.PI;
-        yield { d: direction(la, lo), loin, j, i: rang };
+        const p = placeDe(j, rang, tour, s, sel);
+        yield { d: direction(p.latitude, p.longitude), loin, j, i: rang };
       }
     }
   }
@@ -448,14 +454,16 @@ export class Verdure {
   private *semer(u: Univers, r: Reglage, c: V3): Generator<void> {
     const hc = auTerme(u, lieuDe(c));
     const touffes: [Plante[], Plante[]] = [[], []];
+    const cles: number[] = [];
     let n = 0;
-    for (const [s, dedans, dehors, k] of [[TOUFFE, 0, PORTEE_HERBE, 1], [TOUFFE * 3.4, PORTEE_HERBE, LOIN_HERBE, 1.5]]) for (const { d, j, i } of this.cases(c, s, dedans, dehors, 30)) {
+    for (const [s, dedans, dehors, k] of [[TOUFFE, 0, PORTEE_HERBE, 1], [TOUFFE * 3.4, PORTEE_HERBE, LOIN_HERBE, 1.5]]) for (const { d, j, i } of this.cases(c, s, dedans, dehors, SEL_TOUFFE)) {
       if (++n % 24 === 0) yield;
-      const q = hasard(i, j, 33);
       const la = { latitude: Math.asin(d[1]), longitude: Math.atan2(-d[2], d[0]) };
       const alt = auTerme(u, la);
       const v = u.vert(la, alt, r);
-      if (!v || q >= v.herbe) continue;
+      if (!v || !touffeLa(i, j, v.herbe)) continue;
+      // Broutée, elle est plus courte ; de loin, on ne distingue plus une touffe d'une autre.
+      if (k === 1) cles.push(cleTouffe(j, i));
       const t = teinteHerbe(v);
       const g = hasard(i, j, 34);
       const h = (0.12 + 0.75 * (1 - Math.exp(-v.pousse / 0.5))) * (0.6 + 0.8 * g) * (1 - 0.45 * v.arbres) * k;
@@ -464,6 +472,8 @@ export class Verdure {
     }
     this.centreH.splice(0, 3, ...c);
     this.hauteurH = hc;
+    touffes[0].forEach((t, i) => { t.phase = 1 - u.paturage.reste(cles[i]); });
+    [this.cles, this.herbeLue] = [cles, u.paturage.version];
     this.herbes.remplir(touffes[0], c);
     this.herbesLoin.remplir(touffes[1], c);
   }

@@ -50,6 +50,13 @@ export function lireLieu(u: Univers, l: Lieu): Lecture | null {
   else if (manqueEau && vert.eau < 0.62) causes.push({ loi: vert.eau < SECHE ? 'photosynthese' : 'arbre', texte: `La plante ne trouve que ${fr(vert.eau * 100)} % de l’eau que l’air lui réclame${desert || nu ? ' : presque rien ne pousse' : ' : trop peu pour une forêt'}.` });
   else causes.push({ loi: 'arbre', texte: `${froid < jour ? `La belle saison n’a que ${deg(vert.ete)}` : 'La lumière est faible'} : ${gain}, trop peu pour ${vert.arbres > 0.12 ? 'que l’arbre tienne partout' : 'payer le bois d’un arbre'}.` });
 
+  // L'herbe a-t-elle été broutée ?
+  const b = u.paturage.etat(u, l);
+  if (b && b.reste < 0.88) {
+    const suite = b.jours < 3000 ? `À ce rythme, elle sera haute dans ${fr(Math.max(2, rond(b.jours)))} jours.` : b.eau <= 0.05 || b.chaud <= 0.05 ? `Elle attend ${b.chaud <= b.eau ? 'la chaleur' : 'la pluie'} pour repousser.` : 'Elle ne repousse presque pas.';
+    causes.push({ loi: 'repousse', texte: `Broutée, il en reste ${fr(b.reste * 100)} %. ${suite}` });
+  }
+
   // 2. L'eau : une rivière proche, ou la pluie et ce qui la fait.
   if (vert.eau > boit + 0.08) causes.push({ loi: 'ecoulement', texte: 'Une rivière toute proche donne à boire aux racines.' });
   causes.push(...pourquoiPleut(u, l, pluie));
