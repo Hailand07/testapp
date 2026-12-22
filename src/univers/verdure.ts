@@ -101,7 +101,7 @@ const SOMMET = /* glsl */ `
     #include <logdepthbuf_vertex>
   }`;
 
-const FACETTE = /* glsl */ `
+export const FACETTE = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_fragment>
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;

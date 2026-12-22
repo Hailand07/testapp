@@ -35,7 +35,8 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Phase 2, étape 6 (validée le 2026-12-22) — L'érosion au fil du temps : autour de la Terre, le temps va jusqu'à un million d'années par seconde. L'eau emporte la terre des montagnes, la pose dans les plaines, comble les lacs et fait avancer les deltas ; la croûte allégée remonte ; la pluie suit le nouveau relief. Usure des versants et remontée de la croûte modifiables ; « Retrouver le relief d'aujourd'hui » dans l'œil des lois. Simplifié : l'usure se calcule par régions de 37 km ; rien ne soulève de nouvelles montagnes (pas de plaques), ni glaciers, ni vent qui use ; les fleuves gardent leur tracé ; au-delà d'un an par seconde, les astres restent à la même date.
 - 🔨 Phase 2, étape 7 — Les courants marins (à valider) : le vent pousse la mer, la rotation l'enroule en grands anneaux serrés contre l'est des continents (Gulf Stream, Kuroshio), l'eau froide remonte devant le Pérou, et l'eau froide et salée plonge au nord de l'Atlantique en tirant derrière elle l'eau chaude des tropiques. La mer porte ainsi la chaleur : l'Irlande est plus douce que Vancouver, Lima plus fraîche et moins arrosée (encore trop : c'est une faiblesse du modèle). Vus de haut, les courants sont de longs fils sur la mer. Prise du vent et eau qui plonge modifiables. À la côte, la mer bouge maintenant jusqu'au sable : lames rangées le long du rivage, ressac, houle venue du large. Simplifié : cases de 185 km, moyenne de l'année ; la quantité d'eau qui plonge est donnée, l'endroit est calculé.
 - 🔨 Phase 2, étape 8 — L'œil des lois sur le sol (à valider) : clic droit (ou doigt posé) sur un lieu de la Terre. Le panneau dit ce que c'est (désert, forêt, plage, rivière, mer…), puis remonte les causes ; chacune porte sa loi, modifiable sur place, et le lieu change de nom si la loi en fait autre chose. Un trait fin montre le chemin d'une goutte tombée là, jusqu'à la mer, un lac fermé ou le sable qui la boit. Les nuages se replient tant que l'œil est ouvert. Simplifications : une seule raison est donnée pour la pluie, la plus forte ; une goutte va à la vitesse de l'eau, sans s'arrêter dans le sol ni dans les lacs traversés.
-- Suite : l'animal, l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
+- 🔨 Phase 3, étape 1 — Le corps de la gazelle (à valider) : mêmes lois de marche que le Marcheur, d'autres chiffres. Son cœur, ses poumons, sa panse et sa graisse suivent des lois d'échelle modifiables ; elle court à 80 km/h, s'essouffle, broute, boit, et meurt de faim ou de soif. On peut la devenir. En Axiome, on voit ses organes et son cœur rouge battre au vrai rythme.
+- Suite : la flèche et les blessures, puis les sens de la gazelle, le troupeau, le lion ; l'humain, les peuples. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -45,6 +46,11 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 | Voir les forces d'un astre, choisir un lieu ; sur le Marcheur : sauter | toucher | clic | |
 | Aller sur un astre, descendre au sol | double toucher | double-clic | |
 | Retrouver le Marcheur, là où il est | toucher « Retrouver le Marcheur » (affiché s'il est hors de vue) | idem | M |
+| Devenir la gazelle | la toucher (deux fois si elle est loin) | clic (double-clic si elle est loin) | G |
+| Mener, faire sauter la gazelle | comme le Marcheur | idem | idem |
+| La faire brouter ou boire | la laisser sur l'herbe, ou face à une rivière quand elle a soif | idem | idem |
+| Pourquoi elle va ainsi | appui long sur elle | clic droit | Entrée |
+| Faire venir la gazelle ici | appui long sur le sol, puis « Faire venir la gazelle ici » | clic droit, puis idem | Maj + G |
 | Faire venir le Marcheur ici | appui long sur le sol, puis « Faire venir le Marcheur ici » | clic droit, puis idem | Maj + M |
 | L'œil des lois | appui long | clic droit | Entrée |
 | Régler le temps, d'une seconde à un million d'années par seconde | tourner deux doigts | Maj + molette | , et . |

@@ -4,7 +4,7 @@ import { direction, R0, type Relief } from './relief';
 import type { Lieu, Univers } from './univers';
 
 /**
- * Le Marcheur sur la Terre : un corps, des forces, rien d'autre.
+ * Un corps sur la Terre, celui du Marcheur ou d'un animal : des forces, rien d'autre. Seuls ses chiffres changent (`Gabarit`).
  * Il marche sur les facettes mêmes qu'on voit. À chaque instant on additionne ce qui agit sur lui (par kilo) :
  * son poids, la réaction du sol, le frottement de ses pieds, le vent, l'eau, un tronc. Leur somme est son accélération.
  * Glisser, tomber, être emporté par une tempête ou flotter ne sont écrits nulle part : cela sort de la somme.
@@ -17,19 +17,24 @@ export const TAILLE_CORPS = 1.43;
 export const MASSE = 60;
 /** Il n'entre pas de lui-même dans une eau plus profonde (m) : la taille. */
 export const PROFOND = 0.95;
-/** Un corps plein d'air est un peu plus léger que l'eau. */
-const DENSITE = 0.93;
-/** Freinage par l'eau et par l'air, par kilo : ½ ρ C S / m. Au ras du sol, le vent est plus faible qu'à dix mètres. */
-const DANS_L_EAU = (0.5 * 1000 * 1.1 * 0.36 * TAILLE_CORPS) / MASSE;
-const DANS_L_AIR = (0.5 * 1.2 * 1.1 * 0.36 * TAILLE_CORPS) / MASSE;
 const VENT_AU_SOL = 0.7;
-/** Course sur le plat (m/s), poussée la plus forte de ses jambes et de ses bras dans l'eau (m/s²), temps pour changer d'allure (s). */
-const COURSE = 4.2;
-const POUSSEE = 6;
-const BARBOTE = 1.2;
 const REPONSE = 0.18;
 const PAS_DE_TEMPS = 1 / 120;
-const LARGEUR = 0.2;
+
+/** Ce qui distingue un corps d'un autre. */
+export interface Gabarit {
+  /** kg ; longueur des jambes, hauteur du corps, profondeur d'eau où il s'arrête, demi-largeur (m). */
+  masse: number; jambe: number; taille: number; profond: number; largeur: number;
+  /** Surface qu'il offre à l'air et à l'eau (m²) ; un corps plein d'air est un peu plus léger que l'eau. */
+  surface: number; densite: number;
+  /** Course sur le plat (m/s), poussée la plus forte de ses jambes, et dans l'eau (m/s²). */
+  course: number; poussee: number; nage: number;
+  /** Élan de son saut, comparé à celui d'un humain ; jusqu'où il regarde devant lui, en distances d'arrêt. */
+  elan: number; prevoit: number;
+}
+export const HUMAIN: Gabarit = { masse: MASSE, jambe: JAMBE, taille: TAILLE_CORPS, profond: PROFOND, largeur: 0.2, surface: 0.36 * TAILLE_CORPS, densite: 0.93, course: 4.2, poussee: 6, nage: 1.2, elan: 1, prevoit: 0 };
+/** Freinage par l'eau (1000 kg/m³) ou par l'air (1,2), par kilo : ½ ρ C S / m. Au ras du sol, le vent est plus faible qu'à dix mètres. */
+const freinage = (c: Gabarit, rho: number) => (0.5 * rho * 1.1 * c.surface) / c.masse;
 
 export type EtatMarche = 'debout' | 'marche' | 'course' | 'glisse' | 'air' | 'nage';
 /** Le sol sous un point : sa hauteur, et sa montée vers l'est et vers le nord (m par m). */
@@ -49,15 +54,15 @@ export interface Milieu {
   troncs(l: Lieu): { e: number; n: number; r: number }[];
 }
 /** Où il veut aller : longueur 0 à 1. */
-export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean }
+export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean; /** Vitesse qu'il ne peut pas dépasser en ce moment (m/s) : son souffle. */ limite?: number }
 export const IMMOBILE: Ordre = { est: 0, nord: 0, courir: false, sauter: false };
 
 export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras';
 
 /** On marche en se laissant tomber d'un pied sur l'autre, comme un pendule : au plus confortable, v² = g × jambe / 4 (nombre de Froude). */
-export const allureMarche = (g: number): number => 0.5 * Math.sqrt(g * JAMBE) * forces(g);
+export const allureMarche = (g: number, jambe = JAMBE): number => 0.5 * Math.sqrt(g * jambe) * forces(g);
 /** Au-delà de quatre fois la pesanteur terrestre, ses jambes ne le portent plus. */
-const forces = (g: number): number => Math.min(1, Math.max(0, (4 - g / 9.81) / 3));
+export const forces = (g: number): number => Math.min(1, Math.max(0, (4 - g / 9.81) / 3));
 /** En montée on ralentit, en descente douce on accélère un peu (loi de Tobler, mesurée sur des randonneurs) : 1 sur le plat. */
 export const enPente = (montee: number): number => Math.exp(-3.5 * (Math.abs(montee + 0.05) - 0.05));
 
@@ -66,7 +71,7 @@ const axes = (l: Lieu): [V3, V3] => {
   const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
   return [[-so, 0, -co], [-sa * co, ca, sa * so]];
 };
-const avance = (l: Lieu, e: number, n: number, R: number): Lieu => {
+export const avance = (l: Lieu, e: number, n: number, R: number): Lieu => {
   if (Math.abs(l.latitude) > 1.5) {
     // Tout près d'un pôle, est et nord tournent à chaque pas : on avance tout droit dans l'espace.
     const [E, Nd] = axes(l);
@@ -103,7 +108,7 @@ export class Marche {
   devantEau = false;
   private sommet = 0;
 
-  constructor(public lieu: Lieu) {}
+  constructor(public lieu: Lieu, readonly corps: Gabarit = HUMAIN) {}
 
   /** Le pose quelque part, debout et immobile. */
   poser(l: Lieu): void {
@@ -119,7 +124,7 @@ export class Marche {
     // Le sol lui-même a bougé (données plus fines, mer qui monte ou qui gèle) : il suit.
     if (this.auSol && this.y < sous.h) this.y = sous.h;
     const eau = m.eau(this.lieu);
-    if (!eau.gelee && eau.niveau - this.y > TAILLE_CORPS + 3) [this.y, this.auSol] = [eau.niveau - TAILLE_CORPS, false];
+    if (!eau.gelee && eau.niveau - this.y > this.corps.taille + 3) [this.y, this.auSol] = [eau.niveau - this.corps.taille, false];
     const troncs = m.troncs(this.lieu);
     const somme = {} as Record<NomForce, V3>;
     this.a = [0, 0, 0];
@@ -147,7 +152,7 @@ export class Marche {
   }
 
   private pas(dt: number, w: number, o: Ordre, m: Milieu, eau: Eau, troncs: { e: number; n: number; r: number }[], e0: number, n0: number, somme: Record<NomForce, V3>): [number, number] {
-    const { v } = this;
+    const { v, corps } = this;
     const sol = this.appui(this.lieu, m, eau);
     const a: V3 = [0, 0, 0];
     const agir = (nom: NomForce, x: V3) => {
@@ -160,17 +165,17 @@ export class Marche {
     }
     // --- Ce que le lieu lui fait ---
     agir('P', [0, 0, -m.g]);
-    const mouille = eau.gelee ? 0 : Math.min(1, Math.max(0, (eau.niveau - this.y) / TAILLE_CORPS));
+    const mouille = eau.gelee ? 0 : Math.min(1, Math.max(0, (eau.niveau - this.y) / corps.taille));
     const freiner = (nom: NomForce, k: number, c: V3) => {
       const r: V3 = [c[0] - v[0], c[1] - v[1], c[2] - v[2]];
       const f = Math.min(k * long(r), 0.5 / dt);
       if (f > 0) agir(nom, [r[0] * f, r[1] * f, r[2] * f]);
     };
     if (mouille > 0) {
-      agir('archimede', [0, 0, (m.g * mouille) / DENSITE]);
-      freiner('eau', DANS_L_EAU * mouille, [eau.courant[0], eau.courant[1], 0]);
+      agir('archimede', [0, 0, (m.g * mouille) / corps.densite]);
+      freiner('eau', freinage(corps, 1000) * mouille, [eau.courant[0], eau.courant[1], 0]);
     }
-    freiner('vent', DANS_L_AIR * (1 - mouille), [m.vent[0] * VENT_AU_SOL, m.vent[1] * VENT_AU_SOL, 0]);
+    freiner('vent', freinage(corps, 1.2) * (1 - mouille), [m.vent[0] * VENT_AU_SOL, m.vent[1] * VENT_AU_SOL, 0]);
 
     // --- Ce que le sol lui rend ---
     const q = Math.hypot(sol.est, sol.nord, 1);
@@ -183,16 +188,17 @@ export class Marche {
       else {
         const u: [number, number] = voulu > 0.01 ? [o.est / Math.hypot(o.est, o.nord), o.nord / Math.hypot(o.est, o.nord)] : [0, 0];
         const montee = sol.est * u[0] + sol.nord * u[1];
-        let vite = voulu * (o.courir ? COURSE * forces(m.g) : allureMarche(m.g)) * enPente(montee);
+        let vite = Math.min(o.limite ?? Infinity, voulu * (o.courir ? corps.course * forces(m.g) : allureMarche(m.g, corps.jambe)) * enPente(montee));
         if (vite > 0) {
-          const la = avance(this.lieu, u[0] * 0.6, u[1] * 0.6, m.R);
+          const devant = Math.max(0.6, (corps.prevoit * (v[0] ** 2 + v[1] ** 2)) / (2 * corps.poussee));
+          const la = avance(this.lieu, u[0] * devant, u[1] * devant, m.R);
           const [e2, f2] = [m.eau(la), m.sol(la)];
-          if (!e2.gelee && e2.niveau - f2.h > Math.max(PROFOND, eau.niveau - this.y)) [vite, this.devantEau] = [0, true];
+          if (!e2.gelee && e2.niveau - f2.h > Math.max(corps.profond, eau.niveau - this.y)) [vite, this.devantEau] = [0, true];
         }
         const but: V3 = [u[0] * vite, u[1] * vite, montee * vite];
         const elan: V3 = [0, 1, 2].map((i) => (but[i] - v[i]) / REPONSE) as V3;
         const fort = long(elan);
-        if (fort > POUSSEE) for (let i = 0; i < 3; i++) elan[i] *= POUSSEE / fort;
+        if (fort > corps.poussee) for (let i = 0; i < 3; i++) elan[i] *= corps.poussee / fort;
         // Le pied pousse le sol : assez pour tenir et changer d'allure, mais jamais plus que l'adhérence × N.
         const c = ps(a, n);
         const f: V3 = [0, 1, 2].map((i) => elan[i] - (a[i] - c * n[i])) as V3;
@@ -208,14 +214,14 @@ export class Marche {
         agir('f', f);
       }
     }
-    if (!this.auSol && mouille > 0.4 && voulu > 0.01) agir('bras', [o.est * BARBOTE, o.nord * BARBOTE, 0]);
+    if (!this.auSol && mouille > 0.4 && voulu > 0.01) agir('bras', [o.est * corps.nage, o.nord * corps.nage, 0]);
 
     // --- Un tronc : il ne passe pas au travers ---
     for (const t of troncs) {
       const [x, y] = [e0 - t.e, n0 - t.n];
       const d = Math.hypot(x, y);
-      if (d > t.r + LARGEUR || d < 1e-6) continue;
-      const entre = ((v[0] + a[0] * dt) * x + (v[1] + a[1] * dt) * y) / d - (t.r + LARGEUR - d) * 4;
+      if (d > t.r + corps.largeur || d < 1e-6) continue;
+      const entre = ((v[0] + a[0] * dt) * x + (v[1] + a[1] * dt) * y) / d - (t.r + corps.largeur - d) * 4;
       if (entre < 0) agir('arbre', [(-entre * x) / d / dt, (-entre * y) / d / dt, 0]);
     }
     ajouter(this.a, a, w);
@@ -225,7 +231,7 @@ export class Marche {
     ajouter(v, a, dt);
     const saute = o.sauter && this.auSol && !glisse;
     if (saute) {
-      v[2] = Math.max(0, v[2]) + m.v0;
+      v[2] = Math.max(0, v[2]) + m.v0 * corps.elan;
       moyenne[2] = 0;
       this.decoller();
     }

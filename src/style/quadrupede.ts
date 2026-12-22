@@ -123,12 +123,15 @@ export function repos4(qui: 'lion' | 'gazelle', t: number, sol: Sol = PLAT): Pos
 }
 
 /** Marche : les pattes se posent l'une après l'autre. Course : un galop, le dos s'arque et se détend, avec un temps de vol. */
-export function allure4(qui: 'lion' | 'gazelle', cycle: number, v: 0 | 1, t: number, sol: Sol = PLAT): Pose4 {
+export function allure4(qui: 'lion' | 'gazelle', cycle: number, v: 0 | 1, t: number, sol: Sol = PLAT, foulee?: number): Pose4 {
   const d = DE[qui];
   const p = reposer(d.av, d.ar, 0);
   const P = Math.PI * 2;
   const T = d.taille;
-  const [L, A] = v ? [d.course, 0.26] : [d.marche, 0.64];
+  const [L0, A0] = v ? [d.course, 0.26] : [d.marche, 0.64];
+  // Plus il va vite, plus sa foulée est longue ; la patte, elle, balaie toujours la même longueur de sol : elle s'y pose moins longtemps.
+  const L = foulee ?? L0;
+  const A = Math.min(0.7, (L0 * A0) / L);
   const phases = v ? [0, 0.5, 0.1, 0.61] : [0, 0.25, 0.5, 0.75];
   [0, 1, 2, 3].forEach((g) => {
     const av = g % 2 === 1;
@@ -317,6 +320,7 @@ export function gazelle(q: Pose4, cou: number, cornes = true): Pliage {
   });
   queue(p, rangs[0], tr([-0.42, 0.71, 0]), 0.17, 0.022, q, [-1.1, -1.3, -1.35], N);
   os(p, tr, [[-0.4, 0.73, 0], [-0.25, 0.75, 0], [0, 0.72, 0], [0.25, 0.73, 0]], (x) => x, [c1, c2, c3, T0([0.03, 0, 0]), T0([0.19, -0.01, 0])]);
+  p.place = { tronc: tr, tete: T0, cou: [c1, c2, c3] };
   p.centre = tr([0, 0.66, 0]);
   p.masse = 20;
   return p;

@@ -10,7 +10,7 @@ import { moins, norme } from './gravitation';
  */
 export type M3 = [V3, V3, V3];
 
-export const D_MIN = 4;
+export const D_MIN = 2.5;
 export const D_MAX = 1.6e13;
 /** Demi-angle de l'image, de bas en haut (tangente). */
 export const TAN = Math.tan((45 / 2) * DEG);

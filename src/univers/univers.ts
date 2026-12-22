@@ -1,3 +1,4 @@
+import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
 import { Climat, demiJour, equilibre, T_GLACE } from './climat';
@@ -494,6 +495,8 @@ export class Univers {
     const tours = this.cyclones;
     const js = this.jourSolaire;
     const vert = this.vert(l, h);
+    const vie = loisVie(this);
+    const mange = herbeParJour(GAZELLE.corps.masse, vie);
     const v0 = this.registre.valeur('v0');
     const vers = this.temperatureVisee;
     const moy = this.climat.moyenne;
@@ -529,6 +532,9 @@ export class Univers {
       ici: celsius(ici),
       pousseIci: vert ? `${fr(vert.pousse, 1)} kg/m² par an` : !this.pluies ? '…' : h < eau ? 'rien : c’est de l’eau' : 'rien : trop de sel',
       plantesIci: vert ? nommer(vert) : this.pluies ? 'aucune' : '…',
+      feuGazelle: Number.isFinite(mange) ? `${fr(mange, 1)} kg par jour` : 'aucune ne suffit',
+      coutGazelle: `${fr(parMetre(GAZELLE.corps.masse, this.g, vie))} kJ`,
+      gazellesIci: !this.pluies ? '…' : `${fr(rond(vert ? nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) : 0))} par km²`,
       forets: this.pluies ? `${fr(this.boisees * 100)} %` : '…',
       glace: `${fr(this.climat.glace * 100)} %`,
       eau: ici < 273.15 ? 'gelée' : ici > 373.15 ? 'partie en vapeur' : 'liquide',

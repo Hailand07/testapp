@@ -435,6 +435,58 @@ async function telephone(nav) {
   verifier('iPhone : glisser un nombre change la loi', await page.evaluate(() => window.__univers.u.registre.valeur('m_soleil') > 3e30));
 }
 
+/** La gazelle : la rejoindre, la mener, la laisser brouter, voir son cœur, et ce que dit l'œil des lois. */
+async function gazelle(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle } = window.__univers;
+    vue.foyer = 'terre'; vue.D = 7; vue.lieu = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    marcheur.poser(vue.lieu);
+    gazelle.naitre({ latitude: vue.lieu.latitude + 5e-7, longitude: vue.lieu.longitude + 5e-7 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.waitForFunction(() => { const { dessin } = window.__univers; const t = dessin.terrain; return dessin.gazelleVue && t.mesure.manque === 0 && t.partis.size === 0 && t.visibles.some((x) => x.n.l === 18); }, null, { timeout: 40000 });
+  const lire = () => A(() => { const { gazelle: g, marcheur: m, vue, etat } = window.__univers; return { x: g.marche.lieu.longitude, m: m.lieu.longitude, coeur: g.coeur, panse: g.panse, v: vue.lieu.longitude, i: etat().incarne }; });
+  verifier('temps arrêté, elle est là, posée sur le sol', await attendre(page, () => { const { gazelle: g, dessin } = window.__univers; return dessin.gazelle.objet.visible && !Number.isNaN(g.marche.y); }));
+  await page.keyboard.press('p');
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.vue.D < 5.5, null, { timeout: 20000 });
+  verifier('laissée seule sur l’herbe, elle broute', await attendre(page, () => window.__univers.gazelle.occupation === 'broute'));
+  const a = await lire();
+  verifier('sa panse se remplit', await attendre(page, (p) => window.__univers.gazelle.panse > p + 0.005, a.panse));
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('KeyD');
+  verifier('Maj + D : elle court, son cœur accélère', await attendre(page, () => { const { gazelle: g } = window.__univers; return g.marche.etat === 'course' && g.coeur > 135; }));
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('Shift');
+  const b = await lire();
+  verifier('elle avance vers la droite, le Marcheur reste à sa place, le regard la suit', b.i === 'gazelle' && b.x > a.x && b.m === a.m && b.v > a.v);
+  await attendre(page, () => window.__univers.gazelle.marche.etat === 'debout');
+  await page.keyboard.press('Space');
+  verifier('Espace : elle saute', await attendre(page, () => window.__univers.gazelle.marche.etat === 'air'));
+  await attendre(page, () => window.__univers.gazelle.marche.auSol);
+  // En Axiome : un cœur rouge vif, et rien d'autre de rouge.
+  const rouges = async () => {
+    const png = (await page.screenshot()).toString('base64');
+    return page.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const c = document.createElement('canvas'); [c.width, c.height] = [i.width, i.height]; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const p = x.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 140 && p[k + 1] < 90 && p[k + 2] < 90) n++; return n; }, png);
+  };
+  await A(() => { window.__univers.vue.D = 3; window.__univers.gazelle.marche.cap = 1.4; });
+  await page.waitForTimeout(500);
+  const habillee = await rouges();
+  await page.keyboard.press('q');
+  await attendre(page, () => window.__univers.vue.axiome > 0.99);
+  const nue = await rouges();
+  verifier('en Axiome, son cœur est rouge vif ; habillée, on ne le voit pas', nue > 60 && habillee < 5, `${habillee} puis ${nue} points`);
+  await page.keyboard.press('Enter');
+  verifier('l’œil des lois dit comment elle va, et nomme ses organes', await attendre(page, () => document.getElementById('lois').textContent.includes('Son cœur bat') && document.getElementById('noms').textContent.includes('panse')));
+  await page.screenshot({ path: path.join(dossier, 'univers-gazelle.png') });
+  await page.keyboard.press('Escape');
+  await A(() => { window.__univers.gazelle.assoiffee = 9; });
+  verifier('trop d’eau perdue : elle meurt, son cœur s’arrête', await attendre(page, () => { const { gazelle: g } = window.__univers; return g.mort === 'soif' && g.coeur === 0; }));
+  await page.keyboard.press('Shift+G');
+  verifier('Maj + G : une autre vient', await attendre(page, () => !window.__univers.gazelle.mort && window.__univers.gazelle.coeur > 90));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -444,7 +496,7 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

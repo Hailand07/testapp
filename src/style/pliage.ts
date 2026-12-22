@@ -33,6 +33,8 @@ export class Pliage {
   centre?: P3;
   appuis: P3[] = [];
   masse = 0;
+  /** Du corps au repos vers sa pose : de quoi y ranger ses organes. */
+  place?: { tronc: (p: P3) => P3; tete: (p: P3) => P3; cou: P3[] };
   /** Part du poids portée par l'air (les ailes), entre 0 et 1. */
   portance = 0;
 
