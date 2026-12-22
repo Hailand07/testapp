@@ -168,12 +168,16 @@ Le double toucher change de sens quand il y aura des êtres : sur un astre, on y
 - **Ordinateur** : chaque geste a son équivalent à la souris et au clavier.
 - Retour en arrière : limité aux derniers instants ; un monde vivant entier est trop lourd à rembobiner loin.
 
-## 9. Le style ✅ (en révision, 2026-12-21)
+## 9. Le style ✅ (validé le 2026-12-22)
 
-💡 Proposé : la couleur vient d'une loi (lumière diffusée, chaleur, matière), jamais d'un code ou d'une décoration ; trait et aplats sourds, façon « ligne claire ». Créatures : un squelette, une enveloppe tracée en contour, détail selon la distance. À valider.
+Validé par le fondateur sur la planche (`planche.html`) ; d'autres améliorations viendront plus tard.
 
-
-Fil de fer, volumes voilés, arêtes fines ; lumière façon *Sky* ; personnages façon Alan Becker ; aucune couleur, surbrillance ni trait épaissi pour signaler quelque chose. Forces visibles au moment où elles agissent, puis elles s'effacent. Narrateur en sous-titre. L'eau, le vent et la chaleur se disent par le mouvement des traits.
+- **Origami** : aucune courbe directe, que des facettes planes et des arêtes droites.
+- **Deux regards sur le même monde, en fondu.** *Axiome* : des traits ; on voit à travers un corps ses propres plis, ses os et ses forces, jamais le sol derrière lui. *Habillé* : une couleur par facette, matière dessinée en traits, jamais d'image plaquée ; de jour ou le soir.
+- **La lisibilité d'abord** : un pli trop serré à l'écran s'efface, la silhouette reste. C'est aussi la limite de calcul.
+- **Les êtres** : une seule peau, membres cousus, plis resserrés aux articulations ; chaque partie bouge à son rythme, un pied posé ne glisse pas. Mis au point au Laboratoire avant d'entrer dans le monde. Le Marcheur reste en bâton.
+- **Le relief** : dessin d'architecte (courbes de niveau, hachures des pentes, profils) ; l'eau en traits qui coulent.
+- **Toujours valable** : aucune couleur, surbrillance ni trait épaissi pour signaler quelque chose ; forces en flèches fines ; narrateur en sous-titre ; l'eau, le vent et la chaleur se disent par le mouvement des traits.
 
 ## 10. Architecture 💡
 
@@ -316,7 +320,7 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 | 5 | Double toucher | Sur un astre : y aller ; sur un être : le devenir |
 | 6 | Le plan (§11, §11 bis) | Validé : phase 2, le sol vivant |
 | 7 | Le relief | **Dessin d'architecte** : courbes de niveau, hachures des pentes, profils ; l'eau en traits qui coulent |
-| 8 | La couleur, les créatures | En discussion (2026-12-21) : voir §9 |
+| 8 | La couleur, les créatures | **Origami**, regard Axiome et regard habillé, validé le 2026-12-22 : voir §9 |
 
 ---
 
@@ -330,3 +334,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-22 — **Planche de style** (`planche.html`, `src/style/`) : une même savane en trois écritures (trait seul, trait et aplats, lumière du soir), avec lion, gazelles, famille humaine, criquet, abeille et le Marcheur en bâton. Les êtres sont faits d'os, et leur enveloppe est calculée (`enveloppe.ts`). Choix du fondateur attendu.
 - 2026-12-22 — **Style décidé dans son principe par le fondateur : l'origami.** Aucune courbe : tout est facettes planes et arêtes droites. Deux regards sur le même monde, en fondu : **Axiome** (plis vus à travers les corps, os, poids et réponse du sol) et **habillé** (une couleur par facette, matière dessinée en traits, jamais d'image plaquée), de jour ou le soir. Limites de calcul : transparence jusqu'à 18 m, puis plis visibles seulement ; un corps perd ses plis les plus plats en s'éloignant. Le Marcheur reste en bâton. Planche refaite (`pliage.ts`, `etres.ts`, `planche.ts`) avec un lion et une gazelle qui marchent sans que leurs pieds glissent ; l'ancienne enveloppe lisse est supprimée. Validation de la planche attendue.
 - 2026-12-22 — **Style : regard Axiome éclairci, articulations refaites, laboratoire.** Demandes du fondateur après la planche en origami. (1) Un pli ne se dessine que s'il a la place à l'écran : trop serré, il s'efface et il reste la silhouette ; le calcul est fait par la carte graphique, pli par pli. (2) En Axiome chaque corps a une surface : on voit à travers lui ses propres os et ses propres plis, jamais le sol ni un autre corps (pochoir numéroté). (3) Chaque être est une seule peau, membres cousus dans le tronc, plis resserrés aux articulations (`humain.ts`, `quadrupede.ts`, `insectes.ts` ; `etres.ts` supprimé, décor dans `decor.ts`). (4) Laboratoire dans la planche : humain, humaine, lion, criquet, abeille, avec leurs mouvements et un ralenti ; les pieds posés ne glissent pas, un temps de vol au galop, le criquet marche sur un trépied et saute en parabole. Calcul : 4 à 5 ms par image pour la savane dans l'environnement de travail, téléphone réel non mesuré. Validation du fondateur attendue.
+- 2026-12-22 — **Le fondateur valide le style** (« ce style me convient »), améliorations possibles plus tard. §9 réécrit. Prochaine étape : phase 2, le sol vivant.
