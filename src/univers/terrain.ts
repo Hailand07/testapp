@@ -47,7 +47,7 @@ const SOMMET = /* glsl */ `
   ${EAU_ICI}
   ${HOULE_GLSL}
   uniform vec3 merE; uniform vec3 merN; uniform vec2 ancre;
-  flat varying float fOnde;
+  flat varying float fOnde; varying float vMont;
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph;
   flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
   float bande(float x) { float u = clamp((x + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u); return mix(temperatures[i], temperatures[i + 1], u - float(i)); }
@@ -65,11 +65,13 @@ const SOMMET = /* glsl */ `
     // Habillé, la mer remplit les creux ; en Axiome, on voit son fond.
     // La mer se plie : des houles que les mailles d'ici peuvent montrer.
     fOnde = 0.0;
-    if (hauteurMer > 0.02 && eau > q.w) {
+    // Elle mouille aussi la plage : le ressac la fait monter et redescendre au-delà du rivage.
+    if (hauteurMer > 0.02 && eau + 25.0 > q.w) {
       vec2 xy = vec2(dot(q.xyz, merE), dot(q.xyz, merN)) + ancre;
-      fOnde = onde(xy, max(2.4, length(loin.xyz) / echelle / 43.0));
-      eau += fOnde * brisee(eau - q.w);
+      fOnde = eauQuiBouge(xy, eau - q.w, max(2.4, length(loin.xyz) / echelle / 43.0));
+      eau += fOnde;
     }
+    vMont = fOnde;
     float h = mix(max(q.w, eau), q.w, axiome) * relief - grille.z * cote * 0.03;
     vec4 p = modelViewMatrix * vec4(q.xyz + vG * h, 1.0);
     vP = p.xyz;
@@ -91,7 +93,7 @@ const FACETTE = /* glsl */ `
   ${EAU_ICI}
   ${VERT}
   ${HOULE_GLSL}
-  flat varying float fOnde;
+  flat varying float fOnde; varying float vMont;
   float pentePx(float x) { return length(vec2(dFdx(x), dFdy(x))); }
   /** Un trait là où x passe par un entier ; il s'efface quand ses voisins se serrent. */
   float trait(float x, float px, float serre) { float w = pentePx(x); return w < 1e-7 ? 0.0 : (1.0 - smoothstep(px - 0.5, px + 0.5, abs(fract(x - 0.5) - 0.5) / w)) * (1.0 - smoothstep(serre * 0.4, serre, w)); }
@@ -117,26 +119,31 @@ const FACETTE = /* glsl */ `
       alt = mix(alt, textureLod(carte, vec2(atan(-vG.z, vG.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(vG.y, -1.0, 1.0)) / 3.14159265), lod).r, parCarte);
     }
     float nappe = niveauEau(normalize(vG));
-    float h = alt - nappe;
+    float sec = alt - nappe;
+    float h = sec - vMont;
     float eau = step(h, 0.0);
     float c = clamp(dot(n, haut), 0.02, 1.0);
     float pente = sqrt(1.0 - c * c) / c / relief;
 
     // --- Habillé : une couleur par facette. La terre nue d'abord, puis ce qui y pousse. ---
     float a = max(0.0, fAlt - mer);
-    float T = fT - gamma * a / 1000.0;
     // Le climat de l'endroit : pluie et soif de l'air (mm par an). Leur rapport dit si le sol est du sable ou de la terre noire.
     vec2 ou = vec2(atan(-fG.z, fG.x) / 6.2831853 + 0.5, asin(clamp(fG.y, -1.0, 1.0)) / 3.14159265 + 0.5);
     vec4 cl = texture2D(climat, ou);
+    // La chaleur d'ici : celle de la latitude, plus ce que les courants marins apportent ou retirent.
+    float chaleur = fT + cl.b;
+    float T = chaleur - gamma * a / 1000.0;
     float humide = smoothstep(0.08, 0.95, (cl.r + 20.0) / (cl.g + 200.0));
     vec3 chaud = mix(vec3(0.60, 0.44, 0.255), vec3(0.40, 0.275, 0.175), smoothstep(150.0, 2600.0, a));
     chaud = mix(chaud, vec3(0.215, 0.135, 0.085), humide);
     vec3 froid = mix(vec3(0.44, 0.375, 0.27), vec3(0.30, 0.26, 0.21), smoothstep(150.0, 2600.0, a));
     froid = mix(froid, vec3(0.20, 0.16, 0.115), humide);
-    vec3 sol = mix(froid, chaud, smoothstep(274.0, 297.0, fT));
+    vec3 sol = mix(froid, chaud, smoothstep(274.0, 297.0, chaleur));
     // Les plantes : la même loi que pour chaque arbre (plantes.ts), lue par facette.
     vec3 vi = texture2D(vivant, ou).rgb;
     vec4 pl = pousser(vi, a);
+    // La plage reste nue : le sel.
+    pl.yz *= mix(1.0, smoothstep(0.8, 2.2, alt - mer), step(abs(nappe - mer), 0.01) * (1.0 - parCarte));
     float cone = 1.0 - smoothstep(288.0, 292.0, pl.w);
     float feuille = mix(0.35, 1.0, smoothstep(273.0, 284.0, T));
     vec3 pre = mix(mix(${glsl(TEINTES.seche)}, ${glsl(TEINTES.verte)}, clamp((vi.z - 0.15) / 0.4, 0.0, 1.0)), ${glsl(TEINTES.morte)}, 0.6 * (1.0 - feuille));
@@ -148,8 +155,10 @@ const FACETTE = /* glsl */ `
     sol = mix(sol, bois, 0.94 * pl.z);
     sol = mix(sol, vec3(0.27, 0.255, 0.24), max(smoothstep(0.32, 0.75, pente), 0.75 * smoothstep(2400.0, 4600.0, a)));
     sol = mix(sol, vec3(0.70, 0.735, 0.77), smoothstep(${T_GLACE.toFixed(2)} + 3.0, ${T_GLACE.toFixed(2)} - 1.0, T + 6.0 * smoothstep(0.6, 1.3, pente) + 13.0 * (1.0 - smoothstep(60.0, 420.0, cl.r))));
+    // Le sable que le ressac vient de quitter reste sombre.
+    sol *= 1.0 - 0.3 * step(0.02, hauteurMer) * smoothstep(1.3, 0.7, sec / max(bord.x, 0.05));
     vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - nappe) / 5200.0, 0.0, 1.0))));
-    mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, fT - gamma * max(0.0, nappe - mer) / 1000.0));
+    mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, chaleur - gamma * max(0.0, nappe - mer) / 1000.0));
     vec3 base = mix(sol, mers, eau) * (0.90 + 0.20 * fGrain);
     float blanc = 0.0;
     vec3 nEau = haut;
@@ -162,10 +171,10 @@ const FACETTE = /* glsl */ `
         float z = fOnde / (hauteurMer * 0.25);
         float net = smoothstep(0.35, 0.12, parPixel * length(vP) * 14.0 / max(hauteurMer * 20.0, 1.0));
         blanc = mix(ecume, smoothstep(crete, crete + 0.2, z - 1.3 * (fGrain - 0.22)) * (0.7 + 0.3 * fGrain), net);
-        blanc = max(blanc, smoothstep(0.95, 0.35, brisee(-h)) * smoothstep(0.2, 0.7, z) * net);
+        blanc = max(blanc, smoothstep(0.98, 0.6, brisee(-sec)) * smoothstep(0.1, 0.75, fOnde / max(lame(-sec), 0.03) - 0.7 * (fGrain - 0.5)) * net);
       }
       // L'eau rend le ciel, d'autant plus qu'on la regarde de biais.
-      base = mix(base, horizon * 0.85, air * (1.0 - smoothstep(-1.0, 1.0, ${T_GLACE.toFixed(2)} - fT)) * 0.6 * pow(1.0 - max(dot(nEau, vers), 0.0), 4.0));
+      base = mix(base, horizon * 0.85, air * (1.0 - smoothstep(-1.0, 1.0, ${T_GLACE.toFixed(2)} - chaleur)) * 0.6 * pow(1.0 - max(dot(nEau, vers), 0.0), 4.0));
       base = mix(base, vec3(0.62, 0.67, 0.70), blanc);
     }
     float l = dot(mix(n, nEau, eau * (1.0 - axiome)), soleil);
@@ -388,7 +397,7 @@ export class Terrain {
   /** Le climat vient d'être recalculé : le sol, les lacs et les rivières le montrent. */
   pleuvoir(p: Pluies): void {
     const u = this.matiere.uniforms;
-    this.peindre(u.climat, p.annee, p.soif, p.terre);
+    this.peindre(u.climat, p.annee, p.soif, p.marins.air);
     this.peindre(u.vivant, p.soleil, p.ete, p.boit);
   }
   private peindre(u: THREE.IUniform, rouge: Float32Array, verte: Float32Array, bleu: Float32Array): void {

@@ -1,5 +1,6 @@
 import { DEG, JOUR } from './astres';
 import { BANDES, Climat, lumiereDuJour, type Reglages } from './climat';
+import { couler, freine, type Courants } from './courants';
 
 /**
  * D'où vient la pluie (VISION.md §11, phase 2). Sans affichage. Aucun désert n'est dessiné : ils sortent de la chaîne
@@ -8,7 +9,7 @@ import { BANDES, Climat, lumiereDuJour, type Reglages } from './climat';
  *  - en été la terre chauffe plus que la mer : elle attire l'air marin (mousson) ;
  *  - l'air porte d'autant plus de vapeur qu'il est chaud ; refroidi par une montagne, il lâche le reste : pluie devant, sec derrière ;
  *  - l'eau tombée repart en vapeur ou ruisselle : ce qui ruisselle fait les rivières.
- * Modèle simplifié, réglé sur la pluie moyenne du globe et de la vapeur d'aujourd'hui : pas de courants marins.
+ * Modèle simplifié, réglé sur la pluie moyenne du globe et de la vapeur d'aujourd'hui. La mer (courants.ts) lui rend sa chaleur ailleurs qu'où elle l'a prise.
  */
 export const LP = 216;
 export const HP = 108;
@@ -16,9 +17,9 @@ export const SAISONS = 4;
 const NP = LP * HP;
 const PAS = JOUR / 2;
 const FU = 2.5;
-/** Les réglages du modèle. Trouvés en comparant la pluie calculée à celle mesurée dans une quarantaine de lieux. */
+/** Les réglages du modèle. Trouvés en comparant la pluie calculée à celle mesurée dans 73 lieux et au débit de six fleuves. */
 export const REGLAGES = {
-  sommet: 34900.0, desseche: 0.24, polaire: 1.0, tournoie: 1.5, epais: 4000.0, suit: 0.938, nord0: 17.8, bute: 0.217, alize: 6.0, ouest: 2.28, tourne: 4.99, tourneLoin: 2.54, appel: 0.536, monteTerre: 0.666, seche: 0.132, chute: 0.51, monte: 0.366, relief: 0.08, ombre: 0.308, rend: 0.631, prend: 0.0948, brasse: 0.0179, brasseLoin: 0.0941, plein: 23.4, chaleurTerre: 0.0328,
+  sommet: 23100, desseche: 0.257, polaire: 0.693, tournoie: 0.806, epais: 2620, suit: 0.886, nord0: 15.2, bute: 0.22, alize: 8.33, ouest: 2.22, tourne: 3.78, tourneLoin: 0.674, appel: 0.796, monteTerre: 0.471, seche: 0.0595, chute: 0.403, monte: 0.221, relief: 0.0537, ombre: 0.316, rend: 0.674, prend: 0.0906, brasse: 0.0283, brasseLoin: 0.0767, plein: 23.7, chaleurTerre: 0.063,
 };
 const X = REGLAGES;
 
@@ -27,6 +28,8 @@ export interface Entree extends Omit<Reglages, 'declinaison'> {
   T: Float64Array;
   /** Inclinaison (rad), refroidissement (°C/km), niveau de la mer (m), tour (h), rayon (m), pesanteur, vapeur en plus par degré (%). */
   eps: number; gamma: number; mer: number; jour: number; R: number; g: number; vapeur: number;
+  /** Part du vent que la mer retient, et eau qui plonge dans la grande boucle (m³/s). */
+  prise: number; plonge: number;
   /** Altitudes moyennes des cases, depuis le pôle Nord et 180° ouest. */
   alt: Float32Array;
 }
@@ -51,6 +54,8 @@ export interface Pluies {
   ete: Float32Array; boit: Float32Array; soleil: Float32Array; sommets: Float32Array;
   /** Température moyenne de l'année, bande par bande (K). */
   moyennes: Float64Array;
+  /** Les courants marins, et l'écart de chaleur qu'ils font. */
+  marins: Courants;
 }
 
 /** Part du ciel couverte sur la vraie Terre, telle que ce modèle la trouve (on mesure 0,6 à 0,67 selon ce qu’on appelle nuage). */
@@ -130,23 +135,36 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     const i = Math.floor(u);
     return T[i] + (T[i + 1] - T[i]) * (u - i);
   };
-  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, nuages: [], couvert: 0, verse: [], ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
+  const r: Pluies = { saisons: [], annee: new Float32Array(NP), ruisselle: new Float32Array(NP), soif: new Float32Array(NP), est: [], nord: [], terre, sol: masque, moyennes, nuages: [], couvert: 0, verse: [], marins: null!, ete: new Float32Array(NP), boit: new Float32Array(NP), soleil: new Float32Array(NP), sommets: Float32Array.from(e.alt, (h) => Math.max(0, h - e.mer)) };
   const cellule = largeurCellule(e.jour, e.R, e.g);
+  // La chaleur au niveau de la mer, et celle de l'air en route : il garde en partie la température de la mer d'où il vient.
+  const chaleurs = (s: number, marin: Float32Array | null) => {
+    const [Tmer, Tair] = [new Float32Array(NP), new Float32Array(NP)];
+    for (let j = 0; j < HP; j++) {
+      const [m, t] = [bande(moyennes, j), bande(Ts[s], j)];
+      for (let k = j * LP; k < (j + 1) * LP; k++) {
+        const x = m + (marin?.[k] ?? 0);
+        Tmer[k] = x + (t - m) * ecartSaison(terre[k]);
+        Tair[k] = x + (t - m) * ecartSaison(terre[k] * X.chaleurTerre);
+      }
+    }
+    return { Tmer, Tair };
+  };
+  // D'abord un monde sans courants : son vent pousse la mer, sa pluie et son soleil font le sel. Puis le vrai, avec la chaleur que la mer déplace.
+  const marins = r.marins = courantsDe(e, masque, Float64Array.from({ length: HP }, (_, j) => bande(moyennes, j)), (s) => {
+    const { Tmer, Tair } = chaleurs(s, null);
+    const w = vents(Tmer, cellule, e.R);
+    return { ...w, ...vapeur(e, Tair, masque, w.est, w.nord, w.monte, 40) };
+  });
   const Tm = new Float32Array(NP);
   const TS: Float32Array[] = [];
   for (let s = 0; s < SAISONS; s++) {
-    const [T, Tmer, Tair] = [new Float32Array(NP), new Float32Array(NP), new Float32Array(NP)];
-    for (let j = 0; j < HP; j++) {
-      const [m, t] = [bande(moyennes, j), bande(Ts[s], j)];
-      for (let i = 0; i < LP; i++) {
-        const k = j * LP + i;
-        Tmer[k] = m + (t - m) * ecartSaison(terre[k]);
-        // L'air en route garde en partie la température de la mer d'où il vient.
-        Tair[k] = m + (t - m) * ecartSaison(terre[k] * X.chaleurTerre);
-        T[k] = Tmer[k] - (e.gamma * Math.max(0, e.alt[k] - e.mer)) / 1000;
-        Tm[k] += T[k] / SAISONS;
-        r.ete[k] = Math.max(r.ete[k], Tmer[k]);
-      }
+    const { Tmer, Tair } = chaleurs(s, marins.air);
+    const T = new Float32Array(NP);
+    for (let k = 0; k < NP; k++) {
+      T[k] = Tmer[k] - (e.gamma * Math.max(0, e.alt[k] - e.mer)) / 1000;
+      Tm[k] += T[k] / SAISONS;
+      r.ete[k] = Math.max(r.ete[k], Tmer[k]);
     }
     const { est, nord, monte } = vents(Tmer, cellule, e.R);
     const { P, plein } = vapeur(e, Tair, masque, est, nord, monte);
@@ -183,6 +201,26 @@ export function pleuvoir(e: Entree, connues = saisonsDe(e)): Pluies {
     r.soleil.fill(S, j * LP, (j + 1) * LP);
   }
   return r;
+}
+
+/** Les courants que font ce vent et cette pluie. */
+function courantsDe(e: Entree, masque: Float32Array, T: Float64Array, saison: (s: number) => { est: Float32Array; nord: Float32Array; P: Float32Array; pris: Float32Array }): Courants {
+  const [est, nord, net] = [[] as Float32Array[], [] as Float32Array[], new Float32Array(NP)];
+  for (let s = 0; e.prise > 0 && s < SAISONS; s++) {
+    const x = saison(s);
+    for (let k = 0; k < NP; k++) {
+      [x.est[k], x.nord[k]] = freine(x.est[k], x.nord[k]);
+      net[k] += (x.pris[k] - x.P[k]) / SAISONS;
+    }
+    est.push(x.est);
+    nord.push(x.nord);
+  }
+  // Les coups de vent sont plus forts là où la chaleur change vite d'une latitude à l'autre (souffles.ts).
+  const agite = Float64Array.from(T, (_, j) => {
+    const [a, b] = [Math.max(0, j - 3), Math.min(HP - 1, j + 3)];
+    return 1.7 + (0.8 * Math.abs(T[a] - T[b])) / (((b - a) * Math.PI * 6.371) / HP);
+  });
+  return couler({ est, nord, agite }, masque, T, (2 * Math.PI) / (e.jour * 3600), e.R, e.prise, net, e.alt.map((h) => e.mer - h), e.plonge);
 }
 
 /** Quand l'eau arrive aux rivières : la pluie tout de suite, la neige au dégel, moins ce que la saison réclame ; une part passe par le sol et coule toute l'année. */
@@ -261,7 +299,7 @@ function vents(T: Float32Array, cellule: number, R: number): { est: Float32Array
 }
 
 /** La vapeur prise à la mer, portée par le vent, et la pluie qu'elle laisse (mm par an), une fois l'équilibre atteint. */
-function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array): { P: Float32Array; plein: Float32Array } {
+function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Array, nord: Float32Array, monte: Float32Array, TOURS = 64): { P: Float32Array; plein: Float32Array; pris: Float32Array } {
   const [plein, dx, dy, grimpe] = [new Float32Array(NP), new Float32Array(NP), new Float32Array(NP), new Float32Array(NP)];
   const sol = e.alt.map((h) => Math.max(0, h - e.mer));
   const m = (Math.PI * e.R) / HP;
@@ -281,7 +319,9 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
   let q = plein.map((x) => x * 0.6);
   let q2 = new Float32Array(NP);
   const P = new Float32Array(NP);
-  const [TOURS, FIN] = [64, 14];
+  /** Ce que la mer donne à l'air (mm par an) : le sel, lui, reste. */
+  const pris = new Float32Array(NP);
+  const FIN = 14;
   for (let t = 0; t < TOURS; t++) {
     for (let j = 0; j < HP; j++) {
       const [hautJ, basJ] = [Math.max(0, j - 1) * LP, Math.min(HP - 1, j + 1) * LP];
@@ -299,12 +339,16 @@ function vapeur(e: Entree, T: Float32Array, ferme: Float32Array, est: Float32Arr
         const chute = v * (pente + X.chute * Math.max(0, h - X.seche - X.desseche * Math.max(0, -monte[k])) * Math.exp(X.monte * monte[k] - sol[k] / X.sommet + (X.ombre * Math.min(0, grimpe[k])) / 500));
         const p = Math.min(v, trop + chute);
         v -= p;
-        v += ferme[k] ? X.rend * p : Math.max(0, 0.86 * c - v) * X.prend;
+        const monteAir = ferme[k] ? X.rend * p : Math.max(0, 0.86 * c - v) * X.prend;
+        v += monteAir;
         q2[k] = Math.max(0, v);
-        if (t >= TOURS - FIN) P[k] += (p / FIN) * 2 * 365.25;
+        if (t >= TOURS - FIN) {
+          P[k] += (p / FIN) * 2 * 365.25;
+          pris[k] += (monteAir / FIN) * 2 * 365.25;
+        }
       }
     }
     [q, q2] = [q2, q];
   }
-  return { P, plein };
+  return { P, plein, pris };
 }

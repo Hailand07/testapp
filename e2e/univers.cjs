@@ -292,6 +292,53 @@ async function erosion(nav) {
 }
 
 /** Au doigt : on le prend par la main, un second doigt le fait sauter. */
+async function courants(nav) {
+  const { page, A, venu } = await surTerre(nav, { viewport: { width: 640, height: 380 } });
+  const placer = (la, lo, D) => page.evaluate(([la, lo, D]) => { const { u, vue } = window.__univers; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 }; vue.D = D; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600, 0); }, [la, lo, D]);
+  // Une plage des Landes : l'eau doit bouger jusqu'au sable
+  await placer(44.5, -1.264, 300);
+  verifier('à la côte, il y a de la houle', await venu(() => window.__univers.dessin.terrain.matiere.uniforms.hauteurMer.value > 0.2 && window.__univers.dessin.terrain.vagues.bord[0] > 0.02), String(await A(() => window.__univers.dessin.terrain.vagues.bord[0].toFixed(2))));
+  // Le rivage est là où la première eau touche la terre, sur une ligne d'ouest en est : on le suit dans l'image même.
+  const rive = () => A(() => {
+    // Les points ne se lisent que juste après le dessin.
+    const { rendu, scene, camera } = window.__univers.dessin;
+    rendu.render(scene, camera);
+    const g = rendu.getContext();
+    const [L, H] = [g.drawingBufferWidth, g.drawingBufferHeight];
+    const l = [];
+    for (const f of [0.3, 0.4, 0.5, 0.6]) {
+      const p = new Uint8Array(L * 4);
+      g.readPixels(0, Math.round(H * f), L, 1, g.RGBA, g.UNSIGNED_BYTE, p);
+      let x = 0;
+      for (let i = 0; i < L; i++) if (p[4 * i + 2] > p[4 * i] + 4) x = i;
+      l.push(x / L);
+    }
+    return l;
+  });
+  await page.waitForTimeout(1500);
+  if (await A(() => window.__univers.etat().pause)) await page.keyboard.press('p');
+  const vues = [];
+  for (let i = 0; i < 7; i++) { vues.push(await rive()); await page.waitForTimeout(700); }
+  const course = Math.max(...vues[0].map((_, k) => Math.max(...vues.map((v) => v[k])) - Math.min(...vues.map((v) => v[k]))));
+  verifier('au rivage même, l’eau avance et se retire', course > 0.004, `${(course * 100).toFixed(1)} % de l’image`);
+  await page.screenshot({ path: path.join(dossier, 'univers-plage.png') });
+  await page.keyboard.press('p');
+  // De haut : les fils des courants
+  await placer(38, -50, 6e6);
+  await page.keyboard.press('p');
+  verifier('vus de haut, les courants se tracent sur la mer', await venu(() => window.__univers.dessin.derives.nombre > 150), String(await A(() => window.__univers.dessin.derives.nombre)));
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: path.join(dossier, 'univers-courants.png') });
+  await page.keyboard.press('p');
+  // L'œil des lois : couper la prise du vent arrête la mer
+  await placer(52, -12, 3e6);
+  await page.keyboard.press('Enter');
+  verifier('l’œil des lois dit ce que la mer apporte à l’Irlande', /^\+ [1-9]/.test(await valeur(page, 'apportMarin')), `${await valeur(page, 'apportMarin')} ; ${await valeur(page, 'courantIci')} ; ${await valeur(page, 'plongeIci')}`);
+  verifier('la prise du vent et l’eau qui plonge se changent là', await page.locator('[data-cle=prise]').count() > 0 && await page.locator('[data-cle=plonge]').count() > 0);
+  await A(() => window.__univers.u.registre.changer('plonge', 0));
+  verifier('sans eau qui plonge, l’Irlande perd sa douceur', await venu(() => window.__univers.u.pluies.marins.plonge.every((x) => x === 0)), await A(() => window.__univers.u.texte('apportMarin', window.__univers.vue.lieu)));
+}
+
 async function doigt(nav) {
   const page = await ouvrir(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
   const cdp = await page.context().newCDPSession(page);
@@ -360,7 +407,7 @@ async function telephone(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

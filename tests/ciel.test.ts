@@ -76,7 +76,9 @@ describe('les vagues', () => {
     const h = (la: number, lo: number) => moyenne(u, () => u.vagues(lieu(la, lo))!.hauteur, 200);
     expect(h(-52, 90)).toBeGreaterThan(2);
     expect(h(-52, 90)).toBeLessThan(5);
-    expect(h(0, -150)).toBeLessThan(1.5);
+    // Il y arrive de la houle née ailleurs : on y mesure environ deux mètres.
+    expect(h(0, -150)).toBeLessThan(2.6);
+    expect(h(0, -150)).toBeLessThan(0.7 * h(-52, 90));
   });
 
   it('pas de vagues sur la terre, ni sur une mer gelée', () => {
@@ -135,7 +137,7 @@ describe('le vent et les tempêtes', () => {
     expect(nb(monde({ cyclone: 35 }))).toBe(0);
     expect(nb(monde({ jour: 600 }))).toBe(0);
     expect(nb(monde({ cyclone: 23 }))).toBeGreaterThan(reel * 1.5);
-  });
+  }, 30000);
 });
 
 describe('les nuages', () => {

@@ -1,5 +1,4 @@
 import type { V3 } from './astres';
-import { T_GLACE } from './climat';
 import { N, NIVEAUX, maille, sommet } from './carreaux';
 import { direction, R0, type Relief } from './relief';
 import type { Lieu, Univers } from './univers';
@@ -359,9 +358,9 @@ export function milieuDe(u: Univers, f: Facettes, l: Lieu, troncs: Milieu['tronc
   return {
     g: u.g, R, mu: v('mu'), muGlace: v('muGlace'), v0: v('v0'), vent: u.vent(l), troncs,
     sol: (x) => f.sol(x, R),
-    eau: (x) => ({ niveau: u.niveauEau(x), gelee: u.climat.a(x.latitude) < T_GLACE, courant: u.courant(x) }),
+    eau: (x) => ({ niveau: u.niveauEau(x), gelee: u.gelee(x), courant: u.courant(x) }),
   };
 }
 
 /** Peut-on se tenir debout ici ? Sur la terre, dans l'eau jusqu'à la taille, ou sur l'eau gelée. */
-export const tient = (u: Univers, l: Lieu): boolean => u.niveauEau(l) - u.altitude(l) < PROFOND || u.climat.a(l.latitude) < T_GLACE;
+export const tient = (u: Univers, l: Lieu): boolean => u.niveauEau(l) - u.altitude(l) < PROFOND || u.gelee(l);

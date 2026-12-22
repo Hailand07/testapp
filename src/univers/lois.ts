@@ -1,5 +1,6 @@
 import { Registre, type Constante } from '../noyau/registre';
 import { ASTRES, G_REEL } from './astres';
+import { PLONGE, PRISE } from './courants';
 import { HOULE } from './houle';
 import { COUVERT } from './pluie';
 
@@ -30,6 +31,8 @@ export function creerRegistre(): Registre {
       ajout('gamma', 'refroidissement par km', '°C/km', 6.5, 0, 15, 'loi'),
       ajout('vapeur', 'vapeur en plus par degré', '%', 7, 0, 20, 'loi'),
       ajout('houle', 'part de l’élan du vent que prend la mer', '', HOULE, 0, 1, 'loi'),
+      rapport('prise', 'part du vent que la mer retient', '', PRISE, 'loi', 10),
+      ajout('plonge', 'eau froide qui plonge', 'millions de m³/s', PLONGE / 1e6, 0, 60, 'loi'),
       ajout('cyclone', 'mer assez chaude pour un cyclone', '°C', 26.5, 15, 40, 'loi'),
       rapport('usure', 'usure des versants, par km de relief', 'mm/an', 0.5, 'loi', 40),
       ajout('remonte', 'part que le sol allégé reprend en remontant', '%', 83, 0, 95, 'loi'),
@@ -48,9 +51,11 @@ export function creerRegistre(): Registre {
       { id: 'saut', etage: 1, nom: 'Jusqu’où monte un saut', equation: 'h = ({v0})² / 2 g', note: 'Même élan, autre pesanteur : autre hauteur.' },
       { id: 'frottement', etage: 1, nom: 'On marche parce que le sol retient le pied', equation: 'frottement ≤ {mu} · N, sur la glace {muGlace} · N', note: 'N est la réaction du sol. Le frottement retient sur une pente jusqu’à tan θ = adhérence ; plus raide, on glisse. Sans lui, impossible de partir ou de s’arrêter.' },
       { id: 'pas', etage: 1, nom: 'Marcher, c’est se balancer d’une jambe sur l’autre', equation: 'allure = ½ √(g · longueur de jambe)', note: 'Moins de pesanteur, pas plus lents. On ralentit en montée. Au-delà de quatre fois la pesanteur réelle, les jambes ne portent plus.' },
-      { id: 'chaleur', etage: 2, nom: 'La Terre rend la chaleur qu’elle reçoit', equation: 'S (1 − {A} − part des nuages) / 4 = {sigma} · T⁴ / (1 + ¾ {tau})', note: 'Modèle simplifié : sans courants marins.' },
+      { id: 'chaleur', etage: 2, nom: 'La Terre rend la chaleur qu’elle reçoit', equation: 'S (1 − {A} − part des nuages) / 4 = {sigma} · T⁴ / (1 + ¾ {tau})', note: 'Modèle simplifié : une moyenne par latitude, que les courants marins déplacent ensuite d’un endroit à l’autre.' },
       { id: 'nuages', etage: 2, nom: 'L’air trop plein d’eau se couvre', equation: 'un ciel tout couvert renvoie {nuage} de lumière en plus', note: 'L’air qui monte refroidit : sa vapeur redevient gouttes. Vus d’en haut, les nuages sont blancs : ils rafraîchissent la Terre.' },
-      { id: 'vagues', etage: 2, nom: 'Le vent soulève la mer', equation: 'hauteur = {houle} · V² / g', note: 'Il faut un long chemin sur l’eau pour y arriver : un lac reste petit. Les longues vagues vont plus vite : ω² = g k. Près du bord, elles se brisent.' },
+      { id: 'vagues', etage: 2, nom: 'Le vent soulève la mer', equation: 'hauteur = {houle} · V² / g', note: 'Il faut un long chemin sur l’eau pour y arriver : un lac reste petit. Les longues vagues vont plus vite : ω² = g k. La houle voyage loin de sa tempête. Près du bord, elle se brise, et l’eau monte et redescend sur la plage.' },
+      { id: 'courants', etage: 2, nom: 'Le vent pousse la mer, qui porte la chaleur', equation: 'poussée = {prise} · densité de l’air · V²', note: 'La Terre qui tourne enroule l’eau en grands anneaux, serrés contre l’est des continents : le Gulf Stream, le Kuroshio. Là où le vent chasse l’eau de la côte, celle du fond remonte, froide : le Pérou.' },
+      { id: 'boucle', etage: 2, nom: 'L’eau froide et salée plonge', equation: 'il en plonge {plonge}', note: 'La mer s’évapore, le sel reste : l’eau devient lourde. En plongeant, elle tire derrière elle l’eau chaude des tropiques. L’endroit est calculé, la quantité est donnée.' },
       { id: 'tempetes', etage: 2, nom: 'La chaleur de la mer nourrit les cyclones', equation: 'il en naît si la mer dépasse {cyclone}', note: 'Il leur faut aussi une Terre qui tourne, pour s’enrouler. Sur la terre ou sur l’eau froide, ils meurent. Ailleurs, le vent forcit là où le chaud et le froid se touchent.' },
       { id: 'crues', etage: 2, nom: 'La neige garde l’eau, le dégel la rend', equation: 'débit du moment = pluie + neige fondue − ce que l’air reprend', note: 'La rivière gonfle à la saison des pluies ou au dégel, et sort de son lit.' },
       { id: 'mer', etage: 2, nom: 'La mer remplit les creux', equation: 'niveau de la mer = {mer}', note: 'Tout ce qui est plus bas est sous l’eau. 0 : la mer d’aujourd’hui.' },
@@ -77,16 +82,19 @@ export function creerRegistre(): Registre {
       { id: 'altitudeIci', etage: 2, nom: 'Altitude ici', loi: 'mer', causes: ['mer', 'usureIci'] },
       { id: 'emergee', etage: 2, nom: 'Terre ferme', loi: 'mer', causes: ['mer', 'boue'] },
       { id: 'temperature', etage: 2, nom: 'Température de la Terre', loi: 'chaleur', causes: ['lumiere', 'A', 'nuage', 'tau', 'sigma', 'eps'] },
-      { id: 'ici', etage: 2, nom: 'Température ici', loi: 'chaleur', causes: ['temperature', 'altitudeIci', 'gamma'] },
+      { id: 'courantIci', etage: 2, nom: 'Courant marin ici', loi: 'courants', causes: ['ventIci', 'jour', 'R', 'prise', 'mer', 'plongeIci'] },
+      { id: 'plongeIci', etage: 2, nom: 'Là où l’eau plonge', loi: 'boucle', causes: ['temperature', 'vapeur', 'plonge', 'prise', 'mer'] },
+      { id: 'apportMarin', etage: 2, nom: 'Ce que la mer apporte ici', loi: 'courants', causes: ['courantIci'] },
+      { id: 'ici', etage: 2, nom: 'Température ici', loi: 'chaleur', causes: ['temperature', 'altitudeIci', 'gamma', 'apportMarin'] },
       { id: 'ventIci', etage: 2, nom: 'Vent ici', loi: 'vents', causes: ['jour', 'R', 'g', 'eps', 'temperature'] },
-      { id: 'pluieIci', etage: 2, nom: 'Pluie ici', loi: 'pluie', causes: ['ventIci', 'temperature', 'vapeur', 'mer', 'gamma'] },
+      { id: 'pluieIci', etage: 2, nom: 'Pluie ici', loi: 'pluie', causes: ['ventIci', 'temperature', 'apportMarin', 'vapeur', 'mer', 'gamma'] },
       { id: 'deserts', etage: 2, nom: 'Terres désertiques', loi: 'pluie', causes: ['pluieIci', 'temperature'] },
       { id: 'riviere', etage: 2, nom: 'Plus grosse rivière proche', loi: 'ecoulement', causes: ['pluieIci', 'temperature'] },
       { id: 'crueIci', etage: 2, nom: 'Cette rivière, en ce moment', loi: 'crues', causes: ['riviere', 'eps', 'temperature'] },
       { id: 'nuagesIci', etage: 2, nom: 'Nuages ici', loi: 'nuages', causes: ['ventIci', 'temperature', 'vapeur', 'mer'] },
       { id: 'couvertTerre', etage: 2, nom: 'Ciel couvert sur la Terre', loi: 'nuages', causes: ['nuagesIci'] },
       { id: 'vaguesIci', etage: 2, nom: 'Vagues ici', loi: 'vagues', causes: ['ventIci', 'g', 'houle', 'mer', 'ici'] },
-      { id: 'cyclones', etage: 2, nom: 'Cyclones en ce moment', loi: 'tempetes', causes: ['temperature', 'cyclone', 'jour', 'mer'] },
+      { id: 'cyclones', etage: 2, nom: 'Cyclones en ce moment', loi: 'tempetes', causes: ['temperature', 'apportMarin', 'cyclone', 'jour', 'mer'] },
       { id: 'glace', etage: 2, nom: 'Terre prise par la glace', loi: 'chaleur', causes: ['temperature'] },
       { id: 'eau', etage: 2, nom: 'L’eau, là où tu es', loi: 'chaleur', causes: ['ici'] },
       { id: 'usureIci', etage: 2, nom: 'Le sol ici', loi: 'erosion', causes: ['pluieIci', 'riviere', 'g', 'mer', 'usure', 'remonte'] },

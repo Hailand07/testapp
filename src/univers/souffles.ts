@@ -1,5 +1,6 @@
 import { DEG, JOUR } from './astres';
 import type { Climat } from './climat';
+import { freine } from './courants';
 import { lireCarte, type Pluies } from './pluie';
 import { R0 } from './relief';
 
@@ -60,8 +61,8 @@ export interface Air {
   seuil: number; jour: number;
 }
 
-/** Température de la mer (K) sous un air à T : au-delà de 25 °C, elle s'évapore assez pour se retenir de chauffer. */
-export const merDe = (T: number): number => (T > 298.15 ? 298.15 + 0.45 * (T - 298.15) : T);
+/** Température de la mer (K) sous un air à T : un degré de plus, car c'est elle qui le chauffe ; au-delà de 26 °C, elle s'évapore assez pour se retenir de chauffer. */
+export const merDe = (T: number): number => (T > 298.15 ? 299.15 + 0.45 * (T - 298.15) : T + 1);
 
 export function cyclones(a: Air): Cyclone[] {
   const r: Cyclone[] = [];
@@ -86,7 +87,7 @@ export function cyclones(a: Air): Cyclone[] {
       const l = ou(Math.min(t, age));
       const part = Math.min(1, (age - t + PAS) / PAS);
       const surMer = lireCarte(a.pluies.sol, l.latitude, l.longitude) < 0.5;
-      const plus = merDe(a.climat.a(l.latitude)) - a.seuil;
+      const plus = merDe(a.climat.a(l.latitude) + lireCarte(a.pluies.marins.eau, l.latitude, l.longitude)) - a.seuil;
       if (t === 0 && (!surMer || plus < 0)) break;
       const vise = surMer && plus > 0 ? Math.min(95, 38 * Math.sqrt(1 + 1.1 * plus)) : 0;
       force += (vise - force) * (vise > force ? 0.2 : surMer ? 0.28 : 0.5) * Math.max(0, part);
@@ -107,12 +108,6 @@ export function depuis(c: Lieu, l: Lieu): { r: number; angle: number } {
 
 /** Le vent d'un cyclone à `r` mètres du centre : nul dans l'œil, le plus fort au mur, puis de moins en moins. */
 export const ventCyclone = (force: number, r: number): number => (r < MUR ? force * (r / MUR) : force * (MUR / r) ** 0.55 * Math.exp(-(r - MUR) / 7e5));
-
-/** Ce qu'il reste du vent près du sol : plus il est fort, plus la surface le retient (sa prise croît comme V²). */
-export const freine = (e: number, n: number): [number, number] => {
-  const k = 1 / (1 + Math.hypot(e, n) / 12);
-  return [e * k, n * k];
-};
 
 /** Le vent, à cet instant, en ce lieu : vers l'est et vers le nord (m/s). */
 export function vent(a: Air, tours: Cyclone[], l: Lieu): [number, number] {

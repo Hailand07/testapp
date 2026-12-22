@@ -76,9 +76,9 @@ export function altitudesClimat(t: Float32Array, l: number, h: number): Float32A
 
 /** Ce qui oblige à refaire le calcul : assez grossier pour ne pas recommencer à chaque souffle de l'orbite. */
 export const cleClimat = (e: Entree): string =>
-  [Math.round(Math.log(e.S) * 60), e.albedo, e.serre, e.sigma, e.eps, e.gamma, e.mer, e.jour, e.R, Math.round(Math.log(e.g) * 60), e.vapeur].map((x) => +x.toPrecision(5)).join('/');
+  [Math.round(Math.log(e.S) * 60), e.albedo, e.serre, e.sigma, e.eps, e.gamma, e.mer, e.jour, e.R, Math.round(Math.log(e.g) * 60), e.vapeur, e.prise, e.plonge].map((x) => +x.toPrecision(5)).join('/');
 
-/** L'ouvrier du temps qu'il fait ; sans lui, la page calcule elle-même (une seconde d'arrêt). */
+/** L'ouvrier du temps qu'il fait ; sans lui, la page calcule elle-même (deux secondes d'arrêt). */
 export class Meteo {
   private ouvrier: Worker | null = null;
   private readonly ici = new Calculs();

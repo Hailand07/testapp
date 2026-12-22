@@ -41,6 +41,7 @@ export class Rubans {
         #include <logdepthbuf_pars_vertex>
         attribute vec3 cote; attribute vec4 eau; attribute float grain; attribute vec4 crue; attribute float lit; uniform vec4 poids; uniform float annee;
         uniform vec3 centreRuban; uniform float relief; uniform float axiome; uniform float parPixel; uniform float gamma; uniform float temperatures[${BANDES}];
+        uniform sampler2D climat;
         ${EAU_ICI}
         float berge(float w) { return (w < lit ? ${BERGE} : ${PLAINE}) * (w - lit); }
         varying float vTravers; varying float vLong; varying float vPx; varying float vForce; varying vec3 vP; varying vec3 vH; varying float vSous; varying float vT;
@@ -62,7 +63,7 @@ export class Rubans {
           vH = mat3(modelViewMatrix) * h / k;
           vSous = haute - niveauEau(h);
           float u = clamp((h.y + 1.0) * ${(BANDES / 2).toFixed(1)} - 0.5, 0.0, ${(BANDES - 1.001).toFixed(3)}); int i = int(u);
-          vT = mix(temperatures[i], temperatures[i + 1], u - float(i)) - gamma * max(0.0, eau.w - mer) / 1000.0;
+          vT = mix(temperatures[i], temperatures[i + 1], u - float(i)) + textureLod(climat, vec2(atan(-h.z, h.x) / 6.2831853 + 0.5, asin(clamp(h.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).b - gamma * max(0.0, eau.w - mer) / 1000.0;
           // De loin le sol est taillé gros : la rivière passe un peu devant lui.
           p.xyz *= 1.0 - 0.001 - 0.0035 * smoothstep(0.5, 2.0, px) - 0.011 * smoothstep(0.02, 0.09, px / max(eau.x, 0.5));
           vP = p.xyz;

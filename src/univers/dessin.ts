@@ -9,6 +9,7 @@ import { ASTRES, DEG, type V3 } from './astres';
 import etoiles from './donnees/etoiles.json';
 import { moins, norme } from './gravitation';
 import { Airs } from './airs';
+import { Derives } from './derives';
 import type { Marche, NomForce } from './marche';
 import { R0 } from './relief';
 import { Terrain } from './terrain';
@@ -87,6 +88,7 @@ export class Dessin {
   private readonly ombre = new TraitsVivants(SEGMENTS.length + 28);
   private readonly fleches = new FlechesCorps(1, 60);
   private readonly airs = new Airs();
+  readonly derives = new Derives();
   readonly verdure = new Verdure();
   readonly nuees = new Nuees();
   /** Ce que les nuages retiennent de lumière là où on regarde (0 à 1). */
@@ -143,7 +145,7 @@ export class Dessin {
       this.astres.push({ id: a.id, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet);
+    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.fleches.objet, this.airs.objet, this.derives.traits.objet);
     this.redimensionner();
   }
 
@@ -334,16 +336,19 @@ export class Dessin {
     this.poserMarcheur(dt, fMarcheur, u, vue, o);
 
     // --- Le vent et la pluie ---
+    if (!(surTerre && D < 3e8)) this.derives.traits.alpha = 0;
     this.airs.objet.visible = surTerre && D < 3e8;
     if (this.airs.objet.visible) {
       const pT = s.position(s.de('terre'));
+      const placer = (latitude: number, longitude: number, hauteur: number) => {
+        const v = u.verticale({ latitude, longitude });
+        const r = R + hauteur;
+        return v3(vue.versImage([pT[0] + v[0] * r, pT[1] + v[1] * r, pT[2] + v[2] * r]));
+      };
+      this.derives.maj(this.calme ? 0 : dt * Math.min(1, o.allure), u, { axiome: vue.axiome, D, lieu: vue.lieu, placer });
       this.airs.maj(dt, u, {
         axiome: vue.axiome, D, calme: o.allure > 10800, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
-        placer: (latitude, longitude, hauteur) => {
-          const v = u.verticale({ latitude, longitude });
-          const r = R + hauteur;
-          return v3(vue.versImage([pT[0] + v[0] * r, pT[1] + v[1] * r, pT[2] + v[2] * r]));
-        },
+        placer,
       });
     }
 

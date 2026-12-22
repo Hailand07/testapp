@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TraitsVivants } from '../visualisation/vues';
 import type { V3 } from './astres';
-import { amplitudes, BRISE, hauteurEau, longueurs, ONDES, TRAVERS, type Mer } from './houle';
+import { amplitudes, auBord, BRISE, hauteurEau, longueurs, ONDES, ressac, TRAVERS, type Mer } from './houle';
 import { R0 } from './relief';
 import { seuilDe } from './souffles';
 import type { Lieu, Univers } from './univers';
@@ -11,7 +11,7 @@ import type { Lieu, Univers } from './univers';
  * et trace en Axiome leur profil. Aucun calcul de loi ici.
  */
 export const HOULE_GLSL = /* glsl */ `
-  uniform vec4 houle[${ONDES}]; uniform float hauteurMer; uniform float ecume; uniform float crete;
+  uniform vec4 houle[${ONDES}]; uniform float hauteurMer; uniform float ecume; uniform float crete; uniform vec3 bord;
   /** Hauteur de l'eau (m) : la somme des houles que des plis de « maille » mètres peuvent montrer. */
   float onde(vec2 p, float maille) {
     float h = 0.0;
@@ -23,10 +23,18 @@ export const HOULE_GLSL = /* glsl */ `
     return h;
   }
   /** Près du bord, une vague trop haute se brise. */
-  float brisee(float fond) { return clamp(${BRISE.toFixed(2)} * fond / max(hauteurMer, 0.01), 0.0, 1.0); }`;
+  float brisee(float fond) { return clamp(${BRISE.toFixed(2)} * fond / max(hauteurMer, 0.01), 0.0, 1.0); }
+  /** Hauteur d'une lame au bord : ce que le fond lui laisse, ou le ressac sur la plage. */
+  float lame(float fond) { return max(bord.x, 0.5 * min(hauteurMer, ${BRISE.toFixed(2)} * max(fond, 0.0))); }
+  /** L'eau au-dessus d'un fond donné : la houle au large, puis des lames rangées le long du rivage (houle.ts, auBord). */
+  float eauQuiBouge(vec2 p, float fond, float maille) {
+    float b = brisee(max(fond, 0.0)); b *= b;
+    float s = sin(bord.y + bord.z * sqrt(max(fond, 0.0)) + 1.4 * sin(0.021 * p.x + 0.017 * p.y) + 0.9 * sin(0.011 * p.y - 0.029 * p.x));
+    return lame(fond) * s * (1.0 - b) + (b > 0.0 ? onde(p, maille) * b : 0.0);
+  }`;
 
 export const uniformesHoule = (): Record<string, THREE.IUniform> => ({
-  houle: { value: Array.from({ length: ONDES }, () => new THREE.Vector4()) }, hauteurMer: { value: 0 }, ecume: { value: 0 }, crete: { value: 9 },
+  houle: { value: Array.from({ length: ONDES }, () => new THREE.Vector4()) }, hauteurMer: { value: 0 }, ecume: { value: 0 }, crete: { value: 9 }, bord: { value: new THREE.Vector3() },
   merE: { value: new THREE.Vector3(1, 0, 0) }, merN: { value: new THREE.Vector3(0, 0, 1) }, ancre: { value: new THREE.Vector2() },
 });
 
@@ -52,6 +60,9 @@ export class Vagues {
   private attente = 0;
   private vers: [number, number] = [1, 0];
   private pose = false;
+  /** Le rivage : pente de la plage, ressac (m), phase et serrage des lames. */
+  private plage = 0.02;
+  readonly bord: [number, number, number] = [0, 0, 0];
   private fonds = { cle: '', t: new Float32Array(17 * 17), age: 9 };
 
   constructor() {
@@ -65,7 +76,8 @@ export class Vagues {
     if (visible && this.attente <= 0) {
       this.attente = 0.35;
       this.mer = u.vagues(lieu, Math.min(9000, Math.max(300, D * 1.6)));
-      if (this.mer?.hauteur) this.vers = u.vent(lieu);
+      if (this.mer?.hauteur) this.vers = this.mer.cap === undefined ? u.vent(lieu) : [Math.cos(this.mer.cap), Math.sin(this.mer.cap)];
+      if (D < 9000) this.sonder(u, lieu, D);
     }
     const m = visible ? this.mer : null;
     if (m?.hauteur) {
@@ -90,12 +102,32 @@ export class Vagues {
       this.phase[i] = (this.phase[i] + Math.sqrt((u.g * 2 * Math.PI) / this.l[i]) * coule) % (2 * Math.PI);
       (x.houle.value as THREE.Vector4[])[i].set(this.k[i][0], this.k[i][1], a, this.phase[i]);
     }
-    x.hauteurMer.value = 4 * Math.sqrt(e);
+    const H = 4 * Math.sqrt(e);
+    x.hauteurMer.value = H;
+    // Au bord : une lame par houle principale. Vues de loin, elles se desserrent, sinon les plis ne pourraient pas les montrer.
+    const w = (2 * Math.PI) / Math.max(1, m?.periode ?? 8);
+    this.bord[0] = m?.hauteur ? ressac({ hauteur: H, longueur: m.longueur }, this.plage) : 0;
+    this.bord[1] = (this.bord[1] + w * coule) % (2 * Math.PI);
+    this.bord[2] += (Math.min((2 * w) / (this.plage * Math.sqrt(u.g)), 2.2 / Math.sqrt(this.plage * Math.max(2.4, D / 43))) - this.bord[2]) * doux;
+    (x.bord.value as THREE.Vector3).set(...this.bord);
     x.ecume.value = (m?.ecume ?? 0) * this.part;
     x.crete.value = seuilDe(m?.ecume ?? 0);
     (x.merE.value as THREE.Vector3).set(...this.E);
     (x.merN.value as THREE.Vector3).set(...this.N);
     this.tracer(u, D, cible, axes, echelle, k, axiome, dt);
+  }
+
+  /** La pente du fond autour du rivage qu'on regarde. */
+  private sonder(u: Univers, l: Lieu, D: number): void {
+    const r = Math.min(400, Math.max(60, D * 0.5));
+    const h0 = u.altitude(l) - u.mer;
+    let [s, n] = [0, 0];
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const h = u.altitude({ latitude: l.latitude + (Math.sin(a) * r) / R0, longitude: l.longitude + (Math.cos(a) * r) / R0 / Math.max(0.05, Math.cos(l.latitude)) }) - u.mer;
+      if (Math.min(Math.abs(h), Math.abs(h0)) < 25) { s += Math.abs(h - h0) / r; n++; }
+    }
+    this.plage += ((n ? Math.min(0.12, Math.max(0.008, s / n)) : 0.02) - this.plage) * 0.3;
   }
 
   private ancrer(cible: V3, m: Mer, cap: number, k: number): void {
@@ -166,11 +198,13 @@ export class Vagues {
       for (let i = 0; i <= PLIS; i++) {
         const a = px + (i / PLIS - 0.5) * 2 * L;
         const d = fond(i, j + 0.5);
-        if (d <= 0) { suite = false; continue; }
         const [x, y] = [a * c - b * s, a * s + b * c];
+        const eau = d < -this.bord[0] ? -1e9 : auBord(d > 0 ? hauteurEau(x, y, am, this.k, this.phase) : 0, d, x, y, H, this.bord);
+        // Elle s'arrête là où la plage dépasse.
+        if (d + eau <= 0) { suite = false; continue; }
         const g = vers(a, b);
         const n = Math.hypot(...g);
-        const r = R0 + (niveau + hauteurEau(x, y, am, this.k, this.phase) * Math.min(1, (BRISE * d) / Math.max(H, 0.01))) / k;
+        const r = R0 + (niveau + eau) / k;
         const v: V3 = [(g[0] / n) * r - cible[0], (g[1] / n) * r - cible[1], (g[2] / n) * r - cible[2]];
         q.set((v[0] * X[0] + v[1] * Y[0] + v[2] * Z[0]) * echelle, (v[0] * X[1] + v[1] * Y[1] + v[2] * Z[1]) * echelle, (v[0] * X[2] + v[1] * Y[2] + v[2] * Z[2]) * echelle);
         if (suite) this.traits.segment(p, q);

@@ -3,7 +3,9 @@
  *  - leur hauteur vient du vent, du chemin qu'il a couru sur l'eau et de la pesanteur (Pierson et Moskowitz, JONSWAP) ;
  *  - leur vitesse vient de leur longueur et de la pesanteur : ω² = g k. Les longues vont plus vite que les courtes ;
  *  - la mer est la somme de huit houles de longueurs différentes, chacune avec l'énergie que la loi lui donne ;
- *  - près du bord, une vague plus haute que la moitié de l'eau se brise.
+ *  - la houle née au large arrive même là où le vent est faible : une côte n'est jamais tout à fait calme ;
+ *  - près du bord, une vague plus haute que la moitié de l'eau se brise, ralentit et se range le long du rivage ;
+ *  - ce qu'il lui reste d'élan pousse l'eau sur la plage, puis la pesanteur la ramène : le ressac.
  */
 export const ONDES = 8;
 /** De la plus courte houle à la plus longue, chaque longueur est celle d'avant × 1,8. */
@@ -18,6 +20,8 @@ export interface Mer {
   vent: number; hauteur: number; longueur: number; periode: number;
   /** Part de la mer couverte d'écume. */
   ecume: number;
+  /** Vers où elle va (rad, depuis l'est) ; absent : celui du vent. */
+  cap?: number;
 }
 
 /** L'état de la mer sous un vent `V` (m/s) qui a couru `course` mètres sur une eau profonde de `fond` mètres. */
@@ -29,6 +33,35 @@ export function mer(V: number, course: number, fond: number, g: number, part = H
   if (!(hauteur > 0)) return calme;
   const w = Math.max((0.855 * g) / V, 22 * Math.cbrt((g * g) / (V * course)));
   return { vent: V, hauteur, longueur: longueurDe(w, fond, g), periode: (2 * Math.PI) / w, ecume: ecume(V) };
+}
+
+/**
+ * Deux mers l'une sur l'autre : leurs énergies s'ajoutent, sauf si elles vont du même côté : c'est alors la même mer, que le
+ * vent n'élève pas deux fois. La plus forte donne la longueur et le cap.
+ */
+export function melerMers(a: Mer, b: Mer): Mer {
+  const [f, n] = b.hauteur > a.hauteur ? [b, a] : [a, b];
+  return { ...f, vent: a.vent, ecume: a.ecume, hauteur: Math.hypot(f.hauteur, n.hauteur * (1 - Math.max(0, Math.cos((f.cap ?? 0) - (n.cap ?? 0))))) };
+}
+/** Ce qu'il reste d'une houle après `d` mètres hors de la tempête : elle s'étale en éventail. */
+export const etalee = (d: number): number => Math.sqrt(6e5 / (6e5 + d));
+
+/** De combien l'eau monte et redescend sur une plage de pente `pente`, autour de son niveau (m) : loi mesurée par Stockdon (2006). */
+export function ressac(m: Pick<Mer, 'hauteur' | 'longueur'>, pente: number): number {
+  return 0.275 * Math.sqrt(Math.max(0, m.hauteur * m.longueur) * (0.563 * pente * pente + 0.004));
+}
+
+/**
+ * Près du rivage : de combien l'eau s'écarte de son niveau (m), pour un fond de `fond` mètres (négatif : la plage à sec).
+ * `large` : la houle du large au même point. `bord` : ressac, phase, serrage. Une vague va à √(g h) : plus l'eau est mince,
+ * plus elle est lente ; ses crêtes suivent donc les fonds, et arrivent en face de la plage. La carte graphique refait ce calcul.
+ */
+export function auBord(large: number, fond: number, x: number, y: number, hauteur: number, bord: [number, number, number]): number {
+  const f = Math.max(0, fond);
+  const b = Math.min(1, (BRISE * f) / Math.max(hauteur, 0.01));
+  const lame = Math.max(bord[0], Math.min(hauteur, BRISE * f) / 2);
+  const s = Math.sin(bord[1] + bord[2] * Math.sqrt(f) + 1.4 * Math.sin(0.021 * x + 0.017 * y) + 0.9 * Math.sin(0.011 * y - 0.029 * x));
+  return lame * s * (1 - b * b) + large * b * b;
 }
 
 /** Longueur d'onde d'une houle de pulsation w : ω² = g k tanh(k h). */
