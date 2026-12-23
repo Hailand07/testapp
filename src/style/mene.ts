@@ -38,7 +38,7 @@ export abstract class Mene {
   private corps = new Map<string, { f: Feuille; e: Etre }>();
   protected apparence = 0;
   protected mue = 1;
-  private avant: string | null = null;
+  protected avant: string | null = null;
   protected t = 0;
   protected legere = false;
   protected main = 0;
@@ -83,6 +83,12 @@ export abstract class Mene {
   /** Allongé, le corps suit la pente ; `k` : 0 debout, 1 couché. */
   protected coucher(_corps: THREE.Object3D, _k: number): void { /* le terrain d'essai est presque plat */ }
   protected mener(c: Commandes): Commandes { return c; }
+  /** Un humain redevient-il le Marcheur ici et maintenant ? Sur le terrain d'essai, toujours ; dans le monde, en dormant ou en mourant. */
+  protected get libere(): boolean { return true; }
+  /** Il ne se commande plus : évanoui, ou mort. */
+  protected get inerte(): boolean { return false; }
+  /** Ce que le lieu offre quand rien n'est à prendre : boire, par exemple. */
+  protected get offre(): { picto: Picto; nom: string; faire: () => void } | null { return null; }
 
   // --- Changer d'état ---
   protected lacher(): void { this.touches.clear(); this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
@@ -102,7 +108,7 @@ export abstract class Mene {
     this.muer(a); this.ecrire();
   }
   redevenir(): void {
-    if (this.etat !== 'humain') return;
+    if (this.etat !== 'humain' || !this.libere) return;
     const a = this.nomCorps;
     this.etat = 'marcheur'; this.prise.changer('marcheur', 1); this.muer(a); this.ecrire();
   }
@@ -125,7 +131,7 @@ export abstract class Mene {
   private leveAvant = 0;
   pesanteur(): void { if (this.etat !== 'marcheur') return; this.legere = !this.legere; this.main = 1.6; this.ecrire(); }
   posture(p: Posture, assise: Assise = 'assis'): void {
-    if (this.etat === 'esprit') return;
+    if (this.etat === 'esprit' || this.inerte) return;
     // Changer de manière de s'asseoir ne relève pas.
     if (p === 'assis' && this.prise.posture === 'assis' && this.gestes.assise !== assise) this.gestes.assise = assise;
     else { if (p === 'assis') this.gestes.assise = assise; this.prise.prendre(p); }
@@ -136,7 +142,7 @@ export abstract class Mene {
   private get flotte(): boolean { return this.etat === 'esprit' || this.prise.milieu === 'eau' || this.prise.milieu === 'vol'; }
   /** Un geste pour les autres : ceux qui le voient de près répondent à un salut. */
   geste(l: Libre): void {
-    if (this.etat === 'esprit' || this.prise.milieu !== 'sol') return;
+    if (this.etat === 'esprit' || this.inerte || this.prise.milieu !== 'sol') return;
     this.prise.posture = 'debout';
     this.gestes.faire(l);
     if (l === 'salue') this.saluer();
@@ -144,13 +150,14 @@ export abstract class Mene {
   changerVue(): void { this.premiere = !this.premiere; this.depart.copy(this.place); this.fondu = 0; this.ecrire(); }
   /** Le bouton « agir » : prendre ce qui est à portée ; sinon, poser ce que l'on tient. */
   prendreOuPoser(): void {
-    if (this.etat === 'esprit') return;
+    if (this.etat === 'esprit' || this.inerte) return;
     if (this.choses.aPortee(this.prise)) this.prise.agir('ramasser');
+    else if (this.offre) this.offre.faire();
     else if (this.choses.tenu) this.prise.agir('poser');
   }
   /** Le bouton d'attaque s'enfonce : ce qui se lance ou se tire se vise tout de suite ; le reste attend de voir si l'on tient l'appui. */
   appuyer(): void {
-    if (this.etat === 'esprit' || this.presse >= 0) return;
+    if (this.etat === 'esprit' || this.inerte || this.presse >= 0) return;
     const { coup } = this.choses;
     if (coup === 'lancer' || coup === 'tirer') this.prise.viser(coup); else this.presse = 0;
   }
@@ -193,7 +200,7 @@ export abstract class Mene {
     // Chaque bouton rond porte son dessin ; son nom reste pour qui ne voit pas l'écran, et au survol.
     document.querySelectorAll<HTMLElement>('[data-picto]').forEach((b) => { b.insertAdjacentHTML('afterbegin', this.picto(b.dataset.picto as Picto)); if (b.title) b.setAttribute('aria-label', b.title); });
     document.querySelectorAll<HTMLElement>('.roue').forEach((v) => {
-      const l = [...v.querySelectorAll<HTMLElement>('button:not([data-fermer])')], dit = v.querySelector<HTMLElement>('output')!;
+      const l = [...v.querySelectorAll<HTMLElement>('button:not([data-fermer]):not([hidden])')], dit = v.querySelector<HTMLElement>('output')!;
       l.forEach((b, i) => { b.style.setProperty('--a', `${(i / l.length) * 360 - 90}deg`); b.onpointerenter = b.onfocus = () => { dit.textContent = b.getAttribute('aria-label'); }; b.onpointerleave = b.onblur = () => { dit.textContent = ''; }; });
     });
     for (const [id, k] of [['b-sauter', 'sauter'], ['b-garde', 'garde']] as const) {
@@ -335,7 +342,7 @@ export abstract class Mene {
     const esprit = this.etat === 'esprit';
     const haut = this.flotte, { choses } = this, pres = esprit ? null : choses.aPortee(p), nom = choses.objet?.nom ?? '', { coup } = choses;
     const a = APPARENCES[this.apparence];
-    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise]);
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, this.libere, this.inerte, this.offre?.nom]);
     if (s === this.affiche) return;
     this.affiche = s;
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
@@ -352,15 +359,16 @@ export abstract class Mene {
     const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
     const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : 'fleche';
-    dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
+    const { offre } = this;
+    if (!pres && offre) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
     dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'salue', 'Lui faire un geste');
     $('b-courir').setAttribute('aria-pressed', String(this.vite)); $('b-courir').classList.toggle('las', p.essouffle);
-    voir('b-prendre', !esprit && !p.vise && (!!nom || !!pres)); voir('b-poses', this.voisin && !haut && !p.vise);
-    for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit);
-    voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain'); voir('b-quitter', this.etat !== 'humain');
+    voir('b-prendre', !esprit && !this.inerte && !p.vise && (!!nom || !!pres || !!offre)); voir('b-poses', this.voisin && !haut && !p.vise);
+    for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit && !this.inerte);
+    voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain' && this.libere); voir('b-quitter', this.etat !== 'humain');
     voir('viseur', (this.premiere || !!p.vise) && !esprit);
   }
 
@@ -374,9 +382,9 @@ export abstract class Mene {
     this.main = Math.max(0, this.main - dt);
     if (this.penche !== null) { this.regard.leve = vers(this.regard.leve, this.penche, dt, 4); if (Math.abs(this.regard.leve - this.penche) < 0.01) this.penche = null; }
     if (esprit) this.bouger(dt, c);
-    const dort = esprit;
+    const dort = esprit || this.inerte;
     const reveil = !dort && this.gestes.retenu;
-    const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: false, garde: false } : this.mener(c);
+    const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: this.inerte && p.milieu === 'eau', garde: false } : this.mener(c);
     // Bouger réveille d'abord : il se relève, puis il marche.
     if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || p.posture === 'assis')) p.posture = 'debout';
     this.tenirAppui(dt);
@@ -447,7 +455,7 @@ export abstract class Mene {
     g.vetir(e.corps, PERSONNES[lance as Personne]?.forme === 'femme');
     e.monde = this.autour(p.x, p.y, p.z, p.cap);
     f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
-    f.maj(e.plier(g.pose(p, this.t, this.regard, e.haut), this.t, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(this.t), p.milieu === 'sol', g.oeil), this.t, g.sommeil);
+    f.maj(e.plier(g.pose(p, this.t, this.regard, e.haut), this.t, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(this.t) * (1 - 0.55 * g.lourd), p.milieu === 'sol', g.oeil), this.t, g.sommeil);
     this.yeux = e.ou('head', [0, 0.075, 0.1]);
     f.eveil.value = 1 - g.sommeil;
     f.groupe.quaternion.setFromAxisAngle(HAUT, p.cap); this.coucher(f.groupe, 1 - Math.min(1, Math.max(g.part.bouge, g.leve)));

@@ -36,6 +36,8 @@
 #v-aide .doigt svg { width: 30px; height: 30px; display: block; }
 #v-aide .doigt { align-self: center; }
 #v-aide .lumieres { grid-column: 1 / -1; display: flex; gap: 9px; margin-top: 8px; }
+/* Quand le corps lâche, la vue se ferme par les bords. */
+#voile { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #0000 12%, #06070be0 62%, #06070b 100%); }
 #viseur { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--mire, var(--encre)); opacity: .7; pointer-events: none; }
 @media (pointer: coarse) { .souris { display: none !important; } }
 @media (pointer: fine) { .doigt, #droite, #gauche, #manche { display: none !important; } }

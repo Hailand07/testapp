@@ -59,6 +59,8 @@ export class Gestes {
   /** Sommeil : 0 éveillé, 1 couché. */
   sommeil = 0;
   premiere = false;
+  /** Il tremble de froid (0 à 1), et tient mal ses paupières et sa tête (0 à 1). */
+  frisson = 0; lourd = 0;
   /** Où vont ses bras quand il vise : vers le haut (rad). */
   pointe = 0;
   private tenant: 'droite' | 'gauche' = 'droite'; private quoi: 'lancer' | 'tirer' = 'lancer'; private fVise = 0;
@@ -163,7 +165,7 @@ export class Gestes {
     if (o.porte) this.tenant = o.porte;
     const tir = p.vise?.quoi ?? (p.action?.nom === 'lancer' || p.action?.nom === 'tirer' ? p.action.nom : null);
     if (tir) { this.quoi = tir; this.fVise = p.vise ? p.vise.pret * (tir === 'tirer' ? ARC.plein : ARME) : tir === 'tirer' ? ARC.lache + (1 - ARC.lache) * p.action!.t : p.action!.t; }
-    const las = p.forme === 'humain' ? 1 - p.souffle : 0;
+    const las = p.forme === 'humain' ? Math.max(1 - p.souffle, 0.5 * (1 - p.force)) : 0;
     this.air += (SOUFFLE.calme + (SOUFFLE.court - SOUFFLE.calme) * las) * dt; this.ampleur = 1 + 2.2 * las;
     this.tMain = o.main ? this.tMain + dt : 0;
     this.tLibre += dt;
@@ -256,6 +258,13 @@ export class Gestes {
       r.vers(a, w.vol);
     }
     this.pencher(r, this.tangage.x * (1 - w.leve), this.roulis.x);
+    // Le froid fait trembler les muscles une dizaine de fois par seconde, par vagues ; la fatigue courbe le dos et la nuque.
+    if (this.frisson > 0.02) {
+      const s = this.frisson * (0.65 + 0.35 * Math.sin(t * 1.7)), o = (f: number, k: number) => 0.022 * s * Math.sin(t * f + k);
+      this.tourner(r, 'spine_02', [0, 1, 0], o(61, 0)); this.tourner(r, 'spine_03', [1, 0, 0], 0.09 * s + o(53, 1)); this.tourner(r, 'neck_01', [0, 0, 1], o(67, 2));
+      this.tourner(r, 'upperarm_l', [1, 0, 0], 1.6 * o(57, 3)); this.tourner(r, 'upperarm_r', [1, 0, 0], 1.6 * o(59, 4));
+    }
+    if (this.lourd > 0.02) { const k = this.lourd * (1 - w.leve); this.tourner(r, 'spine_02', [1, 0, 0], 0.16 * k); this.tourner(r, 'neck_01', [1, 0, 0], (0.2 + 0.08 * Math.sin(t * 0.6)) * k); }
     // --- Ce que font les bras, par-dessus ---
     const debout = (1 - w.bouge) * (p.milieu === 'sol' ? 1 : 0);
     if (w.garde) { this.lire('garde', 0.5 + 0.5 * Math.sin(this.air * 2 * Math.PI)); this.b.vers(this.lire('poing', 0, this.q), 1, this.doigts); if (debout) r.vers(this.b, w.garde * debout); if (debout < 1) r.vers(this.b, w.garde, this.buste); }

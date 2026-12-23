@@ -19,6 +19,14 @@ describe('la prise en main', () => {
     mener(r, 1, { avant: -1 });
     expect(r.x).toBeLessThan(-0.6); expect(r.cap).toBeCloseTo(0, 5); expect(r.allure).toBeLessThan(0);
   });
+  it('un humain affaibli va moins vite ; sur une jambe cassée, il se traîne et ne court plus ; le Marcheur ne s’en soucie pas', () => {
+    const v = (f: 'humain' | 'marcheur', force: number, jambe: number, courir = false) => { const p = new Prise(f); p.force = force; p.jambe = jambe; mener(p, 3, { avant: 1, courir }); return p.vitesse; };
+    expect(v('humain', 0.4, 0)).toBeLessThan(0.7 * v('humain', 1, 0)); expect(v('humain', 1, 1, true)).toBeLessThan(0.5); expect(v('marcheur', 0.4, 1)).toBeCloseTo(VITESSES.marche, 2);
+  });
+  it('dit à quelle vitesse il touche le sol', () => {
+    const p = new Prise('humain'); p.y = 5; p.milieu = 'air'; mener(p, 2, {}, plat, 1 / 1000);
+    expect(p.choc).toBeCloseTo(Math.sqrt(2 * 9.81 * 5), 1);
+  });
   it('en diagonale, il ne va pas plus vite', () => {
     const p = new Prise('humain'); mener(p, 2, { avant: 1, droite: 1 });
     expect(p.vitesse).toBeCloseTo(VITESSES.marche, 2);

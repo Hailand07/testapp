@@ -50,7 +50,7 @@ const DIGESTION = 20 * 3600;
 const RENDEMENT = 0.25;
 
 export interface LoisVie { /** W/kg^¾. */ feu: number; /** J/kg/m, pour un corps d'un kilo. */ effort: number; /** Battements par minute, pour un corps d'un kilo. */ coeur: number; /** MJ par kilo d'herbe sèche. */ digere: number; /** L/jour/kg^¾, à 20 °C. */ soif: number; plaies?: LoisPlaies; /** MJ par kilo de chair. */ viande?: number }
-export const loisVie = (u: Univers): LoisVie => { const v = (c: string) => u.registre.valeur(c); return { feu: v('feu'), effort: v('effort'), coeur: v('coeur'), digere: v('digere'), soif: v('soif'), viande: v('viande'), plaies: { chair: v('chair'), fatal: v('saignee') / 100, caille: v('caille') } }; };
+export const loisVie = (u: Univers): LoisVie & { plaies: LoisPlaies } => { const v = (c: string) => u.registre.valeur(c); return { feu: v('feu'), effort: v('effort'), coeur: v('coeur'), digere: v('digere'), soif: v('soif'), viande: v('viande'), plaies: { chair: v('chair'), fatal: v('saignee') / 100, caille: v('caille') } }; };
 
 /** Ce qu'elle brûle au repos (W) ; ce que coûte un mètre à plat (J) ; l'oxygène qu'elle peut porter (W). */
 export const auRepos = (m: number, l: LoisVie): number => l.feu * m ** 0.75;

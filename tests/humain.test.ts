@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { loisVie } from '../src/univers/animal';
+import { Univers } from '../src/univers/univers';
+import { CHUTE, sensations, Vivant, type Ciel, type Fait, type LoisVie } from '../src/marcheur/humain';
+
+const l: LoisVie = loisVie(new Univers());
+const DOUX: Ciel = { T: 293, vent: 1, pluie: 0, soleil: 0, g: 9.81, trempe: 0, tete: false };
+const REPOS: Fait = { v: 0, nage: false, dort: false };
+/** Fait passer des heures, et rend l'heure de sa mort s'il meurt. */
+const passer = (a: Vivant, h: number, c: Partial<Ciel> = {}, o: Partial<Fait> = {}): number => {
+  for (let i = 0; i < h * 6; i++) { a.avancer(10, 600, { ...DOUX, ...c }, { ...REPOS, ...o }, l); if (a.mort) return i / 6; }
+  return Infinity;
+};
+const homme = () => new Vivant(70, 0.1), enfant = () => new Vivant(25, 0.1);
+const eau = (T: number): Partial<Ciel> => ({ T: 273.15 + T, trempe: 0.9 });
+
+describe('la chaleur', () => {
+  it('par temps doux, il reste à 37 °C sans rien faire', () => { const a = homme(); passer(a, 6); expect(a.T).toBeGreaterThan(36.7); expect(a.T).toBeLessThan(37.4); expect(a.frisson).toBeLessThan(0.15); });
+  it('le gel fait frissonner ; marcher réchauffe', () => {
+    const [a, b] = [homme(), homme()];
+    passer(a, 1, { T: 271, vent: 3 }); passer(b, 1, { T: 271, vent: 3 }, { v: 1.4 });
+    expect(a.frisson).toBeGreaterThan(0.3); expect(b.frisson).toBeLessThan(a.frisson);
+  });
+  it('l’eau froide tue en quelques heures, bien avant l’air au même degré', () => {
+    const h = passer(homme(), 20, eau(5));
+    expect(h).toBeGreaterThan(0.7); expect(h).toBeLessThan(6);
+    expect(passer(homme(), 8, { T: 278 })).toBe(Infinity);
+  });
+  it('un enfant se refroidit plus vite', () => { expect(passer(enfant(), 20, eau(5))).toBeLessThan(passer(homme(), 20, eau(5))); });
+  it('mouillé et dans le vent, il a plus froid', () => { const [a, b] = [homme(), homme()]; b.mouille = 1; passer(a, 0.5, { T: 280, vent: 5 }); passer(b, 0.5, { T: 280, vent: 5 }); expect(b.frisson).toBeGreaterThan(a.frisson); });
+  it('la canicule le fait suer, et la sueur lui coûte de l’eau', () => { const [a, b] = [homme(), homme()]; passer(a, 3, { T: 315, soleil: 1 }, { v: 1.4 }); passer(b, 3); expect(a.sueur).toBeGreaterThan(0.2); expect(a.eau).toBeGreaterThan(5 * b.eau); expect(a.mort).toBe(null); });
+});
+describe('l’eau, la faim, le sommeil', () => {
+  it('sans boire, quelques jours ; sans manger, quelques semaines', () => {
+    const j = passer(homme(), 24 * 12) / 24; expect(j).toBeGreaterThan(2.5); expect(j).toBeLessThan(9);
+    const a = homme(); let jours = 0;
+    while (!a.mort && jours < 120) { passer(a, 16); passer(a, 8, {}, { dort: true }); a.eau = 0; jours++; }
+    expect(a.mort).toBe('faim'); expect(jours).toBeGreaterThan(18); expect(jours).toBeLessThan(70);
+  });
+  it('l’eau douce apaise la soif, l’eau de mer l’aggrave', () => { const a = homme(); a.eau = 2; a.boire(1, false); expect(a.eau).toBe(1); a.boire(1, true); expect(a.eau).toBeGreaterThan(1); });
+  it('huit heures de sommeil effacent une journée', () => { const a = homme(); a.veille = 16; passer(a, 8, {}, { dort: true }); expect(a.veille).toBeLessThan(0.5); });
+  it('ce qui manque au corps lui ôte de la force', () => { const [a, b] = [homme(), homme()]; b.eau = 5; b.veille = 40; expect(a.force).toBe(1); expect(b.force).toBeLessThan(0.6); });
+});
+describe('les chutes, le souffle, le sang', () => {
+  it('de deux mètres, rien ; de cinq, un os ; de vingt, la mort', () => {
+    const de = (h: number) => { const a = homme(); a.tomber(Math.sqrt(2 * 9.81 * h), l); return a; };
+    expect(de(2).jambe).toBe(0); expect(de(5).jambe).toBe(1); expect(de(5).plaies.length).toBe(0); expect(de(8).plaies.length).toBe(1); expect(de(8).mort).toBe(null); expect(de(20).mort).toBe('chute');
+    expect(CHUTE.fatale).toBeGreaterThan(CHUTE.ouverte);
+  });
+  it('une fracture ouverte saigne, puis caille', () => { const a = homme(); a.tomber(13, l); a.avancer(60, 0, DOUX, REPOS, l); const s = a.sang; expect(s).toBeLessThan(1); a.avancer(20000, 0, DOUX, REPOS, l); expect(a.sang).toBeLessThan(s); expect(a.mort).toBe(null); });
+  it('sous l’eau, il tient une minute ; dehors, il reprend son souffle', () => {
+    const a = homme(); for (let i = 0; i < 40; i++) a.avancer(1, 0, { ...DOUX, tete: true }, REPOS, l);
+    expect(a.mort).toBe(null); expect(sensations(a, l)).toContain('etouffe'); a.avancer(6, 0, DOUX, REPOS, l); expect(a.air).toBe(1);
+    for (let i = 0; i < 70; i++) a.avancer(1, 0, { ...DOUX, tete: true }, REPOS, l);
+    expect(a.mort).toBe('noyade');
+  });
+  it('changer la loi de la soif change la sienne', () => { const [a, b] = [homme(), homme()]; for (const [x, k] of [[a, 1], [b, 3]] as const) x.avancer(1, 36000, DOUX, REPOS, { ...l, soif: l.soif * k }); expect(b.eau).toBeGreaterThan(2.5 * a.eau); });
+});

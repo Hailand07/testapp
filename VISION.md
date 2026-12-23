@@ -116,6 +116,7 @@ Troupeau, chasse à l'affût, vie près de l'eau : ces comportements doivent **a
 ### 7.1 bis Organes, blessures et mort (demande du fondateur, 2026-12-22)
 - **Décidé** : chaque animal a ses principaux organes ; il peut être blessé et en mourir. Une flèche blesse ou tue selon les dégâts qu'elle cause, toujours par les lois. En regard Axiome, le cœur se voit : **rouge vif, et il bat**. C'est une exception voulue à l'absence de couleur : ce rouge montre un organe, jamais un signal d'interface.
 - **Décidé** : chaque animal a des instincts à l'égard de tout ce qui l'entoure.
+- **Décidé (2026-12-23)** : **du gore, parce qu'AXIOME, c'est la réalité.** Le sang coule, tache et fait des flaques ; un os cassé peut sortir ; un corps mort reste où il est tombé. Cette règle remplace l'ancienne discrétion. Elle vaut pour les humains comme pour les bêtes. 💡 Sa limite, proposée : tout ce qu'on montre vient d'une loi (une plaie profonde saigne plus), rien n'est ajouté pour l'effet ; et on ne montre ni plaie ni dépouille d'un enfant.
 - 💡 Pas de points de vie : la flèche a une masse et une vitesse, elle s'enfonce selon son énergie et ce qu'elle traverse ; l'organe touché perd sa fonction, le sang coule, et la mort en résulte (ou la guérison).
 - 💡 L'instinct ne se règle pas espèce contre espèce : il répond à ce qui est perçu (taille, vitesse, approche, odeur, bruit) ; ses réglages s'héritent.
 - 💡 Les insectes n'ont ni sang rouge ni cœur comme le nôtre : leur cœur est un tube le long du dos, à montrer tel quel.
@@ -174,7 +175,7 @@ Cette partie remplace ce qui la contredit ailleurs : « on peut être n'importe 
 ### Ce qui est proposé 💡
 - **Trois états, jamais mélangés** : *Marcheur* (tout-puissant, les lois se changent), *esprit* (vue libre, le corps dort), *humain* (les lois ne se changent plus, on les subit).
 - **Le sommeil vu par les autres** : sursaut, appel, approche prudente, toucher, puis selon la confiance : veiller, porter à l'abri, fuir, voler. Un premier évanouissement effraie ; le dixième est connu, et peut devenir un rite.
-- **La mort de l'humain** : le Marcheur se réveille là où il s'était transformé. Le corps humain reste, les siens le pleurent, ses objets et ce qu'il a enseigné demeurent. On peut continuer par un de ses enfants devenu grand.
+- **La mort de l'humain** : le Marcheur se relève là où l'humain est mort (changé le 2026-12-23 : on voit ainsi le corps qu'il laisse). Le corps humain reste, les siens le pleurent, ses objets et ce qu'il a enseigné demeurent. On peut continuer par un de ses enfants devenu grand.
 - **La transformation peut être vue** : un témoin saura, et le racontera.
 - **Devenir un animal** passe aussi par le Marcheur, avec la même règle : on prend le corps et ses limites. Plus tard.
 - **Le sac a un poids et un volume** ; ce qu'on porte se voit sur le corps et ralentit. État du corps visible, sans barre.
@@ -229,14 +230,27 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - **Les lois** : un objet lourd part moins vite ; la flèche reçoit l'énergie de la corde (un bras d'enfant tend moins, donc tire moins loin) ; tout retombe selon la pesanteur du lieu, l'air freine un peu, l'eau beaucoup. Une pointe s'enfonce selon son énergie et la matière (paille, terre, bois) et rebondit sur la roche.
 - Simplifications ⚠️ : le corps compense la chute tout seul vers le point visé ; un seul objet en main (pas encore de sac) ; rien ne s'use ; un projectile rebondit sur les gens, qui prennent peur (les blessures viendront avec la survie) ; lame et corde sans dégâts.
 
-### Dans le monde : entrer dans son corps, le quitter 💡 (étape 4, à valider)
+### Dans le monde : entrer dans son corps, le quitter 💡 ✅ (étape 4, validée le 2026-12-23)
 - **En arrivant, on est un regard libre** devant le système solaire ; le Marcheur dort sur la Terre. Un seul bouton : « Revenir ». De n'importe où, il ramène au Marcheur et le réveille.
 - **Dans son corps** : les mêmes mouvements, boutons et objets que sur le terrain d'essai, sur le vrai relief, dans la vraie eau, entre les vrais arbres, sous la vraie lumière. Pincer (ou la molette) éloigne seulement l'œil, de 1,8 à 9 m.
 - **Quitter** : l'œil glisse hors de lui, il s'endort là ; s'il volait, il tombe droit. Les gestes redeviennent ceux de l'exploration, du sol au système solaire. Rien d'autre n'a changé.
 - **Arrêter le temps ne l'arrête pas** : c'est lui qui change les règles.
 - **Son pouvoir est une force comme une autre** : en vol, une flèche « pouvoir » s'ajoute à son poids ; la somme de ses forces reste exactement son mouvement.
 - Les animaux le perçoivent toujours (vue, bruit, odeur). Ce qu'il lance rebondit sur eux, sans blessure, jusqu'à la survie.
-- Simplifications ⚠️ : la forme humaine n'est pas encore dans le monde (elle vient avec la survie) ; ses objets sont semés une seule fois, là où il est au départ ; en vol, plafond à 3 000 m au-dessus du sol ; un tronc touché ne tremble pas ; les vagues le traversent sans le soulever.
+- Simplifications ⚠️ : ses objets sont semés une seule fois, là où il est au départ ; en vol, plafond à 3 000 m au-dessus du sol ; un tronc touché ne tremble pas ; les vagues le traversent sans le soulever.
+
+### La survie, étape 1 : prendre forme humaine 💡 (à valider)
+- **Ordre de la survie, accepté le 2026-12-23** : 1. prendre forme humaine ; 2. récolter et porter ; 3. fabriquer et faire du feu ; 4. chasser et se blesser ; 5. creuser et s'abriter.
+- **Le passage** : pouvoirs → un corps humain → l'une des neuf personnes. Il perd tout : vol, marche sur l'eau, œil des lois, vue en traits, sortie du corps, et le temps, qui passe à une minute par seconde (une demi-heure par seconde quand il dort).
+- **Son corps suit les mêmes lois que les bêtes** (`humain.ts`) : ce qu'il brûle au repos et à l'effort, l'eau qu'il perd, la chair. Les changer avant de se transformer le change aussi.
+  - *Chaleur* : ce qu'il produit contre ce que l'air, le vent, la pluie et l'eau emportent. La peau se ferme, puis il frissonne, puis il s'épuise ; au chaud, il sue et perd de l'eau. Ses vêtements comptent, et mouillés ils ne valent presque plus rien. Évanoui sous 30 °C, mort sous 26 °C ou au-dessus de 42,5 °C.
+  - *Soif* : sentie à 1,2 % de sa masse, vertige à 5 %, mort à 12 % (quelques jours). *Faim* : quelques semaines. *Sommeil* : fatigué après 15 h, il s'écroule au bout de trois jours.
+  - *Souffle* : une minute sous l'eau. *Chute* : une cheville au-dessus de 2,2 m, un os vers 4 m, une fracture ouverte vers 6 m, la mort vers 13 m.
+- **Rien n'est une barre** : il tremble, se serre dans ses bras, souffle de la buée, pâlit, bleuit, rougit, se voûte, ralentit ; ses habits foncent mouillés ; sa vue se ferme par les bords. Le narrateur dit chaque besoin une fois, puis se tait quatre heures.
+- **Boire** : le bouton n'apparaît qu'au bord de l'eau ; il s'agenouille et boit dans ses mains. L'eau de mer aggrave la soif.
+- **Dormir** : se coucher et ne plus bouger cinq secondes. Le bouton du Marcheur apparaît alors. Il se réveille reposé, ou parce qu'il a froid, soif, ou les poumons dans l'eau.
+- **Mourir** : la vue s'éteint, le corps reste au sol (un an au plus), et le Marcheur se relève à sa place.
+- Simplifications ⚠️ : rien à manger encore (étape 2) ; l'écart entre le jour et la nuit est fixé à ± 5 °C ; tous les lacs sont doux ; les lions ne l'attaquent pas encore (étape 4) ; une jambe cassée ralentit, sans boiterie captée ; il n'est pas malade d'une eau sale ; pas de vieillissement.
 
 ### La prise en main ✅ (validée sur `marcheur.html`, la même dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
@@ -260,7 +274,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - Le corps tourne vers où il va ; le regard ne tourne jamais seul (sauf en quittant le corps : il s'élève et montre le Marcheur qui tombe, puis retrouve son inclinaison au retour).
 - L'humain subit : souffle (25 s de course), nage, saut de 32 cm, pas de vol. Le Marcheur s'en libère : vol, marche sur l'eau, aucune fatigue.
 - L'élan du saut est constant : sous la pesanteur de la Lune, on saute six fois plus haut.
-- À décider : en survie, « Redevenir le Marcheur » reste-t-il possible à tout moment ? Ici oui, pour l'essai.
+- **Décidé (2026-12-23)** : en survie, on ne redevient le Marcheur **qu'en dormant ou en mourant**. Sur le terrain d'essai, le bouton reste toujours là.
 
 ### Difficultés connues ⚠️
 - Le sol est aujourd'hui une surface : creuser des galeries demande un volume, seulement là où l'on creuse.
@@ -334,7 +348,7 @@ Chaque phase est jouable, validée par toi avant la suivante, et **rend ses prop
 | **2** | **Le sol vivant** : relief, eau, climat, premières plantes | Suivre une rivière de sa source à la mer, voir une graine devenir arbre | l'eau descend toujours ; la forêt apparaît sans être dessinée |
 | **3** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
 | **4** 💡 | **Le Marcheur** | Mener son vrai corps, user de ses pouvoirs, le quitter endormi | on le mène au doigt et au clavier ; les êtres réagissent à lui |
-| **5** 💡 | **La survie** | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
+| **5** 🔨 | **La survie** (étape 1 construite, à valider) | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
 | **6** 💡 | **Les humains et le savoir** | Vivre parmi eux : apprendre, enseigner, élever, vieillir | un savoir se transmet ou se perd |
 | **7** 💡 | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
 | **8** 💡 | **Marcher sur les autres mondes** | Marcher sur les planètes solides, flotter dans les gazeuses | poids exact partout |
@@ -509,3 +523,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Étape 1 acceptée ; étape 2 : l'apparence des humains** (à valider, sur `marcheur.html`). Visages et corps redessinés facette par facette, neuf personnes à choisir par leur portrait, regard vivant. Vêtements refaits en étoffes simulées, séparées du corps (demande du fondateur). Noté pour plus tard : sauter selon le pied d'appui.
 - 2026-12-23 — **Étape 2 validée ; repos calmé ; étape 3 construite : les boutons selon ce que tient la main** (à valider, sur `marcheur.html`). `objets.ts`, `choses.ts`, `armes.ts` ; nouveaux gestes : poignarder et piquer (Quaternius, CC0), tirer à l'arc (capture CMU 79_86). Corrigés en passant : une première image trop tôt faisait bondir les pierres du terrain ; un bras pouvait pousser l'étoffe dans la jambe ; un témoin restait bloqué devant un obstacle.
 - 2026-12-23 — **Étape 3 validée ; étape 4 construite : le Marcheur dans le monde, et le regard libre quand on quitte son corps** (à valider). Tout ce qui ne dépend pas du terrain est sorti du terrain d'essai (`mene.ts`, `commandes.ts`) ; le monde lui donne son sol, son eau, ses arbres, son vent (`incarnation.ts`) et sa lumière (`presse.ts`). Le bonhomme bâton du monde disparaît. On ne mène plus le Marcheur du dehors en le tirant à la main : on entre en lui.
+- 2026-12-23 — **Étape 4 validée. Deux décisions du fondateur : en survie, on ne redevient le Marcheur qu'en dormant ou en mourant ; et du gore, « axiome c'est la réalité ». Phase 5, étape 1 construite : prendre forme humaine** (à valider). `humain.ts` : chaleur, eau, énergie, sommeil, souffle, sang, chutes, avec les lois des bêtes et sans point de vie. `chair.ts` : pâleur, sang, os, buée, dépouilles. Temps fixé tant qu'on est humain ; œil des lois fermé.

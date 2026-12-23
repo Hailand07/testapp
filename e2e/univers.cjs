@@ -248,6 +248,49 @@ async function marche(nav) {
 }
 
 /** Le temps filé jusqu'aux millénaires : le sol s'use, les deltas avancent, puis tout revient. */
+/** La forme humaine : plus de pouvoirs, un corps qui a froid, soif et mal ; on n'en sort qu'en dormant ou en mourant. */
+async function humain(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x);
+  await auDesert(page);
+  await entrer(page);
+  /** Avance le monde entier par petits pas, sans attendre l'écran. */
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s);
+  const vie = () => A(() => { const { corps: c } = window.__univers; return { etat: c.etat, endormi: c.endormi, mort: c.vie?.mort ?? null, jambe: c.vie?.jambe ?? 0, sang: c.vie?.sang ?? 1, morts: c.traces.morts }; });
+  await page.tap('#b-pouvoirs'); await page.tap('#b-visages');
+  verifier('les pouvoirs mènent à neuf humains', await attendre(page, () => document.querySelectorAll('#v-visages canvas').length === 9));
+  await page.screenshot({ path: path.join(dossier, 'univers-visages.png') });
+  await page.tap('[data-personne=homme2]');
+  verifier('forme humaine : ni pouvoirs, ni sortie du corps', (await vie()).etat === 'humain' && await page.isHidden('#b-pouvoirs') && await page.isHidden('#b-quitter') && await page.isHidden('#b-redevenir'));
+  await passer(1);
+  await A(() => { const { corps: c } = window.__univers; c.redevenir(); c.quitter(); });
+  verifier('éveillé, il ne peut ni redevenir le Marcheur, ni partir', (await vie()).etat === 'humain');
+  verifier('le temps ne lui obéit plus : une minute par seconde', await A(() => { const { u } = window.__univers, a = u.age ?? 0, h = window.__univers.corps.horloge; window.__univers.avancer(0.05); return Math.abs(window.__univers.corps.horloge - h - 3) < 1e-6 && a >= 0 && !window.__univers.etat().pause; }));
+  await A(() => { const { corps: c } = window.__univers; c.vie.T = 33.5; c.vie.mouille = 1; });
+  await passer(2);
+  verifier('glacé et trempé, il est plus faible, et le dit', await A(() => window.__univers.corps.prise.force < 0.8 && window.__univers.corps.gestes.lourd > 0) );
+  await A(() => { const { corps: c } = window.__univers; c.vie.T = 37; c.vie.mouille = 0; c.posture('couche'); });
+  await passer(9);
+  verifier('couché sans bouger, il s’endort : le bouton du Marcheur revient', (await vie()).endormi && await page.isVisible('#b-redevenir'));
+  await page.screenshot({ path: path.join(dossier, 'univers-dort.png') });
+  await page.tap('#b-redevenir'); await passer(4);
+  verifier('en dormant, il redevient le Marcheur', (await vie()).etat === 'marcheur' && await page.isVisible('#b-pouvoirs') && await A(() => document.getElementById('voile').style.opacity === '0'));
+  const tomber = (h) => A((k) => { const { corps: c } = window.__univers; if (c.etat !== 'humain') c.devenir('femme2'); c.prise.posture = 'debout'; c.prise.y += k; c.prise.vy = 0; c.prise.milieu = 'air'; }, h);
+  await tomber(8.5); await passer(4);
+  const blesse = await vie();
+  verifier('une chute de huit mètres : l’os casse et sort, le sang coule au sol', blesse.jambe > 0.9 && blesse.sang < 1 && !blesse.mort && await A(() => !!window.__univers.corps.traces.flaque), JSON.stringify(blesse));
+  await tomber(30); await passer(3.5);
+  verifier('de trente mètres, il meurt', (await vie()).mort === 'chute');
+  await page.screenshot({ path: path.join(dossier, 'univers-mort.png') });
+  await passer(6);
+  const apres = await vie();
+  verifier('le corps reste ; le Marcheur se relève', apres.etat === 'marcheur' && apres.morts === 1);
+  await tomber(30); await A(() => { const { corps: c } = window.__univers; c.redevenir(); });
+  await A(() => { window.__univers.corps.vie && (window.__univers.corps.vie.mort = 'froid'); }); await passer(6.5);
+  await A(() => window.__univers.corps.devenir('enfant')); await passer(1.2); await tomber(30); await passer(9);
+  verifier('d’un enfant, ni plaie ni dépouille', (await vie()).etat === 'marcheur' && (await vie()).morts === 2);
+}
+
 async function erosion(nav) {
   const { page, A, venu } = await surTerre(nav, { viewport: { width: 640, height: 380 } });
   const placer = (la, lo, D) => page.evaluate(([la, lo, D]) => { const { vue } = window.__univers; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 }; vue.D = D; }, [la, lo, D]);
@@ -745,7 +788,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, humain, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

@@ -40,6 +40,7 @@ const DESSINS = {
   pose: '<path d="M24 6v18M16 17l8 8 8-8M9 40h30" stroke-width="4"/>',
   menu: '<circle cx="11" cy="24" r="3.800" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="3.800" fill="currentColor" stroke="none"/><circle cx="37" cy="24" r="3.800" fill="currentColor" stroke="none"/>',
   fermer: '<path d="M13 13l22 22M35 13L13 35"/>',
+  goutte: '<path d="M24 6q13 16 13 24a13 13 0 0 1-26 0q0-8 13-24z" fill="currentColor" stroke-width="2"/>',
   lune: '<path d="M31 7a18 18 0 1 0 10 26A16 16 0 0 1 31 7z" fill="currentColor" stroke="none"/>', terre: '<circle cx="24" cy="24" r="16" stroke-width="3"/><path d="M24 14v17M17.500 25l6.500 6.500 6.500-6.500" stroke-width="3"/>',
   soleil: '<circle cx="24" cy="24" r="8" fill="currentColor" stroke="none"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.500 10.500l3.500 3.500M34 34l3.500 3.500M37.500 10.500L34 14M14 34l-3.500 3.500" stroke-width="3"/>',
   axiome: '<path d="M24 6L42 38H6zM24 6v32M15 22l27 16M33 22L6 38" stroke-width="2"/>',

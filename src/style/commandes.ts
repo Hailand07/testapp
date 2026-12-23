@@ -3,6 +3,7 @@ import './commandes.css';
 /** Les boutons ronds de celui qu'on mène, les mêmes sur le terrain d'essai et dans le monde. Chaque lieu dit ses pouvoirs et ce que l'aide ajoute. */
 export function poserCommandes(ou: HTMLElement, o: { pouvoirs: string; touches?: string; aide?: string }): void {
   ou.innerHTML = `
+<div id="voile"></div>
   <div id="haut"><button id="b-redevenir" type="button" class="rond"></button><button id="b-quitter" type="button" class="rond"></button><button id="b-pouvoirs" type="button" class="rond"></button><button id="b-menu" type="button" class="rond" aria-expanded="false"></button></div>
   <div id="v-menu" class="tiroir" role="group" aria-label="Vue, poses et aide" hidden><button id="b-vue" type="button" class="rond"></button><button id="b-posture" type="button" class="rond" aria-expanded="false"></button><button id="b-aide" type="button" class="rond"></button></div>
   <div id="gauche"><button id="b-courir" type="button" class="rond"></button><button id="b-poses" type="button" class="rond"></button></div>

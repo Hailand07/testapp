@@ -147,7 +147,10 @@ let facteur = 1;
 let pause = false;
 const AN_PAR_S = 3.2e7;
 /** Secondes de l'univers par seconde. */
-const allureDuTemps = () => Math.min(vue.allure * facteur, allureMax());
+const allureDuTemps = () => (humain() ? (corps!.endormi ? NUIT : MINUTE) : Math.min(vue.allure * facteur, allureMax()));
+/** Dans un corps humain, le temps ne se commande plus : une minute par seconde, une demi-heure quand il dort. */
+const [MINUTE, NUIT] = [60, 1800];
+const humain = () => corps?.etat === 'humain';
 /** Autour de la Terre, on peut aller jusqu'à un million d'années par seconde : le temps d'user une montagne. */
 const allureMax = () => (surTerre() && u.flots ? 1e6 * AN_PAR_S : Math.max(AN_PAR_S, vue.allure * 20));
 const surTerre = () => vue.foyer === 'terre' && vue.D < 6e7 && !u.terreAbsorbee;
@@ -403,6 +406,8 @@ function placeLions(): Lieu | null {
   return null;
 }
 function retrouver(qui: 'marcheur' | 'gazelle' | 'lion' | 'bete' | Sorte, ici: { latitude: number; longitude: number } | null = null): void {
+  // Un humain ne quitte pas son corps : il faut d'abord dormir, ou mourir.
+  if (humain()) return dire('Tu es humain.', 'Couche-toi et dors : tu redeviendras le Marcheur.');
   if (qui === 'criquet' || qui === 'abeille' || qui === 'poisson') return rejoindrePetit(qui, ici);
   if (u.terreAbsorbee) return;
   if (qui === 'gazelle' || qui === 'lion') {
@@ -541,7 +546,9 @@ function marcher(dt: number): void {
   corps.ecouterOu(!oeil.sujet);
   // Le temps du monde peut s'arrêter : le sien continue. C'est lui qui change les règles.
   const pres = vue.foyer === 'terre' && vue.D < 400 && arc(vue.lieu, marcheur.lieu) * rayon() < 500;
-  corps.vivreIci(dt, dessin.terrain.relief.version, dessin.terrain.fin(marcheur.lieu), pres);
+  // Ni le temps, ni le regard des lois n'appartiennent à un humain.
+  if (humain()) { [pause, facteur] = [false, 1]; if (vue.regard > 0.5) vue.regarder(0); }
+  corps.vivreIci(dt, dessin.terrain.relief.version, dessin.terrain.fin(marcheur.lieu), pres, pause ? 0 : dt * allureDuTemps());
   vue.corps = corps.oeilDuCorps;
   if (dedans()) {
     vue.lieu = { ...marcheur.lieu };
@@ -915,7 +922,7 @@ function presenter(id: string): void {
 // --- Ce qui arrive : dit une fois, quand ça arrive ---
 const dits = new Set<string>();
 function une(cle: string, si: boolean, titre: string, texte: string): void {
-  if (!si || dits.has(cle)) return;
+  if (humain() || !si || dits.has(cle)) return;
   dits.add(cle);
   dire(titre, texte, 7);
 }
@@ -1051,7 +1058,7 @@ function dessiner(dt: number): void {
   document.body.classList.toggle('mene', dedans());
   document.body.classList.toggle('perdu', u.terreAbsorbee);
   if (temps > finSous) sous.classList.remove('la');
-  if (temps > prochainConseil && temps > finSous && !oeil.sujet) {
+  if (temps > prochainConseil && temps > finSous && !oeil.sujet && !humain()) {
     const c = APPRENDRE.find(([cle]) => !appris.has(cle) && (cle !== 'glisser' || vue.explore) && (cle !== 'marcher' || dedans()) && (!dedans() || cle === 'marcher') && (cle !== 'gazelle' || (vue.D < 60 && !!dessin.gazelleVue && !fauve())) && (cle !== 'lion' || (vue.D < 400 && appris.has('gazelle'))) && (cle !== 'petits' || (vue.D < 400 && appris.has('lion'))) && (cle !== 'marcheur' || (vue.explore && arc(vue.lieu, marcheur.lieu) > 1e-5)));
     if (c) dire(c[1], c[2], 6);
     prochainConseil = temps + 13;
@@ -1061,7 +1068,7 @@ function dessiner(dt: number): void {
 $('retour').onclick = () => retrouver(incarne === 'petit' ? petit!.espece.sorte : 'bete');
 // --- Le corps du Marcheur : il arrive pendant qu'on regarde l'espace ---
 poserCommandes($('commandes'), {
-  pouvoirs: `<button id="b-main" type="button" hidden></button><button id="b-visages" type="button" hidden></button><button id="b-lois" type="button" class="rond" data-picto="oeil" title="L'œil des lois"></button><button id="b-axiome" type="button" class="rond" data-picto="axiome" title="Voir en traits"></button><button id="b-rang" type="button" class="rond" data-picto="apparence" title="Changer d'apparence"></button>`,
+  pouvoirs: `<button id="b-main" type="button" hidden></button><button id="b-visages" type="button" class="rond" data-picto="homme" title="Prendre forme humaine"></button><button id="b-lois" type="button" class="rond" data-picto="oeil" title="L'œil des lois"></button><button id="b-axiome" type="button" class="rond" data-picto="axiome" title="Voir en traits"></button><button id="b-rang" type="button" class="rond" data-picto="apparence" title="Changer d'apparence"></button>`,
   touches: '<b class="souris">T</b><span class="souris">pouvoirs, œil des lois</span><b class="souris">G, L, O</b><span class="souris">suivre une gazelle, un lion, un poisson</span>',
 });
 charger().then((h) => {
@@ -1072,6 +1079,7 @@ charger().then((h) => {
       return Math.hypot(e, n) < 60 && !Number.isNaN(a.marche.y) ? [{ e, n, y: a.marche.y, r: 0.35 * a.echelle, haut: 0.95 * a.echelle }] : [];
     }),
     dire: (titre, texte) => dire(titre, texte),
+    ciel: (l) => ({ T: u.temperatureIci(l), pluie: u.pluies ? u.pleut(l) : 0, salee: u.niveauEau(l) <= u.mer, lois: loisVie(u) }),
     quitter: () => { if (dedans()) sortir(); else retrouver('marcheur'); },
     lois: () => { oeil.ouvrir('sol', { ...marcheur.lieu }); appris.add('long'); sous.classList.remove('la'); },
     axiome: () => { vue.regarder(vue.regard > 0.5 ? 0 : 1); appris.add('regard'); },

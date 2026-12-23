@@ -68,6 +68,12 @@ export class Prise {
   /** Avancée du pas ou de la brasse, en foulées ; recule quand le corps recule. */
   cycle = 0;
   souffle = 1;
+  /** Ce qu'il reste de force à un humain (0 à 1) : la soif, le froid, le sommeil et le sang l'entament. */
+  force = 1;
+  /** Une jambe blessée : 0 saine, 1 cassée. */
+  jambe = 0;
+  /** Vitesse à laquelle il vient de toucher le sol (m/s) ; à lire, puis à remettre à zéro. */
+  choc = 0;
   essouffle = false;
   garde = false;
   court = false;
@@ -110,7 +116,7 @@ export class Prise {
   renoncer(): void { this.vise = null; }
   /** Prendre une autre forme : on garde sa place, on perd ou on retrouve ses facultés. */
   changer(forme: Forme, taille: number): void {
-    this.forme = forme; this.taille = taille; this.souffle = 1; this.essouffle = false;
+    this.forme = forme; this.taille = taille; this.souffle = 1; this.essouffle = false; this.force = 1; this.jambe = this.choc = 0;
     this.appel = 0; if (this.milieu === 'vol') this.milieu = 'air';
   }
 
@@ -156,7 +162,7 @@ export class Prise {
       this.depuisSaut = 0;
     }
     if (this.appel > 0 && this.milieu === 'sol' && (this.appel -= dt) <= 0) {
-      this.appel = 0; this.vy = Math.sqrt(2 * TERRE * SAUT[this.forme] * this.taille);
+      this.appel = 0; this.vy = Math.sqrt(2 * TERRE * SAUT[this.forme] * this.taille * (this.forme === 'humain' ? this.force * (1 - 0.9 * this.jambe) : 1));
       // Un second appui pendant l'élan : le Marcheur s'envole.
       this.milieu = this.envol && this.forme === 'marcheur' ? 'vol' : 'air';
     }
@@ -168,18 +174,20 @@ export class Prise {
 
     // --- À quelle vitesse ---
     const ampleur = Math.sqrt(this.taille);
-    const veutCourir = c.courir && bouge && c.avant >= -0.05 && this.posture !== 'accroupi' && !this.garde && !this.vise;
+    const veutCourir = c.courir && bouge && c.avant >= -0.05 && this.posture !== 'accroupi' && !this.garde && !this.vise && this.jambe < 0.3 && this.force > 0.35;
     if (this.forme === 'humain') {
       if (this.souffle <= 0) this.essouffle = true;
       if (this.souffle > SOUFFLE.repart) this.essouffle = false;
     }
     this.court = veutCourir && !this.essouffle;
     const effort = this.court && (this.milieu === 'sol' || this.milieu === 'eau');
-    if (this.forme === 'humain') this.souffle = Math.min(1, Math.max(0, this.souffle + dt * (effort ? -SOUFFLE.perte : SOUFFLE.retour)));
+    if (this.forme === 'humain') this.souffle = Math.min(1, Math.max(0, this.souffle + dt * (effort ? -SOUFFLE.perte / this.force ** 2 : SOUFFLE.retour * this.force)));
     let v: number = this.milieu === 'vol' ? (this.court ? VITESSES.volRapide : VITESSES.vol)
       : this.milieu === 'eau' ? (this.court ? VITESSES.crawl : VITESSES.nage) * (this.forme === 'marcheur' ? 2 : 1)
         : this.posture === 'accroupi' ? VITESSES.accroupi : this.court ? VITESSES.course : VITESSES.marche;
     if (this.milieu !== 'vol') v *= ampleur;
+    // Un corps affaibli va moins vite ; sur une jambe cassée, il se traîne.
+    if (this.forme === 'humain') v *= (0.35 + 0.65 * this.force) * (this.milieu === 'eau' ? 1 : 1 - 0.7 * this.jambe);
     if (c.avant < -0.05) v *= 0.6;
     if (this.garde || this.vise) v *= 0.6;
     if (this.milieu === 'sol') {
@@ -242,8 +250,8 @@ export class Prise {
     } else if (this.milieu === 'air') {
       this.vy -= l.g * dt;
       this.y += this.vy * dt;
-      if (this.y <= h && this.vy <= 0) { this.y = h; this.amorti = Math.min(1, -this.vy / 7); this.vy = 0; this.milieu = 'sol'; }
-      else if (flot !== null && this.forme === 'humain' && this.y < flot) { this.milieu = 'eau'; this.vy *= 0.4; this.posture = 'debout'; }
+      if (this.y <= h && this.vy <= 0) { this.y = h; this.amorti = Math.min(1, -this.vy / 7); this.choc = -this.vy; this.vy = 0; this.milieu = 'sol'; }
+      else if (flot !== null && this.forme === 'humain' && this.y < flot) { this.milieu = 'eau'; this.choc = -0.4 * this.vy; this.vy *= 0.4; this.posture = 'debout'; }
     } else if (this.y - h > MARCHE * ampleur) { this.milieu = 'air'; this.vy = 0; }
     else if (flot !== null && this.forme === 'humain') { this.milieu = 'eau'; this.posture = 'debout'; }
     else this.y = Math.abs(h - this.y) < 1e-4 ? h : vers(this.y, h, dt, 18);

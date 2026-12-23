@@ -100,6 +100,7 @@ export class Feuille {
   readonly groupe = new THREE.Group();
   private pos: THREE.BufferAttribute[] = [];
   private lots: number[][] = [];
+  private peints: { a: THREE.BufferAttribute; de: Float32Array }[] = [];
   readonly eveil = { value: 1 };
   /** Hauteur du sol où tombe son ombre. */
   readonly bas = { value: 0 };
@@ -123,7 +124,7 @@ export class Feuille {
         for (let j = 0; j < 3; j++) { peint.set([k.r, k.g, k.b], o * 9 + j * 3); genre[o * 3 + j] = rendus?.[i].genre ?? PEINTE; }
       });
       g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));
-      this.pos.push(pos); this.lots.push(lot);
+      this.pos.push(pos); this.lots.push(lot); this.peints.push({ a: g.getAttribute('peint') as THREE.BufferAttribute, de: peint.slice() });
       const m = new THREE.Mesh(g, presse.matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha));
       m.frustumCulled = false; m.renderOrder = traits ? 3 : 1;
       this.groupe.add(m);
@@ -131,6 +132,15 @@ export class Feuille {
     }
     this.maj(p, 0, 0);
     o.ou?.add(this.groupe);
+  }
+  /** Repeint les facettes : `f` change la couleur d'origine de la facette `i`. */
+  repeindre(f: (i: number, c: THREE.Color) => void): void {
+    const c = new THREE.Color();
+    this.lots.forEach((lot, q) => {
+      const { a, de } = this.peints[q];
+      lot.forEach((i, o) => { f(i, c.fromArray(de, o * 9)); for (let j = 0; j < 3; j++) c.toArray(a.array, o * 9 + j * 3); });
+      a.needsUpdate = true;
+    });
   }
   maj(p: Pliage, t: number, dispersion: number): void {
     this.lots.forEach((lot, q) => {
