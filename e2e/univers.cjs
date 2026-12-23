@@ -96,6 +96,7 @@ async function lois(nav) {
   await A(() => window.__univers.u.registre.retablir());
   const venu = (f) => page.waitForFunction(f, null, { timeout: 40000 }).then(() => true, () => false);
   verifier('la pluie et les rivières arrivent', await venu(() => window.__univers.dessin.terrain.rubans.mailles > 100));
+  await venu(() => Number.isFinite(window.__univers.u.deserts));
   const desert = await A(() => window.__univers.u.deserts);
   await A(() => window.__univers.u.registre.changer('tau', 0));
   verifier('sans effet de serre, la pluie se recalcule seule et les déserts avancent', await venu(`window.__univers.u.deserts > ${desert}`), `${(desert * 100).toFixed(0)} % → ${await A(() => (window.__univers.u.deserts * 100).toFixed(0))} %`);
