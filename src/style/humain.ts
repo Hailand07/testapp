@@ -16,12 +16,16 @@ export interface Allure {
   peau: number; cheveux: number; habit: number;
   coiffure: 'courte' | 'longue' | 'boule';
   barbe?: boolean; carrure?: number; epauleNue?: boolean; masse: number;
+  /** Un corps sans cheveux, yeux, oreilles ni pagne : la base du Marcheur. */
+  lisse?: boolean;
+  /** Rien au-dessus du cou. */
+  sansTete?: boolean;
 }
 const ENCRE = 0x1d1a18;
 const CUISSE = 0.44, JAMBE = 0.43, BRAS = 0.285, AVANT = 0.255;
 const COTES = [1, -1] as const;
-const avantDe = (l: number, h = 0): P3 => [Math.cos(l) * Math.cos(h), Math.sin(h), -Math.sin(l) * Math.cos(h)];
-const coteDe = (l: number, r = 0): P3 => [Math.sin(l) * Math.cos(r), Math.sin(r), Math.cos(l) * Math.cos(r)];
+export const avantDe = (l: number, h = 0): P3 => [Math.cos(l) * Math.cos(h), Math.sin(h), -Math.sin(l) * Math.cos(h)];
+export const coteDe = (l: number, r = 0): P3 => [Math.sin(l) * Math.cos(r), Math.sin(r), Math.cos(l) * Math.cos(r)];
 
 const epaule = (s: Sq, c: number, i: number): P3 => plus(plus(s.poitrine, coteDe(s.lacetP), 0.178 * c * COTES[i]), [0, 0.07, 0]);
 const hanche = (s: Sq, i: number): P3 => plus(plus(s.bassin, coteDe(s.lacetB, s.penche), 0.088 * COTES[i]), [0, -0.02, 0]);
@@ -64,8 +68,10 @@ export function humain(s: Sq, a: Allure): Pliage {
   const [tA, tC] = [avantDe(s.lacetT, s.leveT), coteDe(s.lacetT)];
   const tH = unite(croix(tC, tA));
   const H = (x: number, y: number, z: number): P3 => plus(plus(plus(s.tete, tA, x), tH, y), tC, z);
+  if (a.sansTete) fermer(p, T[7], peau);
   const nuque = H(-0.028, -0.075, 0);
   const axeCou = unite(moins(nuque, cou));
+  if (!a.sansTete) {
   const couR = boucle(p, section(entre(p.points[T[7][0]], nuque, 0).map((_, k) => cou[k] + (nuque[k] - cou[k]) * 0.55) as P3, axeCou.map((v) => -v) as P3, { cote: tC, sens: 1 }, 0.046, 0.05, N));
   coudre(p, T[7], couR, () => peau, 1);
   const couH = boucle(p, section(nuque, axeCou.map((v) => -v) as P3, { cote: tC, sens: 1 }, 0.05, 0.055, N));
@@ -88,6 +94,7 @@ export function humain(s: Sq, a: Allure): Pliage {
   fermer(p, f[0], nuance(peau, 0.9));
   for (let i = 0; i < f.length - 1; i++) coudre(p, f[i], f[i + 1], (k) => (i === 1 && (k === 0 || k === 9) ? nuance(peau, 0.72) : i === 3 && (k === 0 || k === 9) ? nuance(peau, 0.86) : peau), i);
   fermer(p, f[8], peau, H(-0.014, 0.126, 0));
+  if (!a.lisse) {
   // Les yeux se ferment en s'aplatissant.
   for (const k of [1, 8]) losange(p, f[5], f[6], k, 0.16, 0.5, 0.34 * s.yeux + 0.03, 0.3, k === 1 ? 0.002 : 0.002, ENCRE);
   for (const z of COTES) p.tendre([[H(0.004, 0.022, 0.078 * z), H(-0.026, 0.012, 0.074 * z), H(-0.004, -0.032, 0.073 * z)], [H(-0.03, 0.03, 0.094 * z)]], nuance(peau, 0.92));
@@ -113,6 +120,9 @@ export function humain(s: Sq, a: Allure): Pliage {
     ].map((r) => boucle(p, r));
     for (let i = 0; i < 3; i++) coudre(p, b[i], b[i + 1], (k) => cc(i, k), i);
     fermer(p, b[3], cc(0, 0), H(0.056, -0.2, 0));
+  }
+
+  }
   }
 
   // --- Les bras, cousus aux épaules ---
@@ -180,6 +190,7 @@ export function humain(s: Sq, a: Allure): Pliage {
   });
 
   // --- Le pagne : une feuille plissée qui part de la ceinture et enveloppe les deux cuisses. Elle suit les jambes. ---
+  if (!a.lisse) {
   const M = 20;
   const ceinture = (t: number, d: number, k: number): number[] => {
     const cote = unite(entre(cB, cP, t));
@@ -199,6 +210,7 @@ export function humain(s: Sq, a: Allure): Pliage {
   }));
   const J = [ceinture(0.42, 0, 1.03), ceinture(0.36, 0, 1.1), ceinture(0.24, 0, 1.12), drape(0.02, 0.118, 0.96), drape(0.3, 0.113, 0.9), drape(0.62, 0.116, 0.8)];
   for (let i = 0; i < J.length - 1; i++) coudre(p, J[i], J[i + 1], (k) => (i === 1 ? nuance(habit, 0.5) : { c: nuance(habit, k % 2 ? 0.88 : 1.02), m: 'poil', n: i > 2 ? 1 : 0 }), i);
+  }
 
   p.os.push([s.bassin, entre(s.bassin, s.poitrine, 0.5)], [entre(s.bassin, s.poitrine, 0.5), s.poitrine], [s.poitrine, cou], [cou, nuque], [nuque, H(0, 0.06, 0)], [epaule(s, c, 0), epaule(s, c, 1)], [hanche(s, 0), hanche(s, 1)]);
   p.centre = entre(s.bassin, s.poitrine, 0.35);
