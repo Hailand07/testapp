@@ -6,6 +6,7 @@ import { nourritFlamme, vitesseDuFront } from './feu';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
+import { coupe, Interieur, paroi, rocheIci, TERRES, type Endroit } from './sousSol';
 import { Climat, demiJour, equilibre, T_GLACE } from './climat';
 import { moins, norme, scal, Systeme } from './gravitation';
 import { creerRegistre, L_SOLEIL } from './lois';
@@ -361,6 +362,21 @@ export class Univers {
     return { T: Float64Array.from(this.climat.T), S: this.lumiereAnnee, albedo: Math.round(this.renvoi * 100) / 100, serre: v('tau'), sigma: v('sigma'), eps: this.inclinaison, gamma: v('gamma'), mer: this.mer, jour: v('jour'), R: v('R'), g: this.g, vapeur: v('vapeur'), prise: v('prise'), plonge: v('plonge') * 1e6, alt };
   }
 
+  /** La carte mondiale des roches, une fois lue. */
+  roches: Uint8Array | null = null;
+  /** Ce qui fait le sol d'ici : la roche de la carte, et ce que le climat et la pente en ont fait. */
+  endroitSol(l: Lieu): Endroit {
+    const p = this.pluies, h = this.altitude(l), v = this.vert(l, h), eau = this.niveauEau(l);
+    return { code: rocheIci(this.roches, l.latitude, l.longitude), pluie: p ? lireCarte(p.annee, l.latitude, l.longitude) : 700, soif: p ? lireCarte(p.soif, l.latitude, l.longitude) : 800, T: this.temperatureIci(l), pente: Math.tan(this.pente(l)), vert: v ? Math.min(1, v.herbe + v.arbres) : 0, plage: h < eau + 2.5 && h >= eau };
+  }
+  private dedansLu: { cle: string; t: Interieur } | null = null;
+  /** La Terre de la surface au centre, sous les lois du moment. */
+  get interieur(): Interieur {
+    const t = this.systeme.de('terre'), cle = `${t.masse}/${t.rayon}/${this.systeme.G}`;
+    if (this.dedansLu?.cle !== cle) this.dedansLu = { cle, t: new Interieur(t.masse, t.rayon, this.systeme.G) };
+    return this.dedansLu!.t;
+  }
+
   /** Pente du terrain ici, prise sur dix mètres (rad). */
   pente(l: Lieu): number {
     const d = 5 / this.systeme.de('terre').rayon;
@@ -551,6 +567,8 @@ export class Univers {
       g: `${fr(this.g, 2)} m/s²`,
       allure: this.g > 4 * 9.81 ? 'cloué au sol' : `${fr(allureMarche(this.g) * 3.6, 1)} km/h`,
       penteTenue: `${fr(Math.atan(this.registre.valeur(h < eau && this.gelee(l) ? 'muGlace' : 'mu')) / DEG)}°`,
+      paroiIci: (() => { const c = coupe(this.endroitSol(l)), q = c.find((x) => x.jusqua > 1) ?? c[c.length - 1], t = TERRES[q.m], h = paroi(t, this.g, this.registre.valeur('colle') / 100); return `${h < 100 ? `${fr(h, h < 10 ? 1 : 0)} m` : 'plus de 100 m'} (${t.nom.toLowerCase()})`; })(),
+      auCentre: `${fr(this.interieur.a(1e9).P / 1e9)} milliards de pascals`,
       penteIci: `${fr(this.pente(l) / DEG)}°`,
       hauteurSaut: `${fr(((v0 * v0) / (2 * this.g)) * 100)} cm`,
       temperature: Math.abs(vers - moy) > 4 ? `${celsius(moy)}, en route vers ${celsius(vers)}` : celsius(moy),

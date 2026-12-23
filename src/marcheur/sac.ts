@@ -2,7 +2,7 @@
  * Ce que l'on récolte et ce que l'on porte (VISION §7 bis, survie, étape 2). Aucun affichage ici.
  * Une matière est une suite de propriétés : sa masse, sa place, son énergie si elle se mange. Le sac n'a pas de cases : il a un volume, et un poids que l'on sent.
  */
-export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie';
+export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie' | 'terre' | 'sable' | 'argile';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
@@ -31,6 +31,10 @@ export const MATIERES: Record<Sorte, Matiere> = {
   // Un demi-mètre de long, quinze centimètres de large, trois d'épaisseur.
   planche: { nom: 'une planche', pluriel: 'planches', masse: 1.4, volume: 2.3, brule: { eau: 0.2 } },
   polie: { nom: 'une pierre polie', pluriel: 'pierres polies', masse: 0.5, volume: 0.2 },
+  // Remuée, la terre prend un quart de place en plus.
+  terre: { nom: 'une motte de terre', pluriel: 'mottes de terre', masse: 3, volume: 2.2 },
+  sable: { nom: 'une brassée de sable', pluriel: 'brassées de sable', masse: 3, volume: 2.1 },
+  argile: { nom: 'une boule d’argile', pluriel: 'boules d’argile', masse: 3, volume: 2 },
 };
 export const SORTES = Object.keys(MATIERES) as Sorte[];
 

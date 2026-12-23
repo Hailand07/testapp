@@ -21,7 +21,9 @@ import { ESPECES, entre, type Petit, type Sorte } from './petits';
 import { Banc, Criquets, eauPoisson, lirePetit, Ruches } from './peuples';
 import { Incarnation } from './incarnation';
 import { nombre, Oeil } from './oeil';
+import { coupe, nappe } from './sousSol';
 import { direction } from './relief';
+import { lireGris } from './terrain';
 import type { Usure } from './relief';
 import { texteAns, texteDebit, texteDistance, texteTemps, Univers } from './univers';
 import { arc, D_GLOBE, nomDe, Vue } from './vue';
@@ -200,6 +202,7 @@ let incarne: 'marcheur' | 'gazelle' | 'petit' = 'marcheur';
 const mene = () => (incarne === 'gazelle' ? gazelle.marche : incarne === 'petit' ? petit!.marche : marcheur);
 const meneVu = () => (incarne === 'gazelle' ? dessin.gazelleVue : incarne === 'petit' ? dessin.petitVu : dessin.marcheurVu);
 const facettes = new Facettes(dessin.terrain.relief);
+void lireGris('roches').then((g) => { u.roches = g; });
 /** Le regard l'accompagne seulement si on est allé le retrouver, et jusqu'à ce qu'on reparte explorer. */
 let accompagne = false;
 let veutSauter = false;
@@ -1106,11 +1109,13 @@ function dessiner(dt: number): void {
 $('retour').onclick = () => retrouver(incarne === 'petit' ? petit!.espece.sorte : 'bete');
 // --- Le corps du Marcheur : il arrive pendant qu'on regarde l'espace ---
 poserCommandes($('commandes'), {
-  pouvoirs: `<button id="b-main" type="button" hidden></button><button id="b-ailleurs" type="button" class="rond" data-picto="globe" title="Aller ailleurs sur la Terre"></button><button id="b-table" type="button" class="rond" data-picto="equerre" title="Dessiner une construction"></button><button id="b-visages" type="button" class="rond" data-picto="homme" title="Prendre forme humaine"></button><button id="b-lois" type="button" class="rond" data-picto="oeil" title="L'œil des lois"></button><button id="b-axiome" type="button" class="rond" data-picto="axiome" title="Voir en traits"></button><button id="b-rang" type="button" class="rond" data-picto="apparence" title="Changer d'apparence"></button>`,
+  pouvoirs: `<button id="b-main" type="button" hidden></button><button id="b-ailleurs" type="button" class="rond" data-picto="globe" title="Aller ailleurs sur la Terre"></button><button id="b-table" type="button" class="rond" data-picto="equerre" title="Dessiner une construction"></button><button id="b-pioche" type="button" class="rond" data-picto="pioche" title="Faire naître une pioche"></button><button id="b-visages" type="button" class="rond" data-picto="homme" title="Prendre forme humaine"></button><button id="b-lois" type="button" class="rond" data-picto="oeil" title="L'œil des lois"></button><button id="b-axiome" type="button" class="rond" data-picto="axiome" title="Voir en traits"></button><button id="b-rang" type="button" class="rond" data-picto="apparence" title="Changer d'apparence"></button>`,
   touches: '<b class="souris">T</b><span class="souris">pouvoirs, œil des lois</span><b class="souris">J</b><span class="souris">aller ailleurs sur la Terre</span><b class="souris">K</b><span class="souris">dessiner une construction (en humain : à l’établi)</span><b class="souris">G, L, O</b><span class="souris">suivre une gazelle, un lion, un poisson</span>',
 });
 charger().then((h) => {
   corps = new Incarnation(h, toile, marcheur, {
+    brut: (l) => facettes.brut(l, rayon()), coupe: (l) => coupe(u.endroitSol(l)), nappe: (l) => { const h = facettes.brut(l, rayon()).h, e = u.niveauEau(l); return Math.min(nappe(u.endroitSol(l)), e < h ? h - e : 0); },
+    colle: () => u.registre.valeur('colle'),
     milieu: (l) => milieuDe(u, facettes, l, (x) => dessin.verdure.troncs(x, u.ansPlantes)),
     arbres: (l, loin) => dessin.verdure.arbres(l, u.ansPlantes, loin),
     faucher: (l, prendre) => {
@@ -1141,6 +1146,7 @@ charger().then((h) => {
     lois: () => { oeil.ouvrir('sol', { ...marcheur.lieu }); appris.add('long'); sous.classList.remove('la'); },
     axiome: () => { vue.regarder(vue.regard > 0.5 ? 0 : 1); appris.add('regard'); },
   });
+  facettes.creuse = corps.chantiers.creuse;
   document.body.classList.add('corps');
 }).catch(() => dire('Le Marcheur n’a pas pu venir.', 'Vérifie la connexion, puis recharge la page.'));
 addEventListener('resize', () => dessin.redimensionner());

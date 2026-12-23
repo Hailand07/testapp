@@ -1113,6 +1113,89 @@ async function petits(nav) {
   verifier('G : on redevient une gazelle', await attendre(page, () => window.__univers.etat().incarne === 'gazelle'));
 }
 
+/** Sous le sol : à la pioche. Une fosse, son tas, puis une tranchée, une galerie, la pénombre, et l'œil qui ne traverse rien. */
+async function auSol(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x); await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s);
+  const shot = async (n) => { await page.waitForTimeout(200); await page.screenshot({ path: path.join(dossier, `univers-${n}.png`) }); };
+  await A(() => {
+    const c = window.__univers.corps;
+    /** Creuse devant lui, sans attendre : une tranchée en pente, puis une galerie. */
+    window.trancher = (long, galerie) => { const p = c.prise, l = c.regard.lacet, u = [Math.cos(l), -Math.sin(l)], k = c.chantiers.fouille(p.x, p.z, c.marche.lieu), y0 = p.y; p.cap = l;
+      for (let d = 0.6; d < long; d += 0.2) for (let h = y0 - 0.45 * d + 0.5; h < y0 + 1; h += 0.35) for (const e of [-0.4, 0, 0.4]) k.f.enlever(p.x + u[0] * d - u[1] * e - k.X, h, p.z + u[1] * d + u[0] * e - k.Z, 0.5);
+      const y = y0 - 0.45 * long; for (let d = long; d < long + galerie; d += 0.25) for (const h of [0.5, 1]) k.f.enlever(p.x + u[0] * d - k.X, y + h, p.z + u[1] * d - k.Z, 0.5); return k; };
+    window.oeilLibre = () => { const q = c.place; return !c.chantiers.solide(q.x, q.y, q.z); };
+  });
+  return { page, A, passer, shot };
+}
+async function creuser(nav) {
+  const { page, A, passer, shot } = await auSol(nav);
+  await A(() => { window.__univers.corps.devenir('homme4'); }); await passer(1.5);
+  await A(() => { const { sac: s } = window.__univers.corps; s.mettre('pierre', 1, 0.9); s.mettre('baton', 1); s.mettre('corde', 1); });
+  await page.tap('#b-sac'); for (const x of ['pierre', 'baton', 'corde']) await page.tap(`#v-sac [data-sorte=${x}]`);
+  verifier('une pierre, un bâton, une corde : une pioche', await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') === 'Une pioche');
+  await page.tap('#v-sac [data-user=assembler]'); await passer(6); if (await page.isVisible('#v-sac')) await page.tap('#b-sac');
+  verifier('le bouton de frappe devient celui de la pioche', await page.getAttribute('#b-frapper', 'aria-label') === 'Creuser');
+  const b = await page.locator('#b-frapper').boundingBox(), cdp = await page.context().newCDPSession(page), doigt = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+  await A(() => { window.__univers.corps.regard.leve = -0.7; }); await doigt('touchStart');
+  await passer(0.45); await shot('pioche-haut'); await passer(0.45); await shot('pioche-bas');
+  await passer(8); await doigt('touchEnd'); await passer(1.2);
+  const f = await A(() => { const c = window.__univers.corps, k = c.chantiers.la[0], H = [...(k?.f.colonnes.values() ?? [])].filter((o) => o.touchee).map((o) => o.l.at(-1).h - o.H); return { bas: Math.min(...H), haut: Math.max(...H), action: c.prise.action?.nom, usure: c.choses.tenu.usure }; });
+  verifier('l’appui tenu enchaîne les coups : la fosse se creuse', f.bas < -0.3, JSON.stringify(f)); verifier('la terre sortie fait un tas', f.haut > 0.08); verifier('l’appui lâché, il s’arrête', !f.action); verifier('la terre use peu la pioche', f.usure > 0 && f.usure < 0.1, f.usure.toFixed(3));
+  await shot('fosse');
+  // Reprendre de la terre au tas, puis la reverser.
+  const t = await A(() => { const c = window.__univers.corps, p = c.prise, k = c.chantiers.la[0], o = [...k.f.colonnes.values()].filter((q) => q.touchee).sort((a, z) => z.l.at(-1).h - z.H - a.l.at(-1).h + a.H)[0]; p.x = o.x + k.X - 0.55; p.z = o.z + k.Z; p.cap = 0; c.regard.lacet = 0; p.y = c.fond(p.x, p.z); return c.offre?.nom; });
+  verifier('devant le tas, on peut en prendre une brassée', /terre|sable|argile/.test(t ?? ''), t);
+  await A(() => window.__univers.corps.offre.faire()); await passer(2.5);
+  verifier('elle est dans le sac', await A(() => ['terre', 'sable', 'argile'].some((s) => (window.__univers.corps.sac.contenu.get?.(s) ?? Object.fromEntries(window.__univers.corps.sac.contenu)[s] ?? 0) > 0)));
+  // La roche : un coup la raye à peine, et use.
+  const r = await A(() => { const c = window.__univers.corps, p = c.prise, k = c.chantiers.la[0], X = p.x + 1, Z = p.z; for (let h = 0; h > -5; h -= 0.3) k.f.enlever(X - k.X, p.y + h, Z - k.Z, 0.6); const u = c.choses.tenu.usure, q = c.ouvrir(X, p.y - 5.4, Z, 60 * 30 * 0.8, 0.5); return { m: q?.[0].m, V: q?.reduce((s, x) => s + x.V, 0) }; });
+  verifier('la roche résiste : trente fois moins qu’en terre', r.V < 0.001, JSON.stringify(r));
+}
+async function galerie(nav) {
+  const { page, A, passer, shot } = await auSol(nav);
+  await A(() => { window.__univers.corps.devenir('femme2'); }); await passer(1.5);
+  await A(() => { window.trancher(5, 3.5); }); await passer(0.4); await shot('tranchee');
+  await page.keyboard.down('ArrowUp'); await passer(9.5); await page.keyboard.up('ArrowUp');
+  const e = () => A(() => { const c = window.__univers.corps, p = c.prise; return { bas: p.y - c.chantiers.la[0].f.col(0, 0).H, posture: p.posture, clarte: c.papier.clarte.value, plafond: c.place3.plafond(p.x, p.z) - p.y, libre: window.oeilLibre() }; });
+  const g = await e(); verifier('elle descend la tranchée et entre dans la galerie', g.bas < -1.8 && g.plafond < 2, JSON.stringify(g));
+  verifier('sous la voûte basse, elle se baisse d’elle-même', g.posture === 'accroupi'); verifier('le jour baisse avec elle', g.clarte < 0.5); verifier('l’œil derrière elle n’est pas dans la terre', g.libre); await shot('galerie');
+  await A(() => { window.__univers.corps.regard.lacet += Math.PI; }); await passer(1.2); verifier('retournée, l’œil reste dans la galerie', (await e()).libre); await shot('galerie-dos');
+  await A(() => window.__univers.corps.changerVue()); await passer(1); verifier('à la première personne aussi', (await e()).libre); await shot('galerie-oeil'); await A(() => window.__univers.corps.changerVue());
+  await page.keyboard.down('ArrowUp'); await passer(14); await page.keyboard.up('ArrowUp'); const s = await e(); verifier('elle ressort, et se relève', s.posture === 'debout' && s.bas > -0.4, JSON.stringify(s));
+  // Une salle trop large sous la terre : elle prévient, puis tombe.
+  const v = await A(() => { const c = window.__univers.corps, p = c.prise, k = c.chantiers.la[0], dits = [], { dire } = c.autourDeLui; c.autourDeLui.dire = (a, b) => { dits.push(a); dire(a, b); }; p.x += 9; p.y = c.fond(p.x, p.z);
+    for (let a = -1.4; a <= 1.4; a += 0.35) for (let b = -1.4; b <= 1.4; b += 0.35) for (const h of [-1.5, -1.1]) k.f.enlever(p.x + 3 + a - k.X, p.y + h, p.z + b - k.Z, 0.4);
+    const o = () => { let s = 0; for (let a = -1.2; a <= 1.2; a += 0.3) s = Math.min(s, k.f.sol(p.x + 3 + a - k.X, p.z - k.Z) - k.f.en(p.x + 3 + a - k.X, p.z - k.Z).H); return s; }, h0 = o(); for (let i = 0; i < 30 * 25; i++) window.__univers.avancer(1 / 30); c.autourDeLui.dire = dire; return { dits, chute: o() - h0 }; });
+  verifier('une salle trop large pour la terre s’effondre, et le narrateur le dit', v.chute < -0.3 && v.dits.some((d) => /voûte|plafond/.test(d)), JSON.stringify(v)); await shot('effondree');
+  const d = await A(() => { const c = window.__univers.corps, avant = c.vie.jambe; c.recu = { kg: 160, haut: 2, t: 0.01 }; window.__univers.avancer(1 / 30); return [avant, c.vie.jambe, c.vie.mort]; }); verifier('la terre qui tombe sur elle la blesse', d[1] > d[0], d.join(' '));
+}
+async function mineur(nav) {
+  const { page, A, passer, shot } = await auSol(nav);
+  await page.tap('#b-pouvoirs'); await page.tap('#b-pioche'); await passer(0.5);
+  verifier('le Marcheur fait naître une pioche', await A(() => window.__univers.corps.choses.objet?.nom) === 'la pioche');
+  await A(() => { const c = window.__univers.corps; c.regard.leve = -1; }); const y0 = await A(() => window.__univers.corps.prise.y);
+  const t = await A(() => { const c = window.__univers.corps, t0 = performance.now(); let pire = 0; for (let k = 0; k < 14; k++) { if (k === 5) { const p = c.prise, q = c.devantSoi(0.7); p.x = q[0]; p.z = q[1]; } c.prise.agir('creuser'); for (let i = 0; i < 40; i++) { const a = performance.now(); window.__univers.avancer(1 / 30); pire = Math.max(pire, performance.now() - a); } } return { t: performance.now() - t0, pire }; });
+  const m = await A(() => { const c = window.__univers.corps, k = c.chantiers.la[0]; return { bas: Math.min(...[...k.f.colonnes.values()].filter((o) => o.touchee).map((o) => o.l.at(-1).h - o.H)), couches: [...c.couches] }; });
+  verifier('ses coups ouvrent même la roche', m.couches.some((x) => /gneiss|granite|basalte|gres|calcaire|schiste/.test(x)) || m.bas < -2.5, JSON.stringify({ ...m, ...t })); await shot('mineur');
+  // L'eau du sol remplit le fond.
+  await A(() => { const f = window.__univers.corps.chantiers.la[0].f; f.nappe = window.__univers.corps.prise.y - 0.6; }); await A(() => { const c = window.__univers.corps; c.chantiers.la[0].f.nappe = Math.min(...[...c.chantiers.la[0].f.colonnes.values()].filter((o) => o.touchee).map((o) => o.l.at(-1).h)) + 1; }); await passer(20);
+  verifier('sous la nappe, l’eau entre', await A(() => window.__univers.corps.chantiers.la[0].f.eau !== null)); await shot('puits');
+  // Parti loin puis revenu : le trou est resté.
+  const la = await A(() => { const c = window.__univers.corps, k = c.chantiers.la[0]; return { n: k.f.version, l: k.l }; });
+  await A((l) => { const { marcheur } = window.__univers; marcheur.poser({ latitude: l.latitude, longitude: l.longitude + 3e-4 }); }, la.l); await passer(0.5); const loin = await A(() => window.__univers.corps.chantiers.la[0]?.groupe.visible);
+  await A((l) => window.__univers.marcheur.poser(l), la.l); await passer(0.5); verifier('parti loin, le trou ne se voit plus ; revenu, il est là', !loin && await A(() => window.__univers.corps.chantiers.la[0]?.groupe.visible));
+  // Des étais de bûches et de planches portent une voûte trop large ; ôtés, elle tombe.
+  const et = await A(() => { const c = window.__univers.corps, p = c.prise, av = (s) => { for (let i = 0; i < s * 30; i++) window.__univers.avancer(1 / 30); }; c.choses.ranger(); p.x += 14; p.y = c.fond(p.x, p.z); const Y = p.y, k = c.chantiers.fouille(p.x, p.z, c.marche.lieu), [X, Z] = [p.x, p.z];
+    for (let a = -1; a <= 1; a += 0.25) for (let b = -1; b <= 1; b += 0.25) for (const h of [-1.9, -1.5, -1.2]) k.f.enlever(X + a - k.X, Y + h, Z + b - k.Z, 0.4);
+    p.y = Y - 2.2; p.y = c.fond(p.x, p.z); const haut = c.chantiers.plafond(X, Z, p.y + 0.5) - p.y - 0.06, w = 0.8, n = [], q = [], S = c.structures; for (const x of [-w, w]) for (const z of [-w, w]) { n.push([x, 0, z], [x, haut, z]); const m = n.length; q.push({ m: 'buche', a: m - 2, b: m - 1 }); }
+    q.push({ m: 'buche', a: 1, b: 3 }, { m: 'buche', a: 5, b: 7 }, { m: 'buche', a: 1, b: 5 }, { m: 'buche', a: 3, b: 7 }, { m: 'buche', a: 0, b: 3 }, { m: 'buche', a: 4, b: 7 }, { m: 'buche', a: 0, b: 5 }, { m: 'buche', a: 2, b: 7 }, { m: 'planche', a: 1, b: 5, c: 7, d: 3 });
+    S.montrer({ nom: 'des étais', noeuds: n, pieces: q }); Object.assign(S.fantome, { x: X, z: Z, y: p.y, cap: 0 }); const f = S.poser(true, 9.81);
+    const vide = () => c.chantiers.plafond(X, Z, f.y + 0.4) - f.y; const v0 = vide(); p.x = X - 3; p.y = c.fond(p.x, p.z) ; p.y = Y; av(15); const v1 = vide(), charge = k.f.appuis.reduce((s, a) => s + a.F, 0), debout = f.t.debout; S.retirer(f); k.f.enlever(X - k.X, Y - 1.3, Z - k.Z, 0.35); av(15); return { haut, v0, v1, charge, debout, tombe: k.f.sol(X - k.X, Z - k.Z) - k.f.en(X - k.X, Z - k.Z).H }; });
+  verifier('des étais portent la voûte ; ôtés, elle tombe', et.debout && et.charge > 500 && et.v1 > et.haut - 0.1 && et.tombe < -0.3, JSON.stringify(et));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -1122,7 +1205,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, formes, tabouret, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

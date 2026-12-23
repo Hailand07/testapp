@@ -43,6 +43,8 @@ export class Structures {
     const P = 0.2, [i, j] = [Math.floor(x / P), Math.floor(z / P)], [u, v] = [x / P - i, z / P - j], H = (a: number, b: number) => { const c = `${a},${b}`; let h = this.hauteurs.get(c); if (h === undefined) { h = this.fond(a * P, b * P); if (this.hauteurs.size > 20000) this.hauteurs.clear(); this.hauteurs.set(c, h); } return h; };
     return (H(i, j) * (1 - u) + H(i + 1, j) * u) * (1 - v) + (H(i, j + 1) * (1 - u) + H(i + 1, j + 1) * u) * v;
   }
+  /** On a creusé ou versé : le sol gardé en mémoire n'est plus le bon. */
+  relire(): void { this.hauteurs.clear(); }
   private solDe(o: Lieu): (x: number, z: number) => number { return (x, z) => this.sol(...this.monde(o, x, z)) - o.y; }
   /** Son niveau : son pied le plus haut touche le sol, les autres s'allongent. Rien ne passe sous terre. */
   private niveau(d: Dessin, x: number, z: number, cap: number): number {

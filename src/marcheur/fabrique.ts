@@ -1,5 +1,5 @@
 import { PLANS, type Batisse } from './atelier';
-import { ARC, COUTEAU, FLECHE, HACHE, LANCE, type Objet } from './objets';
+import { ARC, COUTEAU, FLECHE, HACHE, LANCE, PIOCHE, type Objet } from './objets';
 import { MATIERES, type Sorte } from './sac';
 
 /**
@@ -42,8 +42,11 @@ export const NATURES: Record<Sorte, Nature> = {
   planche: { dur: 0.2, tranche: 0, long: 0.5, souple: 0.05, lie: 0, plat: true },
   // Lisse, son fil ne s'écaille plus : la même pierre tranche mieux et dure plus.
   polie: { dur: 0.8, tranche: 0.95, long: 0.14, souple: 0, lie: 0 },
+  terre: { dur: 0.03, tranche: 0, long: 0.1, souple: 0, lie: 0 },
+  sable: { dur: 0.02, tranche: 0, long: 0.1, souple: 0, lie: 0 },
+  argile: { dur: 0.04, tranche: 0, long: 0.1, souple: 0.6, lie: 0 },
 };
-export type Outil = 'couteau' | 'lance' | 'hache' | 'arc' | 'fleche';
+export type Outil = 'couteau' | 'pioche' | 'lance' | 'hache' | 'arc' | 'fleche';
 export type Travail = 'tailler' | 'nouer' | 'frotter';
 export interface Resultat {
   nom: string;
@@ -95,6 +98,9 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
     const b: Batisse = plat ? 'coffre' : 'etabli';
     return { nom: PLANS[b].nom, prend: {}, donne: {}, batisse: b, geste: 'nouer', pourquoi: PLANS[b].permet };
   }
+  // Une pierre entière au bout d'un manche : elle ne tranche pas, elle enfonce.
+  const masse = s.find((x) => N(x).dur > 0.5 && !N(x).tranche);
+  if (masse && manche && lien && s.length === 3) return N(lien).lie < FORT ? 'Il faut un lien solide : elle frappera le sol à toute volée.' : { nom: 'une pioche', prend: { [masse]: 1, [manche]: 1, [lien]: 1 }, donne: {}, outil: 'pioche', geste: 'nouer', pourquoi: 'Tout le poids finit sur un coin de pierre : la terre s’ouvre.' };
   if (s.length !== [lame, lien, manche, brut].filter(Boolean).length) return null;
   if (lame && brut && s.length === 2) return { nom: 'tailler un bâton', prend: { [brut]: 1 }, donne: { baton: 1 }, geste: 'tailler', pourquoi: 'La pierre est plus dure que le bois : elle le coupe.' };
   if (lame && manche && !brut) {
@@ -121,7 +127,7 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
 export const TENDRE = 0.4;
 export function tailles(q: number): Partial<Record<Sorte, number>> { return q < TENDRE ? { eclat: 1 } : { eclat: 2, taillant: 1 }; }
 
-const MODELES: Record<Outil, Objet> = { couteau: COUTEAU, lance: LANCE, hache: HACHE, arc: ARC, fleche: FLECHE };
+const MODELES: Record<Outil, Objet> = { couteau: COUTEAU, lance: LANCE, hache: HACHE, pioche: PIOCHE, arc: ARC, fleche: FLECHE };
 /** L'objet fait d'une pierre de cette dureté (0 à 1) : son tranchant et ce qu'il endure viennent d'elle. */
 export function outil(o: Outil, q: number, { cale = false, polie = false } = {}): Objet {
   const m = MODELES[o];

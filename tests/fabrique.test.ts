@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembler, coupsPour, debiter, outil, tailles, user, type Resultat } from '../src/marcheur/fabrique';
-import { coup, HACHE } from '../src/marcheur/objets';
+import { coup, COUTEAU, HACHE, mord, PIOCHE } from '../src/marcheur/objets';
 import { Sac, SORTES, type Sorte } from '../src/marcheur/sac';
 
 const avec = (...s: Sorte[]) => assembler(s, () => 5), fait = (...s: Sorte[]) => avec(...s) as Resultat;
@@ -11,6 +11,11 @@ describe('assembler', () => {
     expect(fait('fibre').donne).toEqual({ corde: 1 }); expect(fait('bois').feu).toBe(true);
     expect(fait('eclat', 'corde').outil).toBe('couteau'); expect(fait('vert', 'corde').outil).toBe('arc');
     expect(fait('baton', 'eclat', 'corde').outil).toBe('lance'); expect(fait('corde', 'taillant', 'baton').outil).toBe('hache'); expect(fait('baton', 'eclat', 'fibre').outil).toBe('fleche');
+  });
+  it('une pierre au bout d’un manche : une pioche, qui ouvre le sol mieux que tout', () => {
+    const r = fait('pierre', 'baton', 'corde'); expect(r.outil).toBe('pioche'); expect(avec('pierre', 'baton', 'fibre')).toMatch(/solide/); expect(coup(outil('pioche', 0.9))).toBe('creuser'); expect(coup(HACHE)).toBe('abattre');
+    expect(mord(PIOCHE)).toBeGreaterThan(2 * mord(HACHE)); expect(mord(HACHE)).toBeGreaterThan(mord(COUTEAU)); expect(mord(COUTEAU)).toBeGreaterThan(mord(null)); expect(mord(PIOCHE)).toBeLessThanOrEqual(1);
+    expect(user(PIOCHE, 'pierre', 60)).toBeGreaterThan(4 * user(PIOCHE, 'terre', 60));
   });
   it('dit ce qui manque', () => {
     expect(avec('baton', 'eclat')).toMatch(/lien/); expect(avec('baton', 'taillant', 'fibre')).toMatch(/corde/); expect(avec('bois', 'corde')).toMatch(/verte/);

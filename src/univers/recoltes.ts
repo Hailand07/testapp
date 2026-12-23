@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -78,12 +78,13 @@ export function planche(q: number, long = 0.5, large = 0.15, e = 0.028): Pliage 
   return p;
 }
 const FAIRE: Record<Sorte, (q: number) => Pliage> = {
+  terre: (q) => boulette(0.11, q, 0x7a5433, 0.75), sable: (q) => boulette(0.13, q, 0xc9a566, 0.45), argile: (q) => boulette(0.095, q, 0x9a5b3c, 0.85),
   bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
   eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau, viande: (q) => morceau(q, 0x7c1f1c), cuite: (q) => morceau(q, 0x6a4028), peau, planche: (q) => planche(q), polie: (q) => lame(0.075, 0.026, q * 3 + 1),
 };
 /** Cette matière, pliée : la même dans le monde, dans ses mains et dans l'inventaire. */
 export const plier = (s: Sorte, q = 1): Pliage => FAIRE[s](q);
-const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026 };
+const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {

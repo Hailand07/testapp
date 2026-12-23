@@ -11,12 +11,13 @@ import { HP, LP, type Pluies } from './pluie';
 import { EAU_ICI, Rubans } from './ruban';
 import { boule, carreauDe, choisir, cote, facettes, FINESSE, maille, NIVEAUX, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
 import { TEINTES } from './verdure';
+import { TROU, TROU_GLSL } from './trou';
 import { CARREAU, decoder, direction, R0, Relief, type Usure } from './relief';
 import type { Lieu } from './univers';
 
 /** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
 
-async function lireGris(nom: string): Promise<Uint8Array | null> {
+export async function lireGris(nom: string): Promise<Uint8Array | null> {
   try {
     const rep = await fetch(`${import.meta.env.BASE_URL}relief/${nom}.png`);
     if (!rep.ok) return null;
@@ -109,7 +110,9 @@ const FACETTE = /* glsl */ `
     return max(trait(h / p, finesse, 0.3), trait(h / (p * 0.2), finesse, 0.3) * smoothstep(0.6, 0.3, k));
   }
   ${LUEUR}
+  ${TROU_GLSL}
   void main() {
+    if (ouvert(vP) > 0.5) discard;
     #include <logdepthbuf_fragment>
     vec3 haut = normalize(vH);
     vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
@@ -283,7 +286,7 @@ export class Terrain {
         centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, mue: { value: 1 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, plonge: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
         carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
-        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 }, ...FEU,
+        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 }, ...FEU, ...TROU,
       },
     });
     this.deLoin = legere(SOMMET, FACETTE, this.matiere.uniforms);
@@ -530,7 +533,7 @@ export class Terrain {
       boite.radius = r * 1.04;
       p.vu = this.image;
       p.objet.visible = true;
-      p.objet.material = Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2]) - r > 20 * maille(n.l) ? this.deLoin : this.matiere;
+      p.objet.material = Math.hypot(c[0] - oeil[0], c[1] - oeil[1], c[2] - oeil[2]) - r > 20 * maille(n.l) && !(n.l === NIVEAUX && TROU.trouO.value.w > 0) ? this.deLoin : this.matiere;
       placer(p.objet, p.centre);
     }
     // On taille d'abord ce qu'on regarde, du plus grossier au plus fin, sans jamais retenir l'image longtemps.

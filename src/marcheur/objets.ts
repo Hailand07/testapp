@@ -33,11 +33,16 @@ export const FLECHE: Objet = { nom: 'une flèche', masse: 0.035, longueur: 0.86,
 export const HACHE: Objet = { nom: 'la hache', masse: 1.1, longueur: 0.75, pointe: 0, tranchant: 0.95, ressort: 0, air: 0.02, large: 0.025, tient: 130 };
 export const BATON: Objet = { nom: 'le bâton', masse: 0.45, longueur: 1.4, pointe: 0.55, tranchant: 0, ressort: 0, air: 0.008, large: 0.03, tient: 25 };
 
-export type Coup = 'frapper' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
+/** Une pierre brute, lourde, serrée au bout d'un manche : tout l'élan finit sur une pointe. */
+export const PIOCHE: Objet = { nom: 'la pioche', masse: 1.5, longueur: 0.85, pointe: 0.8, tranchant: 0.1, ressort: 0, air: 0.02, large: 0.03, tient: 260 };
+
+export type Coup = 'frapper' | 'creuser' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
 /** Ce que fait un appui bref. `traits` : ce que l'on a de fin et de pointu à propulser. */
 export function coup(o: Objet | null, traits = 0): Coup {
   if (!o) return 'frapper';
   if (o.ressort > 0) return traits > 0 ? 'tirer' : 'frapper';
+  // Une pointe lourde, au bout d'un manche : elle ouvre le sol.
+  if (o.pointe > 0.5 && o.masse > 1.2 && o.longueur > 0.5) return 'creuser';
   // Un tranchant lourd, au bout d'un manche : il s'abat.
   if (o.tranchant * o.masse > 0.45 && o.longueur > 0.5 && o.pointe < 0.5) return 'abattre';
   if (o.pointe > 0.5 || o.tranchant > 0.5) return o.longueur > 1.2 ? 'piquer' : 'poignarder';
@@ -80,5 +85,9 @@ export function enfonce(o: Objet, vitesse: number, m: Matiere): number {
   const e = (0.5 * o.masse * vitesse * vitesse * o.pointe) / RESISTE[m];
   return e < 0.008 ? 0 : Math.min(e, o.longueur * 0.4);
 }
+/** Quelle part de son élan un coup passe à détacher de la terre (0 à 1) : il faut une pointe, du poids et un manche. Une main nue gratte. */
+export const mord = (o: Objet | null): number => (o ? Math.min(1, 0.06 + 0.94 * Math.max(o.pointe, 0.35 * o.tranchant) * Math.min(1, o.masse / 1.4) * Math.min(1, o.longueur / 0.8)) : 0.05);
+/** L'énergie d'un coup de bras (J). Creuser prend des heures : ici, un coup en vaut trente. */
+export const COUP_DE_BRAS = 60, HATE = 30;
 /** Jusqu'où porte un coup (m), pour un adulte. */
-export const allonge = (o: Objet | null, c: Coup): number => (c === 'piquer' ? 1.05 + o!.longueur * 0.6 : c === 'poignarder' || c === 'abattre' ? 0.8 + o!.longueur * 0.6 : 0.65);
+export const allonge = (o: Objet | null, c: Coup): number => (c === 'creuser' ? 1 + o!.longueur * 0.65 : c === 'piquer' ? 1.05 + o!.longueur * 0.6 : c === 'poignarder' || c === 'abattre' ? 0.8 + o!.longueur * 0.6 : 0.65);

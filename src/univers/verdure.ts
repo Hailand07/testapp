@@ -1,5 +1,6 @@
 import { cleTouffe, hasard, placeDe, SEL_TOUFFE, TOUFFE, touffeLa, tourDe } from './paturage';
 import { FEU, LUEUR } from './lueur';
+import { TROU, TROU_GLSL } from './trou';
 import { legere } from './profondeur';
 import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
@@ -45,6 +46,7 @@ const SOMMET = /* glsl */ `
   uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float grandit;
   uniform float ans; uniform float temps; uniform vec2 vent; uniform float feuille; uniform float bord;
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
+  ${TROU_GLSL}
   ${TAILLE}
   // Le profil du feuillage : hauteurs et largeurs de ses plis, rond, en cône ou en parasol.
   vec2 profil(float i) {
@@ -86,6 +88,8 @@ const SOMMET = /* glsl */ `
     // Le vent plie ce qui est haut et mince.
     float y = clamp(q.y / max(H, 1e-3), 0.0, 1.0);
     q.xz += vent * y * y * H * (0.6 + 0.4 * sin(temps * 1.6 + etre.w * 6.28 + dot(ou.xz, vec2(0.05, 0.07))));
+    // L'herbe s'en va avec la terre qui la portait ; un arbre n'est jamais au-dessus d'un trou.
+    if (bord > 0.0 && ouvert((modelViewMatrix * vec4(ou.xyz, 1.0)).xyz) > 0.5) t = 0.0;
     vec4 p = modelViewMatrix * vec4(ou.xyz + est * q.x + haut * q.y + sud * q.z, 1.0);
     vP = p.xyz; vBar = bar; vH = mat3(modelViewMatrix) * haut;
     bool bois = g < 0.5 || g > 2.5;
@@ -245,7 +249,7 @@ export class Verdure {
     const uniforms = () => ({
       est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, grandit: { value: 1 },
       ans: { value: 0 }, temps: { value: 0 }, vent: { value: new THREE.Vector2() }, feuille: { value: 1 }, bord: { value: 0 },
-      soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 }, ...FEU,
+      soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 }, ...FEU, ...TROU,
     });
     const matiere = () => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: FACETTE, uniforms: uniforms(), side: THREE.DoubleSide });
     this.m = matiere();

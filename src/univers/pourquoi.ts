@@ -4,6 +4,7 @@ import { vitesseCourant } from './marche';
 import { nommer } from './plantes';
 import { lireCarte, pesees } from './pluie';
 import { direction, R0 } from './relief';
+import { coupe, croute, ETAGES, nappe, paroi, TERRES } from './sousSol';
 import type { Lieu, Univers } from './univers';
 
 /**
@@ -31,7 +32,7 @@ export function lireLieu(u: Univers, l: Lieu): Lecture | null {
 
   const vert = u.vert(l, h);
   const causes: Maillon[] = [];
-  if (!vert) return { nom: 'Plage', causes: [{ loi: 'vagues', texte: 'La mer monte jusqu’ici et laisse son sel : rien ne pousse.' }, ...sol(u, l, h)] };
+  if (!vert) return { nom: 'Plage', causes: [{ loi: 'vagues', texte: 'La mer monte jusqu’ici et laisse son sel : rien ne pousse.' }, ...sol(u, l, h), ...sousSol(u, l, h)] };
 
   const pluie = lireCarte(p.annee, l.latitude, l.longitude);
   const boit = lireCarte(p.boit, l.latitude, l.longitude);
@@ -64,7 +65,7 @@ export function lireLieu(u: Univers, l: Lieu): Lecture | null {
 
   // 3. La chaleur.
   causes.push(...chaleur(u, l, h));
-  causes.push(...sol(u, l, h));
+  causes.push(...sol(u, l, h), ...sousSol(u, l, h));
   return { nom, causes };
 }
 
@@ -110,6 +111,17 @@ function sol(u: Univers, l: Lieu, h: number): Maillon[] {
   if (Math.abs(x) < 0.002) return [{ loi: 'erosion', texte: `${ou}. L’eau n’y change presque rien.` }];
   const mm = Math.abs(x) * 1000;
   return [{ loi: x > 0 ? 'erosion' : 'depot', texte: `${ou}. En mille ans, l’eau ${x > 0 ? 'enlève' : 'ajoute'} ici ${mm < 1000 ? `${fr(Math.max(1, mm / 10))} cm` : `${fr(mm / 1000, 1)} m`} de terre.` }];
+}
+
+/** Ce qu'on trouverait en creusant : les premiers mètres, puis jusqu'au centre. */
+function sousSol(u: Univers, l: Lieu, h: number): Maillon[] {
+  const e = u.endroitSol(l), lits = coupe(e), long = (m: number) => (m < 1 ? `${fr(rond(m * 100))} cm` : `${fr(m, m < 10 ? 1 : 0)} m`), eau = Math.min(nappe(e), Math.max(0, h - u.niveauEau(l)));
+  const suite = lits.map((q, i) => { const n = TERRES[q.m].nom.toLowerCase(); return Number.isFinite(q.jusqua) ? `${n} jusqu’à ${long(q.jusqua)}` : i ? `puis ${n}` : n; }).join(', ');
+  const q = lits.find((x) => x.jusqua > 1) ?? lits[lits.length - 1], t = TERRES[q.m], tient = paroi(t, u.g, u.registre.valeur('colle') / 100), C = croute(h - u.mer), sous = u.interieur.a(C, e.T), fond = u.interieur.a(1e9, e.T);
+  return [
+    { loi: 'tenue', texte: `Sous le sol : ${suite}. Une paroi droite ${tient < 0.15 ? 'n’y tient pas' : tient < 100 ? `y tient ${long(tient)}` : 'y tient toujours'}. L’eau est à ${long(eau)}.` },
+    { loi: 'interieur', texte: `La croûte fait ${fr(C / 1000)} km : dessous, ${deg(sous.T)}. Puis ${ETAGES.map((x) => x.nom.toLowerCase()).join(', ')} : ${fr(rond(fond.T - 273))} °C au centre.` },
+  ];
 }
 
 function mer(u: Univers, l: Lieu, fond: number): Lecture {

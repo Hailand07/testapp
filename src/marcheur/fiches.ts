@@ -1,5 +1,5 @@
 import { NATURES } from './fabrique';
-import { ARC, BATON, COUTEAU, FLECHE, HACHE, LANCE, PIERRE, type Objet } from './objets';
+import { ARC, BATON, COUTEAU, FLECHE, HACHE, LANCE, PIERRE, PIOCHE, type Objet } from './objets';
 import { MATIERES, type Sorte } from './sac';
 
 /** La fiche d'une chose : à quoi elle sert, et ses propriétés en jauges. Les jauges viennent des mêmes nombres que les lois, jamais d'un texte. Aucun affichage ici. */
@@ -13,6 +13,7 @@ const SERT: Record<Sorte, string> = {
   fibre: 'Elle prend feu d’une braise, arrête le sang, et se tord en corde.', corde: 'Elle tient une pierre sur un manche, et un pied sous un plateau.', fruit: 'De l’eau et un peu de sucre.',
   viande: 'Crue, elle nourrit mal. Le feu la rend meilleure.', cuite: 'Ton corps en tire presque tout.', peau: 'Large, souple et solide. Une lame y découpe des liens.',
   planche: 'Plate, elle ferme et elle porte.', polie: 'Son fil lisse ne s’écaille plus.',
+  terre: 'Posée, elle fait un tas, un talus, un remblai.', sable: 'Sec, il coule : rien ne tient ses grains.', argile: 'Mouillée, elle garde la forme qu’on lui donne.',
 };
 const maj = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function fiche(s: Sorte): Fiche {
@@ -30,7 +31,7 @@ export function fiche(s: Sorte): Fiche {
 }
 const EMPLOI: Record<string, string> = {
   [COUTEAU.nom]: 'Il pique de près, coupe et dépèce.', [LANCE.nom]: 'Elle pique de loin, et se lance.', [HACHE.nom]: 'Son poids au bout du manche abat les arbres et fend les bûches.', [ARC.nom]: 'Il rend d’un coup l’effort du bras.',
-  [BATON.nom]: 'Il frappe, et tient à distance.', [FLECHE.nom]: 'Légère, elle va loin.', [PIERRE.nom]: 'Elle se lance.',
+  [BATON.nom]: 'Il frappe, et tient à distance.', [FLECHE.nom]: 'Légère, elle va loin.', [PIERRE.nom]: 'Elle se lance.', [PIOCHE.nom]: 'Elle ouvre la terre. Contre la roche, elle s’use vite.',
 };
 /** `usure` : ce qu'il a déjà perdu de sa vie (0 à 1). */
 export function ficheObjet(o: Objet, usure: number): Fiche {

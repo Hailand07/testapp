@@ -32,6 +32,15 @@ export function hache(): Pliage {
   for (const x of [0.2, 0.3]) p.tendre([tour(x - 0.012, 0.036, 1, 5, 0.4), tour(x + 0.012, 0.036, 1, 5, 0.4)], LIEN, [false, false]);
   return p;
 }
+/** La pioche : une pierre longue et pointue en travers du manche ; elle enfonce vers −y. */
+export function pioche(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.43, 0.015), tour(-0.1, 0.018), tour(0.2, 0.017), tour(0.4, 0.021)], bois);
+  const bloc = (y: number, l: number, e: number, x = 0.33): P3[] => [[x - l, y, e], [x + l, y, e], [x + l, y, -e], [x - l, y, -e]];
+  p.tendre([[[0.31, 0.15, 0]], bloc(0.1, 0.026, 0.024), bloc(0.01, 0.045, 0.04), bloc(-0.09, 0.036, 0.032, 0.325), bloc(-0.17, 0.02, 0.018, 0.31), [[0.29, -0.24, 0]]], pierre);
+  for (const x of [0.27, 0.385]) p.tendre([tour(x - 0.013, 0.043, 1, 5, 0.4), tour(x + 0.013, 0.043, 1, 5, 0.4)], LIEN, [false, false]);
+  return p;
+}
 /** Un bâton écorcé, taillé en pointe. */
 export function baton(): Pliage {
   const p = new Pliage();
@@ -79,7 +88,7 @@ export class Arc extends Pliage {
   }
 }
 /** N'importe quel objet que l'on tient, d'après son nom : pour le montrer seul. */
-export function plierObjet(o: { nom: string }): Pliage { return ({ couteau, lance, hache, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
+export function plierObjet(o: { nom: string }): Pliage { return ({ couteau, lance, hache, pioche, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
 /** Une botte de paille ronde sur trois pieds : la cible. Elle regarde vers −x. */
 export function cible(r = 0.6): Pliage {
   const p = new Pliage(), n = 12, rond = (x: number, R: number): P3[] => Array.from({ length: n }, (_, k) => [x, 1.15 + R * Math.sin((k / n) * 2 * Math.PI), R * Math.cos((k / n) * 2 * Math.PI)]);

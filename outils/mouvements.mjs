@@ -123,6 +123,8 @@ capture('mange', { cmu: '79_15', de: 0.6, a: 6.4, ips: 20 });
 // Tailler la pierre : la main droite frappe et coupe contre la gauche (il tranche du pain). Nouer : les deux mains se croisent devant la poitrine.
 capture('taille', { cmu: '79_09', de: 0.4, a: 5, ips: 24 });
 capture('noue', { cmu: '80_02', de: 0.6, a: 6, ips: 24 });
+// Creuser : il lève la masse à deux mains au-dessus de sa tête et l'abat (il fend du bois).
+capture('pioche', { cmu: '80_71', de: 5.35, a: 6.5, ips: 40, droit: { t: 5.4 } });
 capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);

@@ -28,6 +28,8 @@ export interface Lieu {
   /** Hauteur de ce qui porte en un point (sol, rocher), et de la surface de l'eau s'il y en a. */
   sol(x: number, z: number): number;
   eau(x: number, z: number): number | null;
+  /** Ce qu'il y a au-dessus d'un point : la voûte d'une galerie. Absent : le ciel. */
+  plafond?(x: number, z: number): number;
   /** Le bois, les feuilles et les bêtes à sa hauteur : on les contourne. */
   heurts?: readonly Heurt[];
 }
@@ -54,9 +56,9 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, abattre: 1.15, lancer: 1.35, tirer: 0.95, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8, tailler: 4.2, nouer: 4.6, frotter: 60, monter: 60, souffler: 4.4, nourrir: 2.6, depecer: 5 };
+export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, abattre: 1.15, creuser: 1.15, lancer: 1.35, tirer: 0.95, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8, tailler: 4.2, nouer: 4.6, frotter: 60, monter: 60, souffler: 4.4, nourrir: 2.6, depecer: 5 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, abattre: 0.4, lancer: 0.5, tirer: 0.01, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8, tailler: 0.82, nouer: 0.85, frotter: 0.99, monter: 0.99, souffler: 0.72, nourrir: 0.55, depecer: 0.86 };
+const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, abattre: 0.4, creuser: 0.78, lancer: 0.5, tirer: 0.01, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8, tailler: 0.82, nouer: 0.85, frotter: 0.99, monter: 0.99, souffler: 0.72, nourrir: 0.55, depecer: 0.86 };
 /** Viser : le temps d'armer le bras ; pour l'arc, de prendre un trait, de l'encocher et de tendre (s). */
 export const ARMER = { lancer: 0.42, tirer: 1.7 } as const;
 /** Quand le bras est armé, le lancer en est là de son geste. */
@@ -102,6 +104,8 @@ export class Prise {
   tour = 0;
   /** Il vise : ce qu'il fera en lâchant, et combien il est prêt (0 à 1). */
   vise: { quoi: 'lancer' | 'tirer'; pret: number; lache: boolean } | null = null;
+  /** Il s'est baissé de lui-même sous une voûte : il se relèvera dès qu'il aura la place. */
+  private baisse = false;
   private envol = false;
   private avantSaut = false;
   private avantDescendre = false;
@@ -234,7 +238,7 @@ export class Prise {
       // Marcher dans l'eau freine d'autant plus qu'elle est haute.
       const n = l.eau(this.x, this.z);
       if (n !== null && n > this.y) v *= 1 - 0.55 * Math.min(1, (n - this.y) / (FLOTTE * this.taille));
-      if (this.action && this.action.t < 0.8 && (/ramasser|poser|cueillir|abattre/.test(this.action.nom) || OUVRAGES.includes(this.action.nom))) v = 0;
+      if (this.action && this.action.t < 0.8 && (/ramasser|poser|cueillir|abattre|creuser/.test(this.action.nom) || OUVRAGES.includes(this.action.nom))) v = 0;
     }
     const [cos, sin] = [Math.cos(c.lacet), Math.sin(c.lacet)];
     const k = bouge ? v / Math.max(1, Math.hypot(c.avant, c.droite)) : 0;
@@ -265,7 +269,8 @@ export class Prise {
     }
 
     // --- Avancer sans entrer dans ce qui est plus haut qu'une marche ; le long d'un mur, on glisse ---
-    const libre = (x: number, z: number) => this.porte(l, x, z) - this.y <= (this.milieu === 'sol' ? MARCHE * ampleur : this.milieu === 'eau' ? 0.9 * this.taille : 0.08);
+    const vide = (x: number, z: number) => (l.plafond ? l.plafond(x, z) - this.porte(l, x, z) : Infinity), ici = vide(this.x, this.z), besoin = Math.min(ici, (this.milieu === 'sol' ? (this.posture === 'ventre' ? TAILLES.ventre : TAILLES.accroupi) : TAILLES.debout) * this.taille);
+    const libre = (x: number, z: number) => this.porte(l, x, z) - this.y <= (this.milieu === 'sol' ? MARCHE * ampleur : this.milieu === 'eau' ? 0.9 * this.taille : 0.08) && (!l.plafond || vide(x, z) >= besoin);
     const [nx, nz] = [this.x + this.vx * dt, this.z + this.vz * dt];
     if (libre(nx, nz)) { this.x = nx; this.z = nz; }
     else if (libre(nx, this.z)) { this.x = nx; this.vz = 0; }
@@ -273,6 +278,13 @@ export class Prise {
     else { this.vx = 0; this.vz = 0; }
     if (l.heurts) this.contourner(l.heurts, libre);
 
+    // Sous une voûte basse, il se baisse ; dès qu'il a la place, il se relève.
+    if (l.plafond && this.milieu === 'sol') {
+      const [ux, uz] = [Math.cos(this.cap) * 0.3, -Math.sin(this.cap) * 0.3], v = Math.min(vide(this.x, this.z), this.vitesse > 0.1 ? Math.max(vide(this.x + ux, this.z + uz), TAILLES.accroupi * this.taille) : Infinity);
+      if (this.posture === 'debout' && v < TAILLES.debout * this.taille + 0.04) { this.posture = 'accroupi'; this.baisse = true; }
+      else if (this.baisse && this.posture === 'accroupi' && v > TAILLES.debout * this.taille + 0.12) { this.posture = 'debout'; this.baisse = false; }
+      else if (this.posture !== 'accroupi') this.baisse = false;
+    }
     // --- Monter, tomber, flotter ---
     const h = this.porte(l, this.x, this.z);
     const flot = this.profond(l);
@@ -297,6 +309,8 @@ export class Prise {
     } else if (this.y - h > MARCHE * ampleur) { this.milieu = 'air'; this.vy = 0; }
     else if (flot !== null && this.forme === 'humain') { this.milieu = 'eau'; this.posture = 'debout'; }
     else this.y = Math.abs(h - this.y) < 1e-4 ? h : vers(this.y, h, dt, 18);
+
+    if (l.plafond && this.milieu !== 'sol') { const p = l.plafond(this.x, this.z) - TAILLES.debout * this.taille; if (this.y > p && p > h) { this.y = p; this.vy = Math.min(0, this.vy); } }
 
     if (!this.action) return null;
     const a = this.action;

@@ -341,7 +341,11 @@ export class Facettes {
     return s;
   }
 
-  sol(l: Lieu, R = R0): Facette {
+  /** Ce que l'on a creusé ou entassé change le sol, pour tout le monde. */
+  creuse: ((l: Lieu, R: number, f: Facette) => Facette) | null = null;
+  sol(l: Lieu, R = R0): Facette { const f = this.brut(l, R); return this.creuse ? this.creuse(l, R, f) : f; }
+  /** Le sol tel que l'eau et le temps l'ont fait. */
+  brut(l: Lieu, R = R0): Facette {
     if (this.version !== this.relief.version || this.vus.size > 20000) {
       this.vus.clear();
       this.version = this.relief.version;

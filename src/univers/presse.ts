@@ -24,7 +24,7 @@ const changer = (s: string, a: string, b: string): string => {
   if (!s.includes(a)) throw new Error('presse : le texte à changer a disparu');
   return s.replace(a, b);
 };
-const PIXEL = changer(changer(changer(FACETTE, 'uniform float axiome;', `uniform float axiome; uniform float nuit; uniform float eveil; uniform float pres;
+const PIXEL = changer(changer(changer(changer(FACETTE, 'vec3 vu = fC * (', 'vec3 vu = clarte * fC * ('), 'uniform float axiome;', `uniform float axiome; uniform float nuit; uniform float eveil; uniform float pres; uniform float clarte;
   varying float vY; flat varying float fG;
   ${CIEUX}`), 'vec3 n = normalize(', 'if (length(vP) < pres) discard;\n    vec3 n = normalize('), 'gl_FragColor = vec4(mix(vu, traits, axiome), 1.0);', /* glsl */ `
     if (fG > 0.5 && fG < 1.5) {
@@ -60,6 +60,21 @@ const PIXEL_OMBRE = /* glsl */ `
     gl_FragColor = vec4(0.0, 0.0, 0.0, force);
   }`;
 
+/** La terre ouverte : éclairée par la part de ciel que voit chaque facette (`clair`). Au fond d'une galerie, il ne reste que la lueur d'un feu. */
+const SOMMET_TERRE = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  attribute vec3 bar; attribute vec3 peint; attribute float clair;
+  varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC; flat varying float fJ;
+  void main() {
+    vec4 p = modelViewMatrix * vec4(position, 1.0);
+    vP = p.xyz; vBar = bar; fC = peint; fJ = clair; vH = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);
+    gl_Position = projectionMatrix * p;
+    #include <logdepthbuf_vertex>
+  }`;
+const PIXEL_TERRE = changer(changer(changer(FACETTE, 'flat varying vec3 fC;', 'flat varying vec3 fC; flat varying float fJ;'), ' + 0.22 * max(dot(-n, soleil), 0.0)', ''),
+  'vec3 vu = fC * (', 'vec3 vu = (0.012 + fJ * mix(1.0, fJ, step(0.001, l))) * fC * (');
+
 const COMMUNS = ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome'] as const;
 export class PresseDuMonde implements Presse {
   private readonly u: Record<string, THREE.IUniform> = {
@@ -67,8 +82,11 @@ export class PresseDuMonde implements Presse {
   };
   private readonly o = { versSoleil: { value: new THREE.Vector3(0, 1, 0) }, pente: { value: new THREE.Vector2() }, zero: { value: 0 }, echelle: { value: 1 }, noir: { value: 0.3 } };
   private readonly ombres: THREE.ShaderMaterial[] = [];
+  /** Part du ciel au-dessus de lui : sous terre, son corps s'assombrit avec les parois. */
+  readonly clarte = { value: 1 };
+  terre(): THREE.ShaderMaterial { return legere(SOMMET_TERRE, PIXEL_TERRE, { ...this.u }); }
   matiere = (_sol: number, eveil: { value: number } = { value: 1 }, transparent = false): THREE.ShaderMaterial => {
-    const m = legere(SOMMET, PIXEL, { ...this.u, eveil });
+    const m = legere(SOMMET, PIXEL, { ...this.u, eveil, clarte: this.clarte });
     m.transparent = transparent;
     return m;
   };

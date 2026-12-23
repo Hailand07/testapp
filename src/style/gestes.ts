@@ -341,7 +341,7 @@ export class Gestes {
         const va = Math.max(0, s - 1.35) * 1.6, r2 = 0.24 + 0.32 * (0.5 - 0.5 * Math.cos((va / 1.1) % (2 * Math.PI)));
         if (nom === 'frotter' || nom === 'depecer' || nom === 'monter') this.lire('a_genoux', s < 1.35 ? (0.24 * s) / 1.35 : r2);
         else if (nom === 'souffler') this.lire('a_genoux', s < 0.9 ? 0.6 + (0.25 * s) / 0.9 : s < DUREES.souffler - 1.4 ? 0.85 + 0.012 * Math.sin(s * 2.2) : 0.85 + (0.15 * (s - DUREES.souffler + 1.4)) / 1.4);
-        else this.lire(nom === 'frapper' ? this.poing : ({ cueillir: 'cueille', manger: 'mange', tailler: 'taille', nouer: 'noue', nourrir: 'nourrit', abattre: 'abat' } as Partial<Record<typeof nom, string>>)[nom] ?? 'ramasse', f);
+        else this.lire(nom === 'frapper' ? this.poing : ({ cueillir: 'cueille', manger: 'mange', tailler: 'taille', nouer: 'noue', nourrir: 'nourrit', abattre: 'abat', creuser: 'pioche' } as Partial<Record<typeof nom, string>>)[nom] ?? 'ramasse', f);
       }
       if (nom === 'frapper') this.b.vers(this.lire('poing', 0, this.q), 1, this.doigts);
       if (w.porte || estoc) nom !== 'manger' && this.b.vers(this.lire('poing', 0, this.q), estoc ? 1 : w.porte, this.tenant === 'gauche' ? this.doigtsG : this.doigtsD);
@@ -349,7 +349,7 @@ export class Gestes {
       if (plein < 1) r.vers(this.b, k, this.buste);
     }
     // Le visage va vers ce que l'on regarde, autant que le dos et le cou le permettent.
-    const libre = (1 - this.sommeil) * (1 - w.leve * 0.7) * (1 - 0.6 * w.sol) * (p.action && (/ramasser|poser|cueillir|tailler|nouer|frotter|souffler|nourrir|depecer|monter|abattre/.test(p.action.nom)) ? 0.1 : 1) * (1 - 0.8 * Math.max(w.nage, w.vol * w.file)) * (1 - 0.7 * w.vise);
+    const libre = (1 - this.sommeil) * (1 - w.leve * 0.7) * (1 - 0.6 * w.sol) * (p.action && (/ramasser|poser|cueillir|tailler|nouer|frotter|souffler|nourrir|depecer|monter|abattre|creuser/.test(p.action.nom)) ? 0.1 : 1) * (1 - 0.8 * Math.max(w.nage, w.vol * w.file)) * (1 - 0.7 * w.vise);
     const dt = borne(t - this.tVu, 0, 0.1); this.tVu = t;
     // Vu de dehors, la caméra plonge toujours un peu : il ne baisse pas la tête pour autant, il se tient droit.
     const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4);

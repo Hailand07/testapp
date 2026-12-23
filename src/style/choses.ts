@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARC, BATON, CORDE, coup, COUTEAU, enfonce, FLECHE, LANCE, PIERRE, visee, voler, type Matiere, type Objet } from '../marcheur/objets';
 import type { Prise } from '../marcheur/prise';
-import { Arc, baton, carquois, couteau, fleche, hache, lance } from './armes';
+import { Arc, baton, carquois, couteau, fleche, hache, lance, pioche } from './armes';
 import { user } from '../marcheur/fabrique';
 import { Feuille, type Presse } from './feuille';
 import type { Gestes, Main } from './gestes';
@@ -63,7 +63,7 @@ export class Choses {
     if (o.nom === FLECHE.nom) { for (let i = 0; i < 2; i++) { const t = this.liste.find((c) => c.o.nom === o.nom && c.etat === 'absent'); if (t) { t.o = o; t.usure = 0; t.etat = 'carquois'; } } return null; }
     let c = this.liste.find((x) => x.etat === 'absent' && x.o.nom === o.nom) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
     if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) this.etui.etat = 'libre'; }
-    else c = this.ajouter(o, { couteau, lance, hache, baton }[o.nom.split(' ')[1].replace('é', 'e').replace('â', 'a') as 'couteau'](), la, 0, 0.025);
+    else c = this.ajouter(o, { couteau, lance, hache, pioche, baton }[o.nom.split(' ')[1].replace('é', 'e').replace('â', 'a') as 'couteau'](), la, 0, 0.025);
     this.prendre(c, p); return c;
   }
   /** Un bâton pris en main, tel quel. */
@@ -151,7 +151,7 @@ export class Choses {
     if (long) axe.lerp(sens(1, 0.14, 0.05), 0.92).normalize();
     const a = p.action, k = a && a.nom === 'piquer' ? doux(Math.min(a.t / 0.16, (1 - a.t) / 0.25)) : 0;
     // Une hache se tient par le bas du manche, et son tranchant va devant.
-    const abat = c.o.tranchant * c.o.masse > 0.45;
+    const pic = c.o.pointe > 0.5 && c.o.masse > 1.2, abat = pic || c.o.tranchant * c.o.masse > 0.45;
     // Pour piquer, les deux mains la tiennent : elle va de l'une à l'autre, et glisse vers l'avant.
     if (k > 0) { axe.lerp(G.clone().sub(D).normalize(), k).normalize(); c.p.addScaledVector(axe, 0.42 * k); }
     if (vise > 0) axe.lerp(sens(Math.cos(g.pointe), Math.sin(g.pointe), 0), vise).normalize();

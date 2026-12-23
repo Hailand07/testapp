@@ -89,6 +89,8 @@ export abstract class Mene {
   protected get libere(): boolean { return true; }
   /** Il ne se commande plus : évanoui, ou mort. */
   protected get inerte(): boolean { return false; }
+  /** Il se baisse pour autre chose que l'objet posé là. */
+  protected get voulu(): boolean { return false; }
   /** Un geste qui n'est pas un coup vient d'avoir son effet. */
   protected agi(_a: Geste): void { /* rien à prendre ici */ }
   /** Son sac s'ouvre : on y lit ce qu'il porte. */
@@ -99,7 +101,7 @@ export abstract class Mene {
   /** Il a un sac. */
   protected get sacVu(): boolean { return false; }
   /** Ce que rencontre l'œil : 0 rien, 1 une branche au-delà de laquelle on voit, 2 ce qui cache. */
-  protected bouche(x: number, y: number, z: number): 0 | 1 | 2 { return this.lieu.sol(x, z) - this.prise.y > 500 && y < this.prise.y + 6 ? 1 : 0; }
+  protected bouche(x: number, y: number, z: number): 0 | 1 | 2 | 3 { return this.lieu.sol(x, z) - this.prise.y > 500 && y < this.prise.y + 6 ? 1 : 0; }
   /** Ce que le lieu offre quand rien n'est à prendre : boire, par exemple. */
   protected get offre(): { picto: Picto; nom: string; /** Passe avant un objet à terre. */ avant?: boolean; faire: () => void } | null { return null; }
 
@@ -177,11 +179,14 @@ export abstract class Mene {
     if (coup === 'lancer' || coup === 'tirer') this.prise.viser(coup); else this.presse = 0;
   }
   relever(): void {
-    if (this.presse >= 0) { this.presse = -1; this.prise.agir(this.choses.coup); } else this.prise.lacher();
+    if (this.presse >= 0) { this.presse = -1; if (!this.enchaine) this.prise.agir(this.choses.coup); this.enchaine = false; } else this.prise.lacher();
   }
+  private enchaine = false;
   private tenirAppui(dt: number): void {
     if (this.presse < 0) return;
     this.presse += dt;
+    // Creuser est un long travail : l'appui tenu enchaîne les coups.
+    if (this.choses.coup === 'creuser') { if (!this.prise.action && this.prise.agir('creuser')) this.enchaine = true; return; }
     const v = this.choses.visee;
     if (this.presse > 0.28 && v) { this.presse = -1; this.prise.viser(v); }
   }
@@ -358,7 +363,7 @@ export abstract class Mene {
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
     this.dire(esprit ? 'Hors du corps' : this.etat === 'humain' ? PERSONNES[this.personne].nom : a.titre,
       esprit ? "Ton regard est libre. Le Marcheur dort là où tu l'as laissé."
-      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', abattre: 'Un appui : il abat sa hache. Tiens l\'appui : il vise, puis lance.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
+      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', creuser: 'Tiens l\'appui : il creuse là où tu regardes.', abattre: 'Un appui : il abat sa hache. Tiens l\'appui : il vise, puis lance.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
       : this.etat === 'humain' ? (p.essouffle ? 'À bout de souffle : plus moyen de courir.' : p.milieu === 'eau' ? "L'eau le porte : un humain y nage." : 'Un humain ordinaire : il s\'essouffle, nage, et saute bas.')
         : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
     /** Un bouton change de dessin quand il change d'effet. */
@@ -367,9 +372,9 @@ export abstract class Mene {
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
     dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
     dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
-    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
+    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], creuser: ['pioche', 'Creuser'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
-    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
+    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
     const { offre } = this;
     if (offre && (!pres || offre.avant)) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
@@ -413,6 +418,8 @@ export abstract class Mene {
     this.ecrire();
   }
 
+  /** Le pic entre dans le sol, là où il regarde. */
+  protected creuser(_o: Objet): void { /* le terrain d'essai est dur */ }
   /** Ce que la hache vise, s'il y a un tronc devant : un point de son bois. */
   protected tronc(_loin: number): [number, number, number] | null { return null; }
   /** La bête que son coup atteint, s'il y en a une devant : un point de son corps. */
@@ -429,13 +436,14 @@ export abstract class Mene {
   protected brise(_o: Objet): void { /* on n'en dit rien ici */ }
   private effet(a: Action): void {
     const p = this.prise;
-    if (a === 'ramasser') { const c = this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
+    if (a === 'ramasser') { const c = this.voulu ? null : this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
     else if (a === 'poser') this.choses.lacher(p);
     else if (a === 'cueillir' || a === 'manger' || OUVRAGES.includes(a)) this.agi(a as Geste);
     else if (a === 'lancer' || a === 'tirer') {
       const { angle, cap, v } = this.tir();
       this.choses.envoyer(new THREE.Vector3(Math.cos(cap) * Math.cos(angle), Math.sin(angle), -Math.sin(cap) * Math.cos(angle)).multiplyScalar(v));
-    } else {
+    } else if (a === 'creuser') this.creuser(this.choses.objet ?? POING);
+    else {
       // Un coup porte jusqu'où va ce que l'on tient.
       const L = allonge(this.choses.objet, a as Coup) * p.taille, [ux, uz] = [Math.cos(p.cap), -Math.sin(p.cap)];
       const proie = this.proie(L), tronc = proie ?? (a === 'abattre' ? this.tronc(L) : null);
@@ -510,7 +518,10 @@ export abstract class Mene {
       // L'œil est dans la tête, où que le geste la mène ; le balancement du pas est adouci, pour ne pas donner le mal de mer.
       const o = new THREE.Vector3(...this.yeux).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.cap);
       if (this.fondu < 0.1) this.tete.copy(o); else this.tete.lerp(o, 1 - Math.exp(-dt * 7));
-      vise.set(p.x, p.y, p.z).add(this.tete).addScaledVector(d, 0.05);
+      const but = new THREE.Vector3(p.x, p.y, p.z).add(this.tete).addScaledVector(d, 0.05), k0 = new THREE.Vector3(p.x, but.y, p.z);
+      // Dans une galerie étroite, la tête se penche ; l'œil, lui, ne traverse pas la terre.
+      for (let k = 0; k < 8 && this.bouche(k0.x, k0.y, k0.z) === 3; k++) k0.y -= 0.1;
+      vise.copy(k0); but.y = k0.y; for (let k = 1; k <= 6; k++) { const q = k0.clone().lerp(but, k / 6); if (this.bouche(q.x, q.y, q.z) === 3) break; vise.copy(q); }
     } else {
       this.hauteur = vers(this.hauteur, Math.max(0.4, this.yeux[1] * 0.92), dt, 4);
       const c = new THREE.Vector3(p.x, p.y + this.hauteur, p.z);
@@ -530,6 +541,8 @@ export abstract class Mene {
         const s = this.lieu.sol(vise.x, vise.z);
         if (vise.y <= Math.max(s - p.y > 500 ? this.fond(vise.x, vise.z) : s, nappe !== null && p.y < nappe - 1.6 ? -1e4 : this.lieu.eau(vise.x, vise.z) ?? -1e4) + 0.18) { if (k > 0.6) break; continue; }
         const b = this.bouche(vise.x, vise.y, vise.z);
+        // De la terre : l'œil ne passe pas au travers.
+        if (b === 3) break;
         // Son corps est déjà dans les feuilles : elles ne comptent qu'une fois qu'on en est sorti.
         if (b === 2) { if (dehors || k > 1.4) break; } else { dehors = true; if (b === 0) r = q; }
       }
