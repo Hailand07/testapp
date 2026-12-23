@@ -8,7 +8,7 @@ import { boite, guerir, plaie, saigner, type LoisPlaies, type Plaie } from '../u
  * Les lois sont celles des autres corps (métabolisme, effort, soif, chair) : les changer le change aussi.
  */
 export type LoisVie = Lois & { plaies: LoisPlaies };
-export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute' | 'feu' | 'air';
+export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute' | 'feu' | 'air' | 'lion';
 export interface Ciel {
   /** Température de l'air (K), vent (m/s), pluie et soleil (0 à 1). */
   T: number; vent: number; pluie: number; soleil: number; g: number;
@@ -16,6 +16,8 @@ export interface Ciel {
   trempe: number; tete: boolean;
   /** Chaleur d'un feu reçue par la peau (W/m²), et part d'oxygène dans l'air (0,21 aujourd'hui). */
   feu?: number; o2?: number;
+  /** Des crocs serrent sa gorge. */
+  serre?: boolean;
 }
 /** Ce qu'il fait : vitesse (m/s), s'il nage, s'il dort. */
 export interface Fait { v: number; nage: boolean; dort: boolean; /** Ce qu'il porte (kg) : le bouger coûte autant que bouger sa propre masse. */ charge?: number }
@@ -42,7 +44,7 @@ export class Vivant {
   eau = 0; manque = 0; veille = 3;
   sang = 1; plaies: Plaie[] = [];
   /** Une jambe blessée : 0 saine, 1 cassée. */
-  jambe = 0;
+  jambe = 0; /** Un os est sorti. */ os = false;
   /** L'air qu'il lui reste sous l'eau, et l'eau dans ses vêtements (0 à 1). */
   air = 1; mouille = 0;
   /** Ce qu'il fait contre le froid et contre le chaud (0 à 1). */
@@ -80,9 +82,13 @@ export class Vivant {
   tomber(v: number, l: LoisVie): void {
     if (this.mort || v < CHUTE.foulure) return;
     this.jambe = Math.max(this.jambe, borne(0.25 + 0.75 * (v - CHUTE.foulure) / (CHUTE.casse - CHUTE.foulure)));
-    if (v >= CHUTE.ouverte) this.plaies.push(plaie('croupe', Math.min(0.09, 0.03 + 0.012 * (v - CHUTE.ouverte))));
+    if (v >= CHUTE.ouverte) { this.os = true; this.plaies.push(plaie('croupe', Math.min(0.09, 0.03 + 0.012 * (v - CHUTE.ouverte)))); }
     if (v >= CHUTE.fatale) { this.sang = Math.min(this.sang, 1 - 0.6 * l.plaies.fatal); this.mort = 'chute'; }
   }
+  /** Sang qu'il perd en ce moment (L/s). */
+  get coule(): number { return this.plaies.reduce((s, w) => s + w.coule, 0); }
+  /** Un lien serré sur ses plaies : presque plus rien ne passe. */
+  panser(): void { for (const w of this.plaies) w.coule *= 0.08; }
   /** Une gorgée (L). L'eau de mer en reprend plus qu'elle n'en donne : il faut la dessaler avec la sienne. */
   boire(litres: number, salee: boolean): void { this.eau = Math.max(0, this.eau + (salee ? 0.5 : -1) * litres); }
 
@@ -97,6 +103,8 @@ export class Vivant {
     if (kW > 2) this.brulure = Math.min(1, this.brulure + (kW ** (4 / 3) * corps) / 1000);
     if (this.brulure >= 1) { this.mort = 'feu'; return; }
     const o2 = c.o2 ?? 0.21;
+    if (c.serre) { this.air -= corps / 20; if (this.air <= 0) { this.mort = 'lion'; return; } }
+    else
     if (!c.tete && o2 < 0.1) { this.air -= (corps / APNEE) * (1 - o2 / 0.1); if (this.air <= 0) { this.mort = 'air'; return; } }
     else this.air = c.tete ? this.air - (corps / APNEE) * (o.nage && o.v > 0.5 ? 1.6 : 1) : Math.min(1, this.air + corps / 6);
     if (this.air <= 0) { this.mort = 'noyade'; return; }
@@ -142,7 +150,7 @@ export class Vivant {
     this.eau += (eauParJour(m, c.T, l) * (1 + 5 * this.brulure) * dt) / JOUR + (sueur * dt) / 2.4e6;
     this.manque += (repos + effort + frisson) * dt;
     this.veille = Math.max(0, this.veille + (dt / HEURE) * (o.dort ? -2 : 1));
-    guerir(this, dt / JOUR); this.brulure = Math.max(0, this.brulure - dt / (30 * JOUR));
+    guerir(this, dt / JOUR); if (!this.plaies.length) this.os = false; this.brulure = Math.max(0, this.brulure - dt / (30 * JOUR));
     this.jambe = Math.max(0, this.jambe - dt / (40 * JOUR));
     this.mort = this.T < CHALEUR.froid ? 'froid' : this.T > CHALEUR.chaud ? 'chaud' : this.soif > SOIF.fatal ? 'soif' : this.manque > this.reserve ? 'faim' : null;
   }

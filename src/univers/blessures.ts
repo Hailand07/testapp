@@ -2,7 +2,7 @@ import type { Univers } from './univers';
 
 /**
  * Blessures (VISION.md §7.1 bis), sans affichage. Aucun point de vie : une pointe s'enfonce jusqu'à épuiser son élan, ce qu'elle ouvre saigne,
- * et la mort ou la guérison en résultent. La même loi servira à la griffe, à la corne et, plus tard, à la flèche.
+ * et la mort ou la guérison en résultent. La même loi sert à la griffe, à la corne et à la flèche.
  */
 export type Endroit = 'gorge' | 'croupe' | 'flanc';
 export interface Plaie { ou: Endroit; /** Profondeur (m). */ profond: number; /** Sang qui s'en va (L/s). */ coule: number }
@@ -13,8 +13,8 @@ export const loisPlaies = (u: Univers): LoisPlaies => ({ chair: u.registre.valeu
 export const litres = (masse: number): number => 0.07 * masse;
 /** Jusqu'où une pointe de `longueur` mètres s'enfonce avec cette énergie (J). */
 export const percer = (energie: number, chair: number, longueur: number): number => Math.min(longueur, energie / Math.max(1, chair));
-/** Une plaie deux fois plus profonde ouvre des vaisseaux deux fois plus gros, sur deux fois plus de long. Ordre de grandeur, pas une mesure. */
-export const plaie = (ou: Endroit, profond: number): Plaie => ({ ou, profond, coule: 0.5 * profond * profond });
+/** Une plaie deux fois plus profonde ouvre des vaisseaux deux fois plus gros, sur deux fois plus de long. Ordre de grandeur, pas une mesure. `vaisseau` : combien de fois plus gros est ce qu'elle ouvre. */
+export const plaie = (ou: Endroit, profond: number, vaisseau = 1): Plaie => ({ ou, profond, coule: 0.5 * vaisseau * profond * profond });
 
 /** Un corps qui peut saigner. `sang` : part qui lui reste. */
 export interface Blessable { plaies: Plaie[]; sang: number }

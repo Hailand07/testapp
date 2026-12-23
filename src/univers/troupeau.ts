@@ -44,7 +44,7 @@ export class Troupeau {
   /** Pas d'une journée calculée (jours). */
   pas = PAS;
   private sien: Pre | null = null;
-  readonly morts = { faim: 0, soif: 0, age: 0, lion: 0 };
+  readonly morts = { faim: 0, soif: 0, age: 0, lion: 0, homme: 0 };
   /** Ceux qui les chassent, s'il y en a : ils vivent les mêmes journées. */
   clan: { journees(u: Univers, h: number, pres: ReadonlySet<Animal>, deja: number): void } | null = null;
   /** Le troupeau ne vit qu'une fois vu : avant, personne ne l'a rencontré. */
@@ -87,7 +87,7 @@ export class Troupeau {
       this.betes.push(a);
     }
     [this.naissances, this.partis, this.arrives, this.horloge, this.reste] = [0, 0, 0, null, 0];
-    Object.assign(this.morts, { faim: 0, soif: 0, age: 0, lion: 0 });
+    Object.assign(this.morts, { faim: 0, soif: 0, age: 0, lion: 0, homme: 0 });
   }
   private place(l: Lieu): Lieu {
     const [d, c] = [5 + 14 * Math.sqrt(this.al()), 6.28 * this.al()];
@@ -250,7 +250,7 @@ export class Troupeau {
     return mange;
   }
   /** Une bête est morte, ici ou dans son corps. */
-  noter(a: Animal): void { a.note = true; this.morts[a.mort === 'etouffee' || a.mort === 'sang' ? 'lion' : a.mort!]++; this.evenements.push({ quoi: 'mort', bete: a }); }
+  noter(a: Animal): void { a.note = true; this.morts[a.mort === 'choc' || (a.mort === 'sang' && a.chassee) ? 'homme' : a.mort === 'etouffee' || a.mort === 'sang' ? 'lion' : a.mort!]++; this.evenements.push({ quoi: 'mort', bete: a }); }
 
   private porter(a: Animal, jours: number, lois: ReturnType<typeof loisLignee>): void {
     const { vie } = a;

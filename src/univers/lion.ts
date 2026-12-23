@@ -1,3 +1,4 @@
+import { Homme } from './homme';
 import { GAZELLE, Animal, auRepos, lirePlaies, loisVie, tableDe, type Espece, type LoisVie, type Table } from './animal';
 import { entretien, vainqueur, heriter, lenteur, loisLignee, risque } from './lignee';
 import { avance, IMMOBILE, type Ordre } from './marche';
@@ -51,10 +52,18 @@ export class Lion extends Animal {
   private attente = 0;
   private pas = 0;
 
+  /** Ce qu'il endure avant de lâcher prise (J) : la douleur s'oublie en quelques secondes. */
+  private mal = 0;
+  encaisser(energie: number, profond: number): void {
+    super.encaisser(energie, profond);
+    this.mal += energie;
+    if (this.tient && (profond > 0.04 || this.mal > 120)) this.lacher();
+  }
   grandir(): void { super.grandir(); this.espece.corps.course *= this.allure ?? 1; }
   naitre(l: Lieu): void { super.naitre(l); Object.assign(this, { tapi: false, couche: false, proie: null, carcasse: null, tient: null }); }
   avancer(...a: Parameters<Animal['avancer']>): void {
     this.pas = a[0];
+    this.mal *= Math.exp(-a[0] / 5);
     const menee = !!(a[2].est || a[2].nord);
     if (menee || this.mort) this.tapi = this.couche = false;
     super.avancer(...a);
@@ -278,9 +287,15 @@ export class Clan {
       if (b.mort) { if (b.viande > 0.2 && loin < mort) { mort = loin; a.carcasse = { bete: b, loin, cap: Math.atan2(e, -n) }; } continue; }
       if (b.tenue && b.tenue !== a) continue;
       if (!percevoir({ e, n, v: [b.marche.v[0], b.marche.v[1]], taille: b.espece.corps.taille }, a.marche.cap, false, air, sens)) continue;
+      if (b instanceof Homme) {
+        // Ses yeux regardent devant : seul celui qu'il fixe se fige. Les autres font le tour.
+        // L'humain n'est pas son gibier : il faut une vraie faim, plus encore de jour, et aucun feu près de lui.
+        const creux = 1 - a.panse / a.espece.panse;
+        if (b.feu || creux < (air.lumiere < 0.4 ? 0.55 : 0.75) || loin > 120) continue;
+      }
       // La plus proche, et de préférence celle qui court mal : un petit, une vieille, une blessée.
-      const x = (a.proie?.bete === b ? 1.4 : 1) * (1.4 - Math.min(1, b.limite(9.81, LOIS) / 22)) / (loin + 15);
-      if (x > note) [note, mieux] = [x, { bete: b, loin, e, n, mefiante: (b.besoin === 'garde' || b.frayeur > 0.3) && Math.abs(ecart(Math.atan2(-e, n), b.marche.cap)) < 2 }];
+      const x = (a.proie?.bete === b ? 1.4 : 1) * (b instanceof Homme ? 0.7 : 1.4 - Math.min(1, b.limite(9.81, LOIS) / 22)) / (loin + 15);
+      if (x > note) [note, mieux] = [x, { bete: b, loin, e, n, mefiante: b instanceof Homme ? loin < 50 && Math.abs(ecart(Math.atan2(-e, n), b.marche.cap)) < 1.1 : (b.besoin === 'garde' || b.frayeur > 0.3) && Math.abs(ecart(Math.atan2(-e, n), b.marche.cap)) < 2 }];
     }
     // Les petits suivent et regardent : ils ne chassent pas avant deux ans.
     a.proie = a.vie.age < 2 ? null : mieux;
@@ -321,12 +336,15 @@ export class Clan {
   }
   /** Il la tient : une force entre eux, la même sur les deux corps, en sens contraire. */
   private tenir(a: Lion, b: Animal, dt: number, l: NonNullable<LoisVie['plaies']>): void {
-    if (b.mort || b.tenue !== a) { a.lacher(); if (b.mort) this.prises++; return; }
+    if (b.mort || b.tenue !== a) { a.lacher(); if (b.mort && !(b instanceof Homme)) this.prises++; return; }
     const [e, n] = this.troupeau.entre(a, b.marche.lieu);
     const d = Math.max(0.05, Math.hypot(e, n));
     const [M, m] = [a.espece.corps.masse, b.espece.corps.masse];
     const [ve, vn] = [b.marche.v[0] - a.marche.v[0], b.marche.v[1] - a.marche.v[1]];
-    const veut = (TENUE - d) / 0.25;
+    // Debout, l'humain est plus haut que lui : il le tient de face, à bout de pattes.
+    const face = b instanceof Homme;
+    if (face) a.marche.cap += ecart(Math.atan2(e, -n), a.marche.cap) * Math.min(1, 6 * dt);
+    const veut = (TENUE + (face ? 0.45 : 0) - d) / 0.25;
     // La force que ses pattes peuvent tenir : une fois et demie son poids.
     const pas = Math.max(dt, 0.12);
     let F = [((e / d) * veut - ve) / pas, ((n / d) * veut - vn) / pas].map((x) => (x * M * m) / (M + m));
@@ -337,7 +355,7 @@ export class Clan {
     a.marche.tire = [-F[0] / M, -F[1] / M];
     if (d > 4) { a.lacher(); this.ratees++; return; }
     // Elle donne de la tête : un coup de corne tous les quarts de minute, au tiers de sa masse, à quatre mètres par seconde.
-    if (b.vie.age > 0.7 && this.al() < dt * 0.06 * b.haleine) {
+    if (b.cornes && b.vie.age > 0.7 && this.al() < dt * 0.06 * b.haleine) {
       const p = a.blesser('flanc', 0.5 * (m / 3) * 16, 0.25, l);
       if (p > 0.002) this.evenements.push({ quoi: 'corne', bete: b, lion: a });
       // Une corne profonde lui fait lâcher prise.
@@ -483,7 +501,7 @@ export function lireLion(a: Lion, u: Univers, clan: Clan): Lecture {
   const [il, Il, nom] = [m ? 'il' : 'elle', m ? 'Il' : 'Elle', jeune ? (m ? 'Jeune lion' : 'Jeune lionne') : m ? 'Lion' : 'Lionne'];
   if (a.mort) return {
     nom: `${nom}, ${m ? 'mort' : 'morte'}`,
-    causes: [a.mort === 'faim' ? { loi: 'metabolisme', texte: `${Il} n’avait plus rien à brûler. Sans proie, rien ne remplace ce que son corps dépense.` } : a.mort === 'soif' ? { loi: 'soif', texte: `${Il} avait perdu trop d’eau.` } : a.mort === 'sang' ? { loi: 'sang', texte: `${Il} avait perdu trop de sang.` } : { loi: 'vieillesse', texte: `${Il} avait ${fr(a.vie.age)} ans : son corps était usé.` }],
+    causes: [a.mort === 'faim' ? { loi: 'metabolisme', texte: `${Il} n’avait plus rien à brûler. Sans proie, rien ne remplace ce que son corps dépense.` } : a.mort === 'soif' ? { loi: 'soif', texte: `${Il} avait perdu trop d’eau.` } : a.mort === 'choc' ? { loi: 'chair', texte: 'Un choc à la tête a brisé son crâne.' } : a.mort === 'sang' ? { loi: 'sang', texte: `${Il} avait perdu trop de sang.` } : { loi: 'vieillesse', texte: `${Il} avait ${fr(a.vie.age)} ans : son corps était usé.` }],
   };
   const causes: Maillon[] = [];
   const p = a.proie;

@@ -68,14 +68,13 @@ function eclat(): Pliage {
 
 const HAUT = new THREE.Vector3(0, 1, 0);
 /** Au-delà, les taches les plus anciennes sèchent et s'effacent. */
-const GOUTTES = 70, DEPOUILLES = 4;
+const GOUTTES = 110, DEPOUILLES = 4;
 /** Un litre versé couvre près d'un demi-mètre carré, d'un millimètre ou deux d'épaisseur. */
 const rayon = (litres: number): number => Math.sqrt((0.45 * litres) / Math.PI);
 
 export class Traces {
-  private readonly gouttes: { f: Feuille; r: number }[] = [];
+  private readonly gouttes: { f: Feuille; litres: number; x: number; z: number }[] = [];
   private suite = 0;
-  private flaque: { f: Feuille; litres: number; x: number; z: number } | null = null;
   private readonly depouilles: { f: Feuille; x: number; z: number; age: number }[] = [];
   private readonly souffles: { f: Feuille; t: number; v: THREE.Vector3 }[] = [];
   private os: Feuille | null = null;
@@ -86,19 +85,17 @@ export class Traces {
     f.groupe.quaternion.setFromUnitVectors(HAUT, new THREE.Vector3(...normale));
   }
   /** Le sang tombe ici : par gouttes s'il marche, en flaque s'il reste là. */
-  verser(x: number, y: number, z: number, normale: P3, litres: number): void {
-    const f = this.flaque;
-    if (f && Math.hypot(f.x - x, f.z - z) < 0.45) {
-      f.litres += litres; const r = Math.max(0.02, rayon(f.litres)); f.f.groupe.scale.set(r, 1, r);
+  verser(x: number, y: number, z: number, normale: P3, litres: number, mini = 0.02): void {
+    for (let i = this.gouttes.length - 1; i >= 0 && i > this.gouttes.length - 25; i--) {
+      const f = this.gouttes[i];
+      if (Math.hypot(f.x - x, f.z - z) > 0.45) continue;
+      f.litres += litres; const r = Math.max(mini, rayon(f.litres)); f.f.groupe.scale.set(r, 1, r);
       return;
     }
-    if (f) {
-      this.gouttes.push({ f: f.f, r: 0 });
-      if (this.gouttes.length > GOUTTES) this.jeter(this.gouttes.shift()!.f);
-    }
+    if (this.gouttes.length >= GOUTTES) this.jeter(this.gouttes.shift()!.f);
     const n = new Feuille(tache(this.suite * 17, 7 + (this.suite % 4)), null, { ou: this.ou, presse: this.presse, sol: 1e-3 });
     this.suite++;
-    this.flaque = { f: n, litres, x, z }; this.poser(n, x, y, z, normale, Math.max(0.02, rayon(litres)));
+    this.gouttes.push({ f: n, litres, x, z }); this.poser(n, x, y, z, normale, Math.max(mini, rayon(litres)));
   }
   /** L'air qu'il souffle, à cette bouche et dans cette direction. */
   souffler(bouche: THREE.Vector3, devant: THREE.Vector3): void {
@@ -123,8 +120,9 @@ export class Traces {
     peindre(d, e, m);
     this.depouilles.push({ f: d, x: d.groupe.position.x, z: d.groupe.position.z, age: 0 });
     if (this.depouilles.length > DEPOUILLES) this.jeter(this.depouilles.shift()!.f);
-    this.flaque = this.flaque && (this.gouttes.push({ f: this.flaque.f, r: 0 }), null);
   }
+  /** Taches de sang au sol. */
+  get taches(): number { return this.gouttes.length; }
   get morts(): number { return this.depouilles.length; }
   private jeter(f: Feuille): void {
     this.ou.remove(f.groupe);
@@ -145,7 +143,7 @@ export class Traces {
   }
   /** Le relief s'est affiné : tout se repose dessus. */
   reposer(sol: (x: number, z: number) => number): void {
-    for (const f of [...this.gouttes.map((g) => g.f), ...(this.flaque ? [this.flaque.f] : [])]) { const p = f.groupe.position; p.y = sol(p.x, p.z) + 0.004; }
+    for (const { f } of this.gouttes) { const p = f.groupe.position; p.y = sol(p.x, p.z) + 0.004; }
     for (const d of this.depouilles) d.f.groupe.position.y = sol(d.x, d.z);
   }
 }

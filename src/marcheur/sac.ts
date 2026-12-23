@@ -2,7 +2,7 @@
  * Ce que l'on récolte et ce que l'on porte (VISION §7 bis, survie, étape 2). Aucun affichage ici.
  * Une matière est une suite de propriétés : sa masse, sa place, son énergie si elle se mange. Le sac n'a pas de cases : il a un volume, et un poids que l'on sent.
  */
-export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit';
+export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
@@ -24,6 +24,10 @@ export const MATIERES: Record<Sorte, Matiere> = {
   corde: { nom: 'une corde', pluriel: 'cordes', masse: 0.1, volume: 0.4 },
   // Un fruit sauvage : petit, de l'eau et un peu de sucre (2,3 MJ par kilo).
   fruit: { nom: 'un fruit', pluriel: 'fruits', masse: 0.12, volume: 0.18, mange: { energie: 2.8e5, eau: 0.1 } },
+  // Un demi-kilo de gibier maigre porte 2,5 MJ. Crue, elle se digère mal : le corps n'en garde que six dixièmes ; cuite, presque tout, mais elle a perdu de son eau.
+  viande: { nom: 'un morceau de viande crue', pluriel: 'morceaux de viande crue', masse: 0.5, volume: 0.45, mange: { energie: 1.5e6, eau: 0.25 } },
+  cuite: { nom: 'un morceau de viande grillée', pluriel: 'morceaux de viande grillée', masse: 0.36, volume: 0.36, mange: { energie: 2.35e6, eau: 0.15 } },
+  peau: { nom: 'une peau', pluriel: 'peaux', masse: 1.1, volume: 3 },
 };
 export const SORTES = Object.keys(MATIERES) as Sorte[];
 

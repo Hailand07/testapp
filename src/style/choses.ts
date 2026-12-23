@@ -18,11 +18,14 @@ export interface Endroit {
   /** Ce que touche un point, s'il touche quelque chose. */
   touche(x: number, y: number, z: number): Matiere | 'corps' | null;
   /** Un objet vient de heurter : le terrain tremble, un être s'effraie. */
-  heurte(x: number, y: number, z: number, m: Matiere | 'corps', energie: number): void;
+  /** `o` : ce qui a heurté. Un trait entré dans un corps y reste : on rend ce corps, et de combien il est entré (m). */
+  heurte(x: number, y: number, z: number, m: Matiere | 'corps', energie: number, o: Objet): { porteur: Porteur; profond: number } | void;
 }
+/** Un corps qui emporte ce qui s'est planté en lui : son repère à cet instant, `null` s'il n'existe plus ; `la` : il est assez près pour se montrer ; `mort` : on peut reprendre le trait. */
+export interface Porteur { readonly repere: THREE.Matrix4 | null; readonly la: boolean; readonly mort: boolean }
 /** `sac` : rangé ; `absent` : pas encore fabriqué, ou usé. */
-type Etat = 'libre' | 'main' | 'carquois' | 'plante' | 'sac' | 'absent';
-export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number; /** Ce qu'il a déjà usé de sa vie (0 à 1). */ usure: number }
+type Etat = 'libre' | 'main' | 'carquois' | 'plante' | 'dans' | 'sac' | 'absent';
+export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number; /** Ce qu'il a déjà usé de sa vie (0 à 1). */ usure: number; /** Le corps où il est planté, et sa place en lui. */ dans?: { porteur: Porteur; m: THREE.Matrix4 } | null }
 
 const V = (p: P3) => new THREE.Vector3(...p), HAUT = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 /** L'orientation dont l'axe de l'objet va vers `x`, et son côté +y le plus possible vers `y`. */
@@ -73,7 +76,7 @@ export class Choses {
     return c.o;
   }
   /** Rien de tout cela n'est là pour lui. */
-  private cache(c: Chose): boolean { return c.etat === 'sac' || c.etat === 'absent' || (c === this.etui && !this.tenu?.o.ressort && this.liste.some((x) => x.o.ressort && (x.etat === 'sac' || x.etat === 'absent'))) || (c.etat === 'carquois' && this.cache(this.etui)); }
+  private cache(c: Chose): boolean { return c.etat === 'sac' || c.etat === 'absent' || (c === this.etui && !this.tenu?.o.ressort && this.liste.some((x) => x.o.ressort && (x.etat === 'sac' || x.etat === 'absent'))) || (c.etat === 'carquois' && this.cache(this.etui)) || (c.etat === 'dans' && !c.dans!.porteur.la); }
   visible(c: Chose): boolean { return !this.cache(c); }
   get tout(): Chose[] { return [...this.liste, this.etui]; }
   get pierres(): Chose[] { return this.liste.filter((c) => c.r > 0.04); }
@@ -84,19 +87,19 @@ export class Choses {
   get coup() { return coup(this.objet, this.traits); }
   get visee() { return visee(this.objet, this.traits); }
 
-  /** Ce que la main peut atteindre ; un objet long se prend par n'importe quel bout. Le même objet que celui que l'on tient ne compte pas. */
+  /** Ce que la main peut atteindre ; un objet long se prend par n'importe quel bout. Le même objet que celui que l'on tient ne compte pas ; un trait resté dans un corps passe avant ce qui traîne autour. */
   aPortee({ x, y, z }: { x: number; y: number; z: number }): Chose | null {
     let m: Chose | null = null, d = 1.25;
     for (const c of this.liste) {
-      if ((c.etat !== 'libre' && c.etat !== 'plante') || c.v.lengthSq() > 4 || (this.tenu && c.o.nom === this.tenu.o.nom)) continue;
+      if ((c.etat !== 'libre' && c.etat !== 'plante' && !(c.etat === 'dans' && c.dans!.porteur.mort)) || c.v.lengthSq() > 4 || (this.tenu && c.o.nom === this.tenu.o.nom)) continue;
       const u = X.clone().applyQuaternion(c.q), w = new THREE.Vector3(x, Math.min(y + 1.2, Math.max(y, c.p.y)), z).sub(c.p), l = c.o.longueur * 0.45;
-      const e = w.addScaledVector(u, -Math.max(-l, Math.min(l, w.dot(u)))).length();
+      const e = w.addScaledVector(u, -Math.max(-l, Math.min(l, w.dot(u)))).length() * (c.etat === 'dans' ? 0.5 : 1);
       if (e < d) { m = c; d = e; }
     }
     return m;
   }
   prendre(c: Chose, p: Prise): void {
-    c.v.set(0, 0, 0);
+    c.v.set(0, 0, 0); c.dans = null;
     // Un trait rejoint le carquois si l'on tient l'arc.
     if (c.o.nom === FLECHE.nom && this.tenu?.o.ressort) { c.etat = 'carquois'; return; }
     this.lacher(p); c.etat = 'main'; this.tenu = c;
@@ -161,7 +164,8 @@ export class Choses {
     const bas = repere(sens(1, 0.12, 0.1), sens(0, 1, 0.25)), haut = repere(HAUT.clone().add(sens(0, 0, 0.18)), tir.clone().negate());
     c.q.copy(bas).slerp(haut, leve);
     const but = tire && avance > 0.36 ? D.distanceTo(G) : 0;
-    this.corde = tire ? Math.max(but, 0) : this.corde * 0.4;
+    // Lâchée, elle reste tendue jusqu'à l'image où le trait part : c'est elle qui le lance.
+    this.corde = tire ? Math.max(but, 0) : p.action?.nom === 'tirer' && !p.action.fait ? this.corde : this.corde * 0.4;
     this.arc.tirer(this.corde); this.fArc.maj(this.arc, 0, 0);
     // Le trait : la main droite le prend dans le dos, puis il est sur la corde.
     if (tire && avance > 0.16 && !this.trait) { this.trait = this.liste.find((x) => x.etat === 'carquois') ?? null; if (this.trait) this.trait.etat = 'main'; }
@@ -183,6 +187,11 @@ export class Choses {
   casse: ((o: Objet) => void) | null = null;
   avancer(dt: number, l: Endroit, arrache = false): void {
     for (const c of [...this.liste, this.etui]) {
+      if (c.etat === 'dans') {
+        const M = c.dans!.porteur.repere;
+        if (M) new THREE.Matrix4().multiplyMatrices(M, c.dans!.m).decompose(c.p, c.q, new THREE.Vector3());
+        else { c.etat = 'libre'; c.dans = null; c.repos = false; }
+      }
       if (c.etat === 'libre' && !(c === this.etui && this.tenu?.o.ressort)) {
         if (arrache && c.repos && c.r > 0.04) { c.repos = false; c.v.y = 1.1 + 1.6 * c.souleve; }
         if (!c.repos) this.voler(c, dt, l);
@@ -209,7 +218,14 @@ export class Choses {
       const b: P3 = vite ? [p[0] + u[0] * avant, p[1] + u[1] * avant, p[2] + u[2] * avant] : [p[0], p[1] - (u[1] < 0 ? c.r * 0.72 : 0), p[2]];
       const m = l.touche(...b);
       if (m) {
-        if (s > 1.5) { const e = 0.5 * c.o.masse * s * s; l.heurte(...b, m, e); const o = this.user(c, m, e); if (o) { this.casse?.(o); return; } }
+        if (s > 1.5) {
+          const e = 0.5 * c.o.masse * s * s, x = l.heurte(...b, m, e, c.o);
+          // Il entre dans la chair, et suit le corps où qu'il aille.
+          if (x && x.porteur.repere) {
+            c.p.set(p[0] + u[0] * x.profond, p[1] + u[1] * x.profond, p[2] + u[2] * x.profond); c.q.copy(repere(new THREE.Vector3(...u), HAUT)); c.v.set(0, 0, 0); c.etat = 'dans'; c.usure += user(c.o, m, e);
+            c.dans = { porteur: x.porteur, m: x.porteur.repere.clone().invert().multiply(new THREE.Matrix4().compose(c.p, c.q, new THREE.Vector3(1, 1, 1))) }; return;
+          }
+          const o = this.user(c, m, e); if (o) { this.casse?.(o); return; } }
         const f = vite && m !== 'corps' ? enfonce(c.o, s, m) : 0;
         if (f > 0) { c.p.set(p[0] + u[0] * f, p[1] + u[1] * f, p[2] + u[2] * f); c.q.copy(repere(new THREE.Vector3(...u), HAUT)); c.v.set(0, 0, 0); c.etat = 'plante'; return; }
         const sol = l.sol(p[0], p[2]), dessus = b[1] < sol + 0.02 && p[1] > sol - 0.12;

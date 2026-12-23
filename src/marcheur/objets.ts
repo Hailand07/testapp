@@ -11,6 +11,8 @@ export interface Objet {
   masse: number; longueur: number;
   /** De 0 (rond) à 1 (aiguisé). */
   pointe: number; tranchant: number;
+  /** Largeur de ce qui entre dans la chair (m). */
+  large?: number;
   /** Énergie qu'il rend quand on l'a plié à fond (J) : 0 s'il ne plie pas. */
   ressort: number;
   /** Frein de l'air (1/m) : plus il est léger et large, plus l'air le retient. */
@@ -20,14 +22,16 @@ export interface Objet {
   /** Combien de coups dans du bois il endure ; absent : il ne casse pas. */
   tient?: number;
 }
+/** Une main fermée, ou un pied : ce qui frappe quand on ne tient rien. */
+export const POING: Objet = { nom: 'le poing', masse: 0.5, longueur: 0.1, pointe: 0, tranchant: 0, ressort: 0, air: 0.02 };
 export const PIERRE: Objet = { nom: 'une pierre', masse: 0.4, longueur: 0.13, pointe: 0, tranchant: 0, ressort: 0, air: 0.006 };
-export const COUTEAU: Objet = { nom: 'le couteau', masse: 0.25, longueur: 0.3, pointe: 0.9, tranchant: 1, ressort: 0, air: 0.01, tient: 60 };
-export const LANCE: Objet = { nom: 'la lance', masse: 0.9, longueur: 2.1, pointe: 1, tranchant: 0.4, ressort: 0, air: 0.004, tient: 45 };
+export const COUTEAU: Objet = { nom: 'le couteau', masse: 0.25, longueur: 0.3, pointe: 0.9, tranchant: 1, ressort: 0, air: 0.01, large: 0.022, tient: 60 };
+export const LANCE: Objet = { nom: 'la lance', masse: 0.9, longueur: 2.1, pointe: 1, tranchant: 0.4, ressort: 0, air: 0.004, large: 0.02, tient: 45 };
 export const ARC: Objet = { nom: 'l\'arc', masse: 0.7, longueur: 1.5, pointe: 0, tranchant: 0, ressort: 42, air: 0.03, gauche: true };
-export const FLECHE: Objet = { nom: 'une flèche', masse: 0.035, longueur: 0.86, pointe: 1, tranchant: 0.3, ressort: 0, air: 0.0045 };
+export const FLECHE: Objet = { nom: 'une flèche', masse: 0.035, longueur: 0.86, pointe: 1, tranchant: 0.3, ressort: 0, air: 0.0045, large: 0.009 };
 
-export const HACHE: Objet = { nom: 'la hache', masse: 1.1, longueur: 0.75, pointe: 0, tranchant: 0.95, ressort: 0, air: 0.02, tient: 130 };
-export const BATON: Objet = { nom: 'le bâton', masse: 0.45, longueur: 1.4, pointe: 0.55, tranchant: 0, ressort: 0, air: 0.008, tient: 25 };
+export const HACHE: Objet = { nom: 'la hache', masse: 1.1, longueur: 0.75, pointe: 0, tranchant: 0.95, ressort: 0, air: 0.02, large: 0.025, tient: 130 };
+export const BATON: Objet = { nom: 'le bâton', masse: 0.45, longueur: 1.4, pointe: 0.55, tranchant: 0, ressort: 0, air: 0.008, large: 0.03, tient: 25 };
 
 export type Coup = 'frapper' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
 /** Ce que fait un appui bref. `traits` : ce que l'on a de fin et de pointu à propulser. */

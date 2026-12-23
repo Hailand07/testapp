@@ -78,7 +78,7 @@ export const prise = (part: number, lourde = 1): number => { const k = 0.25 * lo
 export type Occupation = 'repos' | 'broute' | 'boit' | 'bouge' | 'mange';
 /** Ce qui la commande en ce moment : le besoin le plus pressant. */
 export type Besoin = 'rien' | 'peur' | 'garde' | 'souffle' | 'soif' | 'groupe' | 'faim' | 'chasse' | 'tient' | 'prise';
-export type Mort = 'faim' | 'soif' | 'age' | 'etouffee' | 'sang' | 'lion';
+export type Mort = 'faim' | 'soif' | 'age' | 'etouffee' | 'sang' | 'lion' | 'choc';
 /** La peur met une douzaine de secondes à retomber de moitié et plus. */
 const CALME = 12;
 /** Temps que met un corps surpris à partir (s) : ordre de grandeur, pris sur l'homme et le chien. */
@@ -105,6 +105,10 @@ export class Animal {
   sang = 1;
   /** Celui qui la tient à la gorge : l'air ne passe plus. */
   tenue: Animal | null = null;
+  /** Elle peut donner des coups de corne. */
+  readonly cornes: boolean = true;
+  /** Un humain l'a touchée ; quelqu'un a commencé à la dépecer. */
+  chassee = false; ouvert = false;
   /** Chair que son corps peut encore donner, une fois morte (kg). */
   viande = 0;
   /** Jours depuis sa mort ; le troupeau l'a-t-il comptée ? */
@@ -156,7 +160,7 @@ export class Animal {
     const neuve = new Animal(this.espece, l);
     this.marche.poser(l);
     const { energie, assoiffee, panse, dette, coeur, souffles, mort } = neuve;
-    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0, besoin: 'rien', frayeur: 0, percu: null, eau: null, souvenir: null, mortDepuis: 0, note: false, groupe: null, voisines: [], habitude: 0, plaies: [], sang: 1, tenue: null, viande: 0 });
+    Object.assign(this, { energie, assoiffee, panse, dette, coeur, souffles, mort, effort: 0, occupation: 'repos', libre: 0, besoin: 'rien', frayeur: 0, percu: null, eau: null, souvenir: null, mortDepuis: 0, note: false, chassee: false, ouvert: false, groupe: null, voisines: [], habitude: 0, plaies: [], sang: 1, tenue: null, viande: 0 });
     this.marche.tire = null;
   }
 
@@ -197,6 +201,8 @@ export class Animal {
     if (p > 0.002) this.plaies.push(plaie(ou, p));
     return p;
   }
+  /** Un coup reçu : ce que le corps en ressent. */
+  encaisser(_energie: number, _profond: number): void { this.chassee = true; }
   /** Des jours passent sur ses plaies. */
   reposer(jours: number, l: LoisVie): void { saigner(this, this.espece.corps.masse, jours * JOUR, l.plaies!); guerir(this, jours); }
   /** Son cœur s'arrête ; son corps reste, et peut nourrir. */
@@ -450,7 +456,7 @@ export function lireAnimal(a: Animal, u: Univers, t: Troupeau | null = null): Le
   const { masse: M } = a.espece.corps;
   const lieu = a.marche.lieu;
   const T = u.temperatureIci(lieu);
-  if (a.mort) return { nom: `${a.espece.nom} morte`, causes: [a.mort === 'etouffee' || a.mort === 'lion' ? { loi: 'etouffer', texte: 'Un lion la tenait à la gorge : l’air ne passait plus, son cœur a manqué d’oxygène.' } : a.mort === 'sang' ? { loi: 'sang', texte: 'Elle avait perdu trop de sang : il n’en restait plus assez pour porter l’oxygène.' } : a.mort === 'age' ? { loi: 'vieillesse', texte: `Elle avait ${ans(a.vie.age)} : son corps était usé.` } : a.mort === 'faim' ? { loi: 'metabolisme', texte: 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' } : { loi: 'soif', texte: 'Elle avait perdu trop d’eau : son sang ne coulait plus, son cœur s’est arrêté.' }] };
+  if (a.mort) return { nom: `${a.espece.nom} morte`, causes: [a.mort === 'etouffee' || a.mort === 'lion' ? { loi: 'etouffer', texte: 'Un lion la tenait à la gorge : l’air ne passait plus, son cœur a manqué d’oxygène.' } : a.mort === 'choc' ? { loi: 'chair', texte: 'Un choc à la tête a brisé son crâne.' } : a.mort === 'sang' ? { loi: 'sang', texte: 'Elle avait perdu trop de sang : il n’en restait plus assez pour porter l’oxygène.' } : a.mort === 'age' ? { loi: 'vieillesse', texte: `Elle avait ${ans(a.vie.age)} : son corps était usé.` } : a.mort === 'faim' ? { loi: 'metabolisme', texte: 'Elle n’avait plus rien à brûler : son cœur s’est arrêté.' } : { loi: 'soif', texte: 'Elle avait perdu trop d’eau : son sang ne coulait plus, son cœur s’est arrêté.' }] };
   const v = Math.hypot(a.marche.v[0], a.marche.v[1]);
   const metre = parMetre(M, u.g, l);
   const j = a.jours(T, l);

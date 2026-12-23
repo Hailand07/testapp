@@ -43,7 +43,7 @@ function monde(graine: number, lions: boolean) {
 }
 /** Chaque troupeau, chaque clan : partis de tant, nés, morts, venus, partis. Le compte doit tomber juste. */
 function compter(v: Voisinage) {
-  for (const t of v.troupeaux) expect(12 + t.naissances + t.arrives - t.partis - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion).toBe(t.vivantes.length);
+  for (const t of v.troupeaux) expect(12 + t.naissances + t.arrives - t.partis - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion - t.morts.homme).toBe(t.vivantes.length);
   for (const c of [v.clan, ...v.clans]) if (c.betes.length + c.naissances) expect(4 + c.naissances + c.venus - c.alles - c.partis - c.morts.faim - c.morts.soif - c.morts.age - c.morts.blessure).toBe(c.vivants.length + c.errants.length);
   const tous = v.betes.map((a) => a.vie.id);
   expect(new Set(tous).size).toBe(tous.length);
@@ -89,7 +89,7 @@ describe('les voisins', () => {
     let ans = 0;
     while (!vide.vivantes.length && ans < 40) { m.vivre(1); ans++; }
     expect(vide.vivantes.length).toBeGreaterThan(1);
-    const s = m.v.troupeaux.reduce((q, t) => q + 12 + t.naissances - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion, 0);
+    const s = m.v.troupeaux.reduce((q, t) => q + 12 + t.naissances - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion - t.morts.homme, 0);
     expect(s).toBe(m.v.betes.filter((a) => !a.mort).length);
     m.fin();
   });

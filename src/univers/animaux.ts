@@ -65,8 +65,8 @@ const OMBRE = /* glsl */ `
     gl_FragColor = vec4(0.0, 0.0, 0.0, force);
   }`;
 
-/** Un pli ouvert : brun sombre, sans éclat. */
-const SANG = new THREE.Color('#4a120d').toArray();
+/** Le sang sur le pelage : sombre, sans éclat. Il ne se voit que là où une loi l'a fait couler. */
+const SANG = new THREE.Color(0x5a0d0b).toArray();
 /** Où se trouvent les plaies, dans les mesures d'une gazelle au repos (voir `Pliage.place`). */
 const PLAIES: Record<Endroit, P3> = { croupe: [-0.27, 0.6, 0.09], flanc: [0.02, 0.56, 0.1], gorge: [0.3, 0.62, 0.05] };
 
@@ -337,23 +337,36 @@ export class BeteDessinee extends CorpsPlie {
   private signe = '';
   /** Ses plaies : une facette chacune, d'autant plus sombre que la plaie est profonde. */
   private blesser(a: Animal, p: Pliage): void {
-    const l = a.plaies.slice(-4);
-    const signe = l.map((x) => x.ou + Math.round(x.profond * 400)).join();
+    const l = a.plaies.filter((x) => x.coule > 0 || x.profond > 0.02).slice(-4), perdu = Math.min(1, (1 - a.sang) / 0.4);
+    /** Ce que l'on a déjà pris de ce corps : il s'ouvre par le ventre. */
+    const pris = a.mort ? Math.min(1, Math.max(a.ouvert ? 0.12 : 0, 1 - a.viande / (0.6 * a.espece.corps.masse))) : 0;
+    const signe = l.map((x) => x.ou + Math.round(x.profond * 400)).join() + `/${Math.round(perdu * 6)}/${Math.round(pris * 10)}`;
     if (signe === this.signe) return;
     this.signe = signe;
     const prises = new Set<number>();
-    this.peau.tacher(l.map((x, i) => {
+    const milieux = l.length || pris > 0.05 ? p.facettes.map((f) => [0, 1, 2].map((j) => (p.points[f.a][j] + p.points[f.b][j] + p.points[f.c][j]) / 3)) : [];
+    const taches = l.map((x, i) => {
       const [X, Y, Z] = PLAIES[x.ou];
       const o = p.place!.tronc([X, Y, i % 2 ? -Z : Z]);
       let [mieux, facette] = [Infinity, 0];
-      p.facettes.forEach((f, k) => {
-        const [A, B, C] = [p.points[f.a], p.points[f.b], p.points[f.c]];
-        const d = Math.hypot(...[0, 1, 2].map((j) => (A[j] + B[j] + C[j]) / 3 - o[j]));
+      milieux.forEach((m, k) => {
+        const d = Math.hypot(m[0] - o[0], m[1] - o[1], m[2] - o[2]);
         if (d < mieux && !prises.has(k)) [mieux, facette] = [d, k];
       });
       prises.add(facette);
-      return { facette, fort: Math.min(0.9, 0.35 + x.profond / 0.04) };
-    }));
+      return { facette, fort: Math.min(0.95, 0.35 + x.profond / 0.04) };
+    });
+    // Le sang descend : les facettes sous la plaie, d'autant plus bas qu'il en a perdu.
+    for (const t of [...taches]) {
+      const m = milieux[t.facette];
+      if (l[taches.indexOf(t)]?.coule === 0) continue;
+      milieux.forEach((q, k) => { if (!prises.has(k) && q[1] < m[1] && q[1] > m[1] - 0.6 * perdu && Math.abs(q[0] - m[0]) < 0.07 + 0.05 * perdu && q[2] * m[2] > -1e-3) { prises.add(k); taches.push({ facette: k, fort: 0.85 }); } });
+    }
+    if (pris > 0.05) {
+      const o = p.place!.tronc([0, 0.45, 0]);
+      milieux.map((q, k) => ({ k, d: Math.hypot((q[0] - o[0]) * 0.8, q[1] - o[1], q[2] - o[2]) })).sort((x, y) => x.d - y.d).slice(0, Math.round(milieux.length * 0.5 * pris)).forEach(({ k }) => { if (!prises.has(k)) { prises.add(k); taches.push({ facette: k, fort: 0.95 }); } });
+    }
+    this.peau.tacher(taches);
   }
 
   /** Le nom de chaque organe, là où il est. */

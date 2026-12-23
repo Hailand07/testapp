@@ -12,6 +12,9 @@ import { altitudesClimat } from '../src/univers/meteo';
 import { pleuvoir } from '../src/univers/pluie';
 import { R0, Relief } from '../src/univers/relief';
 import { airIci, loisSens } from '../src/univers/sens';
+import { Homme } from '../src/univers/homme';
+import { HUMAIN, Marche } from '../src/univers/marche';
+import { Vivant } from '../src/marcheur/humain';
 import { Univers, type Lieu } from '../src/univers/univers';
 import { lire, lireGris } from './images';
 
@@ -188,7 +191,7 @@ describe('le clan', () => {
     expect(Math.max(...n)).toBeLessThan(60);
     expect(t.vivantes.length).toBeGreaterThan(3);
     expect(t.morts.lion).toBeGreaterThan(5);
-    expect(12 + t.naissances - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion).toBe(t.vivantes.length);
+    expect(12 + t.naissances - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion - t.morts.homme).toBe(t.vivantes.length);
     const m = c.morts;
     expect(4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis + c.venus - c.alles).toBe(c.vivants.length + c.errants.length);
     for (const a of c.vivants) {
@@ -197,4 +200,31 @@ describe('le clan', () => {
     }
     expect(lireAnimal(t.vivantes[0], u, t).causes.length).toBeGreaterThan(5);
   }, 30000);
+});
+
+describe('le lion et l’humain', () => {
+  /** Un humain sans défense, immobile ; combien de secondes avant la prise, `Infinity` s'il n'est pas attaqué. */
+  function attente(o: { graine?: number; panse?: number; feu?: boolean; lions?: number; fixe?: boolean; max?: number }): number {
+    const m = monde(o.graine ?? 1, o.lions ?? 1, 30), h = new Homme(new Marche(PRAIRIE, HUMAIN)), v = new Vivant(65, 0.01);
+    for (const a of m.c.betes) { a.panse = (o.panse ?? 0) * a.espece.panse; a.energie = 0.4 * a.espece.reserve; }
+    const rien = { e: 0, n: 0, v: [0, 0] as [number, number], taille: 1.7 };
+    let T = 0;
+    for (; T < (o.max ?? 240); T += 0.05) {
+      const [l, air, sens] = [loisVie(u), airIci(u, PRAIRIE), loisSens(u)], pres = [...m.c.betes, h];
+      h.suivre(v, !!o.feu);
+      const [e, n] = m.t.entre(h, m.c.betes[0].marche.lieu), vers = Math.atan2(e, -n);
+      h.marche.cap = o.fixe ? vers : vers + Math.PI;
+      for (const a of m.c.betes) { const [x, y] = m.t.entre(a, h.marche.lieu); a.avancer(0.05, 0.05, IMMOBILE, { ...plat, vent: air.vent }, m.c.lire(u, a, T, { ...rien, e: x, n: y }, pres, air, sens), l); }
+      m.c.corps(u, 0.05, pres);
+      if (h.tenue) return T;
+    }
+    return Infinity;
+  }
+  it('affamé, il attaque celui qui lui tourne le dos', () => { jour(); const l = [1, 2, 3, 4].map((graine) => attente({ graine })); expect(l.filter((t) => t < 240).length).toBeGreaterThan(2); });
+  it('fixé des yeux, il se fige ; repu, ou près d’un feu, il laisse l’humain', () => {
+    jour();
+    expect(attente({ fixe: true, max: 90 })).toBe(Infinity);
+    expect(attente({ panse: 0.6, max: 90 })).toBe(Infinity);
+    expect(attente({ feu: true, max: 90 })).toBe(Infinity);
+  });
 });

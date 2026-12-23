@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLOTTE, OUVRAGES, Prise, type Action, type Commandes, type Geste, type Lieu, type Posture } from '../marcheur/prise';
-import { allonge, depart, elan, FLECHE, hausse, type Coup, type Objet } from '../marcheur/objets';
+import { POING, allonge, depart, elan, FLECHE, hausse, type Coup, type Objet } from '../marcheur/objets';
 import type { Choses, Endroit } from './choses';
 import { Feuille, PLANCHE, type Presse } from './feuille';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
@@ -245,7 +245,7 @@ export abstract class Mene {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
-          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(),
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); },
           KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
@@ -413,6 +413,10 @@ export abstract class Mene {
 
   /** Ce que la hache vise, s'il y a un tronc devant : un point de son bois. */
   protected tronc(_loin: number): [number, number, number] | null { return null; }
+  /** La bête que son coup atteint, s'il y en a une devant : un point de son corps. */
+  protected proie(_loin: number): [number, number, number] | null { return null; }
+  /** Partir ailleurs, d'un pouvoir. */
+  protected ailleurs(): void { /* le terrain d'essai n'a pas d'ailleurs */ }
   /** Un objet vient de casser. */
   protected brise(_o: Objet): void { /* on n'en dit rien ici */ }
   private effet(a: Action): void {
@@ -426,10 +430,10 @@ export abstract class Mene {
     } else {
       // Un coup porte jusqu'où va ce que l'on tient.
       const L = allonge(this.choses.objet, a as Coup) * p.taille, [ux, uz] = [Math.cos(p.cap), -Math.sin(p.cap)];
-      const tronc = a === 'abattre' ? this.tronc(L) : null;
+      const proie = this.proie(L), tronc = proie ?? (a === 'abattre' ? this.tronc(L) : null);
       for (let d = 0.35; d <= L; d += 0.08) {
-        const [x, y, z] = tronc ?? [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = tronc ? 'bois' : this.endroit.touche(x, y, z);
-        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60); const o = this.choses.user(this.choses.tenu, m, 60); if (o) this.brise(o); break; }
+        const [x, y, z] = tronc ?? [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = proie ? 'corps' : tronc ? 'bois' : this.endroit.touche(x, y, z);
+        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60 * (0.4 + 0.6 * p.force), this.choses.objet ?? POING); const o = this.choses.user(this.choses.tenu, m, 60); if (o) this.brise(o); break; }
       }
       this.coupPorte(ux, uz);
       // Le poing pousse les pierres qu'il rencontre.

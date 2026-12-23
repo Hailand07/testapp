@@ -239,7 +239,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - Les animaux le perçoivent toujours (vue, bruit, odeur). Ce qu'il lance rebondit sur eux, sans blessure, jusqu'à la survie.
 - Simplifications ⚠️ : ses objets sont semés une seule fois, là où il est au départ ; en vol, plafond à 3 000 m au-dessus du sol ; un tronc touché ne tremble pas ; les vagues le traversent sans le soulever.
 
-### La survie, étape 1 : prendre forme humaine 💡 (à valider)
+### La survie, étape 1 : prendre forme humaine ✅ (validée le 2026-12-23)
 - **Ordre de la survie, accepté le 2026-12-23** : 1. prendre forme humaine ; 2. récolter et porter ; 3. fabriquer et faire du feu ; 4. chasser et se blesser ; 5. creuser et s'abriter.
 - **Le passage** : pouvoirs → un corps humain → l'une des neuf personnes. Il perd tout : vol, marche sur l'eau, œil des lois, vue en traits, sortie du corps, et le temps, qui passe à une minute par seconde (une demi-heure par seconde quand il dort).
 - **Son corps suit les mêmes lois que les bêtes** (`humain.ts`) : ce qu'il brûle au repos et à l'effort, l'eau qu'il perd, la chair. Les changer avant de se transformer le change aussi.
@@ -252,7 +252,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - **Mourir** : la vue s'éteint, le corps reste au sol (un an au plus), et le Marcheur se relève à sa place.
 - Simplifications ⚠️ : l'écart entre le jour et la nuit est fixé à ± 5 °C ; tous les lacs sont doux ; les lions ne l'attaquent pas encore (étape 4) ; il n'est pas malade d'une eau sale ; pas de vieillissement.
 
-### Survie, corrections de l'étape 1 et étape 2 : récolter et porter 💡 (à valider)
+### Survie, corrections de l'étape 1 et étape 2 : récolter et porter ✅ (validée le 2026-12-23)
 - **Barre de vie et jauges** (demande du fondateur, qui remplace « aucune barre ») : `indices` dans `humain.ts`, `style/jauges.ts`. La vie n'est pas un compteur : c'est la distance à la mort la plus proche (sang, froid, chaud, soif, faim, souffle), réduite par une jambe cassée. Ce qui vient d'être perdu reste un instant en rouge. Eau, faim, repos et chaleur sont toujours là ; le souffle, seulement quand il baisse. Orange sous 40 %, rouge et qui bat sous 20 %.
 - **Les bords de la vue** disent ce qu'il ressent : rouge à chaque coup (avec une secousse), sang qui bat quand la vie est basse, givre plié, chaleur, paupières lourdes.
 - **Les arbres arrêtent le corps** : vrai bois, vraies branches, à la hauteur où il se trouve (`Verdure.arbres`). Il glisse autour, passe dessous accroupi ou à plat ventre ; les feuilles et le bout des branches de sapin freinent sans arrêter. Les bêtes ont aussi un corps.
@@ -264,7 +264,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - Simplifications ⚠️ : les fruits ne dépendent ni de la saison ni de l'espèce, et ne pourrissent pas ; les arbres ne portent pas encore ces fruits sur leurs branches ; seule la pierre se sort du sac en main ; le bâton, le couteau, la lance et l'arc ne vont pas dans le sac.
 - **Mouvements encore à intégrer** (le fondateur le rappelle : il y en a « toujours pleins ») : s'effondrer en mourant, grimper, se hisser, rouler, esquiver, creuser, porter à deux bras, pousser et tirer, aider quelqu'un à se relever, planter.
 
-### Survie, étape 3 : fabriquer et faire du feu 💡 (à valider)
+### Survie, étape 3 : fabriquer et faire du feu ✅ (validée le 2026-12-23)
 - **Fabriquer, sans grille ni recette à apprendre** (`marcheur/fabrique.ts`) : on choisit dans le sac une, deux ou trois choses ; si elles vont ensemble, **un seul bouton** apparaît, avec le dessin de ce qu'il donnera ; sinon une phrase dit ce qui manque. Ses mains font le geste. Pierre et pierre : des éclats et une pierre taillée ; branche et éclat : un bâton ; fibres : une corde ; éclat et corde : un couteau ; bâton, éclat, corde : une lance ; bâton, pierre taillée, corde : une hache ; branche verte et corde : un arc ; bâton, éclat, fibre : des flèches.
 - **La dureté de la pierre décide** : trop tendre, elle s'émiette et coupe mal. Chaque choc use ce que l'on tient, selon ce qu'il touche ; un jour il casse, et le manche resert. Plus aucune arme toute faite ne traîne dans le monde.
 - **La hache abat** (`univers/bucheron.ts`) : le nombre de coups vient de l'épaisseur du tronc et du tranchant ; l'entaille s'ouvre, l'arbre bascule comme un pendule renversé, à l'opposé, et laisse une souche, des bûches et des branches vertes, encore pleines d'eau. Un autre a pris sa place trente ans plus tard.
@@ -274,7 +274,22 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - **Les bêtes** le perçoivent par leurs sens, comme un être à craindre, et fuient.
 - **La loi se change** : « oxygène dans l'air » (21 %). Sous 15 %, plus une flamme ; au-delà, tout brûle plus vite. En Axiome (pouvoir du Marcheur), l'air froid arrive au ras du sol et la chaleur monte, en traits fins.
 - Simplifications ⚠️ : pas de fumée qui étouffe, ni de feu de cime d'un arbre à l'autre sans herbe, ni de vêtement qui prend feu ; les bêtes fuient mais ne brûlent pas encore ; le bois vert ne sèche pas dans le sac ; un feu loin du corps mené s'arrête ; le narrateur prévient avant d'allumer dans l'herbe sèche, il n'empêche rien.
-- **Pour la suite** : cuire la viande (étape 4) ; charbon, argile, cuivre et fer (la chimie).
+- **Pour la suite** : charbon, argile, cuivre et fer (la chimie).
+
+### Aller ailleurs 💡 (à valider)
+- Un pouvoir du Marcheur (roue des pouvoirs, dessin du globe ; touche J) : le regard s'élève au-dessus de la Terre, son corps s'endort, et **l'endroit que l'on touche devient le sien**. On peut se rapprocher d'abord pour choisir finement. Toucher les gazelles fait arriver à cinquante mètres d'elles, sous le vent. Sur la mer, il est debout sur l'eau. « Revenir » annule.
+- Humain, on n'a aucun pouvoir : il faut redevenir le Marcheur (dormir ou mourir).
+
+### Survie, étape 4 : chasser et se blesser 💡 (à valider)
+- **Toucher** (`univers/gibier.ts`) : pas de points de dégâts. Ce que porte l'arme (½ m v², sa pointe, son tranchant, sa largeur) décide de la profondeur ; l'endroit du corps décide du reste. Derrière l'épaule, une flèche couche une gazelle en peu de temps ; dans la croupe, elle fuit longtemps et boite ; une pierre meurtrit sans ouvrir, mais brise un crâne léger. Le trait reste planté et suit la bête ; on le reprend sur son corps.
+- **Suivre** : elle fuit, son troupeau aussi ; elle laisse des gouttes de sang, et c'est cette piste que l'on suit. Le sang descend sur son pelage selon ce qu'elle en a perdu. Sa mort est comptée dans son troupeau, qui la remplacera, ou pas.
+- **Dépecer** : il faut une lame, en main ou dans le sac. Un demi-kilo par morceau, trois à la fois, pris sur la chair du corps : elle s'épuise, et les lions la mangent aussi. La première fois viennent la peau (coupée, elle donne des liens) et un tendon.
+- **Cuire** (`univers/cuisson.ts`) : le morceau sur une baguette au bord du foyer reçoit la chaleur du feu ; tant qu'il a de l'eau, il reste sous cent degrés ; cuit vers soixante, il noircit s'il sèche. Sa couleur dit où il en est. Crue, la viande nourrit moins : 1,5 MJ contre 2,35.
+- **Être chassé** (`univers/homme.ts`) : pour un lion, l'humain est un corps parmi les autres. Il ne l'attaque qu'avec une vraie faim, plus vite s'il fait sombre, jamais près d'un feu en flammes ; il l'approche tapi, et se fige tant qu'on le regarde. Il saute, griffe, serre la gorge : l'air manque en une vingtaine de secondes. Une lame qui entre, ou plusieurs coups, le font lâcher. Les lions ne viennent que si on les a appelés.
+- **Se soigner** : une plaie saigne là où elle est ; des fibres ou une corde serrées arrêtent le sang, qui met des jours à se refaire.
+- Rien de cela n'arrive à un enfant : aucun lion ne l'attaque, aucune plaie ne se montre.
+- Corrigé en route : l'arc se détendait une image avant le départ du trait, qui partait deux fois et demie trop lentement.
+- Simplifications ⚠️ : la viande ne pourrit pas et ne rend pas malade ; le corps d'un lion ou d'une gazelle blessée garde sa pose de marche ; un lion ne mange pas l'humain mort ; les autres bêtes (criquet, abeille, poisson) ne se chassent pas ; les chiffres de résistance de la chair sont des ordres de grandeur.
 
 ### La prise en main ✅ (validée sur `marcheur.html`, la même dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
@@ -374,7 +389,7 @@ Chaque phase est jouable, validée par toi avant la suivante, et **rend ses prop
 | **2** | **Le sol vivant** : relief, eau, climat, premières plantes | Suivre une rivière de sa source à la mer, voir une graine devenir arbre | l'eau descend toujours ; la forêt apparaît sans être dessinée |
 | **3** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
 | **4** 💡 | **Le Marcheur** | Mener son vrai corps, user de ses pouvoirs, le quitter endormi | on le mène au doigt et au clavier ; les êtres réagissent à lui |
-| **5** 🔨 | **La survie** (étapes 1 à 3 construites, à valider) | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
+| **5** 🔨 | **La survie** (étapes 1 à 3 validées, étape 4 construite, à valider) | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
 | **6** 💡 | **Les humains et le savoir** | Vivre parmi eux : apprendre, enseigner, élever, vieillir | un savoir se transmet ou se perd |
 | **7** 💡 | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
 | **8** 💡 | **Marcher sur les autres mondes** | Marcher sur les planètes solides, flotter dans les gazeuses | poids exact partout |
@@ -552,3 +567,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Étape 4 validée. Deux décisions du fondateur : en survie, on ne redevient le Marcheur qu'en dormant ou en mourant ; et du gore, « axiome c'est la réalité ». Phase 5, étape 1 construite : prendre forme humaine** (à valider). `humain.ts` : chaleur, eau, énergie, sommeil, souffle, sang, chutes, avec les lois des bêtes et sans point de vie. `chair.ts` : pâleur, sang, os, buée, dépouilles. Temps fixé tant qu'on est humain ; œil des lois fermé.
 - 2026-12-23 — **Retour du fondateur sur la survie : barre de vie et jauges, effets d'écran, boutons « s'accroupir » et « ramper », arbres que l'on traverse, arbres qui disparaissent devant l'œil ; et l'étape 2, le sac** (à valider). La règle « aucune barre » est abandonnée. Les arbres disparaissaient parce que le shader rapetissait tout arbre entre l'œil et le corps, et la collision suivait : supprimé, c'est l'œil qui s'arrête. Nouvelles captures CMU 77_19, 79_68, 79_15 ; Quaternius pour ramper, cueillir et encaisser.
 - 2026-12-23 — **Survie, étape 3 construite : fabriquer et faire du feu, un feu qui se propage** (à valider). `fabrique.ts`, `feu.ts` (lois pures), `feux.ts`, `flammes.ts`, `lueur.ts`, `bucheron.ts` ; loi « combustion » et constante « oxygène ». Mouvements : CMU 79_09 et 80_02, Quaternius pour se mettre à genoux, nourrir le feu et abattre. Erreurs corrigées en route : les flammes, placées en millions de mètres, étaient écrasées par la précision de la carte graphique (tout est mesuré depuis le corps) ; le bouton du sac ne paraissait que si autre chose changeait à l'écran.
+- 2026-12-23 — **Survie, étape 3 validée. Demande du fondateur : aller n'importe où sur Terre, pour ne pas être limité dans ses essais ; construit. Étape 4 construite : chasser et se blesser** (à valider). `gibier.ts`, `cuisson.ts`, `homme.ts` (lois pures, testées), `broches.ts` ; scénarios `ailleurs` et `chasse`. Défaut trouvé par le scénario : la corde de l'arc se détendait avant le départ du trait. La chance de prise d'une gazelle par un lion n'est pas touchée.

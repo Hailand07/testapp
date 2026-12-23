@@ -29,6 +29,10 @@ export const NATURES: Record<Sorte, Nature> = {
   taillant: { dur: 0.75, tranche: 0.8, long: 0.14, souple: 0, lie: 0 },
   fibre: { dur: 0, tranche: 0, long: 0.5, souple: 1, lie: 25 },
   corde: { dur: 0, tranche: 0, long: 1.6, souple: 1, lie: 600 },
+  viande: { dur: 0.01, tranche: 0, long: 0.15, souple: 0.5, lie: 0 },
+  cuite: { dur: 0.02, tranche: 0, long: 0.15, souple: 0.2, lie: 0 },
+  // Large, souple et solide : il ne lui manque que d'être étroite pour lier.
+  peau: { dur: 0.05, tranche: 0, long: 1, souple: 0.95, lie: 0 },
   fruit: { dur: 0.02, tranche: 0, long: 0.07, souple: 0, lie: 0 },
 };
 export type Outil = 'couteau' | 'lance' | 'hache' | 'arc' | 'fleche';
@@ -61,6 +65,8 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
   }
   const lame = s.find((x) => N(x).tranche > 0.5), lien = s.filter((x) => N(x).lie > 0).sort((a, b) => N(b).lie - N(a).lie)[0];
   const manche = s.find((x) => N(x).droit), brut = s.find((x) => bois(N(x)) && !N(x).droit && N(x).long > 0.9);
+  const nappe = s.find((x) => N(x).lie === 0 && N(x).souple > 0.8 && N(x).long > 0.6 && !bois(N(x)));
+  if (lame && nappe && s.length === 2) return { nom: 'découper des lanières', prend: { [nappe]: 1 }, donne: { corde: 3 }, geste: 'tailler', pourquoi: 'Étroite et longue, la peau devient un lien plus solide que l’herbe tordue.' };
   if (s.length !== [lame, lien, manche, brut].filter(Boolean).length) return null;
   if (lame && brut && s.length === 2) return { nom: 'tailler un bâton', prend: { [brut]: 1 }, donne: { baton: 1 }, geste: 'tailler', pourquoi: 'La pierre est plus dure que le bois : elle le coupe.' };
   if (lame && manche && !brut) {

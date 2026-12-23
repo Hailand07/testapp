@@ -309,7 +309,7 @@ async function humain(nav) {
   await recolte(page, A, passer);
   await tomber(8.5); await passer(4);
   const blesse = await vie();
-  verifier('une chute de huit mètres : l’os casse et sort, le sang coule au sol', blesse.jambe > 0.9 && blesse.sang < 1 && !blesse.mort && await A(() => !!window.__univers.corps.traces.flaque), JSON.stringify(blesse));
+  verifier('une chute de huit mètres : l’os casse et sort, le sang coule au sol', blesse.jambe > 0.9 && blesse.sang < 1 && !blesse.mort && await A(() => window.__univers.corps.traces.taches > 0), JSON.stringify(blesse));
   await tomber(30); await passer(3.5);
   verifier('de trente mètres, il meurt', (await vie()).mort === 'chute');
   await page.screenshot({ path: path.join(dossier, 'univers-mort.png') });
@@ -754,6 +754,103 @@ async function troupeau(nav) {
   verifier('l’œil des lois dit son âge, sa lignée et son troupeau', await attendre(page, () => /génération|premières/.test(document.getElementById('lois').textContent) && /Elles sont \d+/.test(document.getElementById('lois').textContent)));
 }
 
+/** Aller ailleurs : un pouvoir, un toucher sur la Terre, et l'on y est ; puis à côté des gazelles. */
+async function ailleurs(nav) {
+  const { page, A } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  await auDesert(page, 7, 22); await entrer(page);
+  const lui = () => A(() => { const l = window.__univers.marcheur.lieu; return [l.latitude, l.longitude]; });
+  const avant = await lui();
+  await page.tap('#b-pouvoirs'); await page.tap('#b-ailleurs');
+  verifier('le globe s’ouvre, son corps s’endort', await attendre(page, () => { const { vue, corps } = window.__univers; return !vue.enRoute && vue.D > 1e7 && corps.etat === 'esprit'; }));
+  verifier('le narrateur dit quoi faire', /Où aller/.test(await page.textContent('#sous')));
+  await page.screenshot({ path: path.join(dossier, 'univers-ailleurs.png') });
+  await page.touchscreen.tap(400, 235);
+  verifier('un toucher sur la Terre : il est là-bas, dans son corps', await attendre(page, () => window.__univers.vue.dedans === 1 && window.__univers.corps.etat === 'marcheur') && angle(avant, await lui()) * 6371 > 500, `${(angle(avant, await lui()) * 6371).toFixed(0)} km`);
+  await page.keyboard.press('j');
+  verifier('la touche J fait de même', await attendre(page, () => { const { vue, dessin } = window.__univers; return !vue.enRoute && vue.D > 1e7 && !!dessin.gazelleVue; }));
+  await A(() => { const { vue, gazelle } = window.__univers; vue.lieu = { ...gazelle.marche.lieu }; }); await page.waitForTimeout(600);
+  const g = await A(() => { const { x, y } = window.__univers.dessin.gazelleVue; return [x, y]; });
+  await page.touchscreen.tap(g[0], g[1]);
+  const pres = await attendre(page, () => window.__univers.vue.dedans === 1 && window.__univers.corps.etat === 'marcheur');
+  const d = angle(await lui(), await A(() => { const l = window.__univers.gazelle.marche.lieu; return [l.latitude, l.longitude]; })) * 6.371e6;
+  verifier('toucher les gazelles : il arrive à quelques dizaines de mètres d’elles', pres && d > 15 && d < 200, `${d.toFixed(0)} m`);
+  await A(() => window.__univers.corps.devenir('homme4'));
+  verifier('humain, aucun pouvoir : on ne se déplace plus ainsi', await attendre(page, () => window.__univers.corps.etat === 'humain') && !(await page.locator('#b-pouvoirs').isVisible()));
+}
+
+/** Chasser, dépecer, cuire, manger ; puis être chassé. */
+async function chasse(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x);
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s);
+  const nom = () => page.getAttribute('#b-prendre', 'aria-label');
+  await A(() => { window.__univers.corps.devenir('homme4'); }); await passer(1.5);
+  // Une gazelle à cinq mètres, un arc et des flèches faits de ses mains.
+  await A(() => {
+    const { corps: c, troupeau: t, marcheur: m } = window.__univers, R = 6.371e6;
+    window.poser = (a, d, tourne = 0) => { const q = c.prise, l = m.lieu; a.marche.poser({ latitude: l.latitude + (Math.sin(q.cap) * d) / R, longitude: l.longitude + (Math.cos(q.cap) * d) / R / Math.cos(l.latitude) }); a.marche.cap = q.cap + tourne; };
+    window.bete = window.__univers.gazelle; window.bete.vie.age = 3; window.bete.grandir(); window.poser(window.bete, 5); t.rejoindre(m.lieu, window.bete);
+    c.sac.mettre('vert'); c.sac.mettre('corde'); c.sac.mettre('baton'); c.sac.mettre('eclat'); c.sac.mettre('fibre');
+  });
+  const assembler = async (...l) => { await page.tap('#b-sac'); for (const x of l) await page.tap(`#v-sac [data-sorte=${x}]`); await page.tap('#v-sac [data-user=assembler]'); await passer(5.2); };
+  await assembler('baton', 'eclat', 'fibre'); await assembler('vert', 'corde');
+  verifier('l’arc est en main, les flèches au carquois', await A(() => { const { choses: c } = window.__univers.corps; return c.objet?.ressort > 0 && c.traits >= 2; }));
+  const tir = await A(() => {
+    const { corps: c } = window.__univers, a = window.bete, q = c.prise; window.poser(a, 5);
+    const viser = () => { const b = c.betes.find((x) => x.a === a); if (!b) return; a.marche.v = [0, 0, 0]; const o = c.place; c.regard.lacet = Math.atan2(o.z - b.z, b.x - o.x); c.regard.leve = Math.atan2(b.y + 0.5 - o.y, Math.hypot(b.x - o.x, b.z - o.z)); };
+    let n = 0;
+    for (; n < 4 && !a.plaies.length; n++) { window.poser(a, 5); for (let i = 0; i < 5; i++) window.__univers.avancer(1 / 30); viser(); c.appuyer(); for (let i = 0; i < 45; i++) { viser(); window.__univers.avancer(1 / 30); } c.relever(); for (let i = 0; i < 36; i++) window.__univers.avancer(1 / 30); }
+    return { n, plaies: a.plaies.map((p) => [p.ou, +p.profond.toFixed(3)]), dans: c.choses.liste.filter((x) => x.etat === 'dans').length, peur: a.besoin };
+  });
+  verifier('la flèche entre dans la gazelle et y reste ; elle s’enfuit', tir.plaies.length > 0 && tir.plaies[0][1] > 0.03 && tir.dans === 1 && tir.peur === 'peur', JSON.stringify(tir));
+  await passer(5);
+  verifier('elle saigne : une piste reste au sol', await A(() => window.bete.sang < 1 && window.__univers.corps.traces.taches > 2), String(await A(() => [window.bete.sang, window.__univers.corps.traces.taches])));
+  await page.screenshot({ path: path.join(dossier, 'univers-chasse.png') });
+  await A(() => { window.bete.sang = 0.5; }); await passer(0.5);
+  verifier('son sang perdu, elle meurt, et c’est compté', await A(() => window.bete.mort === 'sang') && await attendre(page, () => window.__univers.troupeau.morts.homme === 1));
+  await A(() => { window.poser(window.bete, 1.2, 1.5); window.viande = window.bete.viande; }); await passer(1);
+  verifier('la flèche se reprend sur le corps', await nom() === 'Prendre une flèche', await nom());
+  await page.tap('#b-prendre'); await passer(2.2);
+  verifier('à mains nues, il faut une lame', await nom() === 'Il faut une lame', await nom());
+  await A(() => window.__univers.corps.sac.mettre('eclat')); await passer(0.3);
+  verifier('avec un éclat : dépecer', await nom() === 'Dépecer', await nom());
+  await page.tap('#b-prendre'); await passer(6);
+  const pris = await A(() => ({ sac: Object.fromEntries(window.__univers.corps.sac.contenu), reste: window.viande - window.bete.viande }));
+  verifier('la viande, la peau et un tendon passent au sac ; la viande manque au corps', pris.sac.viande === 3 && pris.sac.peau === 1 && pris.sac.corde === 1 && Math.abs(pris.reste - 1.5) < 1e-6, JSON.stringify(pris));
+  await page.screenshot({ path: path.join(dossier, 'univers-depouille.png') });
+  // Cuire : la viande au bord d'un feu, sans que l'herbe prenne.
+  await A(() => { const { corps: c } = window.__univers, q = c.prise; window.bete.marche.poser({ latitude: 0.3, longitude: 0.3 }); c.feux.incendie.prendre = () => false; c.feux.allumer(q.x + Math.cos(q.cap) * 1.1, q.z - Math.sin(q.cap) * 1.1, [1, 1, 1, 1].map(() => ({ masse: 0.9, eau: 0.05 }))); });
+  await passer(1);
+  verifier('près du feu : cuire la viande', await nom() === 'Cuire la viande', await nom());
+  await page.tap('#b-prendre'); await passer(3.2);
+  verifier('le morceau est sur sa broche', await A(() => window.__univers.corps.broches.la.length === 1));
+  for (let i = 0; i < 8 && await nom() !== 'Prendre la viande grillée'; i++) await passer(5);
+  verifier('elle cuit', await nom() === 'Prendre la viande grillée', await nom());
+  await page.screenshot({ path: path.join(dossier, 'univers-broche.png') });
+  await page.tap('#b-prendre'); await passer(3);
+  verifier('la viande grillée est au sac', await A(() => window.__univers.corps.sac.nombre('cuite') === 1));
+  // Une plaie à soi : un lien arrête le sang.
+  await A(() => { const { corps: c } = window.__univers; c.feux.foyers.length = 0; c.vie.plaies.push({ ou: 'flanc', profond: 0.03, coule: 0.0008 }); }); await passer(0.4);
+  verifier('il saigne : serrer la plaie', await nom() === 'Serrer la plaie', await nom());
+  await page.tap('#b-prendre'); await passer(5.2);
+  verifier('le sang s’arrête', await A(() => window.__univers.corps.vie.coule < 1e-4), String(await A(() => window.__univers.corps.vie.coule)));
+  // Un lion a faim.
+  const lutte = await A(() => {
+    const { clan, corps: c, marcheur: m, u, troupeau: t } = window.__univers, R = 6.371e6;
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(m.lieu) - 11) > 0.3; i++) u.avancer(600);
+    for (const b of t.betes) if (b !== window.__univers.gazelle) b.marche.poser({ latitude: m.lieu.latitude + 3000 / R, longitude: m.lieu.longitude });
+    clan.fonder(m.lieu); clan.betes.length = 1; const [a] = clan.betes; a.panse = 0; a.energie = 0.4 * a.espece.reserve; c.vie.plaies.length = 0;
+    a.marche.poser({ latitude: m.lieu.latitude + 14 / R, longitude: m.lieu.longitude });
+    let s = 0; for (; s < 40 && !c.homme.tenue; s += 1 / 30) { const b = c.betes.find((x) => x.a === a); if (b) c.prise.cap = c.regard.lacet = Math.atan2(c.prise.z - b.z, b.x - c.prise.x) + Math.PI; window.__univers.avancer(1 / 30); }
+    window.lion = a; return { s: +s.toFixed(1), tenu: !!c.homme.tenue, plaies: c.vie?.plaies.length };
+  });
+  verifier('un lion affamé attaque celui qui lui tourne le dos', lutte.tenu && lutte.plaies > 0, JSON.stringify(lutte));
+  await passer(0.5); await page.screenshot({ path: path.join(dossier, 'univers-attaque.png') });
+  const lache = await A(() => { const { corps: c } = window.__univers; let n = 0; for (; n < 12 && c.homme.tenue; n++) { c.choses.objet?.ressort && c.choses.ranger?.(); c.prise.agir('frapper'); for (let i = 0; i < 40; i++) window.__univers.avancer(1 / 30); } return { n, libre: !c.homme.tenue, vivant: !c.vie?.mort, blesse: window.lion.plaies.length }; });
+  verifier('il se débat, le lion lâche', lache.libre && lache.vivant && lache.blesse > 0, JSON.stringify(lache));
+}
+
 /** Le lion : l'appeler, le voir chasser, tenir, manger ; une plaie se voit ; et revenir à la gazelle. */
 async function lion(nav) {
   const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
@@ -820,7 +917,7 @@ async function voisins(nav) {
   const x = await A(() => {
     const { u, voisinage: v, gazelle: g, clan } = window.__univers;
     for (let k = 0; k < 1500; k++) { u.age += 1 / 365.25; v.avancer(u, new Set(), 0, g); }
-    const du = v.troupeaux.map((t) => 12 + t.naissances + t.arrives - t.partis - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion);
+    const du = v.troupeaux.map((t) => 12 + t.naissances + t.arrives - t.partis - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion - t.morts.homme);
     return { passages: v.passages, juste: v.troupeaux.every((t, k) => t.vivantes.length === du[k]), lions: clan.betes.length + v.clans.length, n: v.troupeaux.map((t) => t.vivantes.length) };
   });
   verifier('quatre ans : des jeunes sont passés d’un pré à l’autre, chaque compte est juste, aucun lion', x.passages > 3 && x.juste && x.lions === 0, JSON.stringify(x));
@@ -893,7 +990,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, humain, feu, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

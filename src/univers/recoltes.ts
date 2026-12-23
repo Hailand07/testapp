@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -58,11 +58,24 @@ function rouleau(): Pliage {
   p.membre([[0.09, 0.02, 0.02], [0.17, 0.01, 0.09]], [[0.009, 0.009], [0.006, 0.006]], 0xa89a62, 4, false);
   return p;
 }
+/** Un morceau de chair, avec son gras d'un côté. */
+export function morceau(q: number, c: number): Pliage {
+  const p = new Pliage(), n = 7, rang = (x: number, r: number): P3[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI; return [x, r * 0.55 * Math.sin(a), r * Math.cos(a) * (0.9 + 0.25 * h(k + q))]; });
+  p.tendre([[[-0.1, 0, 0]], rang(-0.07, 0.045), rang(0.0, 0.062), rang(0.07, 0.042), [[0.1, 0.005, 0]]], (i, k) => nuance(k === 2 && i > 0 && i < 3 ? 0xd8c3a4 : c, 0.84 + 0.32 * h(i * 7 + k + q)));
+  return p;
+}
+/** Une peau étalée : quatre pattes, le poil dessus. */
+function peau(q: number): Pliage {
+  const p = new Pliage(), c = p.point([0, 0.02, 0]), bord: [number, number][] = [[0.52, 0], [0.4, 0.13], [0.48, 0.36], [0.33, 0.33], [0.2, 0.2], [-0.18, 0.22], [-0.34, 0.37], [-0.47, 0.33], [-0.4, 0.1], [-0.55, 0], [-0.4, -0.1], [-0.47, -0.33], [-0.34, -0.37], [-0.18, -0.22], [0.2, -0.2], [0.33, -0.33], [0.48, -0.36], [0.4, -0.13]];
+  const l = bord.map(([x, z], i) => p.point([x, 0.012 * h(i + q), z]));
+  l.forEach((a, i) => p.tri(c, l[(i + 1) % l.length], a, nuance(i % 9 > 6 ? 0xd9c9a8 : 0xa9793f, 0.85 + 0.28 * h(i + q))));
+  return p;
+}
 const FAIRE: Record<Sorte, (q: number) => Pliage> = {
   bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
-  eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau,
+  eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau, viande: (q) => morceau(q, 0x7c1f1c), cuite: (q) => morceau(q, 0x6a4028), peau,
 };
-const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004 };
+const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {
@@ -73,7 +86,7 @@ export class Recoltes {
   private readonly feuilles = new Map<Sorte, Feuille[]>();
   private readonly laisses: Depouille[] = [];
   private dos: Feuille | null = null; private plein = '';
-  private bouchee: Feuille | null = null;
+  private readonly bouchees = new Map<Sorte, Feuille>();
   private n = 0;
   constructor(private ou: THREE.Object3D, private presse: Presse) {}
   private feuille(p: Pliage): Feuille { return new Feuille(p, null, { ou: this.ou, presse: this.presse }); }
@@ -130,11 +143,12 @@ export class Recoltes {
     g.position.copy(o.applyQuaternion(corps.quaternion).add(corps.position)); g.scale.setScalar(e.haut / 1.73);
   }
   /** Le fruit que ses mains portent à sa bouche. */
-  mordre(oui: boolean, e: Etre, corps: THREE.Object3D): void {
-    if (!oui) { if (this.bouchee) this.bouchee.groupe.visible = false; return; }
-    this.bouchee ??= this.feuille(FAIRE.fruit(1));
-    const g = this.bouchee.groupe, [a, b] = [e.ou('middle_01_l'), e.ou('middle_01_r')];
-    g.visible = true; g.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2).applyQuaternion(corps.quaternion).add(corps.position); this.bouchee.bas.value = corps.position.y;
+  mordre(quoi: Sorte | null, e: Etre, corps: THREE.Object3D): void {
+    for (const [s, f] of this.bouchees) if (s !== quoi) f.groupe.visible = false;
+    if (!quoi) return;
+    let b0 = this.bouchees.get(quoi); if (!b0) this.bouchees.set(quoi, b0 = this.feuille(FAIRE[quoi](1)));
+    const g = b0.groupe, [a, b] = [e.ou('middle_01_l'), e.ou('middle_01_r')];
+    g.visible = true; g.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2).applyQuaternion(corps.quaternion).add(corps.position); b0.bas.value = corps.position.y;
   }
   // --- Ce que ses mains travaillent ---
   private readonly ouvrage = new Map<string, Feuille>();
