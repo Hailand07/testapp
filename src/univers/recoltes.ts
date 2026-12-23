@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -71,11 +71,19 @@ function peau(q: number): Pliage {
   l.forEach((a, i) => p.tri(c, l[(i + 1) % l.length], a, nuance(i % 9 > 6 ? 0xd9c9a8 : 0xa9793f, 0.85 + 0.28 * h(i + q))));
   return p;
 }
+/** Une planche fendue : plate, un bout un peu de travers. */
+export function planche(q: number, long = 0.5, large = 0.15, e = 0.028): Pliage {
+  const p = new Pliage(), b = 0.012 * (h(q) - 0.5), rang = (x: number, k: number): P3[] => [[x + k * b, e / 2, -large / 2], [x - k * b, e / 2, large / 2], [x - k * b, -e / 2, large / 2], [x + k * b, -e / 2, -large / 2]];
+  p.tendre([rang(-long / 2, 1), rang(0.06 * (h(q + 2) - 0.5), 0), rang(long / 2, 1)], (i, k) => nuance([0xc79a63, 0xd2a870, 0xba8d58][(q + i + k) % 3], 0.92 + 0.14 * h(q + i * 5 + k)));
+  return p;
+}
 const FAIRE: Record<Sorte, (q: number) => Pliage> = {
   bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
-  eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau, viande: (q) => morceau(q, 0x7c1f1c), cuite: (q) => morceau(q, 0x6a4028), peau,
+  eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau, viande: (q) => morceau(q, 0x7c1f1c), cuite: (q) => morceau(q, 0x6a4028), peau, planche: (q) => planche(q), polie: (q) => lame(0.075, 0.026, q * 3 + 1),
 };
-const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012 };
+/** Cette matière, pliée : la même dans le monde, dans ses mains et dans l'inventaire. */
+export const plier = (s: Sorte, q = 1): Pliage => FAIRE[s](q);
+const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {

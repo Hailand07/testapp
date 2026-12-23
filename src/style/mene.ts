@@ -93,6 +93,7 @@ export abstract class Mene {
   protected agi(_a: Geste): void { /* rien à prendre ici */ }
   /** Son sac s'ouvre : on y lit ce qu'il porte. */
   protected ouvrirSac(): void { /* pas de sac ici */ }
+  protected rapide(_i: number): void { /* rien à portée de main ici */ }
   /** Un choc secoue l'œil un instant (0 à 1). */
   protected heurtee = 0;
   /** Il a un sac. */
@@ -246,7 +247,7 @@ export abstract class Mene {
       if (!e.repeat) {
         const f: Record<string, () => void> = {
           KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); },
-          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
+          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
       }

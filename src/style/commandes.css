@@ -69,11 +69,50 @@
 #effets-corps .givre { background: radial-gradient(ellipse at center, #0000 55%, #cfe4f770 100%); } #effets-corps .givre svg { width: 100%; height: 100%; }
 #effets-corps .chaud { background: radial-gradient(ellipse at center, #0000 45%, #d9702f66 100%); }
 #effets-corps .paupiere { background: linear-gradient(#06070b 72%, #0000); } #effets-corps .bas { background: linear-gradient(#0000, #06070b 28%); }
-/* Le sac : ce qu'il contient, en ronds ; ce que l'on peut en faire, dessous. */
-#v-sac { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 20px; border-radius: 28px; background: #14161fb8; border: 1px solid var(--bord); color: var(--clair); display: grid; gap: 14px; justify-items: center; min-width: 250px; }
-#v-sac .rang { display: flex; gap: 12px; min-height: 58px; align-items: center; } #v-sac .rond { --t: 58px; position: relative; } #v-sac .rang + .rang .rond { --t: 50px; }
-#v-sac small { position: absolute; right: -3px; bottom: -3px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--clair); color: #14161f; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
-#v-sac output { font-size: 14px; font-weight: 600; text-align: center; }
-#v-sac .poids { width: 100%; height: 6px; border-radius: 4px; background: #ffffff24; overflow: hidden; } #v-sac .poids i { display: block; height: 100%; background: var(--clair); transform-origin: 0 50%; }
+/* Le sac ouvert : la grille à gauche, la fiche au centre, la chose en grand à droite. Le monde reste derrière. */
+#v-sac { inset: 0; z-index: 4; color: var(--clair); background: linear-gradient(100deg, #0f1118e6 0 58%, #0f1118a8 82%, #0f111870); display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1.3fr) minmax(0, 1.05fr) minmax(0, .8fr); gap: 10px 16px; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+@media (pointer: fine) { #v-sac { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); padding: 34px 40px; gap: 18px 28px; } }
+#commandes:has(#v-sac:not([hidden])) :is(#gauche, #droite, #manche, #jauges, #rapides, #viseur), #commandes:has(#v-sac:not([hidden])) #haut > :not(#b-sac) { visibility: hidden; }
+#commandes:has(#v-sac:not([hidden])) #haut { z-index: 5; }
+/* Le narrateur parle encore, sous l'objet. */
+body:has(#v-sac:not([hidden])) #sous { z-index: 5; left: auto; right: max(16px, env(safe-area-inset-right)); bottom: 74px; width: 23vw; transform: none; font-size: 13px; pointer-events: none; }
+#v-sac button { font: inherit; color: inherit; touch-action: manipulation; }
+#v-sac .genres { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 4px; padding-right: 10px; border-right: 1px solid #ffffff1f; overflow-y: auto; scrollbar-width: none; }
+#v-sac .genres button { width: 46px; height: 46px; flex: none; padding: 10px; border: 0; border-radius: 10px; background: none; opacity: .5; }
+#v-sac .genres button[aria-pressed=true] { opacity: 1; background: #ffffff1a; } #v-sac svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+#v-sac .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; align-content: start; align-items: start; overflow-y: auto; scrollbar-width: none; padding: 2px; min-height: 0; }
+#v-sac .case { position: relative; display: block; box-sizing: border-box; min-width: 0; padding: 0; border: 1px solid #ffffff1c; border-radius: 5px; background: linear-gradient(160deg, #ffffff12, #ffffff05); }
+#v-sac .case::after { content: ""; display: block; padding-top: 100%; }
+#v-sac div.case { background: #ffffff05; border-color: #ffffff0f; }
+#v-sac .case img { position: absolute; inset: 7%; width: 86%; height: 86%; pointer-events: none; } #v-sac .case small { position: absolute; right: 5px; bottom: 3px; font-size: 13px; font-weight: 700; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+/* Ce que l'on a choisi : la case s'éclaire, et son coin se plie. */
+#v-sac .case[aria-pressed=true] { border-color: #f6f1e6cc; background: linear-gradient(160deg, #f6f1e64d, #f6f1e61f); } #v-sac .case[aria-pressed=true]::before, #v-sac .case[data-tenu]::before { content: ""; position: absolute; left: -1px; top: -1px; border: 7px solid; border-color: var(--clair) transparent transparent var(--clair); border-top-left-radius: 5px; }
+#v-sac .case .etat, #v-sac .jauges i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: #ffffff2b; overflow: hidden; } #v-sac b.p { display: block; height: 100%; background: var(--clair); transform-origin: 0 50%; border-radius: inherit; }
+#v-sac .case .etat[data-bas] b.p { background: #e8a55c; }
+#v-sac .dit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 9px; }
+#v-sac .fiche { position: relative; min-height: 0; padding: 14px 16px; border: 1px solid #ffffff1f; border-radius: 4px; background: linear-gradient(180deg, #ffffff12, #ffffff05); clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%); display: flex; flex-direction: column; gap: 9px; }
+#v-sac .fiche::after { content: ""; position: absolute; right: 0; top: 0; border: 10px solid; border-color: transparent transparent #ffffff30 #ffffff30; }
+#v-sac h2 { margin: 0; padding-right: 20px; font-size: 18px; font-weight: 700; line-height: 1.15; text-wrap: balance; } #v-sac p, #v-sac output { margin: 0; font-size: 14px; line-height: 1.35; } #v-sac output { display: block; font-weight: 600; }
+#v-sac .jauges { display: grid; gap: 6px; } #v-sac .jauges div { display: grid; grid-template-columns: 76px 1fr minmax(44px, auto); gap: 8px; align-items: center; font-size: 13px; } #v-sac .jauges i { position: static; height: 4px; } #v-sac .jauges span:last-child { text-align: right; opacity: .8; font-variant-numeric: tabular-nums; }
+#v-sac .faire, #v-sac .idees { display: flex; flex-wrap: wrap; gap: 8px; } #v-sac .faire { flex: none; }
+#v-sac .faire button { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 9px; font-size: 14px; font-weight: 600; border: 1px solid #ffffff3d; border-radius: 5px; background: #ffffff14; } #v-sac .faire svg { width: 24px; height: 24px; flex: none; }
+#v-sac .faire button[data-fait] { background: var(--clair); color: #14161f; --fond: #f6f1e6; border-color: var(--clair); }
+#v-sac .idees button { width: 46px; height: 46px; padding: 3px; border: 1px dashed #ffffff40; border-radius: 5px; background: none; } #v-sac .idees img { width: 100%; height: 100%; display: block; } #v-sac .idees span { flex: 1 0 100%; font-size: 13px; opacity: .8; }
+#v-sac .vue { position: relative; min-height: 0; display: grid; place-items: center; } #v-sac .vue canvas { position: static; width: min(100%, 46vh); aspect-ratio: 1; height: auto; touch-action: none; cursor: grab; }
+#v-sac .bas { grid-column: 2 / 5; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; } #v-sac .bas .case { width: 50px; flex: none; border-radius: 50%; } #v-sac .bas .case img { inset: 14%; width: 72%; height: 72%; } #v-sac .bas .case small { right: 2px; bottom: 0; }
+#v-sac .poids { flex: 1; min-width: 110px; display: grid; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; } #v-sac .poids i { display: block; height: 4px; border-radius: 2px; background: #ffffff24; overflow: hidden; } #v-sac .poids i b { display: block; height: 100%; background: var(--clair); transform-origin: 0 50%; } #v-sac .poids[data-plein] i b { background: #e8a55c; }
+#v-sac :is(button, canvas):focus-visible { outline: 2px solid var(--clair); outline-offset: 1px; }
+/* À portée de main, sans ouvrir le sac. */
+#rapides { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 8px; } #rapides .rond { --t: 46px; position: relative; } #rapides .rond img { width: 74%; height: 74%; pointer-events: none; } #rapides .rond[aria-pressed=true] { background: #14161fc4; border-color: #ffffffb3; }
+#rapides small { position: absolute; right: 0; bottom: -2px; font-size: 13px; font-weight: 700; color: var(--clair); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+/* Peu de hauteur : l'action principale garde son nom, les autres leur dessin. */
+@media (max-height: 500px) { #v-sac .faire { flex-wrap: nowrap; } #v-sac .faire button[data-fait] { flex: 1; min-width: 0; line-height: 1.15; text-align: left; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) { padding: 0 10px; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) span { display: none; } #v-sac .fiche { padding: 11px 14px; } }
+@media (min-width: 1000px) and (min-height: 600px) { #v-sac .grille { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; } #v-sac .idees button { width: 68px; height: 68px; } #v-sac .bas .case { width: 60px; } #v-sac .fiche { padding: 20px 24px; } #v-sac h2 { font-size: 22px; } #v-sac p { font-size: 15px; } }
+@media (max-width: 700px) and (orientation: portrait) {
+  #v-sac { grid-template: 24vh minmax(0, 1fr) minmax(0, 1fr) auto / auto minmax(0, 1fr); } #v-sac .vue { grid-area: 1 / 2; } #v-sac .fiche { grid-area: 2 / 2; } #v-sac .grille { grid-area: 3 / 2; } #v-sac .bas { grid-area: 4 / 2; } #v-sac .genres { grid-area: 1 / 1 / 5 / 2; } #v-sac .vue canvas { width: min(100%, 24vh); }
+  body:has(#v-sac:not([hidden])) #sous { bottom: auto; top: calc(24vh - 34px); width: calc(100vw - 110px); }
+  #commandes:has(#v-sac:not([hidden])) #haut { flex-direction: row; top: max(12px, env(safe-area-inset-top)); }
+  #rapides { top: calc(max(12px, env(safe-area-inset-top)) + 140px); left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; flex-direction: column; }
+}
 @media (prefers-reduced-motion: reduce) { .jauge { animation: none !important; } }
 @media (max-width: 700px) and (orientation: portrait) { #jauges { top: calc(max(12px, env(safe-area-inset-top)) + 58px); } }

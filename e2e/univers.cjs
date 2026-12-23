@@ -778,6 +778,59 @@ async function ailleurs(nav) {
   verifier('humain, aucun pouvoir : on ne se déplace plus ainsi', await attendre(page, () => window.__univers.corps.etat === 'humain') && !(await page.locator('#b-pouvoirs').isVisible()));
 }
 
+/** L'établi se bâtit pièce par pièce, et permet ce que les mains seules ne permettent pas ; l'inventaire montre et propose. */
+async function etabli(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label');
+  const mettre = (o) => A((q) => { const { sac } = window.__univers.corps; for (const [s, n] of Object.entries(q)) sac.mettre(s, n, 0.9); }, o), sac = () => A(() => Object.fromEntries(window.__univers.corps.sac.contenu));
+  const choisir = async (...l) => { await page.tap('#b-sac'); for (const x of l) await page.tap(`#v-sac [data-sorte=${x}]`); };
+  await A(() => window.__univers.corps.devenir('homme4')); await passer(1.5);
+  // L'inventaire : une fiche, l'objet en grand, et ce qui est possible.
+  await mettre({ pierre: 2, fibre: 2, bois: 1 }); await page.tap('#b-sac'); await passer(0.2);
+  const tient = await A(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [g, f, v] = ['.grille', '.fiche', '.vue'].map((s) => r(`#v-sac ${s}`)); return { ordre: g.right <= f.left && f.right <= v.left + 1, dans: v.right <= innerWidth && f.bottom <= innerHeight, cote: r('#v-sac .case').width, large: document.documentElement.scrollWidth <= innerWidth }; });
+  verifier('téléphone : grille, fiche et objet côte à côte, sans rien qui dépasse', tient.ordre && tient.dans && tient.large && tient.cote >= 44, JSON.stringify(tient));
+  const idees = () => A(() => [...document.querySelectorAll('#v-sac [data-idee]')].map((b) => b.getAttribute('aria-label')));
+  verifier('il propose ce que ce sac permet, et rien d’autre', JSON.stringify((await idees()).sort()) === JSON.stringify(['Tailler la pierre', 'Tordre une corde']), JSON.stringify(await idees()));
+  await page.tap('#v-sac [data-idee=fibre]');
+  verifier('toucher une idée choisit les matières', await page.getAttribute('#v-sac [data-sorte=fibre]', 'aria-pressed') === 'true' && await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') === 'Tordre une corde');
+  verifier('la fiche dit ses propriétés, l’objet se voit en grand', await page.locator('#v-sac .jauges div').count() >= 2 && await A(() => { const t = document.querySelector('#v-sac canvas'), d = t.getContext('2d').getImageData(0, 0, t.width, t.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (t.width * t.height) > 0.03; }));
+  await shot('inventaire'); await page.tap('#b-sac');
+  // Bâtir, en deux voyages.
+  await A(() => { const { sac: s } = window.__univers.corps; s.contenu.clear(); }); await mettre({ baton: 3, corde: 2, buche: 1 });
+  await choisir('buche', 'baton', 'corde'); await shot('plan');
+  verifier('trois matières : un établi, et ce qu’il demande', await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') === 'Un établi' && /3 \/ 4/.test(await page.textContent('#v-sac .jauges')), await page.textContent('#v-sac .fiche'));
+  await page.tap('#v-sac [data-user=assembler]'); await passer(4.2); await shot('chantier'); await passer(8);
+  verifier('il pose ce qu’il a, puis on sait ce qui manque', JSON.stringify(await sac()) === '{}' && await nom() === 'Il manque un bâton taillé et 2 bûches', JSON.stringify([await sac(), await nom()]));
+  await mettre({ baton: 1, buche: 2 }); await passer(0.3);
+  verifier('revenu avec le reste, il continue', await nom() === 'Continuer l’établi', await nom()); await page.tap('#b-prendre'); await passer(8);
+  verifier('l’établi est fini, debout sur le sol', await A(() => { const { corps: c } = window.__univers, [o] = c.ateliers.la, h = o.y + 0.82 - c.fond(o.x, o.z); return o.c.fini && h > 0.7 && h < 1.3; }));
+  verifier('sa main propose d’y travailler', await nom() === 'Travailler à l’établi', await nom()); await shot('etabli');
+  const bute = await A(() => { const { corps: c } = window.__univers, q = c.prise, [o] = c.ateliers.la, a = Math.atan2(q.z - o.z, o.x - q.x); c.regard.lacet = a; c.touches.add('KeyW'); for (let i = 0; i < 60; i++) window.__univers.avancer(1 / 30); c.touches.delete('KeyW'); return Math.hypot(q.x - o.x, q.z - o.z); });
+  verifier('on ne le traverse pas', bute > 0.35 && bute < 0.8, bute);
+  // Ce qu'il permet.
+  await mettre({ buche: 1, taillant: 2, pierre: 1, baton: 1, corde: 1 }); await passer(0.3); await page.tap('#b-prendre'); await page.tap('#v-sac [data-sorte=buche]'); await page.tap('#v-sac [data-sorte=taillant]'); await shot('a-l-etabli');
+  verifier('là, une bûche se fend en planches', await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') === 'Fendre des planches'); await page.tap('#v-sac [data-user=assembler]'); await passer(5.2);
+  await choisir('taillant', 'pierre'); await page.tap('#v-sac [data-user=assembler]'); await passer(5.2);
+  verifier('deux planches, une pierre polie', (await sac()).planche === 2 && (await sac()).polie === 1, JSON.stringify(await sac()));
+  await choisir('polie', 'baton', 'corde'); await page.tap('#v-sac [data-user=assembler]'); await passer(5.8);
+  verifier('la hache polie, ajustée sur l’établi, dure bien plus', await A(() => window.__univers.corps.choses.objet?.tient > 300), await A(() => window.__univers.corps.choses.objet?.tient));
+  // À portée de main.
+  verifier('l’outil fait se range à portée de main', await page.locator('#rapides [data-place]').count() === 1); await page.tap('#rapides [data-place="0"]'); await passer(0.3);
+  verifier('un toucher la range, un autre la reprend', await A(() => !window.__univers.corps.choses.tenu)); await page.tap('#rapides [data-place="0"]'); await passer(0.3); verifier('elle est en main', await A(() => window.__univers.corps.choses.objet?.nom === 'la hache')); await shot('rapides');
+  await A(() => { window.__univers.corps.choses.tenu.usure = 0.6; }); await page.tap('#b-sac'); await page.tap('#v-sac [data-user=affuter]'); await passer(5);
+  verifier('affûtée, elle retrouve son fil', await A(() => window.__univers.corps.choses.tenu.usure < 0.2), await A(() => window.__univers.corps.choses.tenu?.usure));
+  // Le coffre.
+  await A(() => { const { corps: c } = window.__univers, q = c.prise; q.x += 3; q.y = c.fond(q.x, q.z); c.sac.contenu.clear(); }); await mettre({ planche: 10, corde: 2 }); await passer(0.6);
+  await choisir('planche', 'corde'); await page.tap('#v-sac [data-user=assembler]'); await passer(21); await shot('coffre');
+  verifier('dix planches : un coffre', await A(() => window.__univers.corps.ateliers.la[1]?.c.fini) && await nom() === 'Ouvrir le coffre', await nom());
+  await mettre({ pierre: 3 }); await choisir('pierre'); await page.tap('#v-sac [data-user=deposer]'); await page.tap('#v-sac [data-genre=coffre]');
+  verifier('ce que l’on y met quitte le sac', !(await sac()).pierre && await A(() => window.__univers.corps.ateliers.la[1].coffre.nombre('pierre') === 3)); await page.tap('#v-sac [data-garde=pierre]'); await shot('coffre-ouvert'); await page.tap('#v-sac [data-user=reprendre]');
+  verifier('et en revient', (await sac()).pierre === 3, JSON.stringify(await sac()));
+  await page.setViewportSize({ width: 390, height: 664 }); await passer(0.2); await shot('inventaire-debout');
+}
+
 /** Chasser, dépecer, cuire, manger ; puis être chassé. */
 async function chasse(nav) {
   const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
@@ -990,7 +1043,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

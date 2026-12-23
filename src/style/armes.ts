@@ -78,6 +78,8 @@ export class Arc extends Pliage {
     if (neuf) { this.tendre(anneaux, (i, k) => (i === 5 ? LIEN : bois(i, k))); this.tendre(fil, 0xe6dcc4); } else [...anneaux, ...fil].flat().forEach((p, i) => { this.points[i] = p; });
   }
 }
+/** N'importe quel objet que l'on tient, d'après son nom : pour le montrer seul. */
+export function plierObjet(o: { nom: string }): Pliage { return ({ couteau, lance, hache, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
 /** Une botte de paille ronde sur trois pieds : la cible. Elle regarde vers −x. */
 export function cible(r = 0.6): Pliage {
   const p = new Pliage(), n = 12, rond = (x: number, R: number): P3[] => Array.from({ length: n }, (_, k) => [x, 1.15 + R * Math.sin((k / n) * 2 * Math.PI), R * Math.cos((k / n) * 2 * Math.PI)]);

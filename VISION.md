@@ -303,6 +303,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 | S'accroupir, plonger, descendre | C | roue des poses ; le rond « s'accroupir » |
 | Ramper, se relever | N | rond « ramper » |
 | Ouvrir le sac (humain) | I | rond « sac », en haut |
+| Prendre ou ranger ce que l'on garde à portée de main | 1 à 4 | ronds en haut, au milieu |
 | S'asseoir, se relever ; se coucher | X ; B | roue des poses ; rond « se coucher », une fois baissé |
 | Toutes les poses et les gestes | P | rond, si quelqu'un est près, ou petit menu |
 | Prendre, poser | E | rond (seulement si un objet est à portée ou en main) |
@@ -355,6 +356,13 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **Inventaire** : catégories dessinées et grille à gauche, fiche (nom, usage, jauges) au centre, objet en origami que l'on tourne à droite, emplacements rapides en bas, monde flou derrière.
 - Limites ⚠️ : l'essentiel d'Archicad, pas tout ; pas de sculpture libre au début ; taille maximale d'une structure à mesurer sur téléphone.
 
+### Construit : l'établi, le coffre et l'inventaire 🔨 (2026-12-23, à valider)
+- **L'établi** : 4 bâtons taillés, 2 cordes, 3 bûches. À genoux, l'humain pose une pièce après l'autre ; ce qui manque se rapporte en plusieurs voyages. Chaque pied prend la longueur que demande le terrain, le plateau reste plat ; refusé dans l'eau, sur une pente trop forte, contre un arbre ou près d'un feu.
+- **Ce qu'il permet** : fendre une bûche en planches, polir une pierre, ajuster un manche (l'outil tient plus longtemps), affûter un outil émoussé. Rien de tout cela à mains nues.
+- **Le coffre** : 10 planches, 2 cordes ; 50 litres.
+- **L'inventaire** : catégories et grille à gauche, fiche au centre (usage et jauges tirés des propriétés de la matière), objet en origami que l'on tourne à droite, charge en bas. Il propose seulement ce que le contenu du sac permet vraiment. Quatre places à portée de main, aussi pendant le jeu.
+- Limites ⚠️ : on ne démonte pas un ouvrage et il ne brûle pas encore ; rien n'est gardé si l'on recharge la page (comme les feux) ; le flou derrière l'inventaire est réservé à l'ordinateur.
+
 ## 7 quater. Le sous-sol : creuser, faire sauter, extraire (demande du fondateur, 2026-12-23)
 
 ### Ce que le fondateur a demandé ✅
@@ -387,8 +395,8 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **Machines** : pioche de pierre, pioche de métal, mine, foreuse, tunnelier ; chacune se définit par sa puissance, la dureté de sa tête, la chaleur supportée.
 - Limites ⚠️ : la frontière entre sol creusé et sol normal, sans trou visible, est la partie la plus difficile ; l'eau dans les galeries sera simplifiée ; couches, dureté et gisements sont des ordres de grandeur ; les plaques ne bougeront pas sous les yeux ; fluidité à mesurer sur téléphone.
 
-### L'ordre proposé 💡 (remplace l'étape 5 « creuser et s'abriter »)
-1. L'établi et le nouvel inventaire. 2. Les formes libres et l'effondrement (tabouret, puis pont). 3. Le sous-sol en volume : couches, creuser, éboulements. 4. Argile, minerais, four et forge. 5. Les bâtiments, sur un sol qui porte plus ou moins. 6. Laboratoire, armurerie, explosifs. 7. Pétrole, électricité, aluminium, machines, et la descente vers le noyau.
+### L'ordre ✅ (validé par le fondateur le 2026-12-23 ; remplace l'étape 5 « creuser et s'abriter »)
+1. L'établi et le nouvel inventaire (🔨 construit, à valider). 2. Les formes libres et l'effondrement (tabouret, puis pont). 3. Le sous-sol en volume : couches, creuser, éboulements. 4. Argile, minerais, four et forge. 5. Les bâtiments, sur un sol qui porte plus ou moins. 6. Laboratoire, armurerie, explosifs. 7. Pétrole, électricité, aluminium, machines, et la descente vers le noyau.
 
 ## 8. La prise en main 💡
 
@@ -457,7 +465,7 @@ Chaque phase est jouable, validée par toi avant la suivante, et **rend ses prop
 | **2** | **Le sol vivant** : relief, eau, climat, premières plantes | Suivre une rivière de sa source à la mer, voir une graine devenir arbre | l'eau descend toujours ; la forêt apparaît sans être dessinée |
 | **3** | **L'animal** | Devenir abeille, criquet, poisson, gazelle, lion | l'équilibre tient plusieurs générations sans aide |
 | **4** 💡 | **Le Marcheur** | Mener son vrai corps, user de ses pouvoirs, le quitter endormi | on le mène au doigt et au clavier ; les êtres réagissent à lui |
-| **5** 🔨 | **La survie** (étapes 1 à 3 validées, étape 4 construite, à valider) | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
+| **5** 🔨 | **La survie** (étapes 1 à 3 validées, étape 4 construite, à valider ; puis l'ordre de §7 quater, étape 1 construite, à valider) | Devenir humain : récolter, creuser, fabriquer, se chauffer | on passe une année en partant de rien |
 | **6** 💡 | **Les humains et le savoir** | Vivre parmi eux : apprendre, enseigner, élever, vieillir | un savoir se transmet ou se perd |
 | **7** 💡 | **Les peuples** | Échanger, s'allier, combattre, faire la paix | chaque guerre a une cause qu'on peut remonter |
 | **8** 💡 | **Marcher sur les autres mondes** | Marcher sur les planètes solides, flotter dans les gazeuses | poids exact partout |
@@ -637,3 +645,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Survie, étape 3 construite : fabriquer et faire du feu, un feu qui se propage** (à valider). `fabrique.ts`, `feu.ts` (lois pures), `feux.ts`, `flammes.ts`, `lueur.ts`, `bucheron.ts` ; loi « combustion » et constante « oxygène ». Mouvements : CMU 79_09 et 80_02, Quaternius pour se mettre à genoux, nourrir le feu et abattre. Erreurs corrigées en route : les flammes, placées en millions de mètres, étaient écrasées par la précision de la carte graphique (tout est mesuré depuis le corps) ; le bouton du sac ne paraissait que si autre chose changeait à l'écran.
 - 2026-12-23 — **Survie, étape 3 validée. Demande du fondateur : aller n'importe où sur Terre, pour ne pas être limité dans ses essais ; construit. Étape 4 construite : chasser et se blesser** (à valider). `gibier.ts`, `cuisson.ts`, `homme.ts` (lois pures, testées), `broches.ts` ; scénarios `ailleurs` et `chasse`. Défaut trouvé par le scénario : la corde de l'arc se détendait avant le départ du trait. La chance de prise d'une gazelle par un lion n'est pas touchée. Trouvé aussi en rejouant trois cents ans : un jeune lion pouvait quitter son clan deux fois le même jour, ce qui en effaçait un autre ; corrigé.
 - 2026-12-23 — **Notés à la demande du fondateur, rien n'est codé** : les ateliers à bâtir, la construction libre et les bâtiments avec leur statique, l'armement, l'inventaire (§7 ter) ; le sous-sol en volume, les couches jusqu'au noyau, les matières premières et leur transformation (§7 quater). Nouvel ordre proposé : le sous-sol passe avant les bâtiments, parce que leurs fondations en dépendent.
+- 2026-12-23 — **Ordre des ateliers et du sous-sol validé par le fondateur. Étape 1 construite : l'établi, le coffre et le nouvel inventaire** (à valider). `atelier.ts` et `fiches.ts` (lois pures, testées), `ateliers.ts` (dessin pièce par pièce, posé sur le vrai sol), `inventaire.ts` et `vignette.ts` (sans seconde carte graphique) ; matières nouvelles : planche et pierre polie ; geste `monter` ; scénario `etabli`. Trouvé par le scénario : un caillou à terre prenait le bouton à la place de l'établi.
