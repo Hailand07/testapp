@@ -1,0 +1,96 @@
+// Bout en bout de la prise en main (marcheur.html) : clavier, souris et vrais doigts. Suppose le site construit (dist/).
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { chromium, devices } = require('playwright');
+const PORT = Number(process.env.PORT ?? 4176);
+const verifs = [], erreurs = [];
+const verifier = (nom, ok, detail = '') => { verifs.push(!!ok); console.log(`${ok ? '✓' : '✗'} ${nom}${detail ? ` (${detail})` : ''}`); };
+
+async function ouvrir(nav, options) {
+  const page = await (await nav.newContext(options)).newPage();
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
+  await page.goto(`http://localhost:${PORT}/marcheur.html`);
+  await page.waitForFunction(() => window.__planche);
+  // Le temps n'avance qu'à la demande : le résultat ne dépend pas de la vitesse de la machine.
+  await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+  await page.waitForTimeout(150);
+  const passer = (s) => page.evaluate((x) => { const e = window.__planche.essai; for (let i = 0; i < x * 40; i++) e.avancer(0.025); }, s);
+  const lire = (f) => page.evaluate(`(() => { const e = __planche.essai, p = e.prise; return ${f}; })()`);
+  return { page, passer, lire };
+}
+
+async function clavier(nav) {
+  const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } });
+  const tenir = async (t, s) => { await page.keyboard.down(t); await passer(s); await page.keyboard.up(t); };
+  verifier('le Ciel inversé par défaut', await page.textContent('#e-titre') === 'Le Ciel inversé');
+  const x = await lire('p.x'); await tenir('w', 1);
+  verifier('Z avance, et l’aide se retire', await lire('p.x') > x + 1 && await page.isHidden('#v-aide'));
+  const avant = await lire('[p.x, p.cap]'); await tenir('s', 1);
+  verifier('S recule sans se retourner', await lire('p.x') < avant[0] - 0.4 && Math.abs(await lire('p.cap') - avant[1]) < 0.05);
+  const l = await lire('e.regard.lacet');
+  await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(620, 300, { steps: 4 }); await page.mouse.up();
+  await passer(0.5);
+  verifier('glisser tourne le regard, pas le corps', Math.abs(await lire('e.regard.lacet') - l) > 0.4 && Math.abs(await lire('p.cap') - avant[1]) < 0.05);
+  await passer(1);
+  await tenir(' ', 0.2); await passer(0.05); await tenir(' ', 1);
+  verifier('Espace deux fois : il vole', await lire("p.milieu") === 'vol' && await lire('p.y') > 2);
+  await tenir('c', 4); await passer(0.5);
+  verifier('C le ramène au sol', await lire("p.milieu") === 'sol');
+  await page.keyboard.press('v'); await passer(1);
+  verifier('V : première personne, l’œil dans la tête', await lire('Math.hypot(e.camera.position.x - p.x, e.camera.position.z - p.z)') < 0.4);
+  await page.keyboard.press('v'); await passer(1);
+  await lire('(p.x = 0, p.z = 0, p.y = 0, e.cailloux[0].p.set(0.5, 0.1, 0), 1)'); await passer(0.2);
+  await page.keyboard.press('e'); await passer(1.2);
+  verifier('E ramasse une pierre', await lire('!!e.porte'));
+  await page.keyboard.press('f'); await passer(1.5);
+  verifier('F la lance', await lire('!e.porte && Math.hypot(e.cailloux[0].p.x, e.cailloux[0].p.z) > 4'));
+  await lire('(p.x = 1.5, p.z = 0.6, 1)');
+  await page.keyboard.press('r'); await passer(9);
+  verifier('R : le corps s’endort et un témoin vient veiller', await lire("e.etat === 'esprit' && e.gestes.sommeil === 1") && await lire('Math.min(...e.temoins.map((w) => Math.hypot(w.x - p.x, w.z - p.z)))') < 1.4);
+  const corps = await lire('[p.x, p.z]'), vue = await lire('e.esprit.x'); await tenir('w', 1);
+  verifier('le regard part, le corps reste', Math.abs(await lire('e.esprit.x') - vue) > 1 && String(await lire('[p.x, p.z]')) === String(corps));
+  await page.keyboard.press('r'); await passer(2.5);
+  verifier('R encore : il se réveille', await lire("e.etat === 'marcheur' && e.gestes.sommeil === 0"));
+  await page.click('#b-pouvoirs'); await page.click('[data-personne=femme]'); await passer(1.5);
+  verifier('devenir humain : plus de pouvoirs', await page.isHidden('#b-pouvoirs') && await page.isHidden('#b-quitter') && await page.textContent('#e-titre') === 'Femme');
+  await tenir(' ', 0.2); await passer(0.05); await tenir(' ', 0.1); await passer(1);
+  verifier('un humain ne vole pas', await lire("p.milieu") === 'sol');
+  await page.click('#b-redevenir'); await passer(1);
+  await page.click('#b-pouvoirs'); await page.click('#b-rang'); await page.waitForTimeout(100);
+  await page.click('#qui button:nth-child(5)'); await page.click('#jouer'); await passer(1);
+  verifier('choisir une autre apparence, puis la mener', await page.textContent('#e-titre') === "L'Astrolabe");
+}
+async function doigts(nav) {
+  for (const [nom, appareil] of [['paysage', devices['iPhone 13 landscape']], ['portrait', devices['iPhone 13']]]) {
+    const { page, passer, lire } = await ouvrir(nav, appareil);
+    const { width: W, height: H } = page.viewportSize();
+    const cdp = await page.context().newCDPSession(page);
+    const toucher = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
+    await page.tap('#b-aide');
+    const x = await lire('p.x'), l = await lire('e.regard.lacet');
+    await toucher('touchStart', [W * 0.2, H * 0.7, 1]); await toucher('touchMove', [W * 0.2, H * 0.7 - 60, 1]); await passer(1);
+    verifier(`${nom} : le pouce gauche mène, à fond il court`, await lire('p.x') > x + 2.5 && await page.isVisible('#manche'));
+    await toucher('touchStart', [W * 0.2, H * 0.7 - 60, 1], [W * 0.6, H * 0.45, 2]); await toucher('touchMove', [W * 0.2, H * 0.7 - 60, 1], [W * 0.6 + 50, H * 0.45, 2]);
+    await page.waitForTimeout(120);
+    verifier(`${nom} : l’autre pouce regarde en même temps`, Math.abs(await lire('e.regard.lacet') - l) > 0.2);
+    await toucher('touchEnd'); await passer(1);
+    verifier(`${nom} : lâché, il s’arrête`, await lire('p.vitesse') < 0.05);
+    const cachent = await page.evaluate(() => { const b = [...document.querySelectorAll('.essai button')].filter((x) => x.offsetParent && !x.closest('.volet')).map((x) => x.getBoundingClientRect()); return b.some((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.height < 44) || b.some((r, i) => b.some((s, j) => j > i && r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom)); });
+    verifier(`${nom} : boutons entiers, assez grands, jamais l’un sur l’autre`, !cachent);
+    await page.tap('#b-sauter'); await page.tap('#b-posture'); await passer(1.5); await page.tap('[data-posture=assis]'); await passer(1);
+    verifier(`${nom} : s’asseoir`, await lire("p.posture") === 'assis');
+  }
+}
+(async () => {
+  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore', detached: true });
+  let nav;
+  try {
+    for (let i = 0; i < 50; i++) { if (await fetch(`http://localhost:${PORT}/marcheur.html`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 200)); }
+    nav = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+    await Promise.all([clavier(nav), doigts(nav)]);
+    verifier('aucune erreur', !erreurs.length, erreurs.slice(0, 2).join(' | '));
+  } catch (e) { verifier('déroulé', false, e.message.slice(0, 400)); } finally { await nav?.close(); try { process.kill(-serveur.pid); } catch { /* déjà arrêté */ } }
+  console.log(`${verifs.filter(Boolean).length}/${verifs.length}`);
+  process.exit(verifs.every(Boolean) ? 0 : 1);
+})();

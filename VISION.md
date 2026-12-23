@@ -185,13 +185,33 @@ Cette partie remplace ce qui la contredit ailleurs : « on peut être n'importe 
 - **Ce qui fait une grande nation** : la curiosité seule ne suffit pas. Il faut assez de monde pour garder les savoirs, de quoi nourrir ceux qui cherchent, des voisins avec qui échanger.
 - **Sobriété** : la reproduction ne concerne que les adultes et n'est jamais montrée ; un personnage enfant ne vit que sa vie d'enfant.
 
-### Son apparence : cinq propositions 💡 (planche `marcheur.html`, à choisir)
+### Son apparence ✅ : les cinq sont gardées, le Ciel inversé par défaut (`marcheur.html`)
 Même squelette et mêmes gestes qu'un humain, plus grand, d'une matière que rien d'autre n'a.
-1. **Le Ciel inversé** : un corps ouvert sur le ciel ; le jour on y voit la nuit, la nuit on y voit le jour ; ses étoiles pâlissent quand il dort. *Recommandé* : aucun décor à lui ajouter, il se reconnaît de loin à toute heure, et c'est une loi (le ciel de l'autre côté du monde).
+1. **Le Ciel inversé** : un corps ouvert sur le ciel ; le jour on y voit la nuit, la nuit on y voit le jour ; ses étoiles pâlissent quand il dort. *Par défaut* : il se reconnaît de loin à toute heure, et c'est une loi (le ciel de l'autre côté du monde).
 2. **L'Inachevé** : une moitié d'homme, une moitié de traits.
 3. **Les Éclats** : des morceaux de papier blanc que rien n'attache.
 4. **L'Astrolabe** : un cristal et des anneaux à la place de la tête, un manteau.
 5. **Le Sylvestre** : pierre, écorce, mousse et ramure.
+
+### La prise en main 💡 (à l'essai dans `marcheur.html`, à valider avant d'entrer dans le monde)
+| Geste | Clavier et souris | Doigt |
+|---|---|---|
+| Marcher, reculer, courir | Z Q S D, Maj | pouce gauche ; à fond, il court |
+| Regarder | glisser, ou souris confiée d'un clic | pouce droit |
+| Sauter ; encore : voler (Marcheur) | Espace | Sauter |
+| S'accroupir, plonger, descendre | C | S'accroupir |
+| S'asseoir, se coucher | X, B | Posture |
+| Ramasser, poser | E | Ramasser (seulement si une pierre est à portée) |
+| Frapper, lancer | F ou clic | Frapper |
+| Se protéger | A ou clic droit (tenu) | Se protéger (tenu) |
+| 1re ou 3e personne | V | bouton |
+| Quitter le corps, y revenir | R | bouton |
+| Changer la pesanteur ; pouvoirs | G ; T | Pouvoirs |
+
+- Le corps tourne vers où il va ; le regard ne tourne jamais seul (sauf en quittant le corps : il s'élève et montre le Marcheur qui tombe, puis retrouve son inclinaison au retour).
+- L'humain subit : souffle (25 s de course), nage, saut de 45 cm, pas de vol. Le Marcheur s'en libère : vol, marche sur l'eau, aucune fatigue.
+- L'élan du saut est constant : sous la pesanteur de la Lune, on saute six fois plus haut.
+- À décider : en survie, « Redevenir le Marcheur » reste-t-il possible à tout moment ? Ici oui, pour l'essai.
 
 ### Difficultés connues ⚠️
 - Le sol est aujourd'hui une surface : creuser des galeries demande un volume, seulement là où l'on creuse.
@@ -433,3 +453,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Étape 6 (criquet, abeille, poisson) validée. Phase 3, étape 7 construite : l'équilibre** (à valider). 📏 Point de départ, groupes isolés, 300 ans, quatre graines : les lions s'éteignent dans trois mondes, les gazelles dans le quatrième. `voisins.ts` : quatre troupeaux et quinze clans voisins, faits des mêmes individus et des mêmes lois ; nouvelle loi modifiable `voyage` (part des jeunes mâles qui partent ; à zéro, chaque groupe reste seul). Ce qui manquait ou était faux, trouvé en cherchant pourquoi un monde mourait : (a) les errants d'un clan éteint restaient figés ; (b) un trait sans prix montait sans fin : l'œil et les pattes coûtent maintenant à entretenir, la peur prend du temps sur l'herbe, et le mâle le plus lourd gagne souvent, pas toujours ; (c) l'avantage des traits face au lion était supposé, il est maintenant compté sur près de mille chasses corps contre corps (`facile`) : voir mieux aide bien moins que prévu, la masse n'aide pas, la peur a deux seuils ; (d) le gibier du territoire se compte sur quatre ans, sinon cinq prés échantillons affamaient tous les clans la même année ; (e) une jeune lionne sur trois quitte les siens même sans faim (Pusey et Packer, 1987, ⚠️ cité de mémoire), et un mâle ne garde pas une terre sans lionne. (f) huit clans, une soixantaine de lions, c'était trop peu : le hasard les éteignait encore dans 3 mondes sur 24 ; à seize clans, 📏 vingt mondes sur vingt (dix-huit graines neuves) gardent les cinq espèces 300 ans, sans aide, jamais moins de 64 lions aux relevés, un tous les vingt ans. Les pattes s'allongent des deux côtés : la course entre deux espèces apparaît seule. Limites connues : ⚠️ le nombre de clans (seize) et de prés (cinq), les quatre ans de compte du gibier et le prix de l'œil (4 %), des pattes (15 %) et du guet sont des choix, pas des mesures ; les clans voisins chassent sur des terres supposées semblables aux nôtres, et on ne peut pas aller les voir ; le voyage d'un pré à l'autre se fait d'un coup, on ne voit pas la bête marcher ; criquets, abeilles et poissons n'ont pas encore de voisins ; une seule sorte de proie pour le lion.
 - 2026-12-23 — **Nouvelle direction du fondateur : le Marcheur est le joueur** (§7 bis). Tout-puissant, d'apparence mi-humaine, endormi quand on le quitte ; mode survie en prenant forme humaine ; prise en main avec boutons ; outils, minerais, chimie ; savoir et peuples. Rien n'est encore codé ; nouvel ordre des phases 4 à 8 proposé.
 - 2026-12-23 — Planche du Marcheur (`marcheur.html`) : cinq apparences à côté d'un humain ordinaire, debout, en marche, usant d'un pouvoir, endormi ; de jour, de nuit, en Axiome. Choix du fondateur attendu.
+- 2026-12-23 — **Les cinq apparences sont gardées, le Ciel inversé par défaut** (fondateur). La planche devient un terrain d'essai de la prise en main : marcher, courir, sauter, nager, voler, postures, ramasser, lancer, frapper, se protéger, 1re et 3e personne, corps endormi veillé par des témoins, forme humaine. Le tout se valide ensemble avant d'entrer dans le monde.

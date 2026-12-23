@@ -27,7 +27,7 @@ const COTES = [1, -1] as const;
 export const avantDe = (l: number, h = 0): P3 => [Math.cos(l) * Math.cos(h), Math.sin(h), -Math.sin(l) * Math.cos(h)];
 export const coteDe = (l: number, r = 0): P3 => [Math.sin(l) * Math.cos(r), Math.sin(r), Math.cos(l) * Math.cos(r)];
 
-const epaule = (s: Sq, c: number, i: number): P3 => plus(plus(s.poitrine, coteDe(s.lacetP), 0.178 * c * COTES[i]), [0, 0.07, 0]);
+export const epaule = (s: Sq, c: number, i: number): P3 => plus(plus(s.poitrine, coteDe(s.lacetP), 0.178 * c * COTES[i]), [0, 0.07, 0]);
 const hanche = (s: Sq, i: number): P3 => plus(plus(s.bassin, coteDe(s.lacetB, s.penche), 0.088 * COTES[i]), [0, -0.02, 0]);
 
 export function humain(s: Sq, a: Allure): Pliage {
@@ -229,12 +229,12 @@ function bras(e: P3, z: number, elan: number, ecart: number, coude: number, lace
   const pole = unite(plus(plus(a, b, -1), a, 1e-3));
   return [plus(plus(e, a, BRAS), b, AVANT), pole];
 }
-const base = (): Sq => ({
+export const base = (): Sq => ({
   bassin: [0, 0.925, 0], lacetB: 0, penche: 0, poitrine: [0.005, 1.27, 0], lacetP: 0, tete: [0.045, 1.575, 0], lacetT: 0, leveT: 0,
   chevilles: [[0, 0.075, 0.1], [0, 0.075, -0.1]], pas: [0, 0], orteils: [0, 0], ouverts: [0.12, 0.12],
   mains: [[0, 0, 0], [0, 0, 0]], coudes: [[-1, 0, 0], [-1, 0, 0]], paumes: [0, 0], doigts: [0.3, 0.3], yeux: 1,
 });
-const clin = (t: number): number => { const f = (t * 0.27 + Math.sin(t * 0.13) * 0.4) % 1; return f > 0.965 ? Math.abs(f - 0.9825) / 0.0175 : 1; };
+export const clin = (t: number): number => { const f = (t * 0.27 + Math.sin(t * 0.13) * 0.4) % 1; return f > 0.965 ? Math.abs(f - 0.9825) / 0.0175 : 1; };
 const pendre = (s: Sq, c: number, t: number, x = 0): void => { for (const i of [0, 1]) [s.mains[i], s.coudes[i]] = bras(epaule(s, c, i), COTES[i], 0.02 + 0.035 * souffle(t * 0.9, i + 3) + x, 0.13 + 0.015 * souffle(t * 0.7, i), 0.22 + 0.06 * souffle(t * 0.6, i + 5), s.lacetP); };
 
 /** Debout : le poids passe lentement d'une jambe à l'autre, le regard se promène, le souffle soulève la poitrine. */

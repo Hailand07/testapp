@@ -1,0 +1,198 @@
+/**
+ * La prise en main : ce que devient un corps quand on le mène (VISION §7 bis et §8). Aucun affichage ici.
+ * Le même corps obéit de deux façons : le Marcheur se libère des lois (il vole, marche sur l'eau, ne fatigue pas), l'humain les subit.
+ * Repère : y vers le haut ; un cap `l` regarde vers (cos l, −sin l) ; mètres, secondes.
+ */
+export type Forme = 'marcheur' | 'humain';
+export type Posture = 'debout' | 'accroupi' | 'assis' | 'couche';
+export type Milieu = 'sol' | 'air' | 'eau' | 'vol';
+export type Action = 'frapper' | 'lancer' | 'ramasser' | 'poser';
+export interface Commandes {
+  /** −1 à 1 : reculer ou avancer, aller à gauche ou à droite, par rapport au regard. */
+  avant: number; droite: number;
+  /** Direction du regard (rad). Le corps ne la change jamais. */
+  lacet: number;
+  courir: boolean;
+  /** Maintenus. */
+  sauter: boolean; descendre: boolean; garde: boolean;
+}
+export interface Lieu {
+  /** Pesanteur (m/s²). */
+  g: number;
+  /** Hauteur de ce qui porte en un point (sol, rocher), et de la surface de l'eau s'il y en a. */
+  sol(x: number, z: number): number;
+  eau(x: number, z: number): number | null;
+}
+export const IMMOBILE: Commandes = { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false };
+
+/** Vitesses (m/s) d'un adulte. Un corps plus petit va moins vite, comme la racine de sa taille (nombre de Froude). */
+export const VITESSES = { marche: 1.4, course: 5.5, accroupi: 0.7, nage: 0.9, crawl: 1.6, vol: 7, volRapide: 28 } as const;
+/** Hauteur du saut sur Terre (m) : l'élan des jambes est le même partout, c'est la pesanteur qui décide de la hauteur. */
+export const SAUT = { humain: 0.45, marcheur: 1.1 } as const;
+const TERRE = 9.81;
+/** Marche que l'on monte sans sauter (m). */
+export const MARCHE = 0.36;
+/** L'eau porte un corps quand elle lui arrive à la poitrine : fraction de sa taille debout. */
+export const FLOTTE = 1.25;
+/** Course : le souffle dure 25 s, revient en 15 s. */
+const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
+export const DUREES: Record<Action, number> = { frapper: 0.5, lancer: 0.6, ramasser: 0.9, poser: 0.9 };
+/** Instant de l'action où elle a son effet (fraction de sa durée). */
+const EFFET: Record<Action, number> = { frapper: 0.45, lancer: 0.5, ramasser: 0.5, poser: 0.5 };
+
+const vers = (a: number, b: number, dt: number, v: number): number => a + (b - a) * (1 - Math.exp(-dt * v));
+/** Écart entre deux directions, entre −π et π. */
+export const ecart = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+export class Prise {
+  x = 0; y = 0; z = 0;
+  vx = 0; vy = 0; vz = 0;
+  cap = 0;
+  posture: Posture = 'debout';
+  milieu: Milieu = 'sol';
+  /** Avancée du pas ou de la brasse, en foulées ; recule quand le corps recule. */
+  cycle = 0;
+  souffle = 1;
+  essouffle = false;
+  garde = false;
+  court = false;
+  action: { nom: Action; t: number; fait: boolean } | null = null;
+  /** Ce qu'il vient d'encaisser en touchant le sol (0 à 1) : les genoux plient. */
+  amorti = 0;
+  private avantSaut = false;
+  private avantDescendre = false;
+  private depuisSaut = 9;
+
+  constructor(public forme: Forme = 'marcheur', public taille = 1) {}
+
+  get vitesse(): number { return Math.hypot(this.vx, this.vz); }
+  /** Vitesse le long du cap : négative quand il recule. */
+  get allure(): number { return this.vx * Math.cos(this.cap) - this.vz * Math.sin(this.cap); }
+
+  prendre(p: Posture): void { if (this.milieu === 'sol') this.posture = this.posture === p ? 'debout' : p; }
+  agir(nom: Action): boolean {
+    if (this.action || (this.milieu !== 'sol' && nom !== 'frapper' && nom !== 'lancer')) return false;
+    if (this.posture === 'assis' || this.posture === 'couche') this.posture = 'debout';
+    this.action = { nom, t: 0, fait: false };
+    return true;
+  }
+  /** Prendre une autre forme : on garde sa place, on perd ou on retrouve ses facultés. */
+  changer(forme: Forme, taille: number): void {
+    this.forme = forme; this.taille = taille; this.souffle = 1; this.essouffle = false;
+    if (this.milieu === 'vol') this.milieu = 'air';
+  }
+
+  /** Ce qui le porte ici : pour le Marcheur, l'eau aussi, tant qu'il n'y est pas entré. */
+  private porte(l: Lieu, x: number, z: number): number {
+    const s = l.sol(x, z);
+    const e = l.eau(x, z);
+    return this.forme === 'marcheur' && e !== null && this.milieu !== 'eau' && this.y > e - 0.3 ? Math.max(s, e) : s;
+  }
+  private profond(l: Lieu): number | null {
+    const e = l.eau(this.x, this.z);
+    return e !== null && l.sol(this.x, this.z) < e - FLOTTE * this.taille ? e - FLOTTE * this.taille : null;
+  }
+
+  /** Avance d'un instant et rend l'action qui vient d'avoir son effet, s'il y en a une. */
+  avancer(dt: number, c: Commandes, l: Lieu): Action | null {
+    const saute = c.sauter && !this.avantSaut;
+    const descend = c.descendre && !this.avantDescendre;
+    this.avantSaut = c.sauter; this.avantDescendre = c.descendre;
+    this.depuisSaut += dt;
+    const n = Math.min(1, Math.hypot(c.avant, c.droite));
+    const bouge = n > 0.05;
+    if (bouge && (this.posture === 'assis' || this.posture === 'couche')) this.posture = 'debout';
+    this.garde = c.garde && !this.action;
+
+    // --- Sauter, voler, plonger ---
+    if (saute) {
+      if (this.milieu === 'sol') {
+        if (this.posture !== 'debout') this.posture = 'debout';
+        else { this.vy = Math.sqrt(2 * TERRE * SAUT[this.forme] * this.taille); this.milieu = 'air'; }
+      } else if (this.forme === 'marcheur' && this.milieu === 'air') this.milieu = 'vol';
+      else if (this.milieu === 'vol' && this.depuisSaut < 0.35) this.milieu = 'air';
+      this.depuisSaut = 0;
+    }
+    if (descend && this.milieu === 'sol') {
+      const e = l.eau(this.x, this.z);
+      if (this.forme === 'marcheur' && e !== null && this.y > e - 0.05 && l.sol(this.x, this.z) < e - FLOTTE * this.taille) { this.milieu = 'eau'; this.posture = 'debout'; }
+      else this.prendre('accroupi');
+    }
+
+    // --- À quelle vitesse ---
+    const ampleur = Math.sqrt(this.taille);
+    const veutCourir = c.courir && bouge && c.avant >= -0.05 && this.posture !== 'accroupi' && !this.garde;
+    if (this.forme === 'humain') {
+      if (this.souffle <= 0) this.essouffle = true;
+      if (this.souffle > SOUFFLE.repart) this.essouffle = false;
+    }
+    this.court = veutCourir && !this.essouffle;
+    const effort = this.court && (this.milieu === 'sol' || this.milieu === 'eau');
+    if (this.forme === 'humain') this.souffle = Math.min(1, Math.max(0, this.souffle + dt * (effort ? -SOUFFLE.perte : SOUFFLE.retour)));
+    let v: number = this.milieu === 'vol' ? (this.court ? VITESSES.volRapide : VITESSES.vol)
+      : this.milieu === 'eau' ? (this.court ? VITESSES.crawl : VITESSES.nage) * (this.forme === 'marcheur' ? 2 : 1)
+        : this.posture === 'accroupi' ? VITESSES.accroupi : this.court ? VITESSES.course : VITESSES.marche;
+    if (this.milieu !== 'vol') v *= ampleur;
+    if (c.avant < -0.05) v *= 0.65;
+    if (this.garde) v *= 0.6;
+    if (this.milieu === 'sol') {
+      // Marcher dans l'eau freine d'autant plus qu'elle est haute.
+      const e = l.eau(this.x, this.z);
+      if (e !== null && e > this.y) v *= 1 - 0.55 * Math.min(1, (e - this.y) / (FLOTTE * this.taille));
+      if (this.action && (this.action.nom === 'ramasser' || this.action.nom === 'poser')) v = 0;
+    }
+    const [cos, sin] = [Math.cos(c.lacet), Math.sin(c.lacet)];
+    const k = bouge ? v / Math.max(1, Math.hypot(c.avant, c.droite)) : 0;
+    const [wx, wz] = [(c.avant * cos + c.droite * sin) * k, (-c.avant * sin + c.droite * cos) * k];
+    // En l'air, rien à pousser : on garde presque son élan.
+    const prise = this.milieu === 'air' ? 1.2 : this.milieu === 'eau' ? 2.5 : this.milieu === 'vol' ? 3 : 9;
+    if (this.milieu !== 'air' || bouge) { this.vx = vers(this.vx, wx, dt, prise); this.vz = vers(this.vz, wz, dt, prise); }
+
+    // --- Où il se tourne : vers où il va ; en reculant ou en agissant, il garde le regard devant lui ---
+    if (bouge || this.garde || this.action) {
+      const vise = !bouge || this.garde || (this.action && this.action.nom !== 'ramasser') ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
+      this.cap += ecart(this.cap, vise) * (1 - Math.exp(-dt * 11));
+    }
+
+    // --- Avancer sans entrer dans ce qui est plus haut qu'une marche ; le long d'un mur, on glisse ---
+    const libre = (x: number, z: number) => this.porte(l, x, z) - this.y <= (this.milieu === 'sol' ? MARCHE * ampleur : this.milieu === 'eau' ? 0.9 * this.taille : 0.08);
+    const [nx, nz] = [this.x + this.vx * dt, this.z + this.vz * dt];
+    if (libre(nx, nz)) { this.x = nx; this.z = nz; }
+    else if (libre(nx, this.z)) { this.x = nx; this.vz = 0; }
+    else if (libre(this.x, nz)) { this.z = nz; this.vx = 0; }
+    else { this.vx = 0; this.vz = 0; }
+
+    // --- Monter, tomber, flotter ---
+    const h = this.porte(l, this.x, this.z);
+    const flot = this.profond(l);
+    this.amorti = vers(this.amorti, 0, dt, 5);
+    if (this.milieu === 'vol') {
+      this.vy = vers(this.vy, ((c.sauter ? 1 : 0) - (c.descendre ? 1 : 0)) * v * 0.7, dt, 4);
+      this.y += this.vy * dt;
+      if (this.y <= h) { this.y = h; this.vy = 0; if (c.descendre) this.milieu = 'sol'; }
+    } else if (this.milieu === 'eau') {
+      const surface = flot ?? h;
+      const pousse = c.descendre ? -1.1 : c.sauter ? 1.1 : (surface - this.y) * 1.6;
+      this.vy = vers(this.vy, Math.max(-1.6, Math.min(1.6, pousse)), dt, 3);
+      this.y = Math.max(h, Math.min(surface, this.y + this.vy * dt));
+      if (flot === null) { this.milieu = 'sol'; this.vy = 0; }
+      // Le Marcheur remonte sur l'eau d'un appui.
+      else if (this.forme === 'marcheur' && c.sauter && this.y >= surface - 0.03) { this.milieu = 'air'; this.vy = 5.6; }
+    } else if (this.milieu === 'air') {
+      this.vy -= l.g * dt;
+      this.y += this.vy * dt;
+      if (this.y <= h && this.vy <= 0) { this.y = h; this.amorti = Math.min(1, -this.vy / 7); this.vy = 0; this.milieu = 'sol'; }
+      else if (flot !== null && this.forme === 'humain' && this.y < flot) { this.milieu = 'eau'; this.vy *= 0.4; this.posture = 'debout'; }
+    } else if (this.y - h > MARCHE * ampleur) { this.milieu = 'air'; this.vy = 0; }
+    else if (flot !== null && this.forme === 'humain') { this.milieu = 'eau'; this.posture = 'debout'; }
+    else this.y = Math.abs(h - this.y) < 1e-4 ? h : vers(this.y, h, dt, 18);
+
+    if (!this.action) return null;
+    const a = this.action;
+    a.t += dt / DUREES[a.nom];
+    let fait: Action | null = null;
+    if (!a.fait && a.t >= EFFET[a.nom]) { a.fait = true; fait = a.nom; }
+    if (a.t >= 1) this.action = null;
+    return fait;
+  }
+}

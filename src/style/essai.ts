@@ -1,0 +1,552 @@
+import * as THREE from 'three';
+import { MARCHE, Prise, type Action, type Commandes, type Lieu, type Posture } from '../marcheur/prise';
+import { arbre } from './decor';
+import { Feuille, U } from './feuille';
+import { Gestes } from './gestes';
+import { accroupi, humain, marche, repos, type Allure } from './humain';
+import { APPARENCES, coucher, teinteSylvestre } from './marcheurs';
+import { doux, melanger, nuance, Pliage, type P3 } from './pliage';
+
+/**
+ * Le terrain d'essai : on y prend le corps en main avant de le faire entrer dans le monde.
+ * Trois états, jamais mélangés : le Marcheur (tout lui est permis), l'esprit (le regard part, le corps s'endort), l'humain (les lois s'appliquent à lui).
+ */
+const $ = (id: string) => document.getElementById(id)!;
+const h = (i: number): number => { const s = Math.sin(i * 78.233 + 1.3) * 43758.5453; return s - Math.floor(s); };
+const vers = (a: number, b: number, dt: number, v: number) => a + (b - a) * (1 - Math.exp(-dt * v));
+type Lumiere = 'jour' | 'nuit' | 'axiome';
+type Etat = 'marcheur' | 'esprit' | 'humain';
+type Personne = 'homme' | 'femme' | 'enfant';
+
+const PERSONNES: Record<Personne, { nom: string; taille: number; allure: Allure }> = {
+  homme: { nom: 'Homme', taille: 1.03, allure: { peau: 0x6f4630, cheveux: 0x201814, habit: 0x9a6a3a, coiffure: 'courte', barbe: true, carrure: 1.1, masse: 72 } },
+  femme: { nom: 'Femme', taille: 0.98, allure: { peau: 0x7a4d33, cheveux: 0x241b17, habit: 0xb5803f, coiffure: 'longue', epauleNue: true, masse: 60 } },
+  enfant: { nom: 'Enfant', taille: 0.68, allure: { peau: 0x7a4d33, cheveux: 0x241b17, habit: 0xa8763f, coiffure: 'boule', carrure: 0.9, masse: 26 } },
+};
+const TEMOINS: { x: number; z: number; taille: number; allure: Allure }[] = [
+  { x: 4.6, z: 3.4, taille: 1, allure: { peau: 0x5f3b28, cheveux: 0x1c1512, habit: 0x8e5f33, coiffure: 'courte', masse: 70 } },
+  { x: 5.6, z: 2.1, taille: 0.96, allure: { peau: 0x7a4d33, cheveux: 0x241b17, habit: 0xb5803f, coiffure: 'boule', epauleNue: true, masse: 58 } },
+];
+
+// --- Le relief ---
+const EAU = -0.12, LAC = { x: 11, z: -8, r: 7.5 };
+const relief = (x: number, z: number): number => {
+  const d = Math.hypot(x - LAC.x, (z - LAC.z) * 0.85) / LAC.r;
+  const creux = d < 1 ? -3 * doux((1 - d) * 1.35) : 0;
+  const colline = 4.2 * doux(1 - Math.hypot(x + 17, z - 9) / 13) + 2.6 * doux(1 - Math.hypot(x - 14, z - 20) / 11);
+  return creux + colline;
+};
+/** Des pierres taillées par le temps, où sauter : x, z, demi-largeurs, hauteur. */
+const PIERRES_PLATES: [number, number, number, number, number][] = [[3.6, -3.4, 0.9, 0.8, 0.3], [5.2, -2.6, 0.8, 0.9, 0.68], [6.9, -2.3, 0.9, 0.8, 1.05], [-4, -6, 1.6, 1.1, 1.7]];
+const ARBRE = { x: 1.6, z: -5.2, r: 0.28 };
+const M = 2, N = 44;
+const coin = (i: number, j: number): P3 => {
+  const bord = Math.abs(i) === N || Math.abs(j) === N ? 0 : 1;
+  const [x, z] = [(i + bord * (h(i * 91 + j * 7) - 0.5) * 0.55) * M, (j + bord * (h(i * 17 + j * 53) - 0.5) * 0.55) * M];
+  return [x, relief(x, z), z];
+};
+const cases = new Map<number, [P3, P3, P3][]>();
+const cle = (i: number, j: number) => (i + N) * 1000 + j + N;
+for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+  const [a, b, c, d] = [coin(i, j), coin(i, j + 1), coin(i + 1, j), coin(i + 1, j + 1)];
+  cases.set(cle(i, j), [[a, b, c], [c, b, d]]);
+}
+/** La hauteur exacte de la facette sous un point : les pieds se posent sur ce que l'on voit. */
+function facette(x: number, z: number): number {
+  const [i0, j0] = [Math.floor(x / M), Math.floor(z / M)];
+  for (const di of [0, -1, 1]) for (const dj of [0, -1, 1]) for (const [a, b, c] of cases.get(cle(i0 + di, j0 + dj)) ?? []) {
+    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d;
+    const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return a[1] * u + b[1] * v + c[1] * (1 - u - v);
+  }
+  return 0;
+}
+const LIMITE = M * N - 14;
+const lieu: Lieu = {
+  g: 9.81,
+  sol: (x, z) => {
+    if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < ARBRE.r + 0.18 || Math.hypot(x, z) > LIMITE) return 1e3;
+    let y = facette(x, z);
+    for (const [px, pz, a, b, H] of PIERRES_PLATES) if (Math.abs(x - px) < a + 0.08 && Math.abs(z - pz) < b + 0.08) y = Math.max(y, H);
+    return y;
+  },
+  eau: (x, z) => (Math.hypot(x - LAC.x, (z - LAC.z) * 0.85) < LAC.r * 1.2 && facette(x, z) < EAU ? EAU : null),
+};
+
+class Tas extends Pliage {
+  triangle(a: P3, b: P3, c: P3, k: number): void { const i = this.points.length; this.points.push(a, b, c); this.tri(i, i + 1, i + 2, k); }
+}
+function pierre(r: number, graine: number): Pliage {
+  const p = new Pliage();
+  const g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed().attributes.position;
+  for (let i = 0; i < g.count; i += 3) p.pan([0, 1, 2].map((k): P3 => [g.getX(i + k), g.getY(i + k) * 0.75, g.getZ(i + k)]), nuance(0x918b80, 0.85 + 0.3 * h(i + graine)));
+  return p;
+}
+
+/** Une pierre que l'on ramasse, que l'on lance, et qui retombe comme tout le reste. */
+interface Caillou { f: Feuille; r: number; p: THREE.Vector3; v: THREE.Vector3; tenu: boolean; souleve: number }
+interface Temoin { f: Feuille; x: number; z: number; cap: number; cycle: number; allure: number; peur: number; veille: number; vu: number; i: number }
+
+export class Essai {
+  actif = false;
+  readonly prise = new Prise('marcheur', 1.12);
+  readonly gestes = new Gestes();
+  etat: Etat = 'marcheur';
+  personne: Personne = 'homme';
+  /** Première personne, ou troisième. */
+  premiere = false;
+  regard = { lacet: 0, leve: -0.08 };
+  private recul = 3.6;
+  readonly esprit = new THREE.Vector3();
+  private groupe = new THREE.Group();
+  private corps = new Map<string, Feuille>();
+  private apparence = 0;
+  private mue = 1;
+  private avant: string | null = null;
+  private t = 0;
+  private legere = false;
+  private main = 0;
+  private cailloux: Caillou[] = [];
+  private porte: Caillou | null = null;
+  private temoins: Temoin[];
+  private feuillage: Feuille;
+  private secousse = 0;
+  private eau: Feuille;
+  private surface: Pliage;
+  private touches = new Set<string>();
+  private manche = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
+  private vue = { id: -1, x: 0, y: 0, bouge: 0 };
+  private tenus = { sauter: false, descendre: false, garde: false };
+  private oeil = new THREE.Vector3();
+  private fondu = 1;
+  private depart = new THREE.Vector3();
+  private bouge = false;
+
+  constructor(scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private toile: HTMLCanvasElement, private o: { rang: () => void; lumiere: (l: Lumiere) => void; nuit: { value: number } }) {
+    const sol = new Tas();
+    for (const [k, T] of cases) T.forEach(([a, b, c], q) => {
+      const y = (a[1] + b[1] + c[1]) / 3;
+      const e = Math.hypot((a[0] + b[0] + c[0]) / 3 - LAC.x, (a[2] + b[2] + c[2]) / 3 - LAC.z) / LAC.r;
+      sol.triangle(a, b, c, y < EAU ? 0x8a6d4b : e < 1.35 ? 0x8f9a52 : [0xb9a266, 0xaea35c, 0xa29f58, 0xc0a56c][Math.floor(h(k + q * 0.37) * 4)]);
+    });
+    for (let q = 0; q < 900; q++) {
+      const [x, z] = [(h(q + 900) - 0.5) * 90, (h(q + 1900) - 0.5) * 90];
+      const y = facette(x, z);
+      if (y < -0.02) continue;
+      const bord = Math.hypot(x - LAC.x, z - LAC.z) < LAC.r * 1.35 ? 1.8 : 1;
+      for (let b = 0; b < 3; b++) {
+        const a = h(q * 9 + b) * 6.28, H = (0.1 + 0.18 * h(q * 5 + b)) * bord;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        sol.triangle([x + c * 0.03 - s * 0.014, y, z + s * 0.03 + c * 0.014], [x + c * 0.03 + s * 0.014, y, z + s * 0.03 - c * 0.014], [x + c * 0.09, y + H, z + s * 0.09], [0x8c9450, 0xa09a52, 0x7f8c4b][b]);
+      }
+    }
+    new Feuille(sol, null, { sol: 1, ou: this.groupe });
+    const blocs = new Pliage();
+    PIERRES_PLATES.forEach(([x, z, a, b, H], q) => {
+      const tour = (k: number, y: number): P3[] => Array.from({ length: 8 }, (_, i) => { const [u, v] = [[1, 1], [0, 1.02], [-1, 1], [-1.03, 0], [-1, -1], [0, -1.03], [1, -1], [1.02, 0]][i]; const w = 1 + (h(q * 31 + i + y) - 0.5) * 0.08; return [x + u * a * k * w, y, z + v * b * k * w]; });
+      blocs.tendre([tour(1.1, -0.1), tour(1.04, H * 0.6), tour(1, H)], (i, k) => nuance(0x9a9184, 0.86 + 0.24 * h(q * 13 + i * 3 + k)));
+    });
+    new Feuille(blocs, null, { ou: this.groupe });
+    const pousse = arbre(4.6, true, (() => { let g = 11; return () => ((g = (g * 16807) % 2147483647) - 1) / 2147483646; })(), 0.05);
+    this.feuillage = new Feuille(pousse, null, { ou: this.groupe });
+    this.feuillage.groupe.position.set(ARBRE.x, 0, ARBRE.z);
+
+    this.surface = new Pliage();
+    const R = 17.5;
+    const n = 22;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) this.surface.point([LAC.x + ((i + (h(i * 7 + j) - 0.5) * 0.5) / n - 0.5) * R * 1.15, EAU, LAC.z + ((j + (h(i + j * 13) - 0.5) * 0.5) / n - 0.5) * R * 1.35]);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const [a, b, c, d] = [i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1];
+      if (![a, b, c, d].some((q) => { const [x, , z] = this.surface.points[q]; return Math.hypot(x - LAC.x, (z - LAC.z) * 0.85) < LAC.r * 1.2; })) continue;
+      const k = [0x4f8294, 0x5b8f9e, 0x46788b][(i + j * 2) % 3];
+      this.surface.tri(a, b, c, k); this.surface.tri(c, b, d, k);
+    }
+    this.eau = new Feuille(this.surface, null, { sol: 1, ou: this.groupe, alpha: 0.6 });
+    this.eau.groupe.traverse((m) => { m.renderOrder = 4; });
+
+    for (let q = 0; q < 9; q++) {
+      const r = 0.055 + 0.035 * h(q + 70);
+      const a = q * 2.1;
+      const c: Caillou = { f: new Feuille(pierre(r, q), null, { ou: this.groupe }), r, p: new THREE.Vector3(1.4 + Math.cos(a) * (0.6 + q * 0.32), 0, Math.sin(a) * (0.6 + q * 0.32)), v: new THREE.Vector3(), tenu: false, souleve: h(q + 40) };
+      c.p.y = lieu.sol(c.p.x, c.p.z) + r * 0.75;
+      this.cailloux.push(c);
+    }
+    this.temoins = TEMOINS.map((w, i) => ({ f: new Feuille(humain(repos(0), w.allure), null, { ou: this.groupe }), x: w.x, z: w.z, cap: Math.PI, cycle: 0, allure: 0, peur: 0, veille: 0, vu: 0, i }));
+    scene.add(this.groupe);
+    this.groupe.visible = false;
+    this.ecouter();
+  }
+
+  // --- Entrer, sortir, changer d'état ---
+  entrer(apparence: number): void {
+    this.actif = true; this.groupe.visible = true;
+    this.vetir(apparence);
+    this.ecrire();
+  }
+  sortir(): void { this.actif = false; this.groupe.visible = false; this.lacher(); if (document.pointerLockElement) document.exitPointerLock(); }
+  lumiere(l: Lumiere): void { document.querySelectorAll<HTMLElement>('[data-lum]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lum === l))); }
+  private lacher(): void { this.touches.clear(); this.tenus = { sauter: false, descendre: false, garde: false }; this.manche.id = this.vue.id = -1; this.manche.dx = this.manche.dy = 0; $('manche').hidden = true; }
+  private get nomCorps(): string { return this.prise.forme === 'humain' ? this.personne : APPARENCES[this.apparence].nom; }
+  /** Une mue : l'ancien corps se replie facette par facette, le nouveau se déplie à la même place. */
+  private muer(avant: string): void { if (avant !== this.nomCorps) { this.avant = avant; this.mue = 0; } }
+  vetir(i: number): void { const a = this.nomCorps; this.apparence = i; this.muer(a); this.ecrire(); }
+  devenir(p: Personne): void {
+    if (this.etat !== 'marcheur') return;
+    const a = this.nomCorps;
+    this.personne = p; this.etat = 'humain'; this.legere = false;
+    this.prise.changer('humain', PERSONNES[p].taille);
+    this.muer(a); this.temoins.forEach((w) => { w.vu = Math.max(w.vu, 2.5); }); this.ecrire();
+  }
+  redevenir(): void {
+    if (this.etat !== 'humain') return;
+    const a = this.nomCorps;
+    this.etat = 'marcheur'; this.prise.changer('marcheur', 1.12); this.muer(a); this.ecrire();
+  }
+  /** Quitter le corps : le regard part, le corps s'effondre. Y revenir le réveille. */
+  quitter(): void {
+    if (this.etat === 'humain') return;
+    this.depart.copy(this.camera.position); this.fondu = 0;
+    if (this.etat === 'esprit') { this.etat = 'marcheur'; this.penche = this.leveAvant; }
+    else { this.etat = 'esprit'; this.partir(); if (this.prise.milieu === 'vol') this.prise.milieu = 'air'; }
+    this.ecrire();
+  }
+  /** Le regard s'élève en arrière du corps : la première chose qu'il voit, c'est lui qui tombe. */
+  private partir(): void {
+    const { lacet: l } = this.regard;
+    this.esprit.set(this.prise.x - Math.cos(l) * 4.6, this.prise.y + 3.1, this.prise.z + Math.sin(l) * 4.6);
+    this.leveAvant = this.regard.leve;
+    this.penche = -0.48;
+  }
+  private penche: number | null = null;
+  private leveAvant = 0;
+  pesanteur(): void { if (this.etat !== 'marcheur') return; this.legere = !this.legere; this.main = 1.6; this.ecrire(); }
+  posture(p: Posture): void { if (this.etat !== 'esprit') this.prise.prendre(p); this.ecrire(); }
+  changerVue(): void { this.premiere = !this.premiere; this.depart.copy(this.camera.position); this.fondu = 0; this.ecrire(); }
+  prendreOuPoser(): void {
+    if (this.etat === 'esprit') return;
+    if (this.porte) this.prise.agir('poser');
+    else if (this.aPortee()) this.prise.agir('ramasser');
+  }
+  frapper(): void { if (this.etat !== 'esprit') this.prise.agir(this.porte ? 'lancer' : 'frapper'); }
+  private aPortee(): Caillou | null {
+    const { x, y, z } = this.prise;
+    let [m, d] = [null as Caillou | null, 1.25];
+    for (const c of this.cailloux) { const e = Math.hypot(c.p.x - x, c.p.y - y, c.p.z - z); if (!c.tenu && e < d) { m = c; d = e; } }
+    return m;
+  }
+
+  // --- Les mains du joueur ---
+  private ecouter(): void {
+    const auto = (f: () => void) => (e: Event) => { e.preventDefault(); f(); (e.currentTarget as HTMLElement).blur(); };
+    const clic = (id: string, f: () => void) => { $(id).onclick = auto(f); };
+    clic('b-vue', () => this.changerVue()); clic('b-frapper', () => this.frapper()); clic('b-prendre', () => this.prendreOuPoser());
+    clic('b-quitter', () => this.quitter()); clic('b-main', () => { this.pesanteur(); this.fermer(); }); clic('b-redevenir', () => this.redevenir());
+    clic('b-rang', () => { this.fermer(); this.o.rang(); });
+    const volet = (b: string, v: string) => clic(b, () => { const x = $(v).hidden; this.fermer(); $(v).hidden = !x; $(b).setAttribute('aria-expanded', String(x)); });
+    volet('b-posture', 'v-posture'); volet('b-pouvoirs', 'v-pouvoirs'); volet('b-aide', 'v-aide');
+    document.querySelectorAll<HTMLElement>('[data-posture]').forEach((b) => { b.onclick = auto(() => { this.posture(b.dataset.posture as Posture); this.fermer(); }); });
+    document.querySelectorAll<HTMLElement>('[data-personne]').forEach((b) => { b.onclick = auto(() => { this.devenir(b.dataset.personne as Personne); this.fermer(); }); });
+    document.querySelectorAll<HTMLElement>('[data-lum]').forEach((b) => { b.onclick = auto(() => this.o.lumiere(b.dataset.lum as Lumiere)); });
+    for (const [id, k] of [['b-sauter', 'sauter'], ['b-descendre', 'descendre'], ['b-garde', 'garde']] as const) {
+      const b = $(id);
+      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.tenus[k] = true; };
+      b.onpointerup = b.onpointercancel = () => { this.tenus[k] = false; };
+      b.oncontextmenu = (e) => e.preventDefault();
+    }
+    addEventListener('keydown', (e) => {
+      if (!this.actif || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (!e.repeat) {
+        const f: Record<string, () => void> = {
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.frapper(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(),
+          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
+        };
+        f[e.code]?.();
+      }
+      this.touches.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.touches.delete(e.code));
+    addEventListener('blur', () => this.lacher());
+    const T = this.toile;
+    T.addEventListener('contextmenu', (e) => { if (this.actif) e.preventDefault(); });
+    T.addEventListener('pointerdown', (e) => {
+      if (!this.actif) return;
+      this.fermer();
+      if (e.pointerType === 'mouse') {
+        // Souris capturée : elle tourne la vue sans bouton, le clic agit. Sinon, on glisse pour regarder.
+        if (document.pointerLockElement === T) { if (e.button === 0) this.frapper(); if (e.button === 2) this.tenus.garde = true; }
+        else { this.vue = { id: e.pointerId, x: e.clientX, y: e.clientY, bouge: 0 }; T.setPointerCapture(e.pointerId); if (e.button === 2) this.tenus.garde = true; }
+        return;
+      }
+      T.setPointerCapture(e.pointerId);
+      if (e.clientX < innerWidth * 0.45 && this.manche.id < 0) {
+        this.manche = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+        const m = $('manche'); m.hidden = false; m.style.left = `${e.clientX}px`; m.style.top = `${e.clientY}px`; this.pousser();
+      } else if (this.vue.id < 0) this.vue = { id: e.pointerId, x: e.clientX, y: e.clientY, bouge: 0 };
+    });
+    T.addEventListener('pointermove', (e) => {
+      if (!this.actif) return;
+      if (document.pointerLockElement === T) { this.tourner(e.movementX, e.movementY, 0.0024); return; }
+      if (e.pointerId === this.manche.id) {
+        const [dx, dy] = [(e.clientX - this.manche.x) / 56, (e.clientY - this.manche.y) / 56];
+        const l = Math.max(1, Math.hypot(dx, dy));
+        this.manche.dx = dx / l; this.manche.dy = dy / l; this.pousser();
+      } else if (e.pointerId === this.vue.id) {
+        this.tourner(e.clientX - this.vue.x, e.clientY - this.vue.y, e.pointerType === 'mouse' ? 0.005 : 0.0065);
+        this.vue.bouge += Math.abs(e.clientX - this.vue.x) + Math.abs(e.clientY - this.vue.y);
+        this.vue.x = e.clientX; this.vue.y = e.clientY;
+      }
+    });
+    const fin = (e: PointerEvent) => {
+      if (!this.actif) return;
+      if (e.button === 2) this.tenus.garde = false;
+      if (e.pointerId === this.manche.id) { this.manche.id = -1; this.manche.dx = this.manche.dy = 0; $('manche').hidden = true; }
+      if (e.pointerId === this.vue.id) {
+        this.vue.id = -1;
+        // Un clic sans glisser confie la souris au regard ; Échap la rend.
+        if (e.type === 'pointerup' && e.pointerType === 'mouse' && e.button === 0 && this.vue.bouge < 6) void Promise.resolve(T.requestPointerLock?.()).catch(() => undefined);
+      }
+    };
+    T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
+    T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.recul = Math.min(9, Math.max(1.8, this.recul * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  }
+  private fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-aide']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide']) $(b).setAttribute('aria-expanded', 'false'); }
+  private pousser(): void { ($('manche').firstElementChild as HTMLElement).style.transform = `translate(${this.manche.dx * 40}px, ${this.manche.dy * 40}px)`; }
+  private tourner(dx: number, dy: number, k: number): void { this.penche = null; this.regard.lacet -= dx * k; this.regard.leve = Math.min(1.45, Math.max(-1.45, this.regard.leve - dy * k)); }
+  private devant(): THREE.Vector3 { const { lacet: l, leve: v } = this.regard; return new THREE.Vector3(Math.cos(l) * Math.cos(v), Math.sin(v), -Math.sin(l) * Math.cos(v)); }
+  private commandes(): Commandes {
+    const k = (...c: string[]) => (c.some((x) => this.touches.has(x)) ? 1 : 0);
+    const n = Math.hypot(this.manche.dx, this.manche.dy);
+    return {
+      avant: Math.max(-1, Math.min(1, k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.manche.dy)), droite: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.manche.dx)),
+      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93, sauter: !!k('Space') || this.tenus.sauter, descendre: !!k('KeyC') || this.tenus.descendre, garde: !!k('KeyQ') || this.tenus.garde,
+    };
+  }
+
+  /** Ce que l'écran propose : seulement ce qui a un sens maintenant. */
+  private affiche = '';
+  private ecrire(): void {
+    const p = this.prise;
+    const esprit = this.etat === 'esprit';
+    const haut = esprit || p.milieu === 'eau' || p.milieu === 'vol';
+    const a = APPARENCES[this.apparence];
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, !!this.porte, !!this.aPortee(), this.legere, this.premiere, p.essouffle]);
+    if (s === this.affiche) return;
+    this.affiche = s;
+    const mot = (id: string, t: string) => { $(id).textContent = t; };
+    const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
+    mot('e-titre', esprit ? 'Hors du corps' : this.etat === 'humain' ? PERSONNES[this.personne].nom : a.titre);
+    mot('e-phrase', esprit ? "Ton regard est libre. Le Marcheur dort là où tu l'as laissé."
+      : this.etat === 'humain' ? (p.essouffle ? 'À bout de souffle : plus moyen de courir.' : p.milieu === 'eau' ? "L'eau le porte : un humain y nage." : 'Un humain ordinaire : il s\'essouffle, nage, et saute bas.')
+        : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
+    mot('b-sauter', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : 'Sauter');
+    mot('b-descendre', haut ? 'Descendre' : p.posture === 'accroupi' ? 'Se lever' : "S'accroupir");
+    mot('b-frapper', this.porte ? 'Lancer' : 'Frapper'); mot('b-prendre', this.porte ? 'Poser' : 'Ramasser');
+    mot('b-quitter', esprit ? 'Revenir' : 'Quitter le corps'); mot('b-main', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
+    mot('b-vue', this.premiere ? '3e personne' : '1re personne');
+    voir('b-prendre', !esprit && (!!this.porte || !!this.aPortee()));
+    for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue']) voir(b, !esprit);
+    voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain'); voir('b-quitter', this.etat !== 'humain');
+    voir('viseur', this.premiere && !esprit);
+  }
+
+  // --- Le temps qui passe ---
+  avancer(dt: number): void {
+    this.t += dt;
+    const p = this.prise;
+    const c = this.commandes();
+    const esprit = this.etat === 'esprit';
+    if (!this.bouge && (c.avant || c.droite)) { this.bouge = true; this.fermer(); }
+    lieu.g = vers(lieu.g, this.legere ? 9.81 / 6 : 9.81, dt, 2.5);
+    this.main = Math.max(0, this.main - dt);
+    if (this.penche !== null) { this.regard.leve = vers(this.regard.leve, this.penche, dt, 4); if (Math.abs(this.regard.leve - this.penche) < 0.01) this.penche = null; }
+    if (esprit) {
+      const v = (c.courir ? 22 : 6) * dt;
+      const d = this.devant();
+      this.esprit.addScaledVector(d, c.avant * v).add(new THREE.Vector3(Math.sin(c.lacet) * c.droite * v, ((c.sauter ? 1 : 0) - (c.descendre ? 1 : 0)) * v * 0.7, Math.cos(c.lacet) * c.droite * v));
+      const r = Math.hypot(this.esprit.x, this.esprit.z) / LIMITE;
+      if (r > 1) { this.esprit.x /= r; this.esprit.z /= r; }
+      this.esprit.y = Math.max(Math.max(facette(this.esprit.x, this.esprit.z), lieu.eau(this.esprit.x, this.esprit.z) ?? -9) + 0.3, Math.min(60, this.esprit.y));
+    }
+    const dort = esprit;
+    const reveil = !dort && this.gestes.sommeil > 0.15;
+    const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: false, garde: false } : c;
+    // Bouger réveille d'abord : il se relève, puis il marche.
+    if (reveil && (c.avant || c.droite) && p.posture === 'couche') p.posture = 'debout';
+    // De petits pas de calcul : une image lente ne change pas la hauteur d'un saut.
+    const n = Math.max(1, Math.ceil(dt / 0.0085));
+    for (let i = 0; i < n; i++) { const f = p.avancer(dt / n, ordre, lieu); if (f) this.effet(f); }
+    this.gestes.premiere = this.premiere;
+    this.gestes.large = this.etat === 'humain' ? p.taille : APPARENCES[this.apparence].large;
+    this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: !!this.porte });
+    this.corpsMene(dt);
+    this.lancerCailloux(dt);
+    for (const w of this.temoins) this.temoigner(w, dt);
+    this.secousse = Math.max(0, this.secousse - dt * 1.4);
+    this.feuillage.groupe.rotation.z = 0.02 * this.secousse * Math.sin(this.t * 26);
+    this.surface.points.forEach((q, i) => { q[1] = EAU + 0.028 * Math.sin(this.t * 1.5 + i * 2.1) + 0.014 * Math.sin(this.t * 0.9 + i * 5.7); });
+    this.eau.maj(this.surface, 0, 0);
+    this.regarder(dt);
+    this.ecrire();
+  }
+
+  private effet(a: Action): void {
+    const p = this.prise;
+    if (a === 'ramasser') { const c = this.aPortee(); if (c) { c.tenu = true; this.porte = c; } }
+    else if (this.porte && (a === 'poser' || a === 'lancer')) {
+      const c = this.porte;
+      c.tenu = false; this.porte = null;
+      if (a === 'poser') c.v.set(0, 0, 0);
+      else { const f = this.regard.lacet, v = this.etat === 'marcheur' ? 19 : 11 * Math.sqrt(p.taille), e = Math.min(1.2, this.regard.leve + 0.22); c.v.set(Math.cos(f) * Math.cos(e) * v + p.vx, Math.sin(e) * v, -Math.sin(f) * Math.cos(e) * v + p.vz); }
+    } else if (a === 'frapper') {
+      const [x, z] = [p.x + Math.cos(p.cap) * 0.6, p.z - Math.sin(p.cap) * 0.6];
+      if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < 0.75) this.secousse = this.etat === 'marcheur' ? 3 : 1;
+      for (const w of this.temoins) if (Math.hypot(w.x - p.x, w.z - p.z) < 5) w.peur = 1;
+      // Le poing pousse les pierres qu'il rencontre.
+      for (const q of this.cailloux) if (!q.tenu && Math.hypot(q.p.x - x, q.p.z - z) < 0.5 && Math.abs(q.p.y - p.y - 1) < 0.6) q.v.set(Math.cos(p.cap) * 5, 1.5, -Math.sin(p.cap) * 5);
+    }
+  }
+
+  private feuille(nom: string): Feuille {
+    let f = this.corps.get(nom);
+    if (!f) {
+      const i = APPARENCES.findIndex((a) => a.nom === nom);
+      f = new Feuille(this.plier(nom, new Prise(), new Gestes()), i < 0 ? null : APPARENCES[i].rendus, { teinte: nom === 'sylvestre' ? teinteSylvestre : undefined, ou: this.groupe });
+      this.corps.set(nom, f);
+    }
+    return f;
+  }
+  /** Le bout de sa main droite, dans son repère. */
+  private poing: P3 = [0, 0, 0];
+  private plier(nom: string, prise: Prise, gestes: Gestes): Pliage {
+    const s = gestes.pose(prise, this.t, prise === this.prise ? this.regard : { lacet: prise.cap, leve: 0 });
+    const a = APPARENCES.find((x) => x.nom === nom);
+    const e = { marche: 0, pouvoir: gestes.part.main, sommeil: gestes.sommeil };
+    const q = a ? a.corps(s, this.t, e) : humain(s, PERSONNES[nom as Personne].allure);
+    const [l, H] = a ? [a.large, a.haut] : [PERSONNES[nom as Personne].taille, PERSONNES[nom as Personne].taille];
+    q.placer(([x, y, z]) => [x * l, y * H, z * l]);
+    gestes.basculer(q, H);
+    coucher(q, gestes.sommeil);
+    if (prise === this.prise) this.poing = q.os[2][1];
+    return q;
+  }
+  private corpsMene(dt: number): void {
+    const p = this.prise;
+    this.mue = Math.min(1, this.mue + dt / 0.9);
+    const lance = this.mue < 0.5 && this.avant ? this.avant : this.nomCorps;
+    for (const [n, f] of this.corps) f.groupe.visible = n === lance;
+    const f = this.feuille(lance);
+    f.groupe.visible = true;
+    f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
+    f.maj(this.plier(lance, p, this.gestes), this.t, this.gestes.sommeil);
+    f.eveil.value = 1 - this.gestes.sommeil;
+    const av = 0.95 * p.taille * doux((this.gestes.sommeil - 0.3) / 0.7);
+    f.groupe.rotation.y = p.cap;
+    f.groupe.position.set(p.x + Math.cos(p.cap) * av, p.y, p.z - Math.sin(p.cap) * av);
+    const e = lieu.eau(p.x, p.z);
+    f.bas.value = Math.min(p.y, Math.max(Math.min(lieu.sol(p.x, p.z), 50), e ?? -9));
+    if (this.porte) this.porte.p.set(...this.poing).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.cap).add(f.groupe.position);
+  }
+  private lancerCailloux(dt: number): void {
+    this.cailloux.forEach((c, i) => {
+      if (!c.tenu) {
+        const n = Math.max(1, Math.ceil(dt / 0.01));
+        for (let k = 0; k < n; k++) {
+          const d = dt / n;
+          const bas = Math.min(lieu.sol(c.p.x, c.p.z), 50) + c.r * 0.72;
+          const e = lieu.eau(c.p.x, c.p.z);
+          const mouille = e !== null && c.p.y < e;
+          c.v.y -= lieu.g * d * (mouille ? 0.6 : 1);
+          if (mouille) c.v.multiplyScalar(Math.exp(-3 * d));
+          const [x, z] = [c.p.x + c.v.x * d, c.p.z + c.v.z * d];
+          // Contre un tronc ou une paroi, elle rebondit.
+          if (lieu.sol(x, z) + c.r > c.p.y + MARCHE && c.p.y < 3.5) { if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < 0.6) this.secousse = 0.7; c.v.x *= -0.3; c.v.z *= -0.3; } else if (lieu.sol(x, z) > 900 && Math.hypot(x, z) > LIMITE - 1) { c.v.x = c.v.z = 0; } else { c.p.x = x; c.p.z = z; }
+          c.p.y += c.v.y * d;
+          if (c.p.y < bas) { c.p.y = bas; c.v.y = c.v.y < -0.8 ? -c.v.y * 0.3 : 0; const k2 = Math.exp(-6 * d); c.v.x *= k2; c.v.z *= k2; }
+        }
+        // Le geste du Marcheur arrache les pierres du sol, un instant.
+        if (this.main > 1.1 && this.legere && Math.hypot(c.p.x - this.prise.x, c.p.z - this.prise.z) < 9 && Math.abs(c.v.y) < 0.2) c.v.y = 1.1 + 1.6 * c.souleve;
+      }
+      c.f.groupe.position.copy(c.p);
+      if (c.v.lengthSq() > 0.01) { c.f.groupe.rotation.x += c.v.z * dt * 2; c.f.groupe.rotation.z -= c.v.x * dt * 2; }
+      c.f.bas.value = Math.max(Math.min(lieu.sol(c.p.x, c.p.z), 50), lieu.eau(c.p.x, c.p.z) ?? -9);
+      c.f.groupe.visible = !(c.tenu && this.gestes.sommeil > 0.8) || i >= 0;
+    });
+  }
+
+  /** Un témoin ne connaît que ce qu'il voit : un être étrange l'inquiète, un corps qui s'effondre le fige, puis il s'approche et veille. */
+  private temoigner(w: Temoin, dt: number): void {
+    const p = this.prise;
+    const [dx, dz] = [p.x - w.x, p.z - w.z];
+    const d = Math.hypot(dx, dz);
+    const dort = this.gestes.sommeil > 0.5 && this.etat === 'esprit';
+    const etrange = this.etat !== 'humain' && !dort && (p.milieu === 'vol' || this.main > 0 || (lieu.eau(p.x, p.z) !== null && p.milieu === 'sol' && p.y > lieu.sol(p.x, p.z) + 0.3) || (d < 9 && this.mue < 0.9));
+    if (d < 25 && etrange) w.vu = 3;
+    w.vu = Math.max(0, w.vu - dt); w.peur = Math.max(0, w.peur - dt * 0.35);
+    w.veille = dort ? w.veille + dt : 0;
+    const garde = this.etat === 'humain' ? 0.9 : 2.3;
+    let v = 0;
+    if (d < 25) {
+      const stop = 0.95 + w.i * 0.25;
+      if (dort && w.veille > 1.6 + w.i * 1.3 && d > stop + 0.15) v = d > 3 ? 1.4 : 0.75;
+      else if (!dort && (w.peur > 0.25 ? d < 7 : w.vu > 0 ? d < 5 : d < garde)) v = w.peur > 0.25 ? -1.3 : -0.8;
+    }
+    w.allure = vers(w.allure, v, dt, 5);
+    const vise = d < 25 ? Math.atan2(-dz, dx) : w.cap;
+    w.cap += Math.atan2(Math.sin(vise - w.cap), Math.cos(vise - w.cap)) * (1 - Math.exp(-dt * 4));
+    const [nx, nz] = [w.x + Math.cos(w.cap) * w.allure * dt, w.z - Math.sin(w.cap) * w.allure * dt];
+    if (Math.abs(facette(nx, nz) - facette(w.x, w.z)) < 0.1 && lieu.sol(nx, nz) < facette(w.x, w.z) + 0.3 && lieu.eau(nx, nz) === null && Math.hypot(nx, nz) < 45) { w.x = nx; w.z = nz; w.cycle += (w.allure * dt) / 1.36; } else w.allure = 0;
+    const T = TEMOINS[w.i];
+    let s = repos(this.t + w.i * 9);
+    const m = Math.min(1, Math.abs(w.allure) / 0.6);
+    if (m > 0.01) s = melanger(s, marche(w.cycle, 0), m);
+    const leve = Math.atan2(p.y + (dort ? 0.2 : 1.6) - facette(w.x, w.z) - 1.55, Math.max(0.6, d));
+    if (d < 25) { s.lacetT *= 0.15; s.leveT = Math.max(-0.6, Math.min(0.6, leve)); }
+    // Effrayé, il lève les bras devant lui.
+    const f = doux(Math.max(w.peur * 1.6, dort && w.veille < 1.6 ? 1 - Math.abs(w.veille - 0.7) : 0));
+    if (f > 0) { s.mains = [melanger(s.mains[0], [0.34, 1.32, 0.17], f), melanger(s.mains[1], [0.32, 1.28, -0.17], f)]; s.coudes = [[-0.3, -1, 0.6], [-0.3, -1, -0.6]]; s.paumes = [-1.3 * f, -1.3 * f]; s.poitrine[0] -= 0.05 * f; s.tete[0] -= 0.06 * f; }
+    if (dort && d < 1.6 && w.i === 0) { const q = accroupi(this.t); q.leveT = -0.35; const k = doux((w.veille - 4) / 1.2); s = melanger(s, q, k); }
+    w.f.maj(humain(s, T.allure).placer(([x, y, z]) => [x * T.taille, y * T.taille, z * T.taille]), this.t, 0);
+    const y = facette(w.x, w.z);
+    w.f.groupe.position.set(w.x, y, w.z); w.f.groupe.rotation.y = w.cap; w.f.bas.value = y;
+  }
+
+  /** L'œil : il suit le corps, mais ne tourne que si on le demande. */
+  private regarder(dt: number): void {
+    const p = this.prise;
+    const d = this.devant();
+    const C = this.camera;
+    this.fondu = Math.min(1, this.fondu + dt / 0.6);
+    const esprit = this.etat === 'esprit';
+    const premiere = this.premiere && !esprit;
+    const vise = new THREE.Vector3();
+    const H = p.taille;
+    if (esprit) vise.copy(this.esprit);
+    else if (premiere) {
+      const w = this.gestes.part;
+      const haut = 1.6 - 0.62 * w.bas - 0.82 * w.assis - 1.3 * this.gestes.sommeil - 0.35 * w.nage - 0.28 * p.amorti;
+      vise.set(p.x + Math.cos(p.cap) * 0.09 * H, p.y + haut * H, p.z - Math.sin(p.cap) * 0.09 * H).addScaledVector(d, 0.05);
+      if (w.marche && w.course < 0.5) vise.y += 0.018 * H * Math.cos(Math.PI * 4 * p.cycle) * w.marche;
+    } else {
+      const c = new THREE.Vector3(p.x, p.y + (1.45 - 0.45 * this.gestes.part.bas - 0.6 * this.gestes.part.assis - 0.9 * this.gestes.sommeil) * H, p.z);
+      this.oeil.y = vers(this.oeil.y, c.y, dt, 10); this.oeil.x = c.x; this.oeil.z = c.z;
+      // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
+      const l = this.regard.lacet;
+      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(0.42);
+      let r = this.recul * (0.7 + 0.3 * H);
+      for (let i = 0; i < 12; i++) {
+        vise.copy(this.oeil).add(cote).addScaledVector(d, -r);
+        const s = lieu.sol(vise.x, vise.z);
+        if (vise.y > Math.max(s > 900 ? facette(vise.x, vise.z) : s, p.milieu === 'eau' && p.y < EAU - 1.6 ? -9 : lieu.eau(vise.x, vise.z) ?? -9) + 0.18) break;
+        r *= 0.85;
+      }
+    }
+    if (this.fondu < 1) vise.lerpVectors(this.depart, vise, doux(this.fondu));
+    C.position.copy(vise);
+    C.lookAt(vise.clone().add(d));
+    const fov = (premiere ? 68 : 50) + (p.court && p.vitesse > 4 ? 6 : 0);
+    C.fov = vers(C.fov, fov, dt, 7); C.near = 0.05; C.updateProjectionMatrix();
+    U.pres.value = premiere && this.fondu > 0.8 ? 0.27 * H : 0;
+  }
+}

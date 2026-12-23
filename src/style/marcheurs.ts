@@ -161,22 +161,22 @@ export function pose(t: number, cycle: number, e: Etat): Sq {
   }
   return s;
 }
-/** Le corps entier, à sa taille, debout ou tombé sur le dos : les pieds en x = 0, le sol en y = 0. */
+/** Un corps qui s'endort debout : il bascule sur le dos, les pieds en x = 0, le sol en y = 0. `k` va de 0 (debout) à 1 (couché). */
+export function coucher(p: Pliage, k: number): Pliage {
+  if (k <= 0) return p;
+  const an = (Math.PI / 2) * doux((k - 0.3) / 0.7);
+  const [c, q] = [Math.cos(an), Math.sin(an)];
+  p.placer(([x, y, z]) => [x * c - y * q, x * q + y * c, z]);
+  // Rien ne traverse le sol : le tronc et les membres s'y posent, ce qui flotte autour s'y aplatit.
+  let bas = Infinity;
+  for (const [u, v] of p.os) bas = Math.min(bas, u[1], v[1]);
+  const d = -bas + 0.075 * q + 0.005;
+  return p.placer(([x, y, z]) => [x, y + d < 0.004 ? 0.004 : y + d, z]);
+}
+/** Le corps entier, à sa taille, debout ou tombé. */
 export function marcheur(a: Apparence, t: number, cycle: number, e: Etat): Pliage {
-  const s = pose(t, cycle, e);
-  const p = a.corps(s, t, e);
-  p.placer(([x, y, z]) => [x * a.large, y * a.haut, z * a.large]);
-  if (e.sommeil > 0) {
-    const an = (Math.PI / 2) * doux((e.sommeil - 0.3) / 0.7);
-    const [c, q] = [Math.cos(an), Math.sin(an)];
-    p.placer(([x, y, z]) => [x * c - y * q, x * q + y * c, z]);
-    // Rien ne traverse le sol : le tronc et les membres s'y posent, ce qui flotte autour s'y aplatit.
-    let bas = Infinity;
-    for (const [u, v] of p.os) bas = Math.min(bas, u[1], v[1]);
-    const d = -bas + 0.075 * q + 0.005;
-    p.placer(([x, y, z]) => [x, y + d < 0.004 ? 0.004 : y + d, z]);
-  }
-  return p;
+  const p = a.corps(pose(t, cycle, e), t, e);
+  return coucher(p.placer(([x, y, z]) => [x * a.large, y * a.haut, z * a.large]), e.sommeil);
 }
 export const PAS = FOULEE.marche;
 /** La normale d'une facette, vers l'extérieur ou non : elle ne sert qu'à l'écarter. */

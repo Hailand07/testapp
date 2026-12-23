@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { CIEL, normale, PEINTE, type Rendu } from './marcheurs';
+import type { P3, Pliage } from './pliage';
+
+/** Le papier plié à l'écran : une lumière, une encre, trois regards (jour, nuit, Axiome), et l'ombre de chacun sur le sol. */
+const h = (i: number): number => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+
+// --- La lumière et la matière ---
+export const U = {
+  axiome: { value: 0 }, nuit: { value: 0 }, eveil: { value: 1 },
+  /** À la première personne : on n'affiche pas ce qui touche l'œil (m). */
+  pres: { value: 0 },
+  soleil: { value: new THREE.Vector3(0.62, 0.62, 0.48).normalize() },
+};
+/** Le ciel dans une direction : de jour ou de nuit. Le Ciel inversé et la voûte lisent la même loi. */
+export const CIEUX = /* glsl */ `
+  float ha(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float etoiles(vec3 d, float n) {
+    vec3 a = abs(d); vec2 uv; float f;
+    if (a.x >= a.y && a.x >= a.z) { uv = d.yz / a.x; f = sign(d.x); } else if (a.y >= a.z) { uv = d.xz / a.y; f = 2.0 * sign(d.y); } else { uv = d.xy / a.z; f = 3.0 * sign(d.z); }
+    vec2 c = floor(uv * n); vec3 k = vec3(c, f + n);
+    vec2 p = 0.2 + 0.6 * vec2(ha(k), ha(k + 7.0));
+    float r = length(fract(uv * n) - p) / max(fwidth(uv.x * n) + fwidth(uv.y * n), 1e-5);
+    float g = ha(k + 3.0);
+    // Trop serrées à l'écran, les étoiles s'effacent au lieu de se mêler.
+    float place = 1.0 - smoothstep(0.05, 0.14, max(fwidth(uv.x), fwidth(uv.y)) * n);
+    return place * step(0.55, g) * (0.3 + 0.7 * pow(ha(k + 5.0), 3.0)) * (1.0 - smoothstep(0.25, 0.75 + 0.6 * g, r));
+  }
+  vec3 cielNuit(vec3 d) {
+    float voie = exp(-pow(dot(d, normalize(vec3(0.45, 0.62, -0.64))) * 3.2, 2.0));
+    vec3 c = mix(vec3(0.014, 0.019, 0.045), vec3(0.004, 0.006, 0.020), clamp(d.y * 1.6 + 0.2, 0.0, 1.0)) + voie * vec3(0.018, 0.017, 0.032);
+    return c + etoiles(d, 24.0) + 0.8 * etoiles(d, 55.0) + (0.25 + voie * 0.6) * etoiles(d, 120.0);
+  }
+  vec3 cielJour(vec3 d) { return mix(vec3(0.80, 0.80, 0.74), vec3(0.30, 0.52, 0.72), smoothstep(-0.05, 0.55, d.y)); }
+`;
+const SOMMET = /* glsl */ `
+  attribute vec3 bar; attribute vec3 peint; attribute float genre;
+  varying vec3 vP; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
+  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vBar = bar; fC = peint; fG = genre; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const FRAGMENT = /* glsl */ `
+  uniform float axiome; uniform float nuit; uniform float eveil; uniform vec3 soleil; uniform float sol; uniform float pres; uniform float alpha;
+  varying vec3 vP; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
+  ${CIEUX}
+  void main() {
+    if (sol < 0.5 && distance(vP, cameraPosition) < pres) discard;
+    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    vec3 vue = normalize(vP - cameraPosition);
+    vec3 fw = max(fwidth(vBar), 1e-6);
+    vec3 e = vBar / fw;
+    float trait = 1.0 - smoothstep(0.35, 1.25, min(e.x, min(e.y, e.z)));
+    // Un pli trop serré à l'écran s'efface.
+    float place = 1.0 - smoothstep(0.10, 0.42, max(fw.x, max(fw.y, fw.z)));
+    float pli = trait * place;
+    float l = max(0.0, dot(n, soleil));
+    vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * vec3(0.86, 0.94, 1.06));
+    vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * vec3(0.7, 0.85, 1.25));
+    vec3 c = mix(jour, lune, nuit);
+    vec3 encre = mix(vec3(0.10, 0.08, 0.07), c * 1.9 + 0.01, nuit);
+    c = mix(c, encre, pli * mix(0.42, 0.22, sol));
+    if (fG > 0.5 && fG < 1.5) {
+      vec3 dedans = mix(cielNuit(vue) * 1.1 + 0.8 * etoiles(vue, 75.0), mix(vec3(0.62, 0.74, 0.80), vec3(0.10, 0.27, 0.50), smoothstep(0.0, 2.1, vP.y)), nuit);
+      dedans = mix(mix(vec3(0.03, 0.036, 0.075), vec3(0.42, 0.52, 0.60), nuit), dedans, eveil);
+      // Les facettes prennent à peine la lumière : on devine le corps sans fermer la fenêtre.
+      dedans *= 0.9 + 0.22 * l;
+      c = mix(dedans, mix(vec3(0.50, 0.55, 0.72), vec3(0.75, 0.85, 0.92), nuit), pli * mix(0.09, 0.2, nuit));
+    }
+    vec3 papier = vec3(0.0185, 0.0194, 0.0212);
+    vec3 ax = mix(papier * (fG > 0.5 && fG < 1.5 ? 0.7 : 1.0) + (1.0 - sol) * 0.012 * l, vec3(0.78), pli * mix(0.5, 0.055, sol));
+    if (fG > 0.5 && fG < 1.5) ax += (cielNuit(vue) - 0.03) * eveil * 0.9;
+    c = mix(c, ax, axiome);
+    if (fG > 1.5) {
+      // Que des traits : on voit à travers, et ils pâlissent quand il dort.
+      if (pli < 0.12) discard;
+      vec3 fonce = mix(vec3(0.10, 0.09, 0.09), vec3(0.85, 0.88, 0.94), max(nuit, axiome));
+      gl_FragColor = vec4(fonce, pli * mix(0.45, 1.0, eveil));
+    } else {
+      float d = distance(vP.xz, cameraPosition.xz);
+      float brume = sol * smoothstep(20.0, 68.0, d);
+      vec3 loin = mix(mix(cielJour(vec3(0.0)), vec3(0.014, 0.019, 0.045), nuit), papier, axiome);
+      gl_FragColor = vec4(mix(c, loin, brume), alpha);
+    }
+    #include <colorspace_fragment>
+  }`;
+export const matiere = (sol: number, eveil = U.eveil, transparent = false, alpha = 1) => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: FRAGMENT, uniforms: { ...U, eveil, sol: { value: sol }, alpha: { value: alpha } }, side: THREE.DoubleSide, transparent, depthWrite: !transparent });
+/** L'ombre : le même corps, couché sur le sol par la lumière. Une seule couche, même là où les facettes se recouvrent. */
+export const ombre = (bas = { value: 0 }) => new THREE.ShaderMaterial({
+  uniforms: { ...U, bas }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  vertexShader: 'uniform vec3 soleil; uniform float bas; void main() { vec4 p = modelMatrix * vec4(position, 1.0); p.xyz -= soleil * (max(0.0, p.y - bas) / soleil.y); p.y = bas + 0.012; gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: 'uniform float axiome; uniform float nuit; void main() { gl_FragColor = vec4(0.03, 0.03, 0.06, mix(0.34, 0.4, nuit) * (1.0 - axiome)); }',
+});
+
+export const BAR = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+/** Une feuille affichée : on n'y change que la position de ses facettes. */
+export class Feuille {
+  readonly groupe = new THREE.Group();
+  private pos: THREE.BufferAttribute[] = [];
+  private lots: number[][] = [];
+  readonly eveil = { value: 1 };
+  /** Hauteur du sol où tombe son ombre. */
+  readonly bas = { value: 0 };
+  /** 1 : entière ; 0 : chaque facette s'est repliée sur elle-même. */
+  entier = 1;
+  constructor(p: Pliage, private rendus: Rendu[] | null, o: { teinte?: (i: number) => number | null; sol?: number; ou?: THREE.Object3D; alpha?: number } = {}) {
+    const { teinte = () => null, sol = 0 } = o;
+    // Les facettes réduites à leurs traits sont dessinées à part, après les pleines.
+    const de = (traits: boolean) => p.facettes.map((_, i) => i).filter((i) => ((rendus?.[i].genre ?? PEINTE) > CIEL) === traits);
+    for (const [lot, traits] of [[de(false), false], [de(true), true]] as const) {
+      if (!lot.length) continue;
+      const g = new THREE.BufferGeometry();
+      const pos = new THREE.BufferAttribute(new Float32Array(lot.length * 9), 3);
+      const [bar, peint, genre] = [new Float32Array(lot.length * 9), new Float32Array(lot.length * 9), new Float32Array(lot.length * 3)];
+      const k = new THREE.Color();
+      lot.forEach((i, o) => {
+        k.set(teinte(i) ?? p.facettes[i].couleur).multiplyScalar(0.95 + 0.1 * h(i));
+        bar.set(BAR, o * 9);
+        for (let j = 0; j < 3; j++) { peint.set([k.r, k.g, k.b], o * 9 + j * 3); genre[o * 3 + j] = rendus?.[i].genre ?? PEINTE; }
+      });
+      g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));
+      this.pos.push(pos); this.lots.push(lot);
+      const m = new THREE.Mesh(g, matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha));
+      m.frustumCulled = false; m.renderOrder = traits ? 3 : 1;
+      this.groupe.add(m);
+      if (!sol && !traits) { const s = new THREE.Mesh(g, ombre(this.bas)); s.frustumCulled = false; s.renderOrder = 2; this.groupe.add(s); }
+    }
+    this.maj(p, 0, 0);
+    o.ou?.add(this.groupe);
+  }
+  maj(p: Pliage, t: number, dispersion: number): void {
+    this.lots.forEach((lot, q) => {
+      const X = this.pos[q].array as Float32Array;
+      lot.forEach((i, o) => {
+        const f = p.facettes[i];
+        const v = [p.points[f.a], p.points[f.b], p.points[f.c]] as [P3, P3, P3];
+        const r = this.rendus?.[i];
+        if (this.entier < 1 || (r && (r.retrait || r.pousse))) {
+          const { retrait = 0, pousse = 0 } = r ?? {};
+          const n = normale(...v);
+          const vif = 1 - dispersion;
+          const d = pousse * (1 + 0.45 * vif * Math.sin(t * 1.5 + h(i) * 6.28)) + dispersion * 0.1 * h(i + 11);
+          const k = this.entier * (1 - Math.min(0.6, retrait + 0.12 * dispersion));
+          for (let j = 0; j < 3; j++) {
+            const c = (v[0][j] + v[1][j] + v[2][j]) / 3 + n[j] * d;
+            for (let s = 0; s < 3; s++) X[o * 9 + s * 3 + j] = Math.max(j === 1 ? 0.006 : -1e9, c + (v[s][j] - (v[0][j] + v[1][j] + v[2][j]) / 3) * k);
+          }
+        } else for (let s = 0; s < 3; s++) X.set(v[s], o * 9 + s * 3);
+      });
+      this.pos[q].needsUpdate = true;
+    });
+  }
+}
