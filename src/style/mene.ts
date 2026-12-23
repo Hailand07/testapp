@@ -53,6 +53,8 @@ export abstract class Mene {
   private vue = { id: -1, x: 0, y: 0, bouge: 0 };
   /** Deux doigts qui se pincent : l'œil s'approche ou s'éloigne, rien d'autre. */
   private pince: { id: number; x: number; y: number } | null = null;
+  /** Un appui plus bref qu'une image compte quand même : il attend d'être lu. */
+  private bref = false;
   private tenus = { sauter: false, descendre: false, garde: false };
   /** Où est l'œil, dans le repère du corps mené. */
   readonly place = new THREE.Vector3();
@@ -87,11 +89,21 @@ export abstract class Mene {
   protected get libere(): boolean { return true; }
   /** Il ne se commande plus : évanoui, ou mort. */
   protected get inerte(): boolean { return false; }
+  /** Un geste qui n'est pas un coup vient d'avoir son effet. */
+  protected agi(_a: 'cueillir' | 'manger' | 'ramasser'): void { /* rien à prendre ici */ }
+  /** Son sac s'ouvre : on y lit ce qu'il porte. */
+  protected ouvrirSac(): void { /* pas de sac ici */ }
+  /** Un choc secoue l'œil un instant (0 à 1). */
+  protected heurtee = 0;
+  /** Il a un sac. */
+  protected get sacVu(): boolean { return false; }
+  /** Ce que rencontre l'œil : 0 rien, 1 une branche au-delà de laquelle on voit, 2 ce qui cache. */
+  protected bouche(x: number, y: number, z: number): 0 | 1 | 2 { return this.lieu.sol(x, z) - this.prise.y > 500 && y < this.prise.y + 6 ? 1 : 0; }
   /** Ce que le lieu offre quand rien n'est à prendre : boire, par exemple. */
   protected get offre(): { picto: Picto; nom: string; faire: () => void } | null { return null; }
 
   // --- Changer d'état ---
-  protected lacher(): void { this.touches.clear(); this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
+  protected lacher(): void { this.touches.clear(); this.bref = false; this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
   protected get nomCorps(): string { return this.prise.forme === 'humain' ? this.personne : APPARENCES[this.apparence].nom; }
   /** Une mue : l'ancien corps se replie facette par facette, le nouveau se déplie à la même place. */
   protected muer(avant: string): void {
@@ -182,9 +194,10 @@ export abstract class Mene {
     clic('b-quitter', () => this.quitter()); clic('b-main', () => { this.pesanteur(); this.fermer(); }); clic('b-redevenir', () => this.redevenir());
     clic('b-rang', () => { this.fermer(); this.autreApparence(); });
     const volet = (b: string, v: string) => clic(b, () => { const x = $(v).hidden; this.fermer(); $(v).hidden = !x; $(b).setAttribute('aria-expanded', String(x)); });
-    volet('b-posture', 'v-posture'); volet('b-pouvoirs', 'v-pouvoirs'); volet('b-aide', 'v-aide'); volet('b-menu', 'v-menu');
+    volet('b-posture', 'v-posture'); volet('b-pouvoirs', 'v-pouvoirs'); volet('b-aide', 'v-aide'); volet('b-menu', 'v-menu'); volet('b-sac', 'v-sac'); $('b-sac').addEventListener('click', () => this.ouvrirSac());
     clic('b-visages', () => { this.fermer(); $('v-visages').hidden = false; this.dessinerVisages(); });
     clic('b-poses', () => $('b-posture').click());
+    clic('b-ramper', () => { if (this.prise.posture === 'ventre') this.lever(); else this.posture('ventre'); }); clic('b-coucher', () => this.posture('couche'));
     // Au doigt, l'écran reste libre : l'aide ne s'ouvre que si on la demande.
     if (matchMedia('(pointer: coarse)').matches) this.fermer();
     clic('b-courir', () => { this.vite = !this.vite; this.ecrire(); });
@@ -205,22 +218,15 @@ export abstract class Mene {
     });
     for (const [id, k] of [['b-sauter', 'sauter'], ['b-garde', 'garde']] as const) {
       const b = $(id);
-      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.tenus[k] = true; };
+      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.tenus[k] = true; if (k === 'sauter') this.bref = true; };
       b.onpointerup = b.onpointercancel = () => { this.tenus[k] = false; };
       b.oncontextmenu = (e) => e.preventDefault();
     }
-    // S'asseoir d'un appui, se coucher d'un appui long ; dans l'eau et en l'air, le même bouton fait descendre.
+    // S'accroupir d'un appui ; dans l'eau et en l'air, le même bouton fait descendre.
     {
-      const b = $('b-asseoir'); let long = 0;
-      b.onpointerdown = (e) => {
-        e.preventDefault(); b.setPointerCapture(e.pointerId);
-        if (this.flotte) { this.tenus.descendre = true; return; }
-        long = window.setTimeout(() => { long = 0; if (this.prise.posture !== 'couche') this.posture('couche'); }, 450);
-      };
-      b.onpointerup = b.onpointercancel = (e) => {
-        if (this.tenus.descendre) { this.tenus.descendre = false; return; }
-        if (long) { clearTimeout(long); long = 0; if (e.type === 'pointerup') { if (this.prise.posture !== 'debout') this.lever(); else this.posture('assis'); } }
-      };
+      const b = $('b-baisser');
+      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (this.flotte) this.tenus.descendre = true; else if (this.prise.posture === 'accroupi') this.lever(); else this.posture('accroupi'); };
+      b.onpointerup = b.onpointercancel = () => { this.tenus.descendre = false; };
       b.oncontextmenu = (e) => e.preventDefault();
     }
     // Attaquer : le pouce qui tient l'appui vise aussi, en glissant.
@@ -238,7 +244,7 @@ export abstract class Mene {
       if (!e.repeat) {
         const f: Record<string, () => void> = {
           KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(),
-          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
+          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
       }
@@ -303,7 +309,7 @@ export abstract class Mene {
     T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
     T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.reculer(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   }
-  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu']) $(b).setAttribute('aria-expanded', 'false'); }
+  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
   private vite = false;
   /** L'œil s'écarte ou s'approche du corps, sans jamais le quitter. */
   private reculer(k: number): void { this.recul = Math.min(9, Math.max(1.8, this.recul * k)); }
@@ -331,7 +337,7 @@ export abstract class Mene {
     const n = Math.hypot(this.manche.dx, this.manche.dy);
     return {
       avant: Math.max(-1, Math.min(1, k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.manche.dy)), droite: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.manche.dx)),
-      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter, descendre: !!k('KeyC') || this.tenus.descendre, garde: !!k('KeyQ') || this.tenus.garde,
+      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !!k('KeyQ') || this.tenus.garde,
     };
   }
 
@@ -353,9 +359,10 @@ export abstract class Mene {
         : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
     /** Un bouton change de dessin quand il change d'effet. */
     const dessin = (id: string, n: Picto, t: string, touche = '') => { const b = $(id); if (b.dataset.dessin !== n) { b.dataset.dessin = n; b.innerHTML = this.picto(n); } b.setAttribute('aria-label', t); b.title = touche ? `${t} (${touche})` : t; };
-    const eau = p.milieu === 'eau', assis = p.posture === 'assis' || p.posture === 'couche';
+    const eau = p.milieu === 'eau', assis = p.posture !== 'debout';
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
-    dessin('b-asseoir', haut ? 'descendre' : p.posture !== 'debout' ? 'debout' : 'tailleur', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture !== 'debout' ? 'Se lever' : "S'asseoir ; appui long : se coucher");
+    dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
+    dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
     const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
     const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : 'fleche';
@@ -364,9 +371,10 @@ export abstract class Mene {
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
-    dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'salue', 'Lui faire un geste');
+    dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'tailleur', 'Poses et gestes', 'P');
     $('b-courir').setAttribute('aria-pressed', String(this.vite)); $('b-courir').classList.toggle('las', p.essouffle);
-    voir('b-prendre', !esprit && !this.inerte && !p.vise && (!!nom || !!pres || !!offre)); voir('b-poses', this.voisin && !haut && !p.vise);
+    voir('b-prendre', !esprit && !this.inerte && !p.vise && (!!nom || !!pres || !!offre)); voir('b-poses', !esprit && !this.inerte && !haut);
+    voir('b-ramper', !haut && !this.inerte); voir('b-coucher', !haut && !this.inerte && p.posture !== 'debout' && p.posture !== 'couche'); voir('b-sac', this.sacVu);
     for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit && !this.inerte);
     voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain' && this.libere); voir('b-quitter', this.etat !== 'humain');
     voir('viseur', (this.premiere || !!p.vise) && !esprit);
@@ -376,7 +384,7 @@ export abstract class Mene {
   avancer(dt: number): void {
     this.t += dt;
     const p = this.prise;
-    const c = this.commandes();
+    const c = this.commandes(); this.bref = false;
     const esprit = this.etat === 'esprit';
     if (!this.bouge && (c.avant || c.droite)) { this.bouge = true; this.fermer(); }
     this.main = Math.max(0, this.main - dt);
@@ -386,7 +394,7 @@ export abstract class Mene {
     const reveil = !dort && this.gestes.retenu;
     const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: this.inerte && p.milieu === 'eau', garde: false } : this.mener(c);
     // Bouger réveille d'abord : il se relève, puis il marche.
-    if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || p.posture === 'assis')) p.posture = 'debout';
+    if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || (p.posture === 'assis' && p.action?.nom !== 'manger'))) p.posture = 'debout';
     this.tenirAppui(dt);
     if (p.vise) this.gestes.pointe = this.tir().angle;
     // De petits pas de calcul : une image lente ne change pas la hauteur d'un saut.
@@ -403,8 +411,9 @@ export abstract class Mene {
 
   private effet(a: Action): void {
     const p = this.prise;
-    if (a === 'ramasser') { const c = this.choses.aPortee(p); if (c) this.choses.prendre(c, p); }
+    if (a === 'ramasser') { const c = this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
     else if (a === 'poser') this.choses.lacher(p);
+    else if (a === 'cueillir' || a === 'manger') this.agi(a);
     else if (a === 'lancer' || a === 'tirer') {
       const { angle, cap, v } = this.tir();
       this.choses.envoyer(new THREE.Vector3(Math.cos(cap) * Math.cos(angle), Math.sin(angle), -Math.sin(cap) * Math.cos(angle)).multiplyScalar(v));
@@ -466,7 +475,7 @@ export abstract class Mene {
   }
 
   private tete = new THREE.Vector3(0, 1.6, 0);
-  private hauteur = 1.5;
+  private hauteur = 1.5; private loin = 3.6;
   /** L'œil : il suit le corps, mais ne tourne que si on le demande. */
   protected regarder(dt: number): void {
     const p = this.prise;
@@ -484,7 +493,7 @@ export abstract class Mene {
       if (this.fondu < 0.1) this.tete.copy(o); else this.tete.lerp(o, 1 - Math.exp(-dt * 7));
       vise.set(p.x, p.y, p.z).add(this.tete).addScaledVector(d, 0.05);
     } else {
-      this.hauteur = vers(this.hauteur, Math.max(0.55, this.yeux[1] * 0.92), dt, 4);
+      this.hauteur = vers(this.hauteur, Math.max(0.4, this.yeux[1] * 0.92), dt, 4);
       const c = new THREE.Vector3(p.x, p.y + this.hauteur, p.z);
       // À la surface, l'œil reste hors de l'eau ; il plonge avec celui qui plonge.
       const nappe = p.milieu === 'eau' ? this.lieu.eau(p.x, p.z) : null;
@@ -493,14 +502,22 @@ export abstract class Mene {
       // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
       const l = this.regard.lacet;
       const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(0.42 + 0.2 * this.serre);
-      let r = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H);
-      for (let i = 0; i < 12; i++) {
-        vise.copy(this.oeil).add(cote).addScaledVector(d, -r);
+      const but = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H);
+      // L'œil recule tant que rien ne le sépare du corps : ni le sol, ni un arbre. Devant un obstacle il s'approche vite ; la voie libre, il repart doucement.
+      const a = (r: number) => vise.copy(this.oeil).addScaledVector(cote, Math.min(1, r / 0.9)).addScaledVector(d, -r);
+      let r = 0.45, dehors = false;
+      for (let k = 0.3; k <= but + 0.1; k += 0.1) {
+        const q = Math.min(k, but); a(q);
         const s = this.lieu.sol(vise.x, vise.z);
-        if (vise.y > Math.max(s - p.y > 500 ? this.fond(vise.x, vise.z) : s, nappe !== null && p.y < nappe - 1.6 ? -1e4 : this.lieu.eau(vise.x, vise.z) ?? -1e4) + 0.18) break;
-        r *= 0.85;
+        if (vise.y <= Math.max(s - p.y > 500 ? this.fond(vise.x, vise.z) : s, nappe !== null && p.y < nappe - 1.6 ? -1e4 : this.lieu.eau(vise.x, vise.z) ?? -1e4) + 0.18) { if (k > 0.6) break; continue; }
+        const b = this.bouche(vise.x, vise.y, vise.z);
+        // Son corps est déjà dans les feuilles : elles ne comptent qu'une fois qu'on en est sorti.
+        if (b === 2) { if (dehors || k > 1.4) break; } else { dehors = true; if (b === 0) r = q; }
       }
+      this.loin = this.fondu < 0.05 ? r : vers(this.loin, r, dt, r < this.loin ? 16 : 3.2);
+      a(this.loin);
     }
+    if (this.heurtee > 0) { const s = this.heurtee ** 2 * 0.07; vise.x += s * Math.sin(this.t * 71); vise.y += s * Math.sin(this.t * 83 + 1); vise.z += s * Math.sin(this.t * 64 + 2); this.heurtee = Math.max(0, this.heurtee - dt * 2.4); }
     if (this.fondu < 1) vise.lerpVectors(this.depart, vise, doux(this.fondu));
     this.place.copy(vise);
     const fov = (premiere ? 68 : 50) + (p.court && p.vitesse > 4 ? 6 : 0) - (premiere ? 14 : 8) * this.serre;

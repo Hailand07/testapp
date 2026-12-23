@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { sensations, Vivant, type Cause, type Ciel, type LoisVie, type Sensation } from '../marcheur/humain';
-import type { Commandes, Lieu as Place } from '../marcheur/prise';
+import { indices, sensations, Vivant, type Cause, type Ciel, type LoisVie, type Sensation } from '../marcheur/humain';
+import type { Commandes, Heurt, Lieu as Place } from '../marcheur/prise';
+import { MATIERES, Sac, type Sorte } from '../marcheur/sac';
 import { peindre, Traces, type Mine } from '../style/chair';
 import { Choses, type Endroit } from '../style/choses';
+import { Jauges } from '../style/jauges';
 import { Mene, vers } from '../style/mene';
 import { nuance, Pliage, type P3 } from '../style/pliage';
 import { APPARENCES, PERSONNES, type Personne } from '../style/marcheurs';
@@ -12,7 +14,9 @@ import type { Habit } from '../style/tissu';
 import type { V3 } from './astres';
 import { avance, enPente, freinage, HUMAIN, VENT_AU_SOL, type Facette, type Marche, type Milieu, type NomForce } from './marche';
 import { PresseDuMonde } from './presse';
+import { Recoltes } from './recoltes';
 import type { Lieu } from './univers';
+import type { Arbre } from './verdure';
 import type { Vue } from './vue';
 
 /**
@@ -20,8 +24,6 @@ import type { Vue } from './vue';
  * Il se compte en pas : x vers l'est, z vers le sud, depuis l'endroit où il est né ; sa place exacte sur le globe est celle de `marche`, que les animaux perçoivent.
  */
 const h = (i: number): number => { const s = Math.sin(i * 78.233 + 1.3) * 43758.5453; return s - Math.floor(s); };
-/** Un mur : plus haut que tout ce qu'il peut franchir. */
-const MUR = 1e3;
 /** Au-delà, ce qu'il a posé ne se voit plus (m). */
 const LOIN = 150;
 /** Jusqu'où il peut s'élever en volant (m) : plus haut, on explore en quittant son corps. */
@@ -51,6 +53,10 @@ export function forcesDe(a: V3, g: number, milieu: 'sol' | 'air' | 'eau' | 'vol'
 export interface Alentour {
   /** Le monde autour de lui, sous les lois du moment. */
   milieu(l: Lieu): Milieu;
+  /** Les arbres autour de lui, avec leur bois et leurs feuilles. */
+  arbres(l: Lieu, loin: number): Arbre[];
+  /** De l'herbe haute à ses pieds ? `prendre` : il en arrache une poignée. */
+  faucher(l: Lieu, prendre: boolean): boolean;
   /** Les bêtes proches, vers l'est et vers le nord (m) : ce qu'il lance ne les traverse pas. */
   betes(l: Lieu): { e: number; n: number; y: number; r: number; haut: number }[];
   dire(titre: string, texte: string): void;
@@ -71,6 +77,8 @@ const MOTS: Record<Sensation, [string, string]> = {
   soif: ['Tu as soif.', 'Cherche une rivière ou un lac.'], sommeil: ['Tu tombes de sommeil.', 'Couche-toi et ne bouge plus.'], faim: ['Tu as faim.', 'Ton corps prend sur ses réserves.'], mouille: ['Tu es trempé.', 'Mouillé, un vêtement ne tient plus chaud.'],
 };
 const FINS: Record<Cause, string> = { froid: 'Le froid a arrêté son cœur.', chaud: 'Son sang était trop chaud.', soif: 'Il n’avait plus assez d’eau.', faim: 'Il avait tout brûlé.', sang: 'Il s’est vidé de son sang.', noyade: 'L’eau a rempli ses poumons.', chute: 'Rien ne tient à cette vitesse.' };
+const DESSINS: Record<Sorte, Picto> = { bois: 'branche', pierre: 'pierre', fibre: 'fibre', fruit: 'fruit' };
+const CALME = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Couché sans bouger, il s'endort (s) ; mort, le Marcheur se relève (s). */
 const ENDORT = 5, RELEVE = 5;
 
@@ -78,7 +86,12 @@ export class Incarnation extends Mene {
   readonly choses: Choses;
   private readonly papier: PresseDuMonde;
   private m!: Milieu;
-  private troncs: { x: number; z: number; r: number }[] = [];
+  private arbres: (Arbre & { x: number; z: number; y: number })[] = []; private luArbres = -9; private planteA = { x: 1e9, z: 0 };
+  private heurts: Heurt[] = [];
+  private readonly recoltes: Recoltes;
+  private readonly jauges: Jauges;
+  private readonly sacs = new Map<Personne, Sac>();
+  private choisi: Sorte | null = null; private vise3: { quoi: 'prendre' | 'fibre' } | null = null; private enBouche: Sorte | null = null; private herbe = false; private sacLu = '';
   private betes: { x: number; z: number; y: number; r: number; haut: number }[] = [];
   /** Où il était, en pas et sur le globe : tout se mesure depuis là. */
   private ici = { x: 0, z: 0, l: { latitude: 0, longitude: 0 } as Lieu };
@@ -104,6 +117,8 @@ export class Incarnation extends Mene {
     this.ici.l = marche.lieu;
     this.choses = new Choses(this.groupe, Array.from({ length: 6 }, (_, q) => { const r = 0.055 + 0.035 * h(q + 70); return { plis: caillou(r, q), r, p: [0, 0, 0] as P3, souleve: h(q + 40) }; }), { couteau: [0, 0, 0], lance: [0, 0, 0], arc: [0, 0, 0] }, 8, presse);
     this.traces = new Traces(this.groupe, presse);
+    this.recoltes = new Recoltes(this.groupe, presse);
+    this.jauges = new Jauges(document.getElementById('jauges')!, document.getElementById('effets-corps')!, (n) => this.picto(n)); this.jauges.fermer();
     this.groupe.visible = false;
     this.etat = 'esprit';
     this.regard.lacet = this.prise.cap = Math.atan2(-Math.cos(marche.cap), Math.sin(marche.cap));
@@ -153,7 +168,7 @@ export class Incarnation extends Mene {
   redevenir(): void {
     if (this.etat !== 'humain' || !this.libere) return;
     super.redevenir();
-    this.vie = null; this.boit = false; this.gestes.frisson = this.gestes.lourd = 0; this.traces.fracture(null, [0, 0, 0]); document.getElementById('voile')!.style.opacity = '0';
+    this.vie = null; this.boit = false; this.gestes.frisson = this.gestes.lourd = this.gestes.boiterie = 0; this.gestes.serre = false; this.jauges.fermer(); this.recoltes.porter(null, this.etre(this.nomCorps).e, this.groupe, null, 0); this.recoltes.mordre(false, this.etre(this.nomCorps).e, this.groupe); this.fermer(); this.traces.fracture(null, [0, 0, 0]); document.getElementById('voile')!.style.opacity = '0';
     this.autourDeLui.dire('Le Marcheur.', 'Tout t’est de nouveau permis.');
   }
   /** Il dort vraiment : il s'est couché, et il ne bouge plus. */
@@ -166,9 +181,75 @@ export class Incarnation extends Mene {
     return [0, 0.5, 1].some((d) => { const [x, z] = [p.x + Math.cos(p.cap) * d, p.z - Math.sin(p.cap) * d], e = this.place3.eau(x, z); return e !== null && Math.abs(e - p.y) < 1.6; });
   }
   private aBoire = false;
+  /** Le sac de la personne qu'il est : elle le garde quand il redevient le Marcheur. */
+  get sac(): Sac { let s = this.sacs.get(this.personne); if (!s) this.sacs.set(this.personne, s = Sac.pour(MASSES[PERSONNES[this.personne].forme])); return s; }
+  protected get sacVu(): boolean { return !!this.vie && !this.vie.mort && !this.inerte; }
   protected get offre(): { picto: Picto; nom: string; faire: () => void } | null {
-    if (!this.vie || !this.aBoire || this.boit || this.vie.eau < 0.05 || (this.choses.tenu && this.vie.soif < 0.004)) return null;
-    return { picto: 'goutte', nom: this.ciel.salee ? 'Boire l’eau de mer' : 'Boire', faire: () => { this.boit = true; if (this.prise.milieu === 'sol') this.posture('assis', 'prie'); } };
+    const v = this.vie, p = this.prise;
+    if (!v || v.mort || p.action || p.vise) return null;
+    const boire = this.aBoire && !this.boit && v.eau >= 0.05 && !(this.choses.tenu && v.soif < 0.004);
+    const eau = () => ({ picto: 'goutte' as const, nom: this.ciel.salee ? 'Boire l’eau de mer' : 'Boire', faire: () => { this.boit = true; if (p.milieu === 'sol') this.posture('assis', 'prie'); } });
+    if (boire && v.soif > 0.012) return eau();
+    if (p.milieu === 'sol') {
+      const t = this.recoltes.aPortee(p.x, p.z);
+      if (t) return { picto: DESSINS[t.sorte], nom: `Prendre ${MATIERES[t.sorte].nom}`, faire: () => { if (this.tient(t.sorte) && p.agir('ramasser')) this.vise3 = { quoi: 'prendre' }; } };
+      const o = this.recoltes.sacLaisse(p.x, p.z);
+      if (o) return { picto: 'sac', nom: 'Reprendre ce que contient ce sac', faire: () => { this.sac.reprendre(o); this.recoltes.vider(o); if (!o.vide) this.autourDeLui.dire('Ton sac est plein.', 'Le reste est encore là.'); } };
+    }
+    if (boire) return eau();
+    if (this.herbe && p.milieu === 'sol' && p.posture === 'accroupi') return { picto: 'fibre', nom: 'Arracher des fibres', faire: () => { if (this.tient('fibre') && p.agir('cueillir')) this.vise3 = { quoi: 'fibre' }; } };
+    return null;
+  }
+  private tient(s: Sorte): boolean {
+    if (this.sac.peut(s)) return true;
+    const { sac } = this;
+    if (sac.masse + MATIERES[s].masse > sac.force) this.autourDeLui.dire('C’est trop lourd.', 'Tu portes déjà la moitié de ton poids.'); else this.autourDeLui.dire('Ton sac est plein.', 'Pose quelque chose d’abord.');
+    return false;
+  }
+  protected agi(a: 'cueillir' | 'manger' | 'ramasser'): void {
+    const p = this.prise, v = this.vie;
+    if (!v) return;
+    if (a === 'manger' && this.enBouche) {
+      // Une petite faim, une poignée ; il s'arrête quand il n'a plus faim.
+      const { mange } = MATIERES[this.enBouche];
+      for (let i = 0; i < 5 && mange && (i === 0 || v.manque > 0) && this.sac.sortir(this.enBouche); i++) v.manger(mange.energie, mange.eau);
+      this.enBouche = null;
+    } else if (this.vise3?.quoi === 'fibre') { if (this.autourDeLui.faucher(this.marche.lieu, true)) this.sac.mettre('fibre'); }
+    else if (this.vise3) { const t = this.recoltes.aPortee(p.x, p.z); if (t && this.sac.mettre(t.sorte)) { this.recoltes.prendre(t, this.horloge); this.luArbres = Math.min(this.luArbres, this.t - 0.4); } }
+    this.vise3 = null; this.dessinerSac();
+  }
+  /** Ce que l'on fait de ce que l'on a choisi dans le sac. */
+  private user(quoi: 'manger' | 'main' | 'poser'): void {
+    const s = this.choisi, p = this.prise;
+    if (!s || !this.sac.nombre(s)) return;
+    if (quoi === 'manger') { if (p.milieu === 'sol' && p.agir('manger')) { this.enBouche = s; this.fermer(); } return; }
+    if (quoi === 'main') {
+      const c = this.choses.pierres.filter((x) => x.etat === 'libre').sort((a, b) => Math.hypot(b.p.x - p.x, b.p.z - p.z) - Math.hypot(a.p.x - p.x, a.p.z - p.z))[0];
+      if (c && this.sac.sortir(s)) { this.choses.prendre(c, p); this.fermer(); }
+    } else if (this.sac.sortir(s)) { this.recoltes.poser(s, p.x + Math.cos(p.cap) * 0.6, p.z - Math.sin(p.cap) * 0.6); this.luArbres = -9; }
+    this.dessinerSac();
+  }
+  private dessinerSac(): void {
+    const v = document.getElementById('v-sac')!;
+    if (v.hidden) { this.sacLu = ''; return; }
+    const { sac } = this, l = [...sac.contenu];
+    if (!this.choisi || !sac.nombre(this.choisi)) this.choisi = l[0]?.[0] ?? null;
+    const lu = JSON.stringify([l, this.choisi]);
+    if (lu === this.sacLu) return;
+    this.sacLu = lu;
+    const c = this.choisi, rond = (attr: string, n: Picto, nom: string, plus = '') => `<button type="button" class="rond" ${attr} aria-label="${nom}" title="${nom}">${this.picto(n)}${plus}</button>`;
+    v.innerHTML = `<div class="rang">${l.map(([s, n]) => rond(`data-sorte="${s}" aria-pressed="${s === c}"`, DESSINS[s], `${n} ${n > 1 ? MATIERES[s].pluriel : MATIERES[s].nom.replace(/^une? /, '')}`, `<small aria-hidden="true">${n}</small>`)).join('') || '<output>Rien encore.</output>'}</div>`
+      + (c ? `<output>${sac.nombre(c) > 1 ? `${sac.nombre(c)} ${MATIERES[c].pluriel}` : MATIERES[c].nom}</output><div class="rang">${MATIERES[c].mange ? rond('data-user="manger"', 'mange', 'Manger') : ''}${c === 'pierre' ? rond('data-user="main"', 'lance', 'Prendre en main') : ''}${rond('data-user="poser"', 'pose', 'Poser')}</div>` : '')
+      + `<div class="poids" role="meter" aria-label="Charge du sac" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(sac.plein * 100)}"><i style="transform:scaleX(${sac.plein.toFixed(3)})"></i></div>`;
+    v.querySelectorAll<HTMLElement>('[data-sorte]').forEach((b) => { b.onclick = () => { this.choisi = b.dataset.sorte as Sorte; this.dessinerSac(); }; });
+    v.querySelectorAll<HTMLElement>('[data-user]').forEach((b) => { b.onclick = () => this.user(b.dataset.user as 'manger' | 'main' | 'poser'); });
+  }
+  protected ouvrirSac(): void { this.sacLu = ''; this.dessinerSac(); }
+  /** Les jauges, et ce que son corps ressent sur les bords de la vue. */
+  private montrerVie(a: Vivant, dt: number): void {
+    const choc = this.jauges.maj(dt, indices(a, this.lois), { souffle: a.mort ? 1 : this.prise.souffle, dort: this.endormi, calme: CALME });
+    if (choc) { this.gestes.encaisser(); if (!CALME) this.heurtee = Math.min(1, 0.4 + choc); }
+    this.dessinerSac();
   }
   /** Son corps vit un instant ; `monde` : secondes passées à l'horloge du monde. */
   private vivreHumain(dt: number, monde: number): void {
@@ -177,12 +258,13 @@ export class Incarnation extends Mene {
     if (this.t - this.luA > 0.5) { this.luA = this.t; const c = ciel(this.marche.lieu); this.ciel = c; this.lois = c.lois; this.aBoire = this.eauPres; }
     const eau = this.place3.eau(p.x, p.z), haut = 1.73 * p.taille, fond = eau === null ? 0 : Math.min(1, Math.max(0, (eau - p.y) / haut));
     // Couché dans dix centimètres d'eau, on respire encore ; évanoui dans plus profond, non.
-    const tete = eau !== null && (p.milieu === 'eau' ? p.y < eau - haut * 0.95 || a.evanoui : eau - p.y > (this.gestes.sommeil > 0.5 ? 0.25 : haut * 0.9));
+    const tete = eau !== null && (p.milieu === 'eau' ? p.y < eau - haut * 0.95 || a.evanoui : eau - p.y > (this.gestes.sommeil > 0.5 ? 0.25 : p.haut * 0.9));
     if (p.choc > 0) { a.tomber(p.choc, this.lois); p.choc = 0; }
     const v = Math.hypot(p.vitesse, p.milieu === 'eau' ? p.vy : 0), [we, wn] = this.m.vent;
     const c: Ciel = { T: this.ciel.T + 5 * Math.max(-1, Math.min(1, this.jour * 2)), vent: Math.hypot(we, wn) * VENT_AU_SOL, pluie: this.ciel.pluie, soleil: Math.max(0, this.jour) * (1 - this.ciel.pluie), g: this.m.g, trempe: p.milieu === 'eau' ? 0.85 : fond, tete };
-    a.avancer(dt, monde, c, { v, nage: p.milieu === 'eau', dort: this.endormi }, this.lois);
-    p.force = a.force; p.jambe = a.jambe;
+    a.avancer(dt, monde, c, { v, nage: p.milieu === 'eau', dort: this.endormi, charge: this.sac.masse }, this.lois);
+    p.force = a.force; p.jambe = a.jambe; p.charge = this.sac.masse / a.masse;
+    this.montrerVie(a, dt);
     // --- Dormir : couché, sans bouger ; on se réveille reposé, ou parce que le corps appelle ---
     this.couche = p.posture === 'couche' && p.milieu === 'sol' ? this.couche + dt : 0;
     if (this.couche > ENDORT && this.couche - dt <= ENDORT) dire('Tu t’endors.', 'Bouge pour te réveiller. Le bouton en haut à droite te rend le Marcheur.');
@@ -205,8 +287,8 @@ export class Incarnation extends Mene {
     const g = this.gestes, vif = 1 - g.sommeil;
     g.frisson = vers(g.frisson, a.mort ? 0 : a.frisson * (this.endormi ? 0.4 : 1), dt, 2);
     g.lourd = vers(g.lourd, a.mort ? 0 : Math.max(0, Math.min(1, Math.max((a.veille - 14) / 20, (0.75 - a.force) / 0.5))), dt, 1);
-    // Il a froid et n'a rien d'autre à faire : il se serre dans ses bras.
-    if (a.frisson > 0.2 && !g.libre && p.milieu === 'sol' && p.vitesse < 0.05 && p.posture === 'debout' && !this.choses.tenu && !p.action && !p.vise) this.geste('bras_croises');
+    // Il a froid et n'a rien d'autre à faire : il se recroqueville et souffle dans ses mains.
+    g.serre = !a.mort && a.frisson > 0.3 && !g.libre && !p.vise; g.boiterie = a.mort ? 0 : a.jambe;
     this.expire -= dt * (p.souffle < 0.6 ? 2.2 : 1);
     if (this.expire < 0 && !a.mort && !tete) {
       if (this.expire < -1.1) this.expire = 3.1;
@@ -256,9 +338,65 @@ export class Incarnation extends Mene {
   private renaitre(): void {
     const a = this.vie!, { f, e } = this.etre(this.personne);
     if (this.montre) { this.traces.fracture(null, [0, 0, 0]); this.traces.laisser(f, e, this.mine(a)); }
+    this.recoltes.laisser(this.sac, this.prise.x, this.fond(this.prise.x, this.prise.z), this.prise.z); this.sacs.delete(this.personne);
     this.redevenir();
     this.avant = this.montre ? null : this.avant;
     this.prise.posture = 'debout'; if (this.prise.milieu === 'eau') this.gestes.leve = 1;
+  }
+
+  // --- Les arbres : leur vrai bois, leurs vraies feuilles ---
+  private lireArbres(): void {
+    const p = this.prise;
+    if (this.t - this.luArbres < 0.5 && Math.hypot(p.x - this.planteA.x, p.z - this.planteA.z) < 3) return;
+    this.luArbres = this.t; this.planteA = { x: p.x, z: p.z };
+    this.arbres = this.autourDeLui.arbres(this.marche.lieu, 40).map((a) => { const x = p.x + a.e, z = p.z - a.n; return { ...a, x, z, y: this.fond(x, z) }; });
+    if (this.vie) { this.recoltes.regarder(p.x, p.z, this.arbres, (x, z) => this.fond(x, z), this.place3.eau, this.horloge); this.herbe = p.posture === 'accroupi' && this.autourDeLui.faucher(this.marche.lieu, false); }
+    else if (this.recoltes.la.length) this.recoltes.regarder(p.x, p.z, [], (x, z) => this.fond(x, z), this.place3.eau, this.horloge);
+  }
+  /** Ce qui est à sa hauteur : plus haut, il passe dessous ; plus bas que son genou, il enjambe. */
+  private obstacles(): Heurt[] {
+    const p = this.prise, r: Heurt[] = [], bas = p.y + (p.posture === 'ventre' ? 0.12 : 0.3) * p.taille, haut = p.y + p.haut;
+    const rond = (x: number, z: number, R: number, mou = false) => { if (R > 0.01) r.push({ x, z, X: x, Z: z, r: R, mou }); };
+    for (const a of this.arbres) {
+      if (Math.hypot(a.x - p.x, a.z - p.z) > 2.5 + 0.55 * a.h) continue;
+      const [b0, h0] = [bas - a.y, haut - a.y];
+      for (const { a: A, b: B, r: R } of a.bois) {
+        const [y0, y1] = [Math.min(A[1], B[1]) - R, Math.max(A[1], B[1]) + R];
+        if (y1 < b0 || y0 > h0) continue;
+        const dy = B[1] - A[1], k = (y: number) => (Math.abs(dy) < 1e-3 ? 0 : Math.min(1, Math.max(0, (y - A[1]) / dy))), [u, v] = Math.abs(dy) < 1e-3 ? [0, 1] : [k(b0), k(h0)];
+        r.push({ x: a.x + A[0] + (B[0] - A[0]) * u, z: a.z + A[2] + (B[2] - A[2]) * u, X: a.x + A[0] + (B[0] - A[0]) * v, Z: a.z + A[2] + (B[2] - A[2]) * v, r: R, mou: R < 0.015 });
+      }
+      for (const { p: [x, y, z], r: R, h: H } of a.feuilles) {
+        if (H > 0) {
+          // La jupe d'un sapin : le bout des branches plie, leur milieu arrête.
+          const y0 = Math.max(b0, y); if (y0 > h0 || y0 > y + H) continue;
+          const large = R * (1 - (y0 - y) / H); rond(a.x + x, a.z + z, large * 0.55); rond(a.x + x, a.z + z, large, true);
+        } else { const d = Math.max(0, b0 - y, y - h0); if (d < R) rond(a.x + x, a.z + z, Math.sqrt(R * R - d * d) * 0.9, true); }
+      }
+    }
+    for (const b of this.betes) if (b.haut > 0.35 && b.y + b.haut > bas && b.y < haut) rond(b.x, b.z, b.r);
+    return r;
+  }
+  /** Ce point est-il dans du bois (à `marge` près) ? 0 non, 1 une branche fine, 2 un vrai tronc ; `feuilles` : elles comptent aussi. */
+  private auBois(x: number, y: number, z: number, marge: number, feuilles = false): 0 | 1 | 2 {
+    let r: 0 | 1 | 2 = 0;
+    for (const a of this.arbres) {
+      const [dx, dy, dz] = [x - a.x, y - a.y, z - a.z];
+      if (dx * dx + dz * dz > (0.5 * a.h + 0.3) ** 2 || dy > a.h + 0.5) continue;
+      for (const { a: A, b: B, r: R } of a.bois) {
+        const [ux, uy, uz] = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], k = Math.min(1, Math.max(0, ((dx - A[0]) * ux + (dy - A[1]) * uy + (dz - A[2]) * uz) / (ux * ux + uy * uy + uz * uz)));
+        if ((dx - A[0] - ux * k) ** 2 + (dy - A[1] - uy * k) ** 2 + (dz - A[2] - uz * k) ** 2 < (R + marge) ** 2) { if (R > 0.12) return 2; r = 1; }
+      }
+      if (feuilles) for (const { p: q, r: R, h: H } of a.feuilles) {
+        const l = Math.hypot(dx - q[0], dz - q[2]), v = dy - q[1];
+        if (H > 0 ? v > -marge && v < H && l < R * (1 - Math.max(0, v) / H) + marge : Math.hypot(l, v) < R + marge) return 2;
+      }
+    }
+    return r;
+  }
+  protected bouche(x: number, y: number, z: number): 0 | 1 | 2 {
+    const b = this.auBois(x, y, z, 0.16, true);
+    return b || (this.betes.some((q) => y > q.y && y < q.y + q.haut + 0.1 && Math.hypot(x - q.x, z - q.z) < q.r + 0.15) ? 1 : 0);
   }
 
   // --- Le monde, compté depuis ses pieds ---
@@ -272,10 +410,8 @@ export class Incarnation extends Mene {
     const moi = this;
     return {
       get g() { return moi.m.g; },
-      sol: (x: number, z: number) => {
-        const y = this.fond(x, z);
-        return this.troncs.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + 0.2) ? y + MUR : y;
-      },
+      sol: (x: number, z: number) => this.fond(x, z),
+      get heurts() { return moi.heurts; },
       eau: (x: number, z: number) => { const l = this.la(x, z), e = this.m.eau(l); return e.gelee || e.niveau <= this.m.sol(l).h ? null : e.niveau; },
     };
   })();
@@ -287,7 +423,7 @@ export class Incarnation extends Mene {
       touche: (x: number, y: number, z: number) => {
         const s = this.fond(x, z);
         if (y < s) return 'terre' as const;
-        if (y < s + 5) for (const t of this.troncs) if (Math.hypot(x - t.x, z - t.z) < t.r) return 'bois' as const;
+        if (y < s + 40 && this.auBois(x, y, z, 0) > 0) return 'bois' as const;
         for (const b of this.betes) if (y > b.y && y < b.y + b.haut && Math.hypot(x - b.x, z - b.z) < b.r) return 'corps' as const;
         return null;
       },
@@ -336,13 +472,20 @@ export class Incarnation extends Mene {
     this.vus = vu ? 0 : this.vus + dt;
     const calme = this.etat === 'esprit' && p.milieu === 'sol' && this.gestes.sommeil > 0.99;
     if (!calme || this.vus < 0.5) {
-      this.troncs = this.m.troncs(m.lieu).map((t) => ({ x: p.x + t.e, z: p.z - t.n, r: t.r }));
+      this.lireArbres();
       this.betes = this.autourDeLui.betes(m.lieu).map((b) => ({ x: p.x + b.e, z: p.z - b.n, y: b.y, r: b.r, haut: b.haut }));
-      // Un arbre a poussé sur lui, ou on l'a posé contre un tronc : il s'en écarte.
-      for (const t of this.troncs) { const [x, z] = [p.x - t.x, p.z - t.z], d = Math.hypot(x, z); if (d < t.r + 0.21) { const k = (t.r + 0.23) / Math.max(d, 1e-3); p.x = t.x + (d > 1e-3 ? x * k : t.r + 0.23); p.z = t.z + z * k; } }
+      this.heurts = this.obstacles();
       this.avancer(dt);
       this.suivre(dt);
-      if (this.vie) this.vivreHumain(dt, monde);
+      if (this.vie) {
+        this.vivreHumain(dt, monde);
+        if (this.vie && this.mue >= 0.5) {
+          const { f, e } = this.etre(this.personne), pose = this.gestes.leve < 0.35 ? { x: p.x + Math.sin(p.cap) * 0.75, y: 0, z: p.z + Math.cos(p.cap) * 0.75, cap: p.cap } : null;
+          if (pose) pose.y = this.fond(pose.x, pose.z);
+          this.recoltes.porter(this.sac, e, f.groupe, pose, f.bas.value, PERSONNES[this.personne].habits.some((x) => x === 'cape' || x === 'drape') ? 0.12 : 0);
+          this.recoltes.mordre(p.action?.nom === 'manger' && !p.action.fait && p.action.t > 0.12, e, f.groupe);
+        }
+      }
     }
     this.traces.avancer(dt, monde, p.x, p.z, LOIN);
     this.montrerCorps();

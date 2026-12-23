@@ -64,6 +64,24 @@ describe('la prise en main', () => {
     const h = new Prise('humain'); mener(h, 6, { avant: 1 }, lac);
     expect(h.milieu).toBe('eau'); expect(h.y).toBeCloseTo(-0.1 - FLOTTE, 1);
   });
+  it('un tronc arrête, se contourne si on ne le vise pas en plein ; les feuilles laissent passer en freinant', () => {
+    const bois = (z: number, r = 0.3, mou = false): Lieu => ({ ...plat, heurts: [{ x: 3, z, X: 3, Z: z, r, mou }] });
+    const p = new Prise('humain'); let pres = 9;
+    mener(p, 6, { avant: 1, courir: true }, bois(0), 1 / 60, () => { pres = Math.min(pres, Math.hypot(p.x - 3, p.z)); });
+    expect(pres).toBeGreaterThan(0.3 + 0.15); expect(p.x).toBeLessThan(3);
+    const q = new Prise('humain'); pres = 9;
+    mener(q, 6, { avant: 1 }, bois(0.25), 1 / 60, () => { pres = Math.min(pres, Math.hypot(q.x - 3, q.z - 0.25)); });
+    expect(pres).toBeGreaterThan(0.3 + 0.15); expect(q.x).toBeGreaterThan(4);
+    const [f, l] = [new Prise('humain'), new Prise('humain')];
+    mener(f, 4, { avant: 1 }, bois(0, 1.5, true)); mener(l, 4, { avant: 1 });
+    expect(f.x).toBeGreaterThan(2); expect(f.x).toBeLessThan(l.x - 0.3);
+  });
+  it('à plat ventre il rampe ; chargé, il ralentit, saute moins haut et finit par ne plus courir', () => {
+    const p = new Prise('humain'); p.prendre('ventre'); mener(p, 3, { avant: 1 });
+    expect(p.posture).toBe('ventre'); expect(p.vitesse).toBeCloseTo(VITESSES.rampe, 2); expect(p.haut).toBeLessThan(0.6);
+    const v = (charge: number, courir = true) => { const a = new Prise('humain'); a.charge = charge; mener(a, 3, { avant: 1, courir }); return a.vitesse; };
+    expect(v(0.2)).toBeLessThan(v(0)); expect(v(0.45)).toBeLessThan(VITESSES.marche + 0.01);
+  });
   it('un mur arrête, une marche se monte', () => {
     const mur = (h: number): Lieu => ({ ...plat, sol: (x) => (x > 1 ? h : 0) });
     const p = new Prise('humain'); mener(p, 3, { avant: 1 }, mur(1)); expect(p.x).toBeLessThanOrEqual(1);

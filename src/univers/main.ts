@@ -1074,6 +1074,13 @@ poserCommandes($('commandes'), {
 charger().then((h) => {
   corps = new Incarnation(h, toile, marcheur, {
     milieu: (l) => milieuDe(u, facettes, l, (x) => dessin.verdure.troncs(x, u.ansPlantes)),
+    arbres: (l, loin) => dessin.verdure.arbres(l, u.ansPlantes, loin),
+    faucher: (l, prendre) => {
+      const t = u.pluies ? u.paturage.autour(u, l, 0.95).sort((a, b) => b.kilos - a.kilos)[0] : undefined;
+      if (!t || t.kilos < 0.03) return false;
+      if (prendre) u.paturage.brouter(u, t, 0.05);
+      return true;
+    },
     betes: (l) => pres.flatMap((a) => {
       const [e, n] = entre(l, a.marche.lieu, rayon());
       return Math.hypot(e, n) < 60 && !Number.isNaN(a.marche.y) ? [{ e, n, y: a.marche.y, r: 0.35 * a.echelle, haut: 0.95 * a.echelle }] : [];

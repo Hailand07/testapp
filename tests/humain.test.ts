@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loisVie } from '../src/univers/animal';
 import { Univers } from '../src/univers/univers';
-import { CHUTE, sensations, Vivant, type Ciel, type Fait, type LoisVie } from '../src/marcheur/humain';
+import { CHUTE, indices, sensations, Vivant, type Ciel, type Fait, type LoisVie } from '../src/marcheur/humain';
 
 const l: LoisVie = loisVie(new Univers());
 const DOUX: Ciel = { T: 293, vent: 1, pluie: 0, soleil: 0, g: 9.81, trempe: 0, tete: false };
@@ -55,4 +55,23 @@ describe('les chutes, le souffle, le sang', () => {
     expect(a.mort).toBe('noyade');
   });
   it('changer la loi de la soif change la sienne', () => { const [a, b] = [homme(), homme()]; for (const [x, k] of [[a, 1], [b, 3]] as const) x.avancer(1, 36000, DOUX, REPOS, { ...l, soif: l.soif * k }); expect(b.eau).toBeGreaterThan(2.5 * a.eau); });
+});
+
+describe('les jauges', () => {
+  it('pleines quand tout va bien ; chaque manque vide la sienne, et la vie suit la mort la plus proche', () => {
+    const a = homme(), i = indices(a, l);
+    expect(i.vie).toBeGreaterThan(0.9); expect(i.eau).toBeGreaterThan(0.75); expect(i.air).toBe(1); expect(i.sens).toBe(0);
+    a.eau = 5; expect(indices(a, l).eau).toBeLessThan(0.3); a.eau = 0;
+    a.veille = 60; expect(indices(a, l).sommeil).toBeLessThan(0.2); expect(indices(a, l).vie).toBeGreaterThan(0.9); a.veille = 0;
+    a.T = 31; expect(indices(a, l).sens).toBe(-1); expect(indices(a, l).chaleur).toBeLessThan(0.5); expect(indices(a, l).vie).toBeLessThan(0.7); a.T = 37;
+    a.sang = 0.75; expect(indices(a, l).vie).toBeLessThan(0.55);
+  });
+  it('à zéro seulement quand il est mort', () => {
+    const a = homme(); a.T = 25; expect(indices(a, l).vie).toBeGreaterThan(0);
+    a.tomber(30, l); expect(a.mort).toBeTruthy(); expect(indices(a, l).vie).toBe(0);
+  });
+  it('manger apaise la faim sans faire de réserves ; porter fatigue davantage', () => {
+    const a = homme(); a.manque = 1e6; a.manger(3e5, 0.1); expect(a.manque).toBe(7e5); a.manger(1e9, 0); expect(a.manque).toBe(0);
+    const [b, c] = [homme(), homme()]; passer(b, 3, {}, { v: 1.4 }); passer(c, 3, {}, { v: 1.4, charge: 30 }); expect(c.manque).toBeGreaterThan(b.manque * 1.15);
+  });
 });

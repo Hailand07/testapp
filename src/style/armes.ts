@@ -76,3 +76,19 @@ export function cible(r = 0.6): Pliage {
   for (const [z, x] of [[0.42, 0.05], [-0.42, 0.05], [0, 0.75]] as const) p.membre([[x, -0.05, z], [x ? 0.16 : 0.1, 1.55, z * 0.25]], [[0.03, 0.03], [0.024, 0.024]], bois, 4, false);
   return p;
 }
+/** Le sac, dans le repère du haut du dos (x vers sa gauche, y vers le haut, z devant lui) : une peau pliée, deux bretelles. Plein, il s'arrondit et descend. */
+const PEAU = [0x9a7350, 0x876342, 0xa9835c, 0x7a5939];
+export function besace(plein: number, ecart = 0): Pliage {
+  const p = new Pliage(), f = 0.05 + 0.13 * plein, bas = -0.24 - 0.07 * plein, dos = -0.105 - ecart;
+  const rang = (y: number, l: number, e: number): P3[] => [[-l, y, dos], [-l * 1.02, y, dos - e * 0.55], [-l * 0.45, y, dos - e], [l * 0.45, y, dos - e], [l * 1.02, y, dos - e * 0.55], [l, y, dos]];
+  p.tendre([rang(0.12, 0.09, 0.045), rang(0.03, 0.125, f * 0.85), rang(-0.12, 0.145, f), rang(bas, 0.115, f * 0.7)], (i, k) => PEAU[(i * 3 + k) % 4]);
+  // Le rabat, qui retombe sur le devant du sac.
+  const r = f * 0.9 + 0.012;
+  p.pan([[-0.1, 0.13, dos], [0.1, 0.13, dos], [0.11, 0.05, dos - r], [-0.11, 0.05, dos - r]], PEAU[3]);
+  p.pan([[-0.11, 0.05, dos - r], [0.11, 0.05, dos - r], [0.05, -0.055, dos - f - 0.014], [-0.05, -0.055, dos - f - 0.014]], PEAU[1]);
+  for (const s of [-1, 1]) {
+    const J: P3[] = [[s * 0.075, 0.11, dos], [s * 0.095, 0.2, -0.06], [s * 0.105, 0.2, 0.04], [s * 0.115, 0.1, 0.125], [s * 0.15, -0.04, 0.09], [s * 0.165, -0.13, -0.02], [s * 0.1, bas * 0.75, dos]];
+    for (let i = 1; i < J.length; i++) { const [a, b] = [J[i - 1], J[i]], l = 0.016 * s; p.pan([[a[0] - l, a[1], a[2]], [a[0] + l, a[1], a[2]], [b[0] + l, b[1], b[2]], [b[0] - l, b[1], b[2]]], i % 2 ? LIEN : 0x6b543d); }
+  }
+  return p;
+}

@@ -248,6 +248,35 @@ async function marche(nav) {
 }
 
 /** Le temps filé jusqu'aux millénaires : le sol s'use, les deltas avancent, puis tout revient. */
+/** Les arbres arrêtent le corps et l'œil sans jamais disparaître ; ce qu'il ramasse va dans son sac, et le nourrit. */
+async function recolte(page, A, passer) {
+  await A(() => { const { corps: c } = window.__univers; if (c.etat !== 'humain') c.devenir('homme2'); });
+  await passer(1);
+  verifier('barre de vie et jauges, sans couvrir un bouton', await A(() => { const j = document.getElementById('jauges'), r = j.getBoundingClientRect(); return !j.hidden && j.querySelectorAll('[role=meter]').length === 6 && +document.getElementById('j-vie').getAttribute('aria-valuenow') > 90 && ![...document.querySelectorAll('#commandes button')].filter((b) => b.offsetParent).some((b) => { const q = b.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }); }));
+  await A(() => { const { corps: c } = window.__univers; c.vie.sang = 0.76; }); await passer(0.2);
+  verifier('un coup : la vie baisse, les bords rougissent', await A(() => +document.getElementById('j-vie').getAttribute('aria-valuenow') < 55 && +document.querySelector('#effets-corps .coup').style.opacity > 0.3));
+  await A(() => { window.__univers.corps.vie.sang = 1; }); await passer(1.5);
+  // Un arbre planté devant lui : cette scène est au désert.
+  const bois = await A(() => {
+    const { corps: c } = window.__univers, q = c.prise;
+    c.autourDeLui.arbres = () => [{ cle: 'essai', graine: 0.42, conifere: false, large: 3, e: 4 - q.x, n: q.z, h: 10, bois: [{ a: [0, 0, 0], b: [0, 6, 0], r: 0.3 }], feuilles: [{ p: [0, 7, 0], r: 2, h: 0 }] }];
+    [q.x, q.z, q.vx, q.vz] = [0, 0, 0, 0]; q.y = c.fond(0, 0); q.cap = 0; c.luArbres = -9; c.regard.lacet = 0; c.touches.add('KeyW');
+    let pres = 9; for (let i = 0; i < 330; i++) { window.__univers.avancer(1 / 30); pres = Math.min(pres, Math.hypot(q.x - 4, q.z)); }
+    c.touches.clear(); return pres;
+  });
+  verifier('un tronc l’arrête', bois > 0.4 && bois < 1.2, bois);
+  verifier('dos à l’arbre, l’œil reste devant le tronc', await A(() => { const { corps: c } = window.__univers, q = c.prise; [q.x, q.z] = [5, 0]; q.y = c.fond(5, 0); c.regard.lacet = 0; for (let i = 0; i < 30; i++) window.__univers.avancer(1 / 30); return c.loin < 1.3; }));
+  const sorte = await A(() => { const { corps: c } = window.__univers, q = c.prise; c.recoltes.poser('fruit', q.x + 0.3, q.z); c.luArbres = -9; return 1; });
+  await passer(0.3);
+  verifier('un fruit à terre s’offre à la main', sorte && /Prendre un fruit/.test(await page.getAttribute('#b-prendre', 'aria-label') ?? ''));
+  await page.tap('#b-prendre'); await passer(3);
+  verifier('il va dans le sac', await A(() => window.__univers.corps.sac.nombre('fruit') === 1));
+  await A(() => { window.__univers.corps.vie.manque = 5e6; });
+  await page.tap('#b-sac'); await page.screenshot({ path: path.join(dossier, 'univers-sac.png') });
+  await page.tap('#v-sac [data-sorte=fruit]'); await page.tap('#v-sac [data-user=manger]'); await passer(7);
+  verifier('le manger apaise la faim, et le sac est vide', await A(() => window.__univers.corps.sac.vide && window.__univers.corps.vie.manque < 4.9e6));
+}
+
 /** La forme humaine : plus de pouvoirs, un corps qui a froid, soif et mal ; on n'en sort qu'en dormant ou en mourant. */
 async function humain(nav) {
   const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
@@ -276,6 +305,7 @@ async function humain(nav) {
   await page.tap('#b-redevenir'); await passer(4);
   verifier('en dormant, il redevient le Marcheur', (await vie()).etat === 'marcheur' && await page.isVisible('#b-pouvoirs') && await A(() => document.getElementById('voile').style.opacity === '0'));
   const tomber = (h) => A((k) => { const { corps: c } = window.__univers; if (c.etat !== 'humain') c.devenir('femme2'); c.prise.posture = 'debout'; c.prise.y += k; c.prise.vy = 0; c.prise.milieu = 'air'; }, h);
+  await recolte(page, A, passer);
   await tomber(8.5); await passer(4);
   const blesse = await vie();
   verifier('une chute de huit mètres : l’os casse et sort, le sang coule au sol', blesse.jambe > 0.9 && blesse.sang < 1 && !blesse.mort && await A(() => !!window.__univers.corps.traces.flaque), JSON.stringify(blesse));

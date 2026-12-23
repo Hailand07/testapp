@@ -41,6 +41,10 @@
     body:not(.corps) #commandes, .oeil #commandes, .perdu #commandes, body:not(.mene) #commandes > :not(#haut), body:not(.mene) #haut > :not(#b-quitter) { display: none; }
     .corps:not(.oeil) header { right: calc(max(14px, env(safe-area-inset-right)) + 58px); }
     .mene #ou { visibility: hidden; }
+    /* Au sol, la voix passe devant la forêt sombre comme devant la neige : claire, cernée de noir. */
+    .mene #sous { --ink: #fbf6ec; --dim: #ece6da; text-shadow: 0 0 2px #000, 0 0 4px #000e, 0 0 12px #000c; }
+    /* Humain, le coin du titre montre l'état du corps. */
+    #commandes:has(#jauges:not([hidden])) ~ header, body:has(#jauges:not([hidden])).mene header { visibility: hidden; }
     @media (pointer: coarse) {
       .mene #sous { width: min(400px, calc(100vw - 440px)); font-size: 14px; }
       @media (orientation: portrait) { .mene #sous { width: calc(100vw - 48px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 250px); } .mene header { right: 20px; } }

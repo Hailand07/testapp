@@ -16,6 +16,8 @@ const CLIPS = {
   brasse: ['swim-fwd', 24, 1], crawl: ['swim-2', 24, 1], surplace: ['swim-idle', 15, 1],
   flotte: ['levitate-idle', 12, 1], file: ['flying-forward', 12, 1], pouvoir_debut: ['spell-simple-enter', 24, 0], pouvoir: ['spell-simple-idle', 12, 1],
   poignarde: ['dagger-stab', 24, 0], pique: ['spear-thrust', 24, 0],
+  // Au ras du sol, et la main qui cueille.
+  rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
 };
 const DOIGTS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -66,6 +68,10 @@ const transposer = transposeur({ racine, OS, PARENT, repos, doigts: Object.fromE
 const capture = (nom, o) => { const c = transposer(o); garder(nom, c.images, c.duree, c.boucle, c.meta); return c; };
 for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips); garder(nom, a.images, a.duree, !!boucle); }
 
+// Ramper : l'allure vient du même mouvement, filmé avec son déplacement. Se mettre à plat ventre : la fin d'un « burpee », de debout à la planche.
+{ const a = await animation('crawl-rm', 24); clips.rampe.vitesse = +((a.images.at(-1).p.z - a.images[0].p.z) / a.duree).toFixed(4); }
+{ const a = await animation('burpee', 24), n = a.images.length - 1, i = Math.round(0.71 * n); garder('sol', a.images.slice(i), a.duree * (n - i) / n, false); }
+
 // Les poings fermés : en garde, puis le bras tendu devant.
 { const a = await animation('punch-cross', 30), n = a.images.length - 1; garder('poing', [a.images[0], a.images[Math.round(0.72 * n)]], 1, false); }
 
@@ -106,6 +112,10 @@ capture('arc', { cmu: '79_86', de: 1, a: 5.1, droit: { t: 0.3 }, face: 1 });
 capture('coup_d', { droit: { buste: 6 }, cmu: '143_23', de: 0.9, a: 1.6, ips: 40 });
 capture('coup_g', { droit: { buste: 6 }, cmu: '143_23', de: 3.1, a: 3.9, ips: 40 });
 capture('garde', { droit: { buste: 6 }, cmu: '143_23', de: 0.95, a: 1.05 });
+// Boiter : une vraie démarche blessée à droite, que l'on ne rend pas symétrique, vue dans un miroir (notre plaie est à gauche).
+capture('boite', { cmu: '77_19', cycle: [0.8, 2.2], boite: 1, miroir: 1 });
+capture('froid', { cmu: '79_68', de: 2.7, a: 7.9, boucle: 1, ips: 20, droit: { t: 0.3 } });
+capture('mange', { cmu: '79_15', de: 0.6, a: 6.4, ips: 20 });
 capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);

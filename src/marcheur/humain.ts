@@ -2,7 +2,8 @@ import { auRepos, eauParJour, parMetre, type LoisVie as Lois } from '../univers/
 import { boite, guerir, plaie, saigner, type LoisPlaies, type Plaie } from '../univers/blessures';
 
 /**
- * Ce qui tient un humain en vie : la chaleur, l'eau, l'énergie, le sommeil, le sang et le souffle (VISION §7 bis). Aucun affichage ici, aucun point de vie.
+ * Ce qui tient un humain en vie : la chaleur, l'eau, l'énergie, le sommeil, le sang et le souffle (VISION §7 bis). Aucun affichage ici.
+ * La vie n'est pas un compteur à part : c'est la distance qui le sépare de la mort la plus proche (`indices`).
  * Deux horloges, comme pour les bêtes : bouger, saigner, boire et retenir son souffle vont au temps du corps ; la faim, la soif, le froid et le sommeil suivent celle du monde.
  * Les lois sont celles des autres corps (métabolisme, effort, soif, chair) : les changer le change aussi.
  */
@@ -15,7 +16,7 @@ export interface Ciel {
   trempe: number; tete: boolean;
 }
 /** Ce qu'il fait : vitesse (m/s), s'il nage, s'il dort. */
-export interface Fait { v: number; nage: boolean; dort: boolean }
+export interface Fait { v: number; nage: boolean; dort: boolean; /** Ce qu'il porte (kg) : le bouger coûte autant que bouger sa propre masse. */ charge?: number }
 
 const JOUR = 86400, HEURE = 3600;
 /** Chaleur du corps (°C) : la bonne ; celle où l'on s'évanouit de froid ; celles que le cœur ne supporte pas. */
@@ -81,6 +82,9 @@ export class Vivant {
   /** Une gorgée (L). L'eau de mer en reprend plus qu'elle n'en donne : il faut la dessaler avec la sienne. */
   boire(litres: number, salee: boolean): void { this.eau = Math.max(0, this.eau + (salee ? 0.5 : -1) * litres); }
 
+  /** Un aliment : son énergie (J) et son eau (L). On ne fait pas de réserves au-delà de sa faim. */
+  manger(energie: number, eau: number): void { this.manque = Math.max(0, this.manque - energie); this.eau = Math.max(0, this.eau - eau); }
+
   /** `corps` : secondes vécues par ses gestes ; `monde` : secondes de l'horloge du monde. */
   avancer(corps: number, monde: number, c: Ciel, o: Fait, l: LoisVie): void {
     if (this.mort) return;
@@ -96,7 +100,7 @@ export class Vivant {
     if (dt <= 0) return;
     const m = this.masse, repos = auRepos(m, l) * (o.dort ? 0.9 : 1.2), air = c.T - 273.15;
     // Nager coûte quatre fois plus que marcher la même distance.
-    const effort = o.v * parMetre(m, c.g, l) * (o.nage ? 4 : 1);
+    const effort = o.v * parMetre(m, c.g, l) * (1 + (o.charge ?? 0) / m) * (o.nage ? 4 : 1);
     // --- L'eau dans les vêtements : la pluie et le bain mouillent, l'air sec et chaud reprend ---
     if (c.trempe > 0) this.mouille = Math.max(this.mouille, c.trempe);
     this.mouille = borne(this.mouille + dt * (c.pluie * 0.8 / HEURE - (c.pluie > 0.1 ? 0 : (0.25 + 0.03 * Math.max(0, air) + 0.1 * c.vent) / (2 * HEURE))));
@@ -143,4 +147,19 @@ export function sensations(a: Vivant, l: LoisVie): Sensation[] {
   si('froid', a.frisson > 0.15 && a.T >= 34); si('chaud', a.sueur > 0.45); si('soif', a.soif > SOIF.sent && a.soif <= SOIF.tourne);
   si('sommeil', a.veille > VEILLE.fatigue); si('faim', a.jeune(l) > 0.35); si('mouille', a.mouille > 0.7);
   return r;
+}
+
+/** Ce que montrent les jauges, de 1 (tout va bien) à 0 (la mort, ou l'évanouissement). */
+export interface Indices { vie: number; eau: number; faim: number; sommeil: number; chaleur: number; air: number; /** −1 : il a froid ; 1 : il a chaud. */ sens: number }
+export function indices(a: Vivant, l: LoisVie): Indices {
+  const jours = a.reserve / Math.max(1, 1.6 * auRepos(a.masse, l) * JOUR);
+  // Chaque façon de mourir a sa distance ; la vie est la plus courte. Une jambe cassée en retire un tiers.
+  const loin = Math.min(1 - (1 - a.sang) / l.plaies.fatal, (a.T - CHALEUR.froid) / (36 - CHALEUR.froid), (CHALEUR.chaud - a.T) / (CHALEUR.chaud - 38.8), 1 - (a.soif - SOIF.tourne) / (SOIF.fatal - SOIF.tourne), 1.15 - a.manque / a.reserve, a.air / 0.4);
+  return {
+    vie: a.mort ? 0 : borne(borne(loin) * (1 - 0.33 * a.jambe), 0.01),
+    // On sent les premiers manques bien avant qu'ils tuent : le début de la jauge descend plus vite que la fin.
+    eau: 1 - borne(a.soif / 0.1) ** 0.6, faim: 1 - borne(a.jeune(l) / jours) ** 0.4, sommeil: 1 - borne(a.veille / VEILLE.tombe) ** 0.8,
+    chaleur: a.T < CHALEUR.juste ? Math.min(1 - borne((CHALEUR.juste - a.T - 0.3) / 6.7), 1 - 0.4 * a.frisson) : Math.min(1 - borne((a.T - CHALEUR.juste - 0.4) / 4), 1 - 0.3 * a.sueur),
+    air: a.air, sens: a.T < 36.6 || a.frisson > 0.05 ? -1 : a.T > 37.5 || a.sueur > 0.2 ? 1 : 0,
+  };
 }

@@ -6,7 +6,7 @@
 .rond { --t: 46px; width: var(--t); height: var(--t); min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bord); background: radial-gradient(circle at 50% 38%, #14161f52, #14161f8c); opacity: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: transform .09s, background .12s; }
 .rond svg { width: 68%; height: 68%; pointer-events: none; display: block; }
 .rond:active, .rond[aria-expanded=true] { background: #14161fc4; transform: scale(.93); border-color: #ffffff8c; }
-.rond[aria-pressed=true] { background: #f6f1e6d9; color: var(--fond); --fond: #f6f1e6; }
+.rond[aria-pressed=true] { background: #f6f1e6d9; color: #14161f; --fond: #f6f1e6; }
 .rond.las { opacity: .45; }
 .rond:focus-visible { outline-offset: 2px; border-radius: 50%; }
 #haut { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; }
@@ -14,7 +14,7 @@
 /* À droite, l'arc du pouce : sauter dans le coin, le reste autour. */
 #droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
 #droite .rond { position: absolute; }
-#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-asseoir { --t: 52px; right: 10px; bottom: 88px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
+#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-coucher { --t: 52px; right: 72px; bottom: 142px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
 #manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
 #manche i { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #f6f1e6b8, #f6f1e67a); }
 #manche.fond { border-color: #ffffffb3; }
@@ -45,6 +45,35 @@
   #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
   #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 156px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
   #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
-  #b-prendre { right: 142px; bottom: 74px; }
+  #b-prendre { right: 142px; bottom: 74px; } #b-ramper { right: 10px; bottom: 150px; }
 }
 @media (max-height: 500px) { #v-aide { grid-template-columns: auto auto auto auto; font-size: 14px; padding: 10px 14px; gap: 1px 10px; } #v-aide .doigt svg { width: 26px; height: 26px; } #v-aide p.doigt { display: none; } #v-aide .lumieres { margin-top: 5px; } }
+/* L'état du corps : une barre de vie, puis un rond par besoin. */
+#jauges { position: fixed; z-index: 2; left: max(20px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; color: var(--clair); --bas: #e8a55c; --presse: #e0604e; }
+#j-vie { display: flex; align-items: center; gap: 7px; } #j-vie > svg { width: 20px; height: 20px; flex: none; filter: drop-shadow(0 0 2px #0009); }
+#j-vie span { position: relative; width: min(190px, 30vw); height: 10px; border-radius: 6px; overflow: hidden; background: #14161f8c; border: 1px solid var(--bord); }
+#j-vie i, #j-vie b { position: absolute; inset: 0; transform-origin: 0 50%; background: var(--clair); border-radius: 5px; } #j-vie i { background: var(--presse); }
+#j-vie[data-etat=bas] b { background: var(--bas); } #j-vie[data-etat=presse] b { background: var(--presse); } #j-vie[data-etat=presse] { color: var(--presse); }
+#j-besoins { display: flex; gap: 7px; }
+.jauge { position: relative; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 38%, #14161f52, #14161f8c); }
+.jauge > svg:first-child { width: 58%; height: 58%; } .jauge .tour { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 3.4; }
+.jauge circle { stroke: #ffffff2e; } .jauge .arc { stroke: var(--clair); stroke-linecap: round; transition: stroke-dasharray .4s; }
+.jauge[data-sens=froid] { color: #b9dcf5; } .jauge[data-sens=froid] .arc { stroke: #9fcdf0; } .jauge[data-sens=chaud] { color: var(--bas); } .jauge[data-sens=chaud] .arc { stroke: var(--bas); }
+.jauge[data-etat=bas] { color: var(--bas); } .jauge[data-etat=bas] .arc { stroke: var(--bas); }
+.jauge[data-etat=presse] { color: var(--presse); animation: appel 1.4s ease-in-out infinite; } .jauge[data-etat=presse] .arc { stroke: var(--presse); }
+@keyframes appel { 50% { transform: scale(1.12); } }
+/* Ce que le corps ressent, sur les bords de la vue. */
+#effets-corps, #effets-corps > div { position: fixed; inset: 0; pointer-events: none; } #effets-corps > div { display: none; }
+#effets-corps .coup { background: radial-gradient(ellipse at center, #0000 30%, #8d1710b3 82%, #6d0f0ae6 100%); }
+#effets-corps .pouls { background: radial-gradient(ellipse at center, #0000 48%, #5c0d0aa6 100%); }
+#effets-corps .givre { background: radial-gradient(ellipse at center, #0000 55%, #cfe4f770 100%); } #effets-corps .givre svg { width: 100%; height: 100%; }
+#effets-corps .chaud { background: radial-gradient(ellipse at center, #0000 45%, #d9702f66 100%); }
+#effets-corps .paupiere { background: linear-gradient(#06070b 72%, #0000); } #effets-corps .bas { background: linear-gradient(#0000, #06070b 28%); }
+/* Le sac : ce qu'il contient, en ronds ; ce que l'on peut en faire, dessous. */
+#v-sac { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 20px; border-radius: 28px; background: #14161fb8; border: 1px solid var(--bord); color: var(--clair); display: grid; gap: 14px; justify-items: center; min-width: 250px; }
+#v-sac .rang { display: flex; gap: 12px; min-height: 58px; align-items: center; } #v-sac .rond { --t: 58px; position: relative; } #v-sac .rang + .rang .rond { --t: 50px; }
+#v-sac small { position: absolute; right: -3px; bottom: -3px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--clair); color: #14161f; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
+#v-sac output { font-size: 14px; font-weight: 600; text-align: center; }
+#v-sac .poids { width: 100%; height: 6px; border-radius: 4px; background: #ffffff24; overflow: hidden; } #v-sac .poids i { display: block; height: 100%; background: var(--clair); transform-origin: 0 50%; }
+@media (prefers-reduced-motion: reduce) { .jauge { animation: none !important; } }
+@media (max-width: 700px) and (orientation: portrait) { #jauges { top: calc(max(12px, env(safe-area-inset-top)) + 58px); } }

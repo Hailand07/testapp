@@ -162,7 +162,7 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     X.forEach((x) => { x.p.sub(o0); tourner(x, -sens); });
     // Les os que la capture ne connaît pas (les doigts) gardent une main au repos.
     X.forEach((x) => { OS.forEach((n, i) => { if (!x.q[i]) x.q[i] = x.q[K[i]].clone().multiply(doigts[n]); }); });
-    if (o.cycle) {
+    if (o.cycle && !o.boite) {
       // Une foulée vaut l'autre : on moyenne chaque pas avec le reflet du suivant. Personne ne boite, la tête reste au milieu.
       const n = N - 1, R = X.map(refleter);
       let [m, d] = [1e9, 0]; for (let k = Math.round(n * 0.4); k <= n * 0.6; k++) { let e = 0; for (let i = 0; i < n; i++) e += ecart(X[i], R[(i + k) % n]); if (e < m) { m = e; d = k; } }
@@ -173,6 +173,8 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
       X = Y.map((y, i) => meler(y, refleter(en(Y, i + n / 2)), 0.5));
       X[n] = { q: X[0].q.map((q) => q.clone()), p: X[0].p.clone() };
     }
+    // Vu dans un miroir : ce que faisait la droite, la gauche le fait.
+    if (o.miroir) X = X.map(refleter);
     // Le même geste, plus ample : chaque membre s'écarte davantage de sa position moyenne.
     for (const [os, k] of Object.entries(o.ampleur ?? {})) for (const n of [`${os}_l`, `${os}_r`]) {
       const i = OS.indexOf(n), m = moyenne(X.map((x) => x.q[i])), inv = m.clone().invert();

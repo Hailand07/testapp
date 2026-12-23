@@ -118,17 +118,22 @@ async function doigts(nav) {
     await page.tap('#v-visages [data-fermer]');
     await page.tap('#b-courir'); const r0 = await lire('p.x'); await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 30, 1]); await passer(1); await toucher('touchEnd');
     verifier(`${nom} : le bouton Courir`, Math.abs(await lire('p.x') - r0) + Math.abs(await lire('p.vz')) > 2); await page.tap('#b-courir'); await passer(1);
-    await page.tap('#b-sauter'); await passer(1.5); await page.tap('#b-asseoir'); await passer(3);
-    verifier(`${nom} : s’asseoir`, await lire("p.posture") === 'assis'); await page.tap('#b-asseoir'); await passer(3);
-    const [ax, ay] = await page.evaluate(() => { const r = document.getElementById('b-asseoir').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    await toucher('touchStart', [ax, ay, 1]); await page.waitForTimeout(600); await toucher('touchEnd'); await passer(1);
-    verifier(`${nom} : appui long, il se couche`, await lire("p.posture") === 'couche'); await page.tap('#b-asseoir'); await passer(6);
+    await page.tap('#b-sauter'); await passer(1.5); await page.tap('#b-baisser'); await passer(1.5);
+    verifier(`${nom} : s’accroupir, puis se relever du même bouton`, await lire('p.posture') === 'accroupi' && await (async () => { await page.tap('#b-baisser'); await passer(1.5); return await lire('p.posture') === 'debout'; })());
+    await page.tap('#b-ramper'); await passer(2.5); const c0 = await lire('p.x'), d0 = await lire('p.z');
+    await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 40, 1]); await passer(2); await toucher('touchEnd'); await passer(1);
+    verifier(`${nom} : à plat ventre, il rampe`, await lire('p.posture') === 'ventre' && await lire('e.gestes.plat') > 0.9 && Math.hypot(await lire('p.x') - c0, await lire('p.z') - d0) > 0.4);
+    await page.tap('#b-coucher'); await passer(3);
+    verifier(`${nom} : de là, il se couche sur le dos`, await lire('p.posture') === 'couche'); await page.tap('#b-sauter'); await passer(6);
+    verifier(`${nom} : le bouton du saut le relève`, await lire('p.posture') === 'debout');
+    await page.tap('#b-poses'); await page.tap('#v-posture [data-posture=assis]'); await passer(3);
+    verifier(`${nom} : s’asseoir est dans la roue des poses`, await lire('p.posture') === 'assis'); await page.tap('#b-sauter'); await passer(4);
     await lire("(e.choses.prendre(e.choses.liste.find((x) => x.o.nom.includes('arc')), p), 1)"); await passer(0.5);
     const [fx, fy] = await page.evaluate(() => { const r = document.getElementById('b-frapper').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), l1 = await lire('e.regard.lacet');
     await toucher('touchStart', [fx, fy, 1]); await passer(2); const tendu = await lire('e.choses.tension'); await toucher('touchMove', [fx - 60, fy, 1]); await page.waitForTimeout(120); const l2 = await lire('e.regard.lacet'); await toucher('touchEnd'); await passer(0.3);
     verifier(`${nom} : le même pouce tend l’arc, vise en glissant et tire`, tendu > 0.9 && Math.abs(l2 - l1) > 0.1 && await lire('e.choses.traits') === 7, `${tendu} ${l2 - l1}`);
     await lire('(p.x = -14, p.z = -14, p.vx = p.vz = 0, 1)'); await passer(0.3);
-    verifier(`${nom} : loin de tous, le bouton des gestes s’efface`, await page.isHidden('#b-poses'));
+    verifier(`${nom} : la roue des poses reste, même loin de tous`, await page.isVisible('#b-poses'));
   }
 }
 (async () => {

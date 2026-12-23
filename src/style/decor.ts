@@ -30,9 +30,12 @@ export function arbre(h: number, parasol: boolean, tirage: Tirage, tronc = 0.036
     const b = plus(a, dir, l);
     const m = plus(entre(a, b, 0.5), [(tirage() - 0.5) * l * 0.12, 0, (tirage() - 0.5) * l * 0.12]);
     p.membre([a, m, b], [[r, r], [r * 0.8, r * 0.8], [r * 0.7, r * 0.7]], (_, k) => ({ c: k % 2 ? 0x6b5138 : 0x5b432e, m: 'ecorce', n: n === 2 ? 3 : 1 }), 5);
+    p.bois.push({ a, b, r: r * 0.85 });
     if (n === 0) {
-      if (parasol) ombrelle(p, plus(b, [0, 0, 0]), h * (0.24 + 0.07 * tirage()), tirage, [0x7c8a4c, 0x6d7c40, 0x86944f]);
-      else boule(p, plus(b, [0, h * 0.06, 0]), h * (0.17 + 0.05 * tirage()), tirage, [0x66804a, 0x5b7541, 0x728c50]);
+      const large = h * (parasol ? 0.24 + 0.07 * tirage() : 0.17 + 0.05 * tirage()), o: P3 = parasol ? b : plus(b, [0, h * 0.06, 0]);
+      if (parasol) ombrelle(p, plus(o, [0, 0, 0]), large, tirage, [0x7c8a4c, 0x6d7c40, 0x86944f]);
+      else boule(p, o, large, tirage, [0x66804a, 0x5b7541, 0x728c50]);
+      p.feuilles.push({ p: o, r: large, h: parasol ? large * 0.4 : 0 });
       return;
     }
     const k = n === 2 ? 3 : 2;
@@ -53,12 +56,14 @@ export function arbre(h: number, parasol: boolean, tirage: Tirage, tronc = 0.036
 export function sapin(tirage: Tirage): Pliage {
   const p = new Pliage();
   p.membre([[0, -0.03, 0], [0, 0.3, 0]], [[0.022, 0.022], [0.016, 0.016]], () => ({ c: 0x5b432e, m: 'ecorce' }), 5);
+  p.bois.push({ a: [0, -0.03, 0], b: [0, 0.9, 0], r: 0.019 });
   const n = 10;
   for (let i = 0; i < 4; i++) {
     const [bas, haut, r] = [0.13 + i * 0.19, 0.44 + i * 0.187, 0.175 - i * 0.036];
     const d = tirage() * 6;
     const bord = anneau([0, bas, 0], [0, 1, 0], r, r, n, 0.68, d).map((q): P3 => [q[0] * (0.9 + tirage() * 0.2), q[1] + (tirage() - 0.5) * 0.025, q[2] * (0.9 + tirage() * 0.2)]);
     p.tendre([[[0, bas + 0.06, 0]], bord, [[0, haut, 0]]], 0x43604a);
+    p.feuilles.push({ p: [0, bas, 0], r, h: haut - bas });
   }
   return p;
 }

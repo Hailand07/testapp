@@ -178,7 +178,7 @@ Cette partie remplace ce qui la contredit ailleurs : « on peut être n'importe 
 - **La mort de l'humain** : le Marcheur se relève là où l'humain est mort (changé le 2026-12-23 : on voit ainsi le corps qu'il laisse). Le corps humain reste, les siens le pleurent, ses objets et ce qu'il a enseigné demeurent. On peut continuer par un de ses enfants devenu grand.
 - **La transformation peut être vue** : un témoin saura, et le racontera.
 - **Devenir un animal** passe aussi par le Marcheur, avec la même règle : on prend le corps et ses limites. Plus tard.
-- **Le sac a un poids et un volume** ; ce qu'on porte se voit sur le corps et ralentit. État du corps visible, sans barre.
+- **Le sac a un poids et un volume** ; ce qu'on porte se voit sur le corps et ralentit. État du corps visible sur lui, et dans des jauges (décision du fondateur, 2026-12-23).
 - **Pas de recettes à deviner dans une grille** : on rapproche des choses et leurs propriétés décident (dureté, tranchant, fibre, point de fusion). Un caillou dur en taille un plus tendre.
 - **La géologie** : le lourd coule vers le noyau, sa chaleur remue les roches ; l'or se dépose dans les veines d'eau chaude, puis dans le sable des rivières ; le diamant se forme vers 150 km de profondeur et remonte par de rares cheminées volcaniques. Changer la chaleur du noyau change donc où sont les richesses.
 - **La chimie par étapes** : éléments, matières, réactions (chaleur, air, proportions), masse conservée. Le bois donne le charbon, qui avec le soufflet fond le cuivre (1 085 °C), puis réduit le fer. Les réactions vraies et utiles d'abord ; « n'importe quelle matière » est un horizon, pas une promesse.
@@ -225,7 +225,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 | lance (longue, pointue) | piquer, à deux mains | viser, lancer |
 | arc (ressort) et flèches | tirer | tendre, viser, tirer |
 
-- **Toujours là, six** : manche, courir, sauter, assis/debout (appui long : se coucher), attaque, défense. Dans l'eau et en vol, sauter fait monter et s'asseoir fait descendre. **Seulement quand cela sert** : prendre ou poser, et la roue des gestes quand quelqu'un est près. Vue, posture et aide sont dans un petit menu. Pouvoirs et « quitter le corps » : le Marcheur seul.
+- **Toujours là, six** : manche, courir, sauter, s'accroupir, ramper, attaque, défense, et la roue des poses et des gestes. Dans l'eau et en vol, sauter fait monter et s'accroupir fait descendre. **Seulement quand cela sert** : prendre, boire, cueillir ou poser ; se coucher sur le dos, une fois baissé. S'asseoir est dans la roue. Le sac est en haut, en forme humaine. Vue, posture et aide sont dans un petit menu. Pouvoirs et « quitter le corps » : le Marcheur seul.
 - **Viser** : le même pouce tient, glisse pour viser, lâche pour envoyer. La vue se resserre sans se recentrer. En visant on marche lentement, on ne court pas ; se protéger fait renoncer.
 - **Les lois** : un objet lourd part moins vite ; la flèche reçoit l'énergie de la corde (un bras d'enfant tend moins, donc tire moins loin) ; tout retombe selon la pesanteur du lieu, l'air freine un peu, l'eau beaucoup. Une pointe s'enfonce selon son énergie et la matière (paille, terre, bois) et rebondit sur la roche.
 - Simplifications ⚠️ : le corps compense la chute tout seul vers le point visé ; un seul objet en main (pas encore de sac) ; rien ne s'use ; un projectile rebondit sur les gens, qui prennent peur (les blessures viendront avec la survie) ; lame et corde sans dégâts.
@@ -246,11 +246,23 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
   - *Chaleur* : ce qu'il produit contre ce que l'air, le vent, la pluie et l'eau emportent. La peau se ferme, puis il frissonne, puis il s'épuise ; au chaud, il sue et perd de l'eau. Ses vêtements comptent, et mouillés ils ne valent presque plus rien. Évanoui sous 30 °C, mort sous 26 °C ou au-dessus de 42,5 °C.
   - *Soif* : sentie à 1,2 % de sa masse, vertige à 5 %, mort à 12 % (quelques jours). *Faim* : quelques semaines. *Sommeil* : fatigué après 15 h, il s'écroule au bout de trois jours.
   - *Souffle* : une minute sous l'eau. *Chute* : une cheville au-dessus de 2,2 m, un os vers 4 m, une fracture ouverte vers 6 m, la mort vers 13 m.
-- **Rien n'est une barre** : il tremble, se serre dans ses bras, souffle de la buée, pâlit, bleuit, rougit, se voûte, ralentit ; ses habits foncent mouillés ; sa vue se ferme par les bords. Le narrateur dit chaque besoin une fois, puis se tait quatre heures.
+- **Son corps le dit** : il tremble, se serre dans ses bras, souffle de la buée, pâlit, bleuit, rougit, se voûte, ralentit ; ses habits foncent mouillés ; sa vue se ferme par les bords. Le narrateur dit chaque besoin une fois, puis se tait quatre heures.
 - **Boire** : le bouton n'apparaît qu'au bord de l'eau ; il s'agenouille et boit dans ses mains. L'eau de mer aggrave la soif.
 - **Dormir** : se coucher et ne plus bouger cinq secondes. Le bouton du Marcheur apparaît alors. Il se réveille reposé, ou parce qu'il a froid, soif, ou les poumons dans l'eau.
 - **Mourir** : la vue s'éteint, le corps reste au sol (un an au plus), et le Marcheur se relève à sa place.
-- Simplifications ⚠️ : rien à manger encore (étape 2) ; l'écart entre le jour et la nuit est fixé à ± 5 °C ; tous les lacs sont doux ; les lions ne l'attaquent pas encore (étape 4) ; une jambe cassée ralentit, sans boiterie captée ; il n'est pas malade d'une eau sale ; pas de vieillissement.
+- Simplifications ⚠️ : l'écart entre le jour et la nuit est fixé à ± 5 °C ; tous les lacs sont doux ; les lions ne l'attaquent pas encore (étape 4) ; il n'est pas malade d'une eau sale ; pas de vieillissement.
+
+### Survie, corrections de l'étape 1 et étape 2 : récolter et porter 💡 (à valider)
+- **Barre de vie et jauges** (demande du fondateur, qui remplace « aucune barre ») : `indices` dans `humain.ts`, `style/jauges.ts`. La vie n'est pas un compteur : c'est la distance à la mort la plus proche (sang, froid, chaud, soif, faim, souffle), réduite par une jambe cassée. Ce qui vient d'être perdu reste un instant en rouge. Eau, faim, repos et chaleur sont toujours là ; le souffle, seulement quand il baisse. Orange sous 40 %, rouge et qui bat sous 20 %.
+- **Les bords de la vue** disent ce qu'il ressent : rouge à chaque coup (avec une secousse), sang qui bat quand la vie est basse, givre plié, chaleur, paupières lourdes.
+- **Les arbres arrêtent le corps** : vrai bois, vraies branches, à la hauteur où il se trouve (`Verdure.arbres`). Il glisse autour, passe dessous accroupi ou à plat ventre ; les feuilles et le bout des branches de sapin freinent sans arrêter. Les bêtes ont aussi un corps.
+- **L'œil ne traverse plus rien** : il part du corps et s'arrête devant le tronc ou le feuillage. Aucun arbre ne s'efface plus.
+- **Nouveaux mouvements** (captures) : se mettre à plat ventre et ramper, boiter, se recroqueviller et souffler dans ses mains, manger, cueillir, encaisser un coup.
+- **Le sac** (`marcheur/sac.ts`) : trente litres et la moitié de son poids pour un adulte, à proportion pour un enfant. Une matière est une masse, un volume, et une énergie si elle se mange. Le poids ralentit, abaisse le saut, coûte de l'énergie ; au-delà du tiers de sa masse, il ne court plus.
+- **Ce que donne la terre** (`univers/recoltes.ts`) : branches mortes, fruits et pierres au pied des arbres, toujours les mêmes sous le même arbre ; ce qui est pris revient après trente jours. Accroupi dans l'herbe, il arrache des fibres, et le pré en a moins.
+- **Mourir** laisse le sac près du corps : on peut revenir le reprendre.
+- Simplifications ⚠️ : les fruits ne dépendent ni de la saison ni de l'espèce, et ne pourrissent pas ; les arbres ne portent pas encore ces fruits sur leurs branches ; seule la pierre se sort du sac en main ; le bâton, le couteau, la lance et l'arc ne vont pas dans le sac.
+- **Mouvements encore à intégrer** (le fondateur le rappelle : il y en a « toujours pleins ») : s'effondrer en mourant, grimper, se hisser, rouler, esquiver, couper du bois, creuser, porter à deux bras, pousser et tirer, aider quelqu'un à se relever, planter.
 
 ### La prise en main ✅ (validée sur `marcheur.html`, la même dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
@@ -261,8 +273,10 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 | Courir | Maj | manche à fond, ou rond « course » |
 | Regarder | glisser, ou souris confiée d'un clic | glisser à droite |
 | Sauter ; encore : voler (Marcheur) | Espace | grand rond, dans le coin droit |
-| S'accroupir, plonger, descendre | C | roue des poses ; dans l'eau et en vol, le rond « s'asseoir » |
-| S'asseoir, se relever ; se coucher | X ; B | rond : appui bref ; appui long |
+| S'accroupir, plonger, descendre | C | roue des poses ; le rond « s'accroupir » |
+| Ramper, se relever | N | rond « ramper » |
+| Ouvrir le sac (humain) | I | rond « sac », en haut |
+| S'asseoir, se relever ; se coucher | X ; B | roue des poses ; rond « se coucher », une fois baissé |
 | Toutes les poses et les gestes | P | rond, si quelqu'un est près, ou petit menu |
 | Prendre, poser | E | rond (seulement si un objet est à portée ou en main) |
 | Attaquer selon l'objet ; viser | F ou clic ; tenu | rond ; tenu, glissé |
@@ -303,7 +317,7 @@ Le double toucher change de sens quand il y aura des êtres : sur un astre, on y
 
 - **Modifier une loi** : dans l'œil des lois, on fait glisser un nombre **dans l'équation elle-même**. Le monde réagit aussitôt. Un geste inverse rend la valeur réelle.
 - **Apprendre** : un geste est montré une seule fois, au moment où il sert.
-- **État du corps** : visible sur le corps (posture, souffle, démarche), pas dans des jauges.
+- **État du corps** : visible sur le corps (posture, souffle, démarche) et dans des jauges : vie, eau, faim, repos, chaleur, souffle.
 - **Ordinateur** : chaque geste a son équivalent à la souris et au clavier.
 - Retour en arrière : limité aux derniers instants ; un monde vivant entier est trop lourd à rembobiner loin.
 
@@ -524,3 +538,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Étape 2 validée ; repos calmé ; étape 3 construite : les boutons selon ce que tient la main** (à valider, sur `marcheur.html`). `objets.ts`, `choses.ts`, `armes.ts` ; nouveaux gestes : poignarder et piquer (Quaternius, CC0), tirer à l'arc (capture CMU 79_86). Corrigés en passant : une première image trop tôt faisait bondir les pierres du terrain ; un bras pouvait pousser l'étoffe dans la jambe ; un témoin restait bloqué devant un obstacle.
 - 2026-12-23 — **Étape 3 validée ; étape 4 construite : le Marcheur dans le monde, et le regard libre quand on quitte son corps** (à valider). Tout ce qui ne dépend pas du terrain est sorti du terrain d'essai (`mene.ts`, `commandes.ts`) ; le monde lui donne son sol, son eau, ses arbres, son vent (`incarnation.ts`) et sa lumière (`presse.ts`). Le bonhomme bâton du monde disparaît. On ne mène plus le Marcheur du dehors en le tirant à la main : on entre en lui.
 - 2026-12-23 — **Étape 4 validée. Deux décisions du fondateur : en survie, on ne redevient le Marcheur qu'en dormant ou en mourant ; et du gore, « axiome c'est la réalité ». Phase 5, étape 1 construite : prendre forme humaine** (à valider). `humain.ts` : chaleur, eau, énergie, sommeil, souffle, sang, chutes, avec les lois des bêtes et sans point de vie. `chair.ts` : pâleur, sang, os, buée, dépouilles. Temps fixé tant qu'on est humain ; œil des lois fermé.
+- 2026-12-23 — **Retour du fondateur sur la survie : barre de vie et jauges, effets d'écran, boutons « s'accroupir » et « ramper », arbres que l'on traverse, arbres qui disparaissent devant l'œil ; et l'étape 2, le sac** (à valider). La règle « aucune barre » est abandonnée. Les arbres disparaissaient parce que le shader rapetissait tout arbre entre l'œil et le corps, et la collision suivait : supprimé, c'est l'œil qui s'arrête. Nouvelles captures CMU 77_19, 79_68, 79_15 ; Quaternius pour ramper, cueillir et encaisser.

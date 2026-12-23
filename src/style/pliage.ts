@@ -29,6 +29,9 @@ export const entre = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t,
 export class Pliage {
   points: P3[] = [];
   facettes: Facette[] = [];
+  /** Ce qui arrête un corps : des bouts de bois, et des feuillages (boule de rayon `r`, ou cône de base `r` montant de `h`). */
+  bois: { a: P3; b: P3; r: number }[] = [];
+  feuilles: { p: P3; r: number; h: number }[] = [];
   /** Le squelette, visible quand on voit « en Axiome ». */
   os: [P3, P3][] = [];
   /** Centre de masse, appuis au sol et masse (kg) : de quoi montrer le poids et la réponse du sol. */

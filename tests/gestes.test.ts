@@ -108,6 +108,17 @@ describe('les corps et leurs mouvements', () => {
     expect(tete((a) => a.durer(6.5, {}, true))).toBeLessThan(0.4);
     expect(tete((a) => { a.durer(6.5, {}, true); return a.durer(5); })).toBeGreaterThan(1.5);
   });
+  it('à plat ventre, tout son corps est près du sol, au repos comme en rampant ; il y descend sans à-coup', () => {
+    for (const nom of ['homme', 'femme', 'enfant'] as const) {
+      const a = acteur(nom), h = a.c.haut / 1.73; a.durer(1); a.p.prendre('ventre');
+      let avant = a.instant(), pire = 0;
+      for (let i = 0; i < 150; i++) { const r = a.instant(); pire = Math.max(pire, Math.hypot(...[0, 1, 2].map((k) => r.head[k] - avant.head[k]) as P3) / DT); avant = r; }
+      expect(pire, nom).toBeLessThan(5);
+      expect(a.g.plat).toBeGreaterThan(0.95); expect(avant.pelvis[1]).toBeLessThan(0.35 * h); expect(avant.head[1]).toBeLessThan(0.6 * h);
+      const x = a.p.x, r = a.durer(3, { avant: 1 });
+      expect(a.p.x - x).toBeGreaterThan(1); expect(r.pelvis[1]).toBeLessThan(0.4 * h); expect(r.head[1]).toBeLessThan(0.65 * h);
+    }
+  });
   it('à la surface, un nageur a la tête près de l’eau et le corps couché', () => {
     const a = acteur('homme', lac); a.p.y = -1.25; const r = a.durer(4, { avant: 1 });
     expect(a.p.milieu).toBe('eau'); expect(Math.abs(r.head[1])).toBeLessThan(0.35); expect(Math.abs(r.head[1] - r.foot_l[1])).toBeLessThan(0.7);

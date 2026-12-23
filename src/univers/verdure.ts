@@ -2,7 +2,7 @@ import { cleTouffe, hasard, placeDe, SEL_TOUFFE, TOUFFE, touffeLa, tourDe } from
 import { legere } from './profondeur';
 import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
-import { Pliage } from '../style/pliage';
+import { Pliage, type P3 } from '../style/pliage';
 import type { V3 } from './astres';
 import { dureeVie, forme, hauteurArbre, taille, TAILLE, type Reglage, type Vert } from './plantes';
 import { direction, PAS, R0 } from './relief';
@@ -25,7 +25,9 @@ const PORTEE_HERBE = 15;
 /** Plus loin, des touffes plus larges et plus espacées, jusqu'à cette distance. */
 const LOIN_HERBE = 62;
 
-interface Plante { x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number }
+/** Un arbre proche : sa place vers l'est et vers le nord (m), son bois et ses feuilles dans le repère de son pied (est, haut, sud). */
+export interface Arbre { cle: string; graine: number; conifere: boolean; large: number; e: number; n: number; h: number; bois: { a: P3; b: P3; r: number }[]; feuilles: { p: P3; r: number; h: number }[] }
+interface Plante { x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number; cle?: string }
 
 const lin = (c: number): [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
 const mix = (a: number[], b: number[], k: number) => a.map((x, i) => x + (b[i] - x) * k) as [number, number, number];
@@ -39,7 +41,7 @@ const SOMMET = /* glsl */ `
   // genre : 0 tronc et 1 feuillage d'une forme qui se plie selon le climat ; 2 feuillage et 3 bois d'un arbre complet.
   attribute vec3 bar; attribute vec4 modele; attribute vec3 peint;
   attribute vec4 ou; attribute vec4 quoi; attribute vec4 etre; attribute vec3 teinte;
-  uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float tient; uniform float grandit;
+  uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float grandit;
   uniform float ans; uniform float temps; uniform vec2 vent; uniform float feuille; uniform float bord;
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
   ${TAILLE}
@@ -56,16 +58,16 @@ const SOMMET = /* glsl */ `
     if (bord > 0.0) t *= 1.0 - smoothstep(bord * 0.7, bord, length(ou.xyz - pied));
     float H = quoi.x * t;
     float L = quoi.y * mix(t, sqrt(t), 0.5);
-    // Entre l'œil et le Marcheur, les arbres s'écartent. Quand on le mène, seul s'efface un tronc juste devant l'œil : les autres sont là, on les touche.
+    // Vu de loin, les arbres s'écartent entre l'œil et le Marcheur. Quand on le mène (ecarte = 0), aucun ne bouge : on les touche, et c'est l'œil qui les contourne.
     if (ecarte > 0.0) {
       vec2 a = vec2(dot(ou.xyz - pied, est), dot(ou.xyz - pied, sud));
       vec2 b = vec2(dot(oeil - pied, est), dot(oeil - pied, sud));
       float k = clamp(dot(a, b) / max(dot(b, b), 1e-3), 0.0, 1.0);
-      float s = mix(1.0, smoothstep(L * tient + 0.6, L * tient + 1.4, length(a - b * k)), ecarte);
+      float s = mix(1.0, smoothstep(L + 0.6, L + 1.4, length(a - b * k)), ecarte);
       // Ce qui est derrière lui ne le cache pas : ces arbres-là restent (repris dans troncs()).
       s = max(s, smoothstep(0.0, 1.5, -dot(a, b) / max(length(b), 1e-3)));
       // Et rien ne se colle à l'œil.
-      s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte * tient);
+      s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte);
       H *= s; L *= s;
     }
     vec3 q;
@@ -235,7 +237,7 @@ export class Verdure {
 
   constructor() {
     const uniforms = () => ({
-      est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, tient: { value: 1 }, grandit: { value: 1 },
+      est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, grandit: { value: 1 },
       ans: { value: 0 }, temps: { value: 0 }, vent: { value: new THREE.Vector2() }, feuille: { value: 1 }, bord: { value: 0 },
       soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 },
     });
@@ -244,7 +246,11 @@ export class Verdure {
     this.mh = legere(SOMMET, FACETTE, uniforms());
     let graine = 7;
     const tirage = () => { graine = (graine * 16807) % 2147483647; return graine / 2147483647; };
-    this.complets = [arbre(1, false, tirage, 0.021), arbre(1, false, tirage, 0.021), arbre(1, true, tirage, 0.026), arbre(1, true, tirage, 0.026), sapin(tirage), sapin(tirage)].map((p) => new Peuple(complet(p), this.m, 260));
+    this.complets = [arbre(1, false, tirage, 0.021), arbre(1, false, tirage, 0.021), arbre(1, true, tirage, 0.026), arbre(1, true, tirage, 0.026), sapin(tirage), sapin(tirage)].map((p) => {
+      const H = Math.max(...p.points.map((q) => q[1])), un = (q: P3): P3 => [q[0] / H, q[1] / H, q[2] / H];
+      this.corps.push({ bois: p.bois.map((b) => ({ a: un(b.a), b: un(b.b), r: b.r / H })), feuilles: p.feuilles.map((f) => ({ p: un(f.p), r: f.r / H, h: f.h / H })) });
+      return new Peuple(complet(p), this.m, 260);
+    });
     this.souples = new Peuple(souple(), legere(SOMMET, FACETTE, this.m.uniforms), 9000);
     const touffe = new Pliage();
     for (let i = 0; i < 6; i++) brin(touffe, [Math.cos(i * 1.35) * 0.16, -0.03, Math.sin(i * 1.35) * 0.16], i * 1.35, 0.7 + 0.12 * ((i * 7) % 4), 0.05, 0x7f9148);
@@ -320,6 +326,9 @@ export class Verdure {
   private herbeLue = 0;
   private lieuH = { latitude: 0, longitude: 0 };
   private proches: Plante[] = [];
+  /** De quel modèle d'arbre complet est chaque plante proche, et de quoi ces modèles sont faits (hauteur 1). */
+  private modeles: number[] = [];
+  private corps: Pick<Pliage, 'bois' | 'feuilles'>[] = [];
   /** Altitude du sol au centre, quand on a planté. */
   private hauteur = 0;
   private hauteurH = 0;
@@ -331,7 +340,7 @@ export class Verdure {
     const d = direction(l.latitude, l.longitude);
     const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
     const local = (x: number, y: number, z: number): [number, number] => [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
-    const w = Math.min(1, Math.max(0, (160 - s.D) / 60)), tient = 1 - (s.dedans ?? 0);
+    const w = Math.min(1, Math.max(0, (160 - s.D) / 60)) * (1 - (s.dedans ?? 0));
     const lisse = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const r: { e: number; n: number; r: number }[] = [];
     for (const p of this.proches) {
@@ -344,11 +353,30 @@ export class Verdure {
       const b = local(s.oeil[0] - s.cible[0], s.oeil[1] - s.cible[1], s.oeil[2] - s.cible[2]);
       const [ab, lb] = [a[0] * b[0] + a[1] * b[1], Math.hypot(...b) || 1e-3];
       const k = Math.min(1, Math.max(0, ab / lb / lb));
-      let vu = 1 + (lisse(L * tient + 0.6, L * tient + 1.4, Math.hypot(a[0] - b[0] * k, a[1] - b[1] * k)) - 1) * w;
+      let vu = 1 + (lisse(L + 0.6, L + 1.4, Math.hypot(a[0] - b[0] * k, a[1] - b[1] * k)) - 1) * w;
       vu = Math.max(vu, lisse(0, 1.5, -ab / lb));
       if (vu * t < 0.15) continue;
       r.push({ e, n, r: 0.023 * p.h * t * vu });
     }
+    return r;
+  }
+
+  /** Les arbres à moins de `loin` mètres, avec leur vrai bois et leurs feuilles : tout ce que l'on voit d'eux arrête un corps, une pierre et l'œil. */
+  arbres(l: { latitude: number; longitude: number }, ans: number, loin: number): Arbre[] {
+    if (!this.regard || !this.objet.visible) return [];
+    const d = direction(l.latitude, l.longitude);
+    const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
+    const r: Arbre[] = [];
+    this.proches.forEach((p, i) => {
+      const R = Math.hypot(p.x, p.y, p.z), [x, y, z] = [p.x - d[0] * R, p.y - d[1] * R, p.z - d[2] * R];
+      const e = -so * x - co * z, n = -sa * co * x + ca * y + sa * so * z;
+      if (e * e + n * n > loin * loin) return;
+      const h = p.h * (p.vie > 0 ? taille(ans, p.phase, p.vie) : 0.86);
+      if (h < 0.3) return;
+      const [cc, ss] = [Math.cos(p.cap), Math.sin(p.cap)], m = this.corps[this.modeles[i]];
+      const la = ([a, b, c]: P3): P3 => [(a * cc - c * ss) * h, b * h, (a * ss + c * cc) * h];
+      r.push({ cle: p.cle ?? '', graine: p.hasard, conifere: p.cone > 0.5, large: 0.3 * h, e, n, h, bois: m.bois.map((b) => ({ a: la(b.a), b: la(b.b), r: b.r * h })), feuilles: m.feuilles.map((f) => ({ p: la(f.p), r: f.r * h, h: f.h * h })) });
+    });
     return r;
   }
 
@@ -377,8 +405,7 @@ export class Verdure {
     (x.sud.value as THREE.Vector3).set(est[1] * h[2] - est[2] * h[1], est[2] * h[0] - est[0] * h[2], est[0] * h[1] - est[1] * h[0]);
     (x.oeil.value as THREE.Vector3).set(oeil[0] - c[0], oeil[1] - c[1], oeil[2] - c[2]);
     (x.pied.value as THREE.Vector3).set(cible[0] - c[0], cible[1] - c[1], cible[2] - c[2]);
-    x.ecarte.value = Math.min(1, Math.max(0, (160 - D) / 60));
-    x.tient.value = 1 - (this.regard?.dedans ?? 0);
+    x.ecarte.value = Math.min(1, Math.max(0, (160 - D) / 60)) * (1 - (this.regard?.dedans ?? 0));
     // Les ans, comptés depuis une borne ronde : assez précis pour voir pousser.
     x.ans.value = u.ansPlantes;
     x.temps.value = this.temps;
@@ -432,7 +459,7 @@ export class Verdure {
     }
     this.centre.splice(0, 3, ...c);
     this.hauteur = hc;
-    this.proches = pres.flat();
+    this.proches = pres.flat(); this.modeles = pres.flatMap((l, i) => l.map(() => i));
     pres.forEach((l, i) => this.complets[i].remplir(l, c));
     this.souples.remplir(reste, c);
   }
@@ -452,7 +479,7 @@ export class Verdure {
     // Un bouquet couvre sa case : serré en forêt, à peine plus large qu'un arbre dans la savane.
     const l2 = k ? Math.max(large, large + (s * 0.62 - large) * v.arbres ** 1.5) : large;
     const R = R0 + alt - (k ? 0.04 * h : 0);
-    return { x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: l2, cone: f.cone, parasol: f.parasol, phase: hasard(i, j, 50), vie: k ? 0 : dureeVie(v, g), hasard: g, r: t[0], v: t[1], b: t[2], ne: this.temps };
+    return { x: d[0] * R, y: d[1] * R, z: d[2] * R, cap: g * 6.28, h, l: l2, cone: f.cone, parasol: f.parasol, phase: hasard(i, j, 50), vie: k ? 0 : dureeVie(v, g), hasard: g, r: t[0], v: t[1], b: t[2], ne: this.temps, cle: `${k}/${j}/${i}` };
   }
 
   private *semer(u: Univers, r: Reglage, c: V3): Generator<void> {
