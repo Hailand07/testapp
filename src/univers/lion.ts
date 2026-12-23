@@ -1,5 +1,5 @@
-import { Animal, auRepos, lirePlaies, loisVie, tableDe, type Espece, type LoisVie, type Table } from './animal';
-import { heriter, lenteur, loisLignee, risque } from './lignee';
+import { GAZELLE, Animal, auRepos, lirePlaies, loisVie, tableDe, type Espece, type LoisVie, type Table } from './animal';
+import { entretien, vainqueur, heriter, lenteur, loisLignee, risque } from './lignee';
 import { avance, IMMOBILE, type Ordre } from './marche';
 import { ecart, percevoir, type Air, type Autre, type LoisSens } from './sens';
 import { RAYON, type Evenement, type Troupeau } from './troupeau';
@@ -132,6 +132,8 @@ export class Lion extends Animal {
   }
 }
 
+/** Ce qu'il pèse dans un combat : sa masse, et ce qu'il lui reste de forces. */
+const force = (a: Animal): number => a.espece.corps.masse * (0.3 + a.energie / a.espece.reserve);
 /** Territoire d'un clan (m²) : cinquante km² ; de vingt à quatre cents dans la réalité, selon le gibier. Le pré du troupeau en est un échantillon. */
 export const TERRITOIRE = 5e7;
 const PRE = Math.PI * RAYON * RAYON;
@@ -141,6 +143,18 @@ const FOUILLE = 3.2e6;
 /** Réussite d'une lionne seule, et ce qu'y ajoute une seconde : comptées sur 132 chasses jouées corps contre corps, 9 prises sur 66 et 17 sur 66. Schaller (1972) a vu environ 17 % et 30 %. */
 export const CHANCE = 0.14;
 const SECONDE = 0.85;
+/**
+ * Ce qu'une proie change à la chance de prise, compté sur près de mille chasses corps contre corps (deux lionnes, sept minutes) :
+ *  - prises 34 % du temps ; 24 % si elle voit deux fois et demie plus fin, 30 % si ses pattes sont un tiers plus longues ; sa masse n'y change rien ;
+ *  - sa peur a deux seuils : au-dessous de la moitié elle se laisse approcher (81 %), au-dessus du double elle part avant l'affût (1 %) ; entre les deux, rien ne change.
+ * Des pattes de lion quatre dixièmes plus longues : 64 %. C'est lui qui gagne au départ, d'où le cube de sa vitesse.
+ */
+export const facile = (a: Animal): number => {
+  const { oeil, peur } = a.vie.genes;
+  return (GAZELLE.corps.course / a.espece.corps.course) * oeil ** -0.35 * (1 + 2.3 / (1 + (peur / 0.42) ** 12)) / (1 + (peur / 2.2) ** 16);
+};
+/** Par jour : une jeune lionne sur trois est partie au bout de trois ans. */
+const UN_TIERS = -Math.log(2 / 3) / (3 * AN);
 const PORTEE_PETITS = 110 / 165;
 const MURE = 3;
 const SEVRAGE = 210;
@@ -163,7 +177,21 @@ export class Clan {
   private graine: number;
   private readonly suivis = new WeakMap<Lion, { table: Table; lue: number; ou: Lieu }>();
 
-  constructor(private readonly troupeau: Troupeau, private readonly rayonTerre: number, graine = 11) { this.graine = graine; troupeau.clan = this; }
+  /** Venus d'autres clans, et partis chez eux (voisins.ts). */
+  venus = 0;
+  alles = 0;
+  /** Les troupeaux de son territoire que l'on suit en entier. */
+  prairies: () => Troupeau[];
+  /** Gazelles par m² sur tout le territoire, quand on suit assez de prés pour le savoir (voisins.ts). */
+  densite: (() => number) | null = null;
+  /** Celui qu'on suit ne s'en va pas. */
+  suivi: Animal | null = null;
+  private centre: Lieu | null = null;
+  /** Un clan `voisin` chasse sur ses terres, tenues pour semblables aux nôtres : ce qu'il y prend ne manque pas ici. */
+  constructor(private readonly troupeau: Troupeau, private readonly rayonTerre: number, graine = 11, private readonly voisin = false, premier = 100000) {
+    [this.graine, this.suivant, this.prairies] = [graine, premier, () => [troupeau]];
+    if (!voisin) troupeau.clan = this;
+  }
   private readonly al = (): number => { this.graine = (this.graine * 16807) % 2147483647; return this.graine / 2147483647; };
 
   get vivants(): Lion[] { return this.betes.filter((a) => !a.mort); }
@@ -175,7 +203,7 @@ export class Clan {
   }
   /** Un mâle et trois lionnes, déjà affamés. */
   fonder(l: Lieu): void {
-    [this.betes, this.errants, this.naissances, this.prises, this.ratees, this.partis] = [[], [], 0, 0, 0, 0];
+    [this.betes, this.errants, this.naissances, this.prises, this.ratees, this.partis, this.venus, this.alles, this.centre] = [[], [], 0, 0, 0, 0, 0, 0, l];
     Object.assign(this.morts, { faim: 0, soif: 0, age: 0, blessure: 0 });
     for (const [k, s] of (['f', 'f', 'f', 'm'] as const).entries()) {
       const a = this.nouveau(s, k ? this.autour(l, 9) : l);
@@ -326,7 +354,7 @@ export class Clan {
 
   /** `h` jours. Le troupeau suivi est un échantillon du territoire : une proie prise l'est ici une fois sur autant qu'il y a de prés. */
   journees(u: Univers, h: number, pres: ReadonlySet<Animal>, deja: number): void {
-    if (!this.betes.length) return;
+    if (!this.betes.length) return this.passages(h);
     const l = loisVie(u);
     const lois = loisLignee(u);
     this.accorder(u);
@@ -334,25 +362,26 @@ export class Clan {
     const reste = (a: Lion) => h * (pres.has(a) ? 1 - deja : 1);
     // --- Chasser ensemble ---
     const chasseurs = seuls.filter((a) => a.vie.age > 2);
-    const gibier = this.troupeau.vivantes;
+    const prairies = this.prairies();
+    const gibier = prairies.flatMap((t) => t.vivantes);
+    const aire = PRE * prairies.length;
     if (chasseurs.length && gibier.length) {
       const part = Math.max(...chasseurs.map(reste));
       const faim = chasseurs.reduce((s, a) => s + 1 - a.energie / a.espece.reserve, 0) / chasseurs.length;
-      const essais = (Math.min(1, 0.15 + 2.5 * faim) * part) * Math.sqrt(chasseurs.length) / (ESSAI + 1 / (FOUILLE * (gibier.length / PRE / 12)));
+      const essais = (Math.min(1, 0.15 + 2.5 * faim) * part) * Math.sqrt(chasseurs.length) / (ESSAI + 1 / (FOUILLE * ((this.densite?.() ?? gibier.length / aire) / 12)));
       // Nombreux, ils se séparent par deux ; mais ils se gênent, et le gibier du coin se méfie : quatre fois plus, deux fois plus de chasses.
       const ensemble = 1 + SECONDE * (Math.min(2, chasseurs.length) - 1);
       const vite = chasseurs.reduce((s, a) => s + a.espece.corps.course, 0) / chasseurs.length;
-      const [M, g] = [LIONNE.corps, this.troupeau];
+      const M = LIONNE.corps;
       for (let n = Math.floor(essais) + (this.al() < essais % 1 ? 1 : 0); n > 0; n--) {
         // De quelques-unes qu'ils approchent, ils prennent celle qui court et voit le moins bien.
         const choix = [0, 1, 2].map(() => gibier[Math.floor(this.al() * gibier.length)]).filter((a) => !a.mort);
         if (!choix.length) break;
-        const vaut = (a: Animal) => a.espece.corps.course * Math.sqrt(a.vie.genes.oeil * a.vie.genes.peur);
-        const b = choix.reduce((x, y) => (vaut(y) < vaut(x) ? y : x));
-        const p = CHANCE * ensemble * ((vite / M.course) * (22 / vaut(b))) ** 3;
+        const b = choix.reduce((x, y) => (facile(y) > facile(x) ? y : x));
+        const p = CHANCE * ensemble * (vite / M.course) ** 3 * facile(b);
         if (this.al() > Math.min(0.9, p)) continue;
         this.partager(seuls, 0.6 * b.espece.corps.masse, l);
-        if (this.al() < PRE / TERRITOIRE && !pres.has(b)) { b.mourir('lion'); b.viande = 0; g.noter(b); }
+        if (!this.voisin && this.al() < aire / TERRITOIRE && !pres.has(b)) { b.mourir('lion'); b.viande = 0; (prairies.find((t) => t.betes.includes(b)) ?? this.troupeau).noter(b); }
       }
     }
     // --- Vivre ---
@@ -375,7 +404,7 @@ export class Clan {
       // Il dort beaucoup : le double du repos ; allaiter coûte la moitié en plus. La panse pleine se digère.
       const digere = a.panse * (1 - Math.exp(-h * 1.2));
       a.panse -= digere;
-      a.energie = Math.min(e.reserve, a.energie + digere * (l.viande ?? 6) * 1e6 - (2 + (vie.lait > 0 ? 1 : 0)) * Math.min(1, 0.6 + a.energie / e.reserve) * auRepos(M, l) * JOUR * h * (mere && mere.energie > 0.1 * mere.espece.reserve ? -0.5 : 1));
+      a.energie = Math.min(e.reserve, a.energie + digere * (l.viande ?? 6) * 1e6 - (2 + (vie.lait > 0 ? 1 : 0)) * Math.min(1, 0.6 + a.energie / e.reserve) * auRepos(M, l) * entretien(vie.genes) * JOUR * h * (mere && mere.energie > 0.1 * mere.espece.reserve ? -0.5 : 1));
       if (a.plaies.length || a.sang < 1) a.reposer(h, l);
       if (a.energie <= 0) { a.mourir('faim'); return this.noter(a); }
       if (a.sang < 1 - l.plaies!.fatal) { a.mourir('sang'); return this.noter(a); }
@@ -404,18 +433,23 @@ export class Clan {
     }
     // Tant qu'un petit la suit encore, elle n'en refait pas.
     if (vie.age < MURE || a.energie < 0.8 * e.reserve || this.al() > 1 - Math.exp(-tout / 60) || this.betes.some((b) => !b.mort && b.vie.mere === vie.id && b.vie.age < 1.5)) return;
-    const m = this.betes.filter((b) => b.vie.sexe === 'm' && !b.mort && b.vie.age > MURE).sort((x, y) => y.espece.corps.masse - x.espece.corps.masse)[0];
+    const m = vainqueur(this.betes.filter((b) => b.vie.sexe === 'm' && !b.mort && b.vie.age > MURE), force, this.al);
     if (m) vie.porte = { jours: 0, pere: m.vie.genes };
   }
   /** Un jeune mâle quitte le clan de son père ; quand la place est libre, un errant la prend. Personne n'est créé : ce sont les mêmes. */
   private passages(h: number): void {
     const v = this.vivants;
+    if (v.length) this.centre = v[0].marche.lieu;
+    const part = (a: Lion) => { if (a === this.suivi) return; a.lacher(); this.betes.splice(this.betes.indexOf(a), 1); this.errants.push(a); };
     const maitre = v.filter((a) => a.vie.sexe === 'm' && a.vie.age > 4);
-    for (const a of v) if (a.vie.sexe === 'm' && a.vie.age > MURE && a.vie.age < 4 && maitre.length && this.al() < h / 90) {
-      a.lacher();
-      this.betes.splice(this.betes.indexOf(a), 1);
-      this.errants.push(a);
-    }
+    for (const a of v) if (a.vie.sexe === 'm' && a.vie.age > MURE && a.vie.age < 4 && maitre.length && this.al() < h / 90) part(a);
+    // De jeunes sœurs s'en vont ensemble chercher des terres libres : quand elles ont faim, et sinon une sur trois avant cinq ans (Pusey et Packer, 1987). Sans elles, une terre vidée le resterait.
+    const adultes = v.filter((a) => a.vie.sexe === 'f' && a.vie.age > MURE);
+    const soeurs = adultes.filter((a) => a.vie.age < 5 && !a.vie.porte && a.vie.lait <= 0);
+    const faim = soeurs.some((a) => a.energie < 0.5 * a.espece.reserve);
+    if (soeurs.length && adultes.length > soeurs.length && this.al() < h * (faim ? 1 / 90 : UN_TIERS)) soeurs.forEach(part);
+    // Une terre sans lionne ne retient pas un mâle : il repart en chercher.
+    if (!v.some((a) => a.vie.sexe === 'f')) for (const a of v) if (a.vie.sexe === 'm' && a.vie.age > MURE && this.al() < h / 90) part(a);
     for (const a of this.errants) {
       a.vie.age += h / AN;
       a.grandir();
@@ -425,12 +459,16 @@ export class Clan {
     const n = this.errants.length;
     this.errants = this.errants.filter((a) => !a.mort);
     this.partis += n - this.errants.length;
-    if (!maitre.length && this.errants.length && v.length && this.al() < h / 60) {
-      const a = this.errants.sort((x, y) => y.espece.corps.masse - x.espece.corps.masse).shift()!;
+    const entrer = (a: Lion) => {
+      this.errants.splice(this.errants.indexOf(a), 1);
       a.energie = 0.6 * a.espece.reserve;
-      a.marche.poser(this.autour(v[0].marche.lieu, 12));
+      a.marche.poser(this.autour(this.centre ?? a.marche.lieu, 12));
       this.betes.push(a);
-    }
+    };
+    const [males, femelles] = (['m', 'f'] as const).map((s) => this.errants.filter((a) => a.vie.sexe === s));
+    if (!maitre.length && males.length && v.length && this.al() < h / 60) entrer(vainqueur(males, (a) => a.espece.corps.masse, this.al)!);
+    // Une terre sans lionnes : celles qui passent s'y installent.
+    if (femelles.length && !v.some((a) => a.vie.sexe === 'f') && this.al() < h / 60) femelles.forEach(entrer);
   }
 }
 /** La hâte d'une proie à fuir se juge à l'œil, pas à la loi du moment. */
@@ -465,6 +503,7 @@ export function lireLion(a: Lion, u: Univers, clan: Clan): Lecture {
     { loi: 'coeur', texte: `Son cœur bat ${fr(a.coeur)} fois par minute${a.dette > 9000 ? ` : ${il} rembourse l’oxygène de sa course.` : '.'}` },
     { loi: 'vieillesse', texte: `${Il} a ${a.vie.age < 1 ? `${fr(Math.max(1, a.vie.age * 12))} mois` : `${fr(Math.floor(a.vie.age))} an${a.vie.age >= 2 ? 's' : ''}`}.${a.vie.porte ? ' Elle porte des petits.' : a.vie.lait > 0 ? ' Elle allaite.' : ''}` },
     { loi: 'groupe', texte: `${b.vivants > 1 ? `Ils sont ${fr(b.vivants)}, dont ${fr(b.petits)} jeune${b.petits > 1 ? 's' : ''}` : `${Il} est ${m ? 'le dernier' : 'la dernière'}`}. Ils partagent leurs proies : ${fr(clan.prises)} prise${clan.prises > 1 ? 's' : ''} ici.` },
+    ...(clan.venus + clan.alles ? [{ loi: 'voyage', texte: `Les clans voisins échangent leurs jeunes avec lui : ${fr(clan.venus)} en sont venus, ${fr(clan.alles)} y sont partis.` }] : []),
   );
   const v = Math.hypot(...a.marche.v);
   const fait = a.tient ? ', sa proie à la gorge' : a.besoin === 'chasse' ? (a.tapi ? ', à l’affût' : v > 3 ? ', en pleine charge' : ', en chasse') : a.occupation === 'mange' ? `, ${il} mange` : a.occupation === 'boit' ? `, ${il} boit` : a.besoin === 'souffle' ? `, ${il} reprend son souffle` : a.couche ? (m ? ', couché' : ', couchée') : '';

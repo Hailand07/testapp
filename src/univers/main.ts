@@ -1,5 +1,6 @@
 import { SEVRAGE } from './lignee';
 import { Troupeau } from './troupeau';
+import { Voisinage } from './voisins';
 import { Clan, Lion, lireLion } from './lion';
 import type { Lieu } from './univers';
 import { airIci, loisSens } from './sens';
@@ -167,6 +168,8 @@ const marcheur = new Marche({ ...vue.lieu });
 const troupeau = new Troupeau(avance(vue.lieu, 4.5, 2, u.systeme.de('terre').rayon), u.systeme.de('terre').rayon);
 /** Un clan de lions, quand on l'appelle : ensuite, il vit ou s'éteint par ses propres prises. */
 const clan = new Clan(troupeau, u.systeme.de('terre').rayon);
+/** Les troupeaux et les clans d'à côté : ils échangent leurs jeunes avec ceux qu'on suit. */
+const voisinage = new Voisinage(troupeau, clan, u.systeme.de('terre').rayon);
 /** Celle qu'on suit : une gazelle, ou un lion. */
 let gazelle: Animal = troupeau.betes[0];
 const fauve = () => (gazelle instanceof Lion ? gazelle : null);
@@ -344,7 +347,7 @@ function changer(vers: 'gazelle' | 'lion', ici: Lieu | null): boolean {
   laissee[fauve() ? 'lion' : 'gazelle'] = gazelle;
   if (vers === 'gazelle') {
     const x = laissee.gazelle;
-    gazelle = x && !x.mort && troupeau.betes.includes(x) ? x : troupeau.proche(gazelle.marche.lieu) ?? x ?? troupeau.betes[0] ?? gazelle;
+    gazelle = x && !x.mort && voisinage.chez(x) ? x : voisinage.proche(gazelle.marche.lieu) ?? x ?? troupeau.betes[0] ?? gazelle;
     if (fauve()) { troupeau.fonder(gazelle.marche.lieu, 12, null); gazelle = troupeau.betes[0]; }
   } else {
     // Personne ne les a encore vus : ils arrivent, à deux cents mètres du troupeau, sous le vent.
@@ -529,7 +532,7 @@ function pourElle(bete: Animal): Autre | null {
 }
 function choisirPres(ici: boolean): void {
   if (!ici) return void (pres = [gazelle]);
-  const l = troupeau.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < PORTEE);
+  const l = voisinage.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < PORTEE);
   pres = l.sort((x, y) => x.d - y.d).slice(0, CORPS).map((x) => x.a);
   // Une chasse se joue de loin : les lions gardent leur corps plus longtemps, et ce qu'ils tiennent avec eux.
   const f = clan.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < LIONS).sort((x, y) => x.d - y.d).slice(0, 8);
@@ -539,6 +542,8 @@ function vivreGazelle(dt: number, o: Ordre): void {
   if (!u.pluies) return;
   const ici = vue.foyer === 'terre' && vue.D < 2000;
   if (ici) troupeau.eveille = true;
+  // Si elle vit dans un pré voisin, son troupeau devient celui qu'on suit.
+  if (!fauve()) voisinage.suivre(u, gazelle);
   if (temps - presLues > 0.5 || presLues < 0 || pres[0] !== gazelle && !pres.includes(gazelle)) [presLues] = [temps, choisirPres(ici)];
   // Posée ailleurs d'un coup, elle ne laisse pas les siens derrière elle.
   if (suivie.bete === gazelle && !fauve() && troupeau.loin(gazelle, suivie.lieu) > 100) { troupeau.rejoindre(gazelle.marche.lieu, gazelle); presLues = -1; }
@@ -553,7 +558,7 @@ function vivreGazelle(dt: number, o: Ordre): void {
   if (air) clan.accorder(u);
   if (entier) for (const a of pres) {
     const homme = pourElle(a);
-    const table = a instanceof Lion ? { ...clan.lire(u, a, temps, homme, pres, air!, sens), visee: null } : troupeau.lire(u, a, temps, air ? [...(homme ? [homme] : []), ...clan.pour(a, pres, u.registre.valeur('lionVite'))] : homme, pres).table;
+    const table = a instanceof Lion ? { ...clan.lire(u, a, temps, homme, pres, air!, sens), visee: null } : (voisinage.chez(a) ?? troupeau).lire(u, a, temps, air ? [...(homme ? [homme] : []), ...clan.pour(a, pres, u.registre.valeur('lionVite'))] : homme, pres).table;
     const avant = a.marche.lieu;
     const petit = a.vie.age * 365.25 < SEVRAGE;
     // Tant qu'il tète, un petit ne broute pas : sa mère le nourrit.
@@ -568,7 +573,8 @@ function vivreGazelle(dt: number, o: Ordre): void {
   }
   else if (!fauve()) troupeau.lire(u, gazelle, temps, null, []);
   if (air) clan.corps(u, dt, pres);
-  troupeau.avancer(u, new Set(entier ? pres : []), corps);
+  clan.suivi = fauve();
+  voisinage.avancer(u, new Set(entier ? pres : []), corps, fauve() ? null : gazelle);
   direTroupeau(ici);
   direClan(ici);
   if ((!ici && !gazelle.mort) || fauve() || incarne === 'petit') return;
@@ -654,11 +660,15 @@ function direPeuple(p: Criquets | Ruches | Banc): void {
 }
 
 /** Une des siennes, quand elle meurt. */
-const remplacante = (): Animal => (fauve() ? [...clan.vivants].sort((a, b) => troupeau.loin(a, gazelle.marche.lieu) - troupeau.loin(b, gazelle.marche.lieu))[0] : troupeau.proche(gazelle.marche.lieu)) ?? gazelle;
+const remplacante = (): Animal => (fauve() ? [...clan.vivants].sort((a, b) => troupeau.loin(a, gazelle.marche.lieu) - troupeau.loin(b, gazelle.marche.lieu))[0] : voisinage.proche(gazelle.marche.lieu)) ?? gazelle;
 
+/** Le clan qu'on suivait s'est éteint : ses terres attendent. */
+let clanVide = false;
 /** Ce qui arrive aux lions, dit une fois. */
 function direClan(ici: boolean): void {
   const e = clan.evenements.splice(0);
+  if (vue.foyer === 'terre' && clanVide && clan.vivants.length) une('clan:retour', true, 'Des lions s’installent.', 'Ils viennent d’un clan voisin : ici, la place était libre.');
+  clanVide = !clan.vivants.length && clan.naissances > 0;
   if (!clan.betes.length || vue.foyer !== 'terre' || vue.D > 6e6) return;
   const a = fauve();
   if (ici && a) {
@@ -682,11 +692,14 @@ function direClan(ici: boolean): void {
 /** Ce qui arrive au troupeau, dit une fois ; et si celle qu'on suivait meurt sans qu'on la mène, une des siennes prend sa place. */
 function direTroupeau(ici: boolean): void {
   const b = troupeau.evenements.splice(0);
+  const passe = voisinage.evenements.splice(0);
   const x = troupeau.bilan();
   if (gazelle.mort && (incarne !== 'gazelle' || !ici)) gazelle = remplacante();
   if (vue.foyer !== 'terre' || vue.D > 6e6) return;
   une('troupeau:petit', b.some((e) => e.quoi === 'naissance'), 'Un petit est né.', 'Il ressemble à ses parents, pas tout à fait.');
   une('troupeau:faim', troupeau.morts.faim > 2 && (u.paturage.domaine?.reste ?? 1) < 0.5, 'Elles sont trop nombreuses pour leur pré.', 'L’herbe ne suit plus : les plus maigres meurent, et l’herbe revient.');
+  une('voisins:depart', passe.some((e) => e.quoi === 'depart' && e.bete.vie.sexe === 'm'), 'Un jeune mâle s’en va.', 'Il quitte les siens pour un troupeau voisin.');
+  une('voisins:arrivee', passe.some((e) => e.quoi === 'arrivee'), 'Une autre arrive.', 'Elle vient d’un pré voisin. Ses petits mêleront deux lignées.');
   const legere = (1 - x.genes.masse) * 100;
   une('troupeau:heritage', x.generation >= 6 && Math.abs(legere) > 4, `${x.generation} générations.`, `Elles sont devenues ${Math.abs(legere).toFixed(0)} % plus ${legere > 0 ? 'légères' : 'lourdes'}. Personne ne l’a décidé : celles-là ont eu plus de petits.`);
   une('troupeau:fin', !x.vivantes, 'Le troupeau s’est éteint.', doigt ? 'Garde le doigt sur un pré pour en faire venir un autre.' : 'Maj + G, au-dessus d’un pré : un autre vient.');
@@ -1008,4 +1021,4 @@ dessin.rendu.setAnimationLoop((t: number) => {
 declare global {
   interface Window { __univers: unknown }
 }
-window.__univers = { u, vue, dessin, oeil, marcheur, troupeau, clan, peuples, get gazelle() { return gazelle; }, get petit() { return petit; }, etat: () => ({ incarne, accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer, erosion: () => ({ ageSol, enVol, enRoute: !!enRoute, prepare: dessin.terrain.prepare }) };
+window.__univers = { u, vue, dessin, oeil, marcheur, troupeau, clan, voisinage, peuples, get gazelle() { return gazelle; }, get petit() { return petit; }, etat: () => ({ incarne, accompagne, choisi, facteur, pause, jumeau: !!jumeau }), jumeau: () => jumeau, avancer, erosion: () => ({ ageSol, enVol, enRoute: !!enRoute, prepare: dessin.terrain.prepare }) };

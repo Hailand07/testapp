@@ -1,9 +1,9 @@
 import { Animal, auRepos, eauParJour, GAZELLE, herbeParJour, loisVie, parMetre, prise, tableDe, type Table } from './animal';
 import { guerir, saigner } from './blessures';
-import { croissance, heriter, lenteur, loisLignee, MURE, NEUTRE, risque, SEVRAGE, type Genes } from './lignee';
+import { croissance, entretien, heriter, lenteur, loisLignee, MURE, NEUTRE, risque, SEVRAGE, tempsDHerbe, type Genes } from './lignee';
 import { avance } from './marche';
 import { lireCarte } from './pluie';
-import { debout, elanDuMoment, hasard, RAS, repousse, type Touffe } from './paturage';
+import { debout, elanDuMoment, hasard, RAS, repousse, type Pre, type Touffe } from './paturage';
 import { airIci, eauDouce, loisSens, percevoir, type Autre } from './sens';
 import type { Lieu, Univers } from './univers';
 
@@ -38,6 +38,12 @@ export class Troupeau {
   /** Naissances et morts depuis la dernière lecture. */
   readonly evenements: Evenement[] = [];
   naissances = 0;
+  /** Partis chez les voisins, et venus de chez eux (voisins.ts). */
+  partis = 0;
+  arrives = 0;
+  /** Pas d'une journée calculée (jours). */
+  pas = PAS;
+  private sien: Pre | null = null;
   readonly morts = { faim: 0, soif: 0, age: 0, lion: 0 };
   /** Ceux qui les chassent, s'il y en a : ils vivent les mêmes journées. */
   clan: { journees(u: Univers, h: number, pres: ReadonlySet<Animal>, deja: number): void } | null = null;
@@ -53,7 +59,9 @@ export class Troupeau {
   eauLoin = 0;
   readonly suivis = new WeakMap<Animal, Suivi>();
 
-  constructor(lieu: Lieu, private readonly rayonTerre: number, graine = 7, nombre = 12) {
+  /** `premier` : premier numéro de ses bêtes ; `voisin` : son pré est à lui, celui du troupeau suivi est dans `Paturage.domaine`. */
+  constructor(lieu: Lieu, private readonly rayonTerre: number, graine = 7, nombre = 12, premier = 1, private readonly voisin = false) {
+    this.suivant = premier;
     this.graine = graine;
     this.fonder(lieu, nombre);
   }
@@ -78,7 +86,7 @@ export class Troupeau {
       a.grandir();
       this.betes.push(a);
     }
-    [this.naissances, this.horloge, this.reste] = [0, null, 0];
+    [this.naissances, this.partis, this.arrives, this.horloge, this.reste] = [0, 0, 0, null, 0];
     Object.assign(this.morts, { faim: 0, soif: 0, age: 0, lion: 0 });
   }
   private place(l: Lieu): Lieu {
@@ -94,6 +102,16 @@ export class Troupeau {
     }
   }
 
+  pre(u: Univers): Pre | null { return this.voisin ? this.sien : u.paturage.domaine; }
+  poserPre(u: Univers, p: Pre | null): void { if (this.voisin) this.sien = p; else u.paturage.domaine = p; }
+  /** Les deux troupeaux échangent leur place : celui qu'on suit est toujours le premier. Personne ne bouge. */
+  echanger(u: Univers, b: Troupeau): void {
+    const [p, q] = [this.pre(u), b.pre(u)];
+    this.poserPre(u, q); b.poserPre(u, p);
+    const etat = (t: Troupeau) => ({ betes: t.betes, naissances: t.naissances, partis: t.partis, arrives: t.arrives, eauLoin: t.eauLoin, horloge: t.horloge, reste: t.reste, suivant: t.suivant, morts: { ...t.morts } });
+    const [x, y] = [etat(this), etat(b)];
+    for (const [t, e] of [[this, y], [b, x]] as const) { const { morts, ...r } = e; Object.assign(t, r); Object.assign(t.morts, morts); t.evenements.length = 0; }
+  }
   get vivantes(): Animal[] { return this.betes.filter((a) => !a.mort); }
   entre(a: Animal, b: Lieu): [number, number] {
     const l = a.marche.lieu;
@@ -112,14 +130,14 @@ export class Troupeau {
   private suivrePre(u: Univers): void {
     const v = this.vivantes;
     if (!v.length) return;
-    const p = u.paturage;
+    const p = { domaine: this.pre(u) };
     // Le milieu, sans se laisser tirer par une égarée.
     const c = v.map((a) => a.marche.lieu).sort((a, b) => a.latitude - b.latitude)[v.length >> 1];
     const d = p.domaine ? Math.hypot(...this.entre(v[0], p.domaine.lieu)) : Infinity;
     if (p.domaine && d < RAYON * 0.6) return;
     const reste = p.domaine ? p.domaine.reste + (1 - p.domaine.reste) * Math.min(1, d / (2 * RAYON)) : 1;
-    p.domaine = { lieu: c, rayon: RAYON, reste };
-    p.version++;
+    this.poserPre(u, { lieu: c, rayon: RAYON, reste });
+    u.paturage.version++;
     const x = eauDouce(u, c);
     const loin = x ? null : u.riviereLoin(c, TRAJET);
     this.eauLoin = x ? Math.hypot(x.e, x.n) : loin ? Math.hypot(...this.entre(v[0], loin)) : Infinity;
@@ -139,7 +157,7 @@ export class Troupeau {
     this.suivrePre(u);
     if (dt <= 0) return;
     this.reste = Math.min(this.reste + dt, 3660);
-    const p = u.paturage.domaine;
+    const p = this.pre(u);
     const v = p && u.vert(p.lieu);
     const l = loisVie(u);
     const T = p ? u.temperatureIci(p.lieu) : 293;
@@ -155,7 +173,7 @@ export class Troupeau {
     const fin = performance.now() + this.plafond;
     const vecu = corps / JOUR;
     while (this.reste > 0) {
-      const h = Math.min(PAS, this.reste);
+      const h = Math.min(this.pas, this.reste);
       this.reste -= h;
       // Ce que les corps présents ont déjà vécu ne se vit pas deux fois.
       const deja = Math.min(1, vecu / Math.max(dt, 1e-12));
@@ -190,7 +208,7 @@ export class Troupeau {
     const M = e.corps.masse;
     // Affamée, elle bouge moins et brûle moins.
     const calme = Math.min(1, 0.6 + a.energie / e.reserve);
-    const depense = calme * (TOUS_LES_JOURS + (vie.porte ? 0.5 : 0) + (vie.lait > 0 ? 1.25 : 0)) * auRepos(M, l) * JOUR;
+    const depense = calme * (TOUS_LES_JOURS + (vie.porte ? 0.5 : 0) + (vie.lait > 0 ? 1.25 : 0)) * auRepos(M, l) * entretien(vie.genes) * JOUR;
     const mere = vie.age * AN < SEVRAGE * lenteur(vie.genes) ? this.betes.find((b) => b.vie.id === vie.mere && !b.mort) ?? null : null;
     let mange = 0;
     // Une heure passée sans être vue : sa peur est retombée.
@@ -207,7 +225,7 @@ export class Troupeau {
         const besoin = Math.min(herbeParJour(M, l), 4 * e.panse);
         const faim = (depense / (TOUS_LES_JOURS * auRepos(M, l) * JOUR)) * besoin * (a.energie < 0.85 * e.reserve ? 1.6 : 1);
         // Un pré n'est jamais ras partout : celles qui passent devant prennent les meilleures touffes, les autres ont ce qui reste.
-        mange = Math.min(faim, besoin * REPAS * prise(part ** (2 - 1.7 * a.rang), M / 20)) * h;
+        mange = Math.min(faim, besoin * REPAS * tempsDHerbe(vie.genes) * prise(part ** (2 - 1.7 * a.rang), M / 20)) * h;
         a.energie = Math.min(e.reserve, a.energie + mange * l.digere * 1e6 - depense * h);
       }
       a.assoiffee = mere ? 0 : Math.max(0, a.assoiffee + (eauParJour(M, T, l) * h - mange * suc));
@@ -257,9 +275,10 @@ export class Troupeau {
     // Il faut être adulte, assez grasse, avoir fini d'allaiter, et rencontrer un mâle.
     if (vie.age < MURE * lent || vie.lait > 0 || a.energie < 0.6 * a.espece.reserve || this.al() > 1 - Math.exp(-jours / 15)) return;
     const males = this.betes.filter((b) => b.vie.sexe === 'm' && !b.mort && b.vie.age > MURE * lenteur(b.vie.genes));
-    // Le plus lourd l'emporte souvent : ils se battent.
+    // Ils se battent : le plus lourd l'emporte souvent, s'il n'est pas à jeun.
     const [x, y] = [0, 1].map(() => males[Math.floor(this.al() * males.length)]);
-    if (x) vie.porte = { jours: 0, pere: (x.espece.corps.masse > y.espece.corps.masse ? x : y).vie.genes };
+    const force = (m: Animal) => (m.espece.corps.masse * (0.3 + m.energie / m.espece.reserve)) ** 3;
+    if (x) vie.porte = { jours: 0, pere: (this.al() < force(x) / (force(x) + force(y)) ? x : y).vie.genes };
   }
 
   /** Ce que les autres apprennent à `a` : la peur se voit, et on n'aime pas être seule. `pres` : celles qui vivent en entier. */

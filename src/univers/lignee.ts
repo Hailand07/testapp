@@ -36,6 +36,16 @@ export function heriter(a: Genes, b: Genes, ecart: number, al: () => number): Ge
 }
 /** Un corps lourd fait tout plus lentement : grandir, porter, vieillir durent comme masse^¼, de la souris à la baleine. */
 export const lenteur = (g: Genes): number => g.masse ** 0.25;
+/** Ce que coûte un corps à entretenir, à masse égale : l'œil et ce qui voit derrière lui (4 % du repos), les os et les muscles des pattes (15 %), comme leur surface. 1 pour l'espèce. */
+export const entretien = (g: Genes): number => 1 + 0.04 * (g.oeil ** 2 - 1) + 0.15 * (g.pattes ** 2 - 1);
+/** Part du temps passée la tête haute, à guetter : un cinquième, davantage si elle a plus peur. Le reste est pour l'herbe. */
+export const tempsDHerbe = (g: Genes): number => Math.max(0.05, 1 - 0.2 * g.peur) / 0.8;
+/** Le mâle qui l'emporte : le plus lourd souvent, s'il n'est pas à jeun ; jamais à coup sûr. `poids` : la force de chacun. */
+export function vainqueur<T>(tous: readonly T[], poids: (x: T) => number, al: () => number): T | null {
+  const p = tous.map((x) => poids(x) ** 3);
+  let r = al() * p.reduce((s, x) => s + x, 0);
+  return tous.find((_, i) => (r -= p[i]) <= 0) ?? tous[tous.length - 1] ?? null;
+}
 /** Part de sa taille adulte, en masse, à `age` ans. */
 export const croissance = (age: number, r: Rythme = RYTHME): number => 1 - (1 - r.ne) * Math.exp(-Math.max(0, age) / r.pousse);
 /** Risque de mourir de vieillesse pendant `ans` années, à partir de `age`. */

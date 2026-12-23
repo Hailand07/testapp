@@ -190,7 +190,7 @@ describe('le clan', () => {
     expect(t.morts.lion).toBeGreaterThan(5);
     expect(12 + t.naissances - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion).toBe(t.vivantes.length);
     const m = c.morts;
-    expect(4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis).toBe(c.vivants.length + c.errants.length);
+    expect(4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis + c.venus - c.alles).toBe(c.vivants.length + c.errants.length);
     for (const a of c.vivants) {
       const x = lireLion(a, u, c);
       expect(x.causes.every((y) => u.registre.lois.has(y.loi) && !/NaN|Infinity|undefined/.test(y.texte))).toBe(true);

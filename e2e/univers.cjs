@@ -577,8 +577,8 @@ async function troupeau(nav) {
   await A(() => window.__univers.gazelle.alarmer(1.15, 1.6));
   verifier('une seule a peur : les autres fuient aussi', await attendre(page, () => { const { troupeau: t, gazelle: g } = window.__univers; return t.betes.filter((a) => a !== g && a.besoin === 'peur').length >= 3; }));
   // Trois ans, jour après jour.
-  const ans = await A(() => { const { u, troupeau: t } = window.__univers; const n = t.vivantes.length; for (let k = 0; k < 1100; k++) { u.age += 1 / 365.25; t.avancer(u); } return { n, nes: t.naissances, morts: t.morts.faim + t.morts.soif + t.morts.age, v: t.vivantes.length, g: t.bilan().generation, pre: u.paturage.domaine.reste }; });
-  verifier('trois ans : des petits sont nés, le compte est juste', ans.nes > 3 && ans.g > 1 && ans.v === 12 + ans.nes - ans.morts, JSON.stringify(ans));
+  const ans = await A(() => { const { u, troupeau: t } = window.__univers; const n = t.vivantes.length; for (let k = 0; k < 1100; k++) { u.age += 1 / 365.25; t.avancer(u); } return { n, nes: t.naissances, morts: t.morts.faim + t.morts.soif + t.morts.age, passes: t.arrives - t.partis, v: t.vivantes.length, g: t.bilan().generation, pre: u.paturage.domaine.reste }; });
+  verifier('trois ans : des petits sont nés, le compte est juste', ans.nes > 3 && ans.g > 1 && ans.v === 12 + ans.nes - ans.morts + ans.passes, JSON.stringify(ans));
   await page.keyboard.press('g');
   await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.vue.D < 6, null, { timeout: 20000 });
   await A(() => { const { troupeau: t, gazelle: g } = window.__univers; const x = t.vivantes.find((a) => a !== g); const l = g.marche.lieu; x.marche.poser({ latitude: l.latitude, longitude: l.longitude + 2e-7 }); window.autre = x; });
@@ -630,7 +630,7 @@ async function lion(nav) {
   const avant = await A(() => { window.proie.mourir('etouffee'); return window.__univers.gazelle.panse; });
   verifier('la proie morte, elle mange', await attendre(page, (p) => window.__univers.gazelle.occupation === 'mange' && window.__univers.gazelle.panse > p + 0.05, avant));
   // Des mois, puis elle vit toujours par ses prises.
-  const x = await A(() => { const { u, troupeau: t, clan: c } = window.__univers; for (let k = 0; k < 400; k++) { u.age += 1 / 365.25; t.avancer(u); } const m = c.morts; return { v: c.vivants.length + c.errants.length, du: 4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis }; });
+  const x = await A(() => { const { u, troupeau: t, clan: c } = window.__univers; for (let k = 0; k < 400; k++) { u.age += 1 / 365.25; t.avancer(u); } const m = c.morts; return { v: c.vivants.length + c.errants.length, du: 4 + c.naissances - m.faim - m.soif - m.age - m.blessure - c.partis + c.venus - c.alles }; });
   verifier('un an passe : le compte des lions est juste', x.v === x.du, JSON.stringify(x));
   await page.keyboard.press('g');
   verifier('G : on redevient une gazelle', await attendre(page, () => { const { troupeau: t, gazelle: g, dessin } = window.__univers; return t.betes.includes(g) && dessin.gazelle.forme === 'gazelle'; }));
@@ -640,6 +640,45 @@ async function lion(nav) {
   await attendre(page, () => !!document.querySelector('[data-qui=lion]'));
   await A(() => document.querySelector('[data-qui=lion]').click());
   verifier('par le sol, on fait venir les lions ici', await attendre(page, () => { const { clan, gazelle: g } = window.__univers; return clan.betes.includes(g) && !g.mort; }));
+}
+
+/** Les voisins : quatre prés autour, des jeunes qui passent de l'un à l'autre, et on peut aller y suivre une autre gazelle. */
+async function voisins(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle, troupeau } = window.__univers;
+    const l = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    vue.foyer = 'terre'; vue.D = 14; vue.lieu = l;
+    gazelle.naitre(l); troupeau.rejoindre(l, gazelle);
+    marcheur.poser({ latitude: l.latitude, longitude: l.longitude - 9e-5 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(l) - 10) > 0.3; i++) u.avancer(600);
+  });
+  await page.keyboard.press('p');
+  verifier('quatre troupeaux voisins, chacun sur son pré', await attendre(page, () => window.__univers.voisinage.autres.length === 4 && window.__univers.u.paturage.autres.length === 4));
+  const x = await A(() => {
+    const { u, voisinage: v, gazelle: g, clan } = window.__univers;
+    for (let k = 0; k < 1500; k++) { u.age += 1 / 365.25; v.avancer(u, new Set(), 0, g); }
+    const du = v.troupeaux.map((t) => 12 + t.naissances + t.arrives - t.partis - t.morts.faim - t.morts.soif - t.morts.age - t.morts.lion);
+    return { passages: v.passages, juste: v.troupeaux.every((t, k) => t.vivantes.length === du[k]), lions: clan.betes.length + v.clans.length, n: v.troupeaux.map((t) => t.vivantes.length) };
+  });
+  verifier('quatre ans : des jeunes sont passés d’un pré à l’autre, chaque compte est juste, aucun lion', x.passages > 3 && x.juste && x.lions === 0, JSON.stringify(x));
+  verifier('le narrateur le dit', await attendre(page, () => /s’en va|Une autre arrive|petit est né|légères|lourdes|nombreuses/.test(document.body.textContent)));
+  // On va voir un pré voisin.
+  await A(() => { const { voisinage: v, vue } = window.__univers; const t = v.autres.find((y) => y.vivantes.length > 3); window.la = t.vivantes[0]; window.autreTroupeau = t.vivantes; vue.D = 60; vue.lieu = window.la.marche.lieu; });
+  await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
+  verifier('là-bas, les gazelles ont un corps', await attendre(page, () => window.__univers.dessin.gazellesVues.filter((y) => window.autreTroupeau.includes(y.bete)).length >= 2));
+  await page.screenshot({ path: path.join(dossier, 'univers-voisins.png') });
+  const ou = await A(() => { const y = window.__univers.dessin.gazellesVues.filter((z) => window.autreTroupeau.includes(z.bete) && z.x > 60 && z.x < 580 && z.y > 60 && z.y < 340)[0]; return y ? { x: y.x, y: y.y } : null; });
+  verifier('l’une d’elles est à portée de main', !!ou);
+  if (ou) await page.mouse.click(ou.x, ou.y);
+  verifier('un clic : on la suit, son troupeau devient le nôtre', await attendre(page, () => { const { gazelle: g, troupeau: t, etat } = window.__univers; return window.autreTroupeau.includes(g) && t.betes.includes(g) && etat().incarne === 'gazelle'; }));
+  await page.keyboard.press('g');
+  await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.vue.D < 6, null, { timeout: 20000 });
+  await A(() => { window.__univers.vue.D = 9; });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(dossier, 'univers-voisine.png') });
+  await page.keyboard.press('Enter');
+  verifier('l’œil des lois dit les départs et les arrivées', await attendre(page, () => { const t = document.getElementById('lois').textContent; return /parties chez les voisins/.test(t) && !/NaN|undefined/.test(t); }), await A(() => { const { gazelle: g, troupeau: t, oeil } = window.__univers; return JSON.stringify({ sujet: oeil.sujet, mort: g.mort, suivie: t.betes.includes(g), arrives: t.arrives, partis: t.partis, texte: document.getElementById('lois').textContent.slice(0, 300) }); }));
 }
 
 /** Le criquet, l'abeille, le poisson : les appeler, les voir vivre, les mener, et faire disparaître leur nectar. */
@@ -692,7 +731,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

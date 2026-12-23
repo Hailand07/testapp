@@ -59,6 +59,8 @@ export function elanDuMoment(u: Univers, l: Lieu, v: Vert): { chaud: number; eau
 
 /** Une touffe à portée. */
 export interface Touffe { cle: number; lieu: Lieu; /** Part encore haute, au-dessus du ras (0 à 1), et ce qu'elle offre (kg). */ part: number; kilos: number; /** Vers l'est, vers le nord (m). */ e: number; n: number }
+/** Le pré que tond un troupeau. */
+export interface Pre { lieu: Lieu; rayon: number; reste: number }
 interface Entamee { reste: number; t: number; lieu: Lieu }
 
 export class Paturage {
@@ -70,11 +72,16 @@ export class Paturage {
 
   get nombre(): number { return this.entamees.size; }
   /** Le pré que tond un troupeau : ses touffes ont toutes baissé ensemble, sauf celles qu'une bête vient d'entamer. */
-  domaine: { lieu: Lieu; rayon: number; reste: number } | null = null;
+  domaine: Pre | null = null;
+  /** Ceux des troupeaux voisins (voisins.ts). */
+  autres: Pre[] = [];
   /** Ce qui reste d'une touffe que personne n'a entamée ici ; le pré s'arrête en douceur. */
   base(l: Lieu): number {
-    const d = this.domaine;
-    if (!d) return 1;
+    let r = this.domaine ? this.sous(l, this.domaine) : 1;
+    for (const d of this.autres) r = Math.min(r, this.sous(l, d));
+    return r;
+  }
+  private sous(l: Lieu, d: Pre): number {
     const dl = l.longitude - d.lieu.longitude;
     const r = Math.hypot((dl - 2 * Math.PI * Math.round(dl / (2 * Math.PI))) * Math.cos(l.latitude), l.latitude - d.lieu.latitude) * R0;
     return 1 - (1 - d.reste) * Math.min(1, Math.max(0, (d.rayon * 1.15 - r) / (d.rayon * 0.3)));

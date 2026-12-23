@@ -512,8 +512,9 @@ function lireVie(a: Animal, u: Univers, t: Troupeau | null): Maillon[] {
   if (vie.age > 7) r.push({ loi: 'vieillesse', texte: 'Elle est vieille : chaque année est plus risquée que la précédente.' });
   if (t) {
     const b = t.bilan();
-    const pre = u.paturage.domaine;
+    const pre = t.pre(u);
     r.push({ loi: 'groupe', texte: `${b.vivantes > 1 ? `Elles sont ${fr(b.vivantes)}, dont ${fr(b.petits)} jeunes` : 'Elle est la dernière'}.${pre ? ` Il reste ${fr(pre.reste * 100)} % de l’herbe de leur pré.` : ''}` });
+    if (t.arrives + t.partis) r.push({ loi: 'voyage', texte: `Depuis le début, ${fr(t.partis)} sont parties chez les voisins et ${fr(t.arrives)} en sont venues.` });
   }
   return r;
 }

@@ -90,7 +90,8 @@ describe('le troupeau', () => {
   }, 20000);
   it('sans écart à la naissance, rien ne change jamais ; avec, elles changent', () => {
     expect(vivre(25, 2, { heredite: 0 }).t.bilan().genes).toEqual(NEUTRE);
-    expect(Math.abs(vivre(25, 2).t.bilan().genes.masse - 1)).toBeGreaterThan(0.01);
+    // N'importe quel trait : sans mâle le plus lourd toujours vainqueur, la masse ne file plus à elle seule.
+    expect(Math.max(...Object.values(vivre(25, 2).t.bilan().genes).map((x) => Math.abs(x - 1)))).toBeGreaterThan(0.01);
   }, 20000);
   it('une herbe qui repousse mal en nourrit moins ; au Sahara, aucune ne reste', () => {
     expect(moyenne(vivre(20, 3, { repousse: 40 }).n.slice(5))).toBeLessThan(0.7 * moyenne(vivre(20, 3).n.slice(5)));

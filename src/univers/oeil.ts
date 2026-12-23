@@ -42,8 +42,8 @@ export function ecart(c: Constante, v: number): string {
 /** Les lois à montrer selon ce qu'on regarde. */
 export function loisDe(sujet: string): { lois: string[]; masse: string | null } {
   if (sujet === 'sol') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'photosynthese', 'arbre', 'repousse', 'vagues', 'courants', 'nuages', 'tempetes', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'pluie', 'vents', 'altitude', 'mer', 'rotation', 'chaleur'], masse: null };
-  if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'contagion', 'groupe', 'chasse', 'blessure', 'sang', 'etouffer', 'naissance', 'heredite', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
-  if (sujet === 'lion') return { lois: ['chasse', 'viande', 'etouffer', 'blessure', 'sang', 'vue', 'ouie', 'odorat', 'groupe', 'effort', 'metabolisme', 'coeur', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur'], masse: null };
+  if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'contagion', 'groupe', 'chasse', 'blessure', 'sang', 'etouffer', 'naissance', 'voyage', 'heredite', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
+  if (sujet === 'lion') return { lois: ['chasse', 'viande', 'etouffer', 'blessure', 'sang', 'vue', 'ouie', 'odorat', 'groupe', 'voyage', 'effort', 'metabolisme', 'coeur', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur'], masse: null };
   if (sujet === 'criquet') return { lois: ['digestion', 'vol', 'sangFroid', 'ponte', 'nuee', 'repousse', 'peur', 'saut', 'frottement', 'pesanteur'], masse: null };
   if (sujet === 'abeille') return { lois: ['nectar', 'vol', 'danse', 'pollen', 'sangFroid', 'arbre', 'peur', 'pesanteur'], masse: null };
   if (sujet === 'poisson') return { lois: ['oxygeneEau', 'nage', 'algues', 'sangFroid', 'groupe', 'peur', 'ecoulement', 'photosynthese', 'pesanteur'], masse: null };
