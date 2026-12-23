@@ -8,17 +8,17 @@ interface Vue { clip: string; f: number; /** Angle de vue (rad) : 0 de face, −
 const P = -Math.PI / 2;
 const fleche = (x: number, y: number, bas = false) => `<path d="M${x - 4} ${y}l4 ${bas ? 4 : -4} 4 ${bas ? -4 : 4}" stroke-width="2.6"/>`;
 const CORPS = {
-  saut: { clip: 'saut_course', f: 0.3, a: P + 0.25, dy: -3, marge: 6, plus: '<path d="M13 45h22" stroke-width="2.4" opacity=".55"/>' },
+  saut: { clip: 'saut_course', f: 0.48, a: P + 0.25, dy: -3, marge: 6, plus: '<path d="M13 45h22" stroke-width="2.4" opacity=".55"/>' },
   vol: { clip: 'file', f: 0.2, a: P + 0.25, marge: 2, tourne: -28, plus: '<path d="M20 41h12M27 35h12" stroke-width="2.4" opacity=".55"/>' },
   debout: { clip: 'repos', f: 0, a: 0.35, marge: 4, dx: -5, plus: fleche(39, 24) },
-  accroupi: { clip: 'arrivee', f: 0.25, a: P + 0.35, marge: 8, dy: 4, plus: fleche(24, 4, true) },
+  accroupi: { clip: 'accroupi', f: 0, a: P + 0.35, marge: 8, dy: 4, plus: fleche(24, 4, true) },
   court: { clip: 'course', f: 0.1, a: P + 0.15, marge: 4 },
-  frappe: { clip: 'coup_g', f: 0.36, a: P + 0.2, buste: true, marge: 5 },
-  lance: { clip: 'lance', f: 0.45, a: P + 0.1, marge: 6, dy: 2, plus: '<path d="M37 5l5-1 3 4-3 4-5-1-2-3z" fill="currentColor" stroke="none"/>' },
-  garde: { clip: 'coup_d', f: 0, a: P + 0.45, buste: true, marge: 5, dx: -3, plus: '<path d="M41 10q6 14 0 28" stroke-width="2.6"/>' },
+  frappe: { clip: 'coup_g', f: 0.46, a: P + 0.2, buste: true, marge: 5 },
+  lance: { clip: 'lance', f: 0.42, a: P + 0.1, marge: 6, dy: 2, plus: '<path d="M37 5l5-1 3 4-3 4-5-1-2-3z" fill="currentColor" stroke="none"/>' },
+  garde: { clip: 'garde', f: 0, a: P + 0.45, buste: true, marge: 5, dx: -3, plus: '<path d="M41 10q6 14 0 28" stroke-width="2.6"/>' },
   ramasse: { clip: 'ramasse', f: 0.42, a: P + 0.25, marge: 7, dy: 1, plus: '<path d="M38 38l4-2 4 3-1 4h-7l-2-3z" fill="currentColor" stroke="none"/>' },
   dort: { clip: 'couche', f: 0, a: P + 0.2, marge: 3, dy: 9, plus: '<path d="M24 25V9" stroke-width="2.6"/><path d="M20 12l4-4 4 4" stroke-width="2.6"/>' },
-  reveil: { clip: 'releve', f: 0.42, a: P + 0.3, marge: 6, dy: 3, plus: fleche(38, 12) },
+  reveil: { clip: 'releve', f: 0.45, a: P + 0.3, marge: 6, dy: 3, plus: fleche(38, 12) },
   assis: { clip: 'assis', f: 0, a: P + 0.35, marge: 5 }, tailleur: { clip: 'tailleur', f: 0, a: 0.25, marge: 7 }, prie: { clip: 'prie', f: 0, a: P + 0.3, marge: 6 },
   couche: { clip: 'couche', f: 0, a: P + 0.3, marge: 3 }, salue: { clip: 'salue', f: 0.3, a: 0.1, buste: true, marge: 5, dx: 3, plus: '<path d="M7 9q-3 5 0 10M12 12q-1.500 3 0 5" stroke-width="2.2"/>' }, applaudit: { clip: 'applaudit', f: 0.25, a: P + 0.4, buste: true, marge: 6, dx: -3, plus: '<path d="M40 14l4-3M42 21h5M40 28l4 3" stroke-width="2.2"/>' },
   danse: { clip: 'danse', f: 0.6, a: 0.5, marge: 4 }, bras_croises: { clip: 'bras_croises', f: 0, a: 0.2, buste: true, marge: 5 }, refuse: { clip: 'refuse', f: 0.4, a: 0.2, buste: true, marge: 6, dx: -4, plus: '<path d="M36 7l7 7M43 7l-7 7" stroke-width="3"/>' }, perplexe: { clip: 'perplexe', f: 0.45, a: 0.2, buste: true, marge: 6, dx: -3, plus: '<path d="M35 9q0-4 4-4t4 4q0 2-2.500 3.500-1.500 1-1.500 3M39 20v.1" stroke-width="2.6"/>' },

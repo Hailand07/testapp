@@ -195,8 +195,9 @@ Même squelette et mêmes gestes qu'un humain, plus grand, d'une matière que ri
 
 ### Les corps et les mouvements 💡 (refaits le 2026-12-23, à valider)
 Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un humain au bord du feu), l'apparence des humains, les boutons en texte.
-- **Des mouvements enregistrés sur de vraies personnes** : 41, de Quaternius (CC0), par Mesh2Motion. Marcher (homme, femme), trottiner, courir, reculer, pas de côté, s'accroupir, marcher accroupi, s'asseoir, en tailleur, à genoux, se coucher, se relever, sauter, tomber, se recevoir, nager, voler, ramasser, lancer, frapper, se garder, saluer, danser, applaudir, croiser les bras, refuser, s'interroger.
-- **Aucun saut entre deux gestes** : ils se mêlent, et l'on passe par le vrai chemin (pour se coucher, on s'assied d'abord). Le pas avance de la distance parcourue : le pied posé ne glisse pas.
+- **Des captures de vraies personnes** (base de l'université Carnegie Mellon, usage libre avec mention) pour ce que l'on fait sans cesse : attendre, marcher (deux démarches, relevées sur deux personnes), trottiner, courir, reculer, marcher accroupi, s'asseoir, se coucher, se relever, sauter sur place, sauter en courant, ramasser, lancer, frapper, se garder, saluer. Le reste (nager, voler, danser, applaudir, en tailleur, à genoux…) vient toujours de Quaternius (CC0).
+- **Le corps a du poids** : il met une demi-seconde à prendre son pas, autant à s'arrêter ; il ralentit pour se retourner, se penche pour partir et dans les virages. Avant de sauter il plie les genoux ; en l'air, sa pose suit la montée et la chute (sur la Lune, le même saut dure plus longtemps) ; il amortit en se recevant.
+- **Aucun à-coup entre deux gestes** : chacun vient et s'en va comme un membre qui a du poids. Pour se coucher, on s'assied d'abord ; pour repartir, on se relève. Assis, le bassin est vraiment posé par terre, pieds et mains au sol (`asseoir`, dans `outils/captures.mjs`). Le pied posé ne glisse pas (mesuré).
 - **Des corps humains justes** : homme, femme, enfant tirés de MakeHuman (CC0), pliés en 2 100 à 2 800 facettes ; visage, yeux qui clignent, mains, cheveux, habit, parures. Les cinq apparences du Marcheur portent ce même squelette.
 
 ### Retour du fondateur sur le deuxième essai ✅ (2026-12-23)
@@ -228,7 +229,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 | Changer la pesanteur ; pouvoirs | G ; T | rond, puis roue des pouvoirs |
 
 - Le corps tourne vers où il va ; le regard ne tourne jamais seul (sauf en quittant le corps : il s'élève et montre le Marcheur qui tombe, puis retrouve son inclinaison au retour).
-- L'humain subit : souffle (25 s de course), nage, saut de 45 cm, pas de vol. Le Marcheur s'en libère : vol, marche sur l'eau, aucune fatigue.
+- L'humain subit : souffle (25 s de course), nage, saut de 32 cm, pas de vol. Le Marcheur s'en libère : vol, marche sur l'eau, aucune fatigue.
 - L'élan du saut est constant : sous la pesanteur de la Lune, on saute six fois plus haut.
 - À décider : en survie, « Redevenir le Marcheur » reste-t-il possible à tout moment ? Ici oui, pour l'essai.
 
@@ -474,3 +475,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — Planche du Marcheur (`marcheur.html`) : cinq apparences à côté d'un humain ordinaire, debout, en marche, usant d'un pouvoir, endormi ; de jour, de nuit, en Axiome. Choix du fondateur attendu.
 - 2026-12-23 — **Les cinq apparences sont gardées, le Ciel inversé par défaut** (fondateur). La planche devient un terrain d'essai de la prise en main : marcher, courir, sauter, nager, voler, postures, ramasser, lancer, frapper, se protéger, 1re et 3e personne, corps endormi veillé par des témoins, forme humaine. Le tout se valide ensemble avant d'entrer dans le monde.
 - 2026-12-23 — **Terrain d'essai refusé, puis refait** (à valider). Le fondateur refuse les mouvements, l'assise, l'apparence des humains et les boutons en texte. Refaits : 41 mouvements enregistrés (Quaternius, CC0), corps de MakeHuman (CC0) pliés en facettes, boutons ronds dessinés depuis les poses, roues des poses et des pouvoirs. Un témoin rend un salut ; il vient au côté du corps endormi et s'agenouille. Le monde (`index.html`) n'est pas touché.
+- 2026-12-23 — **Retour du fondateur, puis étape 1 : les mouvements** (à valider). Trop brusques, comme dans un jeu : marche accélérée d'environ une fois et demie, départs et virages en un dixième de seconde. Remplacés par des captures de vraies personnes, avec élan, virage et saut préparé ; vitesses ramenées à 1,3 m/s et 4 m/s. Correction : les premiers mouvements étaient annoncés « enregistrés sur de vraies personnes » sans que ce soit vérifié. Boutons passés en sombre et transparent. Restent les visages (étape 2) et les boutons selon ce que tient la main (étape 3).

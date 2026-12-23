@@ -8,24 +8,30 @@ const mener = (p: Prise, s: number, c: Partial<Commandes>, l = plat, dt = 1 / 12
 describe('la prise en main', () => {
   it('avance vers le regard, tourne pour aller de côté, recule sans se retourner', () => {
     const p = new Prise('humain');
-    mener(p, 2, { avant: 1, lacet: Math.PI / 2 });
-    expect(p.z).toBeLessThan(-2.3); expect(Math.abs(p.x)).toBeLessThan(0.01);
+    mener(p, 3, { avant: 1, lacet: Math.PI / 2 });
+    // Il prend le virage en marchant : un peu d'élan vers l'avant, puis tout droit.
+    expect(p.z).toBeLessThan(-2.6); expect(Math.abs(p.x)).toBeLessThan(0.3);
     expect(p.vitesse).toBeCloseTo(VITESSES.marche, 2);
     const q = new Prise('humain');
-    mener(q, 1, { droite: 1 });
+    mener(q, 2, { droite: 1 });
     expect(q.z).toBeGreaterThan(1); expect(q.cap).toBeCloseTo(-Math.PI / 2, 2);
     const r = new Prise('humain');
     mener(r, 1, { avant: -1 });
-    expect(r.x).toBeLessThan(-0.7); expect(r.cap).toBeCloseTo(0, 5); expect(r.allure).toBeLessThan(0);
+    expect(r.x).toBeLessThan(-0.6); expect(r.cap).toBeCloseTo(0, 5); expect(r.allure).toBeLessThan(0);
   });
   it('en diagonale, il ne va pas plus vite', () => {
-    const p = new Prise('humain'); mener(p, 1, { avant: 1, droite: 1 });
+    const p = new Prise('humain'); mener(p, 2, { avant: 1, droite: 1 });
     expect(p.vitesse).toBeCloseTo(VITESSES.marche, 2);
   });
   it('saute à v²/2g : six fois plus haut sur la Lune', () => {
     const haut = (g: number) => { const p = new Prise('humain'); let h = 0; mener(p, 0.05, { sauter: true }, { ...plat, g }, 1 / 2000); mener(p, 6, {}, { ...plat, g }, 1 / 2000, () => { h = Math.max(h, p.y); }); expect(p.milieu).toBe('sol'); return h; };
     expect(haut(9.81)).toBeCloseTo(SAUT.humain, 2);
     expect(haut(9.81 / 6) / haut(9.81)).toBeCloseTo(6, 1);
+  });
+  it('il a du poids : il met du temps à partir, à s’arrêter, à se retourner', () => {
+    const p = new Prise('humain'); mener(p, 0.2, { avant: 1 }); expect(p.vitesse).toBeLessThan(VITESSES.marche * 0.6);
+    mener(p, 1, { avant: 1 }); mener(p, 0.15, {}); expect(p.vitesse).toBeGreaterThan(0.4); mener(p, 0.4, {}); expect(p.vitesse).toBe(0);
+    mener(p, 0.3, { avant: 1, lacet: Math.PI }); expect(Math.abs(p.cap)).toBeLessThan(Math.PI / 2); mener(p, 1.2, { avant: 1, lacet: Math.PI }); expect(Math.cos(p.cap)).toBeLessThan(-0.99);
   });
   it('l’humain s’essouffle en courant ; le Marcheur jamais', () => {
     const [h, m] = [new Prise('humain'), new Prise('marcheur')];
@@ -35,8 +41,11 @@ describe('la prise en main', () => {
   it('un second appui fait voler le Marcheur, pas l’humain', () => {
     for (const [f, m] of [['marcheur', 'vol'], ['humain', 'air']] as const) {
       const p = new Prise(f);
-      mener(p, 0.1, { sauter: true }); mener(p, 0.05, {}); mener(p, 0.05, { sauter: true });
+      // Pendant l'élan, ou déjà en l'air : le second appui compte dans les deux cas.
+      mener(p, 0.1, { sauter: true }); mener(p, 0.05, {}); mener(p, 0.25, { sauter: true });
       expect(p.milieu).toBe(m);
+      const q = new Prise(f); mener(q, 0.1, { sauter: true }); mener(q, 0.3, {}); mener(q, 0.05, { sauter: true });
+      expect(q.milieu).toBe(m);
     }
   });
   it('le Marcheur marche sur l’eau et y plonge s’il veut ; l’humain nage', () => {

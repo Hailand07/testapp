@@ -1,11 +1,11 @@
 /**
- * Un corps humain fait de facettes, tenu par des os, et des mouvements enregistrés sur des personnes.
+ * Un corps humain fait de facettes, tenu par des os, et des mouvements humains.
  * Aucun affichage ici. Repère des fichiers : y vers le haut, il regarde vers +z ; à la sortie, il regarde vers +x comme tout ce qui est plié.
- * Mouvements : Quaternius (CC0), par Mesh2Motion. Corps : MakeHuman (CC0), pliés par `outils/corps.py`.
+ * Mouvements : captures de vraies personnes (base CMU, usage libre) et animations de Quaternius (CC0, par Mesh2Motion). Corps : MakeHuman (CC0), pliés par `outils/corps.py`.
  */
 import { Pliage, type P3 } from './pliage';
 
-export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number }
+export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number; /** Où il est assis ; où il quitte le sol et le retrouve (0 à 1) ; de combien il recule en s'asseyant. */ assis?: number; depart?: number; arrivee?: number; recul?: number }
 interface Tete { os: string[]; parent: number[]; haut: number; repos: number[][]; clips: Record<string, Clip> }
 interface Def { nom: string; haut: number; sommets: number; facettes: number; os: number[][]; p: number; o: number; w: number; t: number; g: number }
 

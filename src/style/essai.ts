@@ -418,15 +418,15 @@ export class Essai {
       this.esprit.y = Math.max(Math.max(facette(this.esprit.x, this.esprit.z), lieu.eau(this.esprit.x, this.esprit.z) ?? -9) + 0.3, Math.min(60, this.esprit.y));
     }
     const dort = esprit;
-    const reveil = !dort && this.gestes.sommeil > 0.15;
+    const reveil = !dort && this.gestes.retenu;
     const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: false, garde: false } : c;
     // Bouger réveille d'abord : il se relève, puis il marche.
-    if (reveil && (c.avant || c.droite) && p.posture === 'couche') p.posture = 'debout';
+    if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || p.posture === 'assis')) p.posture = 'debout';
     // De petits pas de calcul : une image lente ne change pas la hauteur d'un saut.
     const n = Math.max(1, Math.ceil(dt / 0.0085));
     for (let i = 0; i < n; i++) { const f = p.avancer(dt / n, ordre, lieu); if (f) this.effet(f); }
     this.gestes.premiere = this.premiere;
-    this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: !!this.porte, haut: this.etre(this.nomCorps).e.haut });
+    this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: !!this.porte, haut: this.etre(this.nomCorps).e.haut, presse: !!(c.avant || c.droite) });
     this.corpsMene(dt);
     this.lancerCailloux(dt);
     for (const w of this.temoins) this.temoigner(w, dt);

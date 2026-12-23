@@ -9,7 +9,7 @@ describe('les corps du Marcheur et des personnes', () => {
   for (const [nom, faire] of tous) it(`${nom} : mêmes facettes dans toutes les poses, jamais sous le sol`, () => {
     const e = faire(), n = e.pliage.facettes.length;
     if (e.rendus) expect(e.rendus.length).toBe(n);
-    for (const c of ['repos', 'marche', 'course', 'assis', 'tombe', 'ramasse']) for (const f of [0, 0.3, 0.9]) {
+    for (const c of ['repos', 'marche', 'course', 'assis', 'descend', 'releve', 'saut', 'ramasse']) for (const f of [0, 0.3, 0.9]) {
       const p = plier(e, c, f);
       expect(p.facettes.length).toBe(n);
       const utiles = new Set(p.facettes.flatMap((x) => [x.a, x.b, x.c]));

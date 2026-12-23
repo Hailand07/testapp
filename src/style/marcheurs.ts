@@ -68,7 +68,7 @@ export class Etre {
 const milieu = (p: Pliage, i: number): P3 => { const f = p.facettes[i]; return [0, 1, 2].map((k) => (p.points[f.a][k] + p.points[f.b][k] + p.points[f.c][k]) / 3) as P3; };
 /** Le corps debout sert de patron : chaque facette garde son numéro d'une pose à l'autre. */
 const patron = (e: Etre, f: (c: P3, i: number) => Rendu): void => {
-  const p = e.plier(e.corps.mv.lire('ramasse', 0, e.corps.mv.pose()), 0, { pouvoir: 0, sommeil: 0 });
+  const p = e.plier(e.corps.mv.lire('repos', 0, e.corps.mv.pose()), 0, { pouvoir: 0, sommeil: 0 });
   e.rendus = p.facettes.map((_, i) => f(milieu(p, i), i));
 };
 

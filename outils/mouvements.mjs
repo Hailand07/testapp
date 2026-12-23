@@ -1,23 +1,21 @@
-// Recopie des mouvements humains (Quaternius, CC0, par le dépôt Mesh2Motion/mesh2motion-app) dans un fichier léger.
-// Usage : node outils/mouvements.mjs <mesh2motion-app/static/assets/human>
+// Rassemble des mouvements humains dans un fichier léger :
+//  - captures de vraies personnes (base CMU, usage libre), transposées par captures.mjs : tout ce qu'on fait le plus ;
+//  - animations de Quaternius (CC0, par le dépôt Mesh2Motion/mesh2motion-app) pour le reste.
+// Usage : node outils/mouvements.mjs <mesh2motion-app/static/assets/human> <cmu-mocap/data>
 import { readFileSync, writeFileSync } from 'node:fs';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const dossier = process.argv[2];
+import { transposeur } from './captures.mjs';
+
+const [dossier, racine] = process.argv.slice(2);
 /** nom ici : [fichier, images par seconde, boucle, allure mesurée] */
 const CLIPS = {
-  repos: ['idle-subtle', 12, 1], bras_croises: ['idle-foldarms', 12, 1],
-  marche: ['walk-relaxed', 24, 1, 1], marche_f: ['walk-female', 24, 1, 1], petite_course: ['jog', 30, 1, 1], course: ['sprint', 30, 1, 1], course_f: ['run-female', 30, 1, 1],
-  recule: ['walk-backwards', 24, 1, -1], gauche: ['strafe-left', 24, 1, 2], droite: ['strafe-right', 24, 1, -2], 
-  accroupi: ['crouch-idle', 12, 1], marche_accroupi: ['crouch-walk', 24, 1, 1],
-  assis: ['sit-ground-idle', 12, 1], tailleur: ['meditate', 12, 1], couche: ['sleeping', 10, 1], releve: ['laytoidle', 24, 0], genou: ['kneel', 20, 0], 
-  saut: ['jump-start', 30, 0], en_air: ['jump-air', 15, 1], arrivee: ['jump-land', 30, 0], saut_course: ['jump-running', 20, 1], chute: ['freefall', 20, 1],
-  ramasse: ['pick-up', 24, 0], lance: ['overhandthrow', 30, 0], coup_d: ['punch-cross', 30, 0], coup_g: ['punch-jab', 30, 0], garde: ['fighting-idle', 12, 1], 
+  bras_croises: ['idle-foldarms', 12, 1], tailleur: ['meditate', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
   brasse: ['swim-fwd', 24, 1], crawl: ['swim-2', 24, 1], surplace: ['swim-idle', 15, 1],
   flotte: ['levitate-idle', 12, 1], file: ['flying-forward', 12, 1], pouvoir_debut: ['spell-simple-enter', 24, 0], pouvoir: ['spell-simple-idle', 12, 1],
-  tombe: ['death-d', 24, 0], refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], salue: ['greeting', 24, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
+  refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
 };
 const DOIGTS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 const OS = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
@@ -43,47 +41,72 @@ const data = [];
 let taille = 0;
 const poser = (a) => { const i = taille; for (const v of a) data.push(entier(v)); taille += a.length; return i; };
 const clips = {};
-for (const [nom, [f, ips, boucle, allure]] of Object.entries(CLIPS)) {
-  const g = await charger(`animations/${f}.glb`);
-  const a = g.animations[0];
-  const pistes = a.tracks.map((t) => { const i = t.name.lastIndexOf('.'); return { n: sk.getObjectByName(t.name.slice(0, i)), c: t.name.slice(i + 1), f: t.createInterpolant() }; }).filter((t) => t.n);
-  const N = Math.max(2, Math.round(a.duration * ips) + 1);
-  const Q = OS.map(() => []), P = [], pieds = [];
-  for (let i = 0; i < N; i++) {
-    const t = (i / (N - 1)) * a.duration;
-    for (const p of pistes) p.n[p.c].fromArray(p.f.evaluate(t));
-    sk.updateMatrixWorld(true);
-    const m = monde(sk);
-    OS.forEach((o, k) => {
-      const q = PARENT[o] ? m[PARENT[o]].q.clone().invert().multiply(m[o].q) : m[o].q.clone();
-      const v = Q[k];
-      if (i && v[v.length - 4] * q.x + v[v.length - 3] * q.y + v[v.length - 2] * q.z + v[v.length - 1] * q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
-      v.push(q.x, q.y, q.z, q.w);
-    });
-    const b = m.pelvis.p;
-    P.push(b.x / HAUT / 2, b.y / HAUT / 2, b.z / HAUT / 2);
-    pieds.push([m.ball_l.p.clone(), m.ball_r.p.clone()]);
-  }
+/** Garde une suite de poses : rotation de chaque os dans son parent, place du bassin (1 = sa hauteur debout). */
+const garder = (nom, images, duree, boucle, meta = {}) => {
+  const Q = OS.map(() => []), P = [];
+  for (const { q: L, p } of images) { L.forEach((q, k) => { const v = Q[k], s = v.length && v.at(-4) * q.x + v.at(-3) * q.y + v.at(-2) * q.z + v.at(-1) * q.w < 0 ? -1 : 1; v.push(q.x * s, q.y * s, q.z * s, q.w * s); }); P.push(p.x / 2, p.y / 2, p.z / 2); }
   // Une piste qui ne bouge pas ne se garde qu'une fois.
   const os = Q.map((v) => { let e = 0; for (let i = 4; i < v.length; i++) e = Math.max(e, Math.abs(v[i] - v[i % 4])); return e < 0.004 ? -1 - poser(v.slice(0, 4)) : poser(v); });
-  const c = { duree: +a.duration.toFixed(4), images: N, boucle: !!boucle, os, bassin: poser(P) };
-  if (allure) {
-    // Vitesse du sol sous le pied posé : ce qu'il faut avancer pour qu'il ne glisse pas.
-    const v = [], axe = Math.abs(allure) === 2 ? 'x' : 'z';
-    const bas = Math.min(...pieds.flat().map((p) => p.y));
-    for (let i = 1; i < N; i++) for (const k of [0, 1]) if (pieds[i][k].y < bas + 0.025 && pieds[i - 1][k].y < bas + 0.025) v.push(-(pieds[i][k][axe] - pieds[i - 1][k][axe]) * (N - 1) / a.duration);
-    v.sort((x, y) => x - y);
-    c.vitesse = +(v[Math.floor(v.length / 2)] / HAUT).toFixed(4);
-  }
-  // Instant du talon gauche : pour accorder deux allures avant de les mêler.
-  if (allure) { let [m, j] = [-9, 0]; pieds.forEach(([l], i) => { if (i < N - 1 && l.z > m) { m = l.z; j = i; } }); c.phase = +(j / (N - 1)).toFixed(4); }
-  clips[nom] = c;
-}
+  clips[nom] = { duree: +duree.toFixed(4), images: images.length, boucle, os, bassin: poser(P), ...meta };
+};
+const animation = async (f, ips) => {
+  const a = (await charger(`animations/${f}.glb`)).animations[0];
+  const pistes = a.tracks.map((t) => { const i = t.name.lastIndexOf('.'); return { n: sk.getObjectByName(t.name.slice(0, i)), c: t.name.slice(i + 1), f: t.createInterpolant() }; }).filter((t) => t.n);
+  const N = Math.max(2, Math.round(a.duration * ips) + 1);
+  return { duree: a.duration, images: Array.from({ length: N }, (_, i) => {
+    for (const p of pistes) p.n[p.c].fromArray(p.f.evaluate((i / (N - 1)) * a.duration));
+    sk.updateMatrixWorld(true);
+    const m = monde(sk);
+    return { q: OS.map((o) => (PARENT[o] ? m[PARENT[o]].q.clone().invert().multiply(m[o].q) : m[o].q.clone())), p: m.pelvis.p.clone().divideScalar(HAUT) };
+  }) };
+};
+const main = (await animation('idle-subtle', 12)).images[0].q;
+const transposer = transposeur({ racine, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
+const capture = (nom, o) => { const c = transposer(o); garder(nom, c.images, c.duree, c.boucle, c.meta); return c; };
+for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips); garder(nom, a.images, a.duree, !!boucle); }
+
+// Les poings fermés : en garde, puis le bras tendu devant.
+{ const a = await animation('punch-cross', 30), n = a.images.length - 1; garder('poing', [a.images[0], a.images[Math.round(0.72 * n)]], 1, false); }
+
+// --- Vraies personnes ---
+capture('repos', { cmu: '77_02', de: 0.5, a: 7, boucle: 1, ips: 15 });
+capture('marche', { cmu: '35_01', cycle: [0.9, 1.25] });
+capture('marche_f', { cmu: '12_01', cycle: [0.9, 1.35] });
+capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1 });
+capture('course', { cmu: '09_01', cycle: [0.55, 0.8], course: 1 });
+capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI });
+capture('marche_accroupi', { cmu: '136_09', de: 3, a: 9.3, cycle: [0.9, 1.6] });
+// S'asseoir, s'allonger, s'étendre : trois prises mises bout à bout, là où elles se ressemblent.
+const bout = (A, B, n) => {
+  const d = A.images.at(-n).p.clone().sub(B.images[0].p).setY(0), k0 = A.images.length - n;
+  const images = A.images.slice(0, k0);
+  B.images.forEach(({ q, p }, i) => { const P = p.clone().add(d), x = i < n && A.images[k0 + i], k = (i + 1) / (n + 1), f = k * k * (3 - 2 * k); images.push(x ? { q: x.q.map((v, j) => v.clone().slerp(q[j], f)), p: x.p.clone().lerp(P, f) } : { q, p: P }); });
+  return { images, duree: A.duree + B.duree - (n - 1) / 30 };
+};
+const S0 = transposer({ cmu: '114_16', de: 2.3, a: 4.75, vite: 1.25 });
+const S1 = bout(S0, transposer({ siege: [[6, 6.75]], cmu: '114_16', de: 5.35, a: 6.9, vite: 1.25, tour: 6.5 }), 14);
+const S2 = transposer({ siege: [], cmu: '114_11', de: 4.3, a: 8.6, vite: 1.5, tour: 9 });
+const S3 = transposer({ siege: [], cmu: '140_08', de: 0.3, a: 1.1, vite: 0.6, tour: 5.7 });
+const D1 = bout(S1, S2, 16), D2 = bout(D1, S3, 34);
+const sit = S1.images.length - 9;
+garder('descend', D2.images, D2.duree, false, { assis: +(sit / (D2.images.length - 1)).toFixed(4), recul: +D2.images[sit].p.z.toFixed(4) });
+const [A, L] = [D2.images[sit].p.clone().setY(0), D2.images.at(-1).p.clone().setY(0)];
+garder('couche', D2.images.slice(-6), 0.2, false);
+capture('releve', { siege: [null, [3.2, 4]], cmu: '140_08', de: 0.7, a: 5.75, vite: 1.25, face: 5.75, marques: { assis: 2.95 }, ancres: [[0.7, L], [2.95, A], [5.75, new Vector3()]] });
+capture('assis', { siege: [], cmu: '82_05', de: 1, a: 9, boucle: 1, ips: 10, ancres: [[1, A], [9, A]] });
+capture('accroupi', { cmu: '114_16', de: 3.95, a: 4.1, ips: 15, face: 4 });
+capture('saut', { cmu: '16_01', de: 0.45, a: 2.2, air: 1, ips: 40 });
+capture('saut_course', { cmu: '49_04', de: 1.0, a: 2.05, air: 1, ips: 40 });
+capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.4 });
+capture('lance', { cmu: '113_24', de: 2.2, a: 3.8 });
+capture('coup_d', { cmu: '143_23', de: 0.9, a: 1.6, ips: 40 });
+capture('coup_g', { cmu: '143_23', de: 3.1, a: 3.9, ips: 40 });
+capture('garde', { cmu: '143_23', de: 0.95, a: 1.05 });
+capture('salue', { cmu: '113_27' });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);
 j += ' '.repeat((4 - (Buffer.byteLength(j) % 4)) % 4);
 const n = Buffer.alloc(4); n.writeUInt32LE(Buffer.byteLength(j));
 writeFileSync(new URL('../public/corps/mouvements.bin', import.meta.url), Buffer.concat([n, Buffer.from(j), Buffer.from(Int16Array.from(data).buffer)]));
-for (const [k, c] of Object.entries(clips)) if (c.vitesse) console.log(k, c.duree, 's', c.vitesse, 'phase', c.phase);
+for (const [k, c] of Object.entries(clips)) console.log(k, c.duree, 's', Object.entries(c).filter(([n]) => ['vitesse', 'phase', 'depart', 'arrivee', 'hauteur', 'assis'].includes(n)).flat().join(' '));
 console.log((taille * 2 / 1024).toFixed(0), 'Ko,', Object.keys(clips).length, 'mouvements');
-void Matrix4;

@@ -28,7 +28,7 @@ async function clavier(nav) {
   verifier('le Ciel inversé par défaut', await page.textContent('#e-titre') === 'Le Ciel inversé');
   const x = await lire('p.x'); await tenir('w', 1);
   verifier('Z avance, et l’aide se retire', await lire('p.x') > x + 1 && await page.isHidden('#v-aide'));
-  const avant = await lire('[p.x, p.cap]'); await tenir('s', 1);
+  await passer(0.8); const avant = await lire('[p.x, p.cap]'); await tenir('s', 1);
   verifier('S recule sans se retourner', await lire('p.x') < avant[0] - 0.4 && Math.abs(await lire('p.cap') - avant[1]) < 0.05);
   const l = await lire('e.regard.lacet');
   await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(620, 300, { steps: 4 }); await page.mouse.up();
@@ -43,7 +43,7 @@ async function clavier(nav) {
   verifier('V : première personne, l’œil dans la tête', await lire('Math.hypot(e.camera.position.x - p.x, e.camera.position.z - p.z)') < 0.4);
   await page.keyboard.press('v'); await passer(1);
   await lire('(p.x = 0, p.z = 0, p.y = 0, e.cailloux[0].p.set(0.5, 0.1, 0), 1)'); await passer(0.2);
-  await page.keyboard.press('e'); await passer(1.6);
+  await page.keyboard.press('e'); await passer(2.2);
   verifier('E ramasse une pierre', await lire('!!e.porte'));
   await page.keyboard.press('f'); await passer(1.5);
   verifier('F la lance', await lire('!e.porte && Math.hypot(e.cailloux[0].p.x, e.cailloux[0].p.z) > 4'));
@@ -52,9 +52,9 @@ async function clavier(nav) {
   verifier('R : le corps s’endort et un témoin vient veiller', await lire("e.etat === 'esprit' && e.gestes.sommeil === 1") && await lire('Math.min(...e.temoins.map((w) => Math.hypot(w.x - p.x + 0.9 * Math.cos(p.cap), w.z - p.z - 0.9 * Math.sin(p.cap))))') < 1.4);
   const corps = await lire('[p.x, p.z]'), vue = await lire('e.esprit.x'); await tenir('w', 1);
   verifier('le regard part, le corps reste', Math.abs(await lire('e.esprit.x') - vue) > 1 && String(await lire('[p.x, p.z]')) === String(corps));
-  await page.keyboard.press('r'); await passer(3);
+  await page.keyboard.press('r'); await passer(5);
   verifier('R encore : il se réveille', await lire("e.etat === 'marcheur' && e.gestes.sommeil === 0"));
-  await page.keyboard.press('x'); await passer(2.5);
+  await page.keyboard.press('x'); await passer(5);
   verifier('X : il s’assied par terre, sans disparaître dans le sol', await lire("p.posture === 'assis' && e.yeux[1] > 0.5 && e.yeux[1] < 1"));
   await page.keyboard.press('p'); await page.click('[data-geste=salue]'); await passer(2);
   verifier('P : la roue des poses ; il salue, un témoin répond', await lire("p.posture === 'debout' && e.gestes.libre === 'salue' && e.temoins.some((w) => w.g.libre === 'salue')") && await page.isHidden('#v-posture'));
@@ -76,7 +76,7 @@ async function doigts(nav) {
     verifier(`${nom} : le manche est là, l’aide ne couvre rien`, await page.isVisible('#manche') && await page.isHidden('#v-aide'));
     const [mx, my] = await page.evaluate(() => { const r = document.getElementById('manche').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     const x = await lire('p.x'), l = await lire('e.regard.lacet');
-    await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 60, 1]); await passer(1);
+    await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 60, 1]); await passer(1.5);
     verifier(`${nom} : le pouce gauche mène, à fond il court`, await lire('p.x') > x + 2.5 );
     await toucher('touchStart', [mx, my - 60, 1], [W * 0.6, H * 0.45, 2]); await toucher('touchMove', [mx, my - 60, 1], [W * 0.6 + 50, H * 0.45, 2]);
     await page.waitForTimeout(120);

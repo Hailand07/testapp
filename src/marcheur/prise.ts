@@ -26,9 +26,14 @@ export interface Lieu {
 export const IMMOBILE: Commandes = { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false };
 
 /** Vitesses (m/s) d'un adulte. Un corps plus petit va moins vite, comme la racine de sa taille (nombre de Froude). */
-export const VITESSES = { marche: 1.4, course: 5.5, accroupi: 0.7, nage: 0.9, crawl: 1.6, vol: 7, volRapide: 28 } as const;
+export const VITESSES = { marche: 1.3, course: 4, accroupi: 0.6, nage: 0.9, crawl: 1.6, vol: 7, volRapide: 28 } as const;
 /** Hauteur du saut sur Terre (m) : l'élan des jambes est le même partout, c'est la pesanteur qui décide de la hauteur. */
-export const SAUT = { humain: 0.45, marcheur: 1.1 } as const;
+export const SAUT = { humain: 0.32, marcheur: 1.1 } as const;
+/** Avant de quitter le sol, les genoux plient puis poussent (s) : plus longtemps à l'arrêt qu'en pleine course. */
+export const APPEL = { arret: 0.3, course: 0.12 } as const;
+/** Un corps a du poids : ce que ses jambes peuvent lui donner ou lui reprendre (m/s²), et la vitesse à laquelle il se tourne (rad/s). */
+const ELAN = { part: 2.6, court: 3.6, freine: 3.8, freineCourse: 5 } as const;
+const VIRAGE = { marche: 4.6, course: 3.4 } as const;
 const TERRE = 9.81;
 /** Marche que l'on monte sans sauter (m). */
 export const MARCHE = 0.36;
@@ -36,13 +41,16 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.6, lancer: 0.8, ramasser: 1.35, poser: 1.35 };
+export const DUREES: Record<Action, number> = { frapper: 0.72, lancer: 1.35, ramasser: 1.95, poser: 1.95 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.42, lancer: 0.5, ramasser: 0.5, poser: 0.5 };
+const EFFET: Record<Action, number> = { frapper: 0.43, lancer: 0.5, ramasser: 0.45, poser: 0.45 };
 
 const vers = (a: number, b: number, dt: number, v: number): number => a + (b - a) * (1 - Math.exp(-dt * v));
 /** Écart entre deux directions, entre −π et π. */
 export const ecart = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+/** Va vers une valeur sans dépasser une certaine allure. */
+const pas = (a: number, b: number, d: number): number => (b > a ? Math.min(b, a + d) : Math.max(b, a - d));
 
 export class Prise {
   x = 0; y = 0; z = 0;
@@ -59,6 +67,11 @@ export class Prise {
   action: { nom: Action; t: number; fait: boolean } | null = null;
   /** Ce qu'il vient d'encaisser en touchant le sol (0 à 1) : les genoux plient. */
   amorti = 0;
+  /** Temps restant avant de quitter le sol (s) ; 0 s'il ne prépare pas de saut. */
+  appel = 0;
+  /** Vitesse à laquelle il se tourne (rad/s), positive vers sa gauche. */
+  tour = 0;
+  private envol = false;
   private avantSaut = false;
   private avantDescendre = false;
   private depuisSaut = 9;
@@ -79,7 +92,7 @@ export class Prise {
   /** Prendre une autre forme : on garde sa place, on perd ou on retrouve ses facultés. */
   changer(forme: Forme, taille: number): void {
     this.forme = forme; this.taille = taille; this.souffle = 1; this.essouffle = false;
-    if (this.milieu === 'vol') this.milieu = 'air';
+    this.appel = 0; if (this.milieu === 'vol') this.milieu = 'air';
   }
 
   /** Ce qui le porte ici : pour le Marcheur, l'eau aussi, tant qu'il n'y est pas entré. */
@@ -108,12 +121,18 @@ export class Prise {
     if (saute) {
       if (this.milieu === 'sol') {
         if (this.posture !== 'debout') this.posture = 'debout';
-        else { this.vy = Math.sqrt(2 * TERRE * SAUT[this.forme] * this.taille); this.milieu = 'air'; }
+        else if (this.appel > 0) this.envol = true;
+        else if (!this.action) { this.appel = this.vitesse > 2 ? APPEL.course : APPEL.arret; this.envol = false; }
       } else if (this.forme === 'marcheur' && this.milieu === 'air') this.milieu = 'vol';
       else if (this.milieu === 'vol' && this.depuisSaut < 0.35) this.milieu = 'air';
       this.depuisSaut = 0;
     }
-    if (descend && this.milieu === 'sol') {
+    if (this.appel > 0 && this.milieu === 'sol' && (this.appel -= dt) <= 0) {
+      this.appel = 0; this.vy = Math.sqrt(2 * TERRE * SAUT[this.forme] * this.taille);
+      // Un second appui pendant l'élan : le Marcheur s'envole.
+      this.milieu = this.envol && this.forme === 'marcheur' ? 'vol' : 'air';
+    }
+    if (descend && this.milieu === 'sol' && !this.appel) {
       const e = l.eau(this.x, this.z);
       if (this.forme === 'marcheur' && e !== null && this.y > e - 0.05 && l.sol(this.x, this.z) < e - FLOTTE * this.taille) { this.milieu = 'eau'; this.posture = 'debout'; }
       else this.prendre('accroupi');
@@ -133,25 +152,39 @@ export class Prise {
       : this.milieu === 'eau' ? (this.court ? VITESSES.crawl : VITESSES.nage) * (this.forme === 'marcheur' ? 2 : 1)
         : this.posture === 'accroupi' ? VITESSES.accroupi : this.court ? VITESSES.course : VITESSES.marche;
     if (this.milieu !== 'vol') v *= ampleur;
-    if (c.avant < -0.05) v *= 0.65;
+    if (c.avant < -0.05) v *= 0.6;
     if (this.garde) v *= 0.6;
     if (this.milieu === 'sol') {
       // Marcher dans l'eau freine d'autant plus qu'elle est haute.
-      const e = l.eau(this.x, this.z);
-      if (e !== null && e > this.y) v *= 1 - 0.55 * Math.min(1, (e - this.y) / (FLOTTE * this.taille));
-      if (this.action && (this.action.nom === 'ramasser' || this.action.nom === 'poser')) v = 0;
+      const n = l.eau(this.x, this.z);
+      if (n !== null && n > this.y) v *= 1 - 0.55 * Math.min(1, (n - this.y) / (FLOTTE * this.taille));
+      if (this.action && this.action.t < 0.8 && (this.action.nom === 'ramasser' || this.action.nom === 'poser')) v = 0;
     }
     const [cos, sin] = [Math.cos(c.lacet), Math.sin(c.lacet)];
     const k = bouge ? v / Math.max(1, Math.hypot(c.avant, c.droite)) : 0;
     const [wx, wz] = [(c.avant * cos + c.droite * sin) * k, (-c.avant * sin + c.droite * cos) * k];
-    // En l'air, rien à pousser : on garde presque son élan.
-    const prise = this.milieu === 'air' ? 1.2 : this.milieu === 'eau' ? 2.5 : this.milieu === 'vol' ? 3 : 9;
-    if (this.milieu !== 'air' || bouge) { this.vx = vers(this.vx, wx, dt, prise); this.vz = vers(this.vz, wz, dt, prise); }
-
     // --- Où il se tourne : vers où il va ; en reculant ou en agissant, il garde le regard devant lui ---
-    if (bouge || this.garde || this.action) {
-      const vise = !bouge || this.garde || (this.action && this.action.nom !== 'ramasser') ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
-      this.cap += ecart(this.cap, vise) * (1 - Math.exp(-dt * 11));
+    const face = c.avant >= -0.05 && !this.garde && !(this.action && this.action.nom !== 'ramasser');
+    let vise = this.cap;
+    if (bouge || this.garde || this.action) vise = !bouge || this.garde || (this.action && this.action.nom !== 'ramasser') ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
+    const e = ecart(this.cap, vise), court = this.vitesse > 2.2;
+    const max = this.milieu === 'sol' ? (court ? VIRAGE.course : VIRAGE.marche) : 5;
+    this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * 7)), dt, 14);
+    this.cap += this.tour * dt;
+
+    if (this.milieu === 'sol') {
+      // Il pousse sur ses jambes : la vitesse monte et descend, elle ne saute pas. En avançant, il va où son corps est tourné.
+      const [ux, uz] = [Math.cos(this.cap), -Math.sin(this.cap)];
+      let [tx, tz] = [wx, wz];
+      if (face && bouge) { const s = Math.hypot(wx, wz) * Math.max(0, Math.cos(e)) ** 1.5; [tx, tz] = [ux * s, uz * s]; }
+      const [dx, dz] = [tx - this.vx, tz - this.vz], d = Math.hypot(dx, dz);
+      const [vite, veut] = [this.vitesse, Math.hypot(tx, tz)];
+      const a = (veut >= vite - 0.01 ? (veut > 2 ? ELAN.court : ELAN.part) : vite > 2.2 ? ELAN.freineCourse : ELAN.freine) * ampleur + (face ? 5 * Math.abs(-this.vx * uz + this.vz * ux) : 0);
+      if (d > 1e-6) { const f = pas(0, d, a * dt) / d; this.vx += dx * f; this.vz += dz * f; }
+    } else {
+      // En l'air, rien à pousser : on garde presque son élan.
+      const prise = this.milieu === 'air' ? 1.2 : this.milieu === 'eau' ? 2.5 : 3;
+      if (this.milieu !== 'air' || bouge) { this.vx = vers(this.vx, wx, dt, prise); this.vz = vers(this.vz, wz, dt, prise); }
     }
 
     // --- Avancer sans entrer dans ce qui est plus haut qu'une marche ; le long d'un mur, on glisse ---
