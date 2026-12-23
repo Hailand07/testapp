@@ -199,6 +199,15 @@ Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un
 - **Aucun saut entre deux gestes** : ils se mêlent, et l'on passe par le vrai chemin (pour se coucher, on s'assied d'abord). Le pas avance de la distance parcourue : le pied posé ne glisse pas.
 - **Des corps humains justes** : homme, femme, enfant tirés de MakeHuman (CC0), pliés en 2 100 à 2 800 facettes ; visage, yeux qui clignent, mains, cheveux, habit, parures. Les cinq apparences du Marcheur portent ce même squelette.
 
+### Retour du fondateur sur le deuxième essai ✅ (2026-12-23)
+- **Mouvements** : la variété est bonne, mais ils sont trop brusques. Il les veut naturels, « très proches des humains normaux », pas comme dans un jeu. Le saut est à refaire ; s'asseoir et se coucher ne doivent pas être exagérés.
+- **Visages** jugés laids, le corps un peu : à redessiner pli par pli, sur une planche où il choisit.
+- **Boutons** : la roue des gestes est bonne. Toujours là : manche, courir, sauter, assis/debout, attaque, défense. **L'attaque dépend de ce que tient la main** : rien, le poing ; un couteau poignarde ; un arc tire. Viser et recharger n'apparaissent que si l'arme le demande. Le reste ne vient que lorsqu'il sert : ne pas remplir l'écran.
+- **Style des boutons** : sombre et transparent, dans l'esprit de *Sky*.
+- **Quitter le corps ne remplace jamais le zoom** : dans le monde, l'exploration du sol au système solaire reste telle quelle.
+- La règle AXIOME des boutons (validée avec le plan) : l'action vient des propriétés de l'objet (ce qui tranche coupe, ce qui est lourd assomme, ce qui est élastique propulse), jamais d'une liste d'armes. Les armes à feu attendent la chimie.
+- **Ordre, chaque étape validée avant la suivante** : 1. les mouvements ; 2. la planche de visages ; 3. les boutons, avec une pierre, un couteau, une lance et un arc. Tout reste sur le terrain d'essai.
+
 ### La prise en main 💡 (à l'essai dans `marcheur.html`, à valider avant d'entrer dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
 
