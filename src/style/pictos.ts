@@ -1,0 +1,84 @@
+import type { Humanite } from './squelette';
+
+/**
+ * Les dessins des boutons. Un geste se dessine tout seul : on prend la vraie pose du corps à cet instant, vue sous un angle, et on trace ses membres.
+ * Le reste (l'œil, la lune…) est dessiné ici à la main. Aucune image à charger, aucune police.
+ */
+interface Vue { clip: string; f: number; /** Angle de vue (rad) : 0 de face, −π/2 de profil, tourné vers la droite. */ a: number; /** Tracé ajouté, dans la boîte 0–48. */ plus?: string; /** Place du corps dans la boîte : marge, décalage. */ marge?: number; dx?: number; dy?: number; tete?: number; jupe?: boolean; /** Cadré sur le haut du corps : ce sont les bras qui parlent. */ buste?: boolean; /** Bascule du corps (degrés). */ tourne?: number }
+const P = -Math.PI / 2;
+const fleche = (x: number, y: number, bas = false) => `<path d="M${x - 4} ${y}l4 ${bas ? 4 : -4} 4 ${bas ? -4 : 4}" stroke-width="2.6"/>`;
+const CORPS = {
+  saut: { clip: 'saut_course', f: 0.3, a: P + 0.25, dy: -3, marge: 6, plus: '<path d="M13 45h22" stroke-width="2.4" opacity=".55"/>' },
+  vol: { clip: 'file', f: 0.2, a: P + 0.25, marge: 2, tourne: -28, plus: '<path d="M20 41h12M27 35h12" stroke-width="2.4" opacity=".55"/>' },
+  debout: { clip: 'repos', f: 0, a: 0.35, marge: 4, dx: -5, plus: fleche(39, 24) },
+  accroupi: { clip: 'arrivee', f: 0.25, a: P + 0.35, marge: 8, dy: 4, plus: fleche(24, 4, true) },
+  court: { clip: 'course', f: 0.1, a: P + 0.15, marge: 4 },
+  frappe: { clip: 'coup_g', f: 0.36, a: P + 0.2, buste: true, marge: 5 },
+  lance: { clip: 'lance', f: 0.45, a: P + 0.1, marge: 6, dy: 2, plus: '<path d="M37 5l5-1 3 4-3 4-5-1-2-3z" fill="currentColor" stroke="none"/>' },
+  garde: { clip: 'coup_d', f: 0, a: P + 0.45, buste: true, marge: 5, dx: -3, plus: '<path d="M41 10q6 14 0 28" stroke-width="2.6"/>' },
+  ramasse: { clip: 'ramasse', f: 0.42, a: P + 0.25, marge: 7, dy: 1, plus: '<path d="M38 38l4-2 4 3-1 4h-7l-2-3z" fill="currentColor" stroke="none"/>' },
+  dort: { clip: 'couche', f: 0, a: P + 0.2, marge: 3, dy: 9, plus: '<path d="M24 25V9" stroke-width="2.6"/><path d="M20 12l4-4 4 4" stroke-width="2.6"/>' },
+  reveil: { clip: 'releve', f: 0.42, a: P + 0.3, marge: 6, dy: 3, plus: fleche(38, 12) },
+  assis: { clip: 'assis', f: 0, a: P + 0.35, marge: 5 }, tailleur: { clip: 'tailleur', f: 0, a: 0.25, marge: 7 }, prie: { clip: 'prie', f: 0, a: P + 0.3, marge: 6 },
+  couche: { clip: 'couche', f: 0, a: P + 0.3, marge: 3 }, salue: { clip: 'salue', f: 0.3, a: 0.1, buste: true, marge: 5, dx: 3, plus: '<path d="M7 9q-3 5 0 10M12 12q-1.500 3 0 5" stroke-width="2.2"/>' }, applaudit: { clip: 'applaudit', f: 0.25, a: P + 0.4, buste: true, marge: 6, dx: -3, plus: '<path d="M40 14l4-3M42 21h5M40 28l4 3" stroke-width="2.2"/>' },
+  danse: { clip: 'danse', f: 0.6, a: 0.5, marge: 4 }, bras_croises: { clip: 'bras_croises', f: 0, a: 0.2, buste: true, marge: 5 }, refuse: { clip: 'refuse', f: 0.4, a: 0.2, buste: true, marge: 6, dx: -4, plus: '<path d="M36 7l7 7M43 7l-7 7" stroke-width="3"/>' }, perplexe: { clip: 'perplexe', f: 0.45, a: 0.2, buste: true, marge: 6, dx: -3, plus: '<path d="M35 9q0-4 4-4t4 4q0 2-2.500 3.500-1.500 1-1.500 3M39 20v.1" stroke-width="2.6"/>' },
+  pouvoir: { clip: 'pouvoir', f: 0.3, a: P + 0.35, buste: true, marge: 5, dx: -3, plus: '<path d="M43 8v7M39.5 11.500h7M41 26v4M39 28h4" stroke-width="2"/>' },
+  homme: { clip: 'repos', f: 0, a: 0, marge: 4 }, femme: { clip: 'repos', f: 0, a: 0, marge: 5, jupe: true }, enfant: { clip: 'repos', f: 0, a: 0, marge: 9, dy: 5, tete: 1.35 },
+} satisfies Record<string, Vue>;
+const DESSINS = {
+  monter: '<path d="M24 39V11M12 22l12-12 12 12"/>', descendre: '<path d="M24 9v28M12 26l12 12 12-12"/>',
+  oeil: '<path d="M5 24q19-24 38 0-19 24-38 0z" stroke-width="3"/><circle cx="24" cy="24" r="5.500" fill="currentColor" stroke="none"/>',
+  epaule: '<circle cx="17" cy="16" r="6.500" fill="currentColor" stroke="none"/><path d="M6 40q0-14 11-14t11 14z" fill="currentColor" stroke="none"/><path d="M34 13h9v9M43 13l-9 9" stroke-width="2.800"/>',
+  aide: '<path d="M16 17q0-9 8.500-9t8.500 8q0 5-5 7.500-3.500 2-3.500 6"/><circle cx="24.500" cy="38" r="2.800" fill="currentColor" stroke="none"/>',
+  fermer: '<path d="M13 13l22 22M35 13L13 35"/>',
+  lune: '<path d="M31 7a18 18 0 1 0 10 26A16 16 0 0 1 31 7z" fill="currentColor" stroke="none"/>', terre: '<circle cx="24" cy="24" r="16" stroke-width="3"/><path d="M24 14v17M17.500 25l6.500 6.500 6.500-6.500" stroke-width="3"/>',
+  soleil: '<circle cx="24" cy="24" r="8" fill="currentColor" stroke="none"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.500 10.500l3.500 3.500M34 34l3.500 3.500M37.500 10.500L34 14M14 34l-3.500 3.500" stroke-width="3"/>',
+  axiome: '<path d="M24 6L42 38H6zM24 6v32M15 22l27 16M33 22L6 38" stroke-width="2"/>',
+  apparence: '<circle cx="18" cy="15" r="6" fill="currentColor" stroke="none"/><path d="M8 40q0-15 10-15t10 15z" fill="currentColor" stroke="none"/><circle cx="33" cy="12" r="5.500" stroke-width="2.400"/><path d="M31 22.500q10-1 10 15.500h-8" stroke-width="2.400"/>',
+};
+export type Picto = keyof typeof CORPS | keyof typeof DESSINS;
+
+const boite = (s: string) => `<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`;
+/** Rend de quoi dessiner n'importe quel bouton. */
+export function pictos(m: Humanite): (n: Picto) => string {
+  const faits = new Map<Picto, string>();
+  return (n) => {
+    let s = faits.get(n);
+    if (!s) { s = boite(n in DESSINS ? DESSINS[n as keyof typeof DESSINS] : tracer(m, CORPS[n as keyof typeof CORPS])); faits.set(n, s); }
+    return s;
+  };
+}
+function tracer(m: Humanite, v: Vue): string {
+  const c = m.corps.homme;
+  c.prendre(m.mv.lire(v.clip, v.f, m.mv.pose()));
+  const [k, s] = [Math.cos(v.a), Math.sin(v.a)];
+  /** À l'écran (y vers le bas), et la profondeur. */
+  const J = (nom: string): [number, number, number] => { const [x, y, z] = c.joint(nom); return [-z * k - x * s, -y, x * k - z * s]; };
+  const milieu = (a: number[], b: number[]) => a.map((x, i) => (x + b[i]) / 2);
+  const cou = J('neck_01'), tete = J('head');
+  const crane = tete.map((x, i) => x + (tete[i] - cou[i]) * 0.75);
+  const R = 0.135 * (v.tete ?? 1);
+  const [eg, ed, hg, hd] = [J('upperarm_l'), J('upperarm_r'), J('thigh_l'), J('thigh_r')];
+  const membres = (['l', 'r'] as const).flatMap((q) => [
+    { p: [J(`upperarm_${q}`), J(`lowerarm_${q}`), J(`hand_${q}`)], e: 0.105 }, { p: [J(`thigh_${q}`), J(`calf_${q}`), J(`foot_${q}`), J(`ball_${q}`)], e: 0.135 },
+  ]).sort((a, b) => a.p[1][2] - b.p[1][2]);
+  const tout = [...membres.flatMap((x) => (v.buste && x.e > 0.11 ? [milieu(x.p[0], x.p[1])] : x.p)), [crane[0] - R, crane[1] - R], [crane[0] + R, crane[1] + R]];
+  const [x0, x1, y0, y1] = [Math.min(...tout.map((q) => q[0])), Math.max(...tout.map((q) => q[0])), Math.min(...tout.map((q) => q[1])), Math.max(...tout.map((q) => q[1]))];
+  const g = (48 - 2 * (v.marge ?? 4)) / Math.max(x1 - x0, y1 - y0, v.buste ? 0.7 : 0.9);
+  const X = (q: number[]) => `${(24 + (v.dx ?? 0) + (q[0] - (x0 + x1) / 2) * g).toFixed(1)} ${(24 + (v.dy ?? 0) + (q[1] - (y0 + y1) / 2) * g).toFixed(1)}`;
+  const ligne = (p: number[][], e: number, o = 1) => `<path d="M${p.map(X).join('L')}" stroke-width="${(e * g).toFixed(1)}"${o < 1 ? ` opacity="${o}"` : ''}/>`;
+  // Les membres du fond sont plus pâles : la pose se lit d'un coup d'œil.
+  if (v.buste) for (const x of membres) if (x.e > 0.11) x.p = [x.p[0], milieu(x.p[0], x.p[1]) as [number, number, number]];
+  const fond = membres.slice(0, 2), devant = membres.slice(2);
+  const bas = milieu(hg, hd);
+  const jupe = v.jupe ? `<path d="M${X([bas[0], bas[1] - 0.12])}L${X([bas[0] - 0.27, bas[1] + 0.36])}L${X([bas[0] + 0.27, bas[1] + 0.36])}z" fill="currentColor" stroke-width="2"/>` : '';
+  const profil = Math.abs(k) < 0.8;
+  // Un bras devant le corps se détache par un liseré de la couleur du bouton.
+  const lisere = (x: { p: number[][]; e: number }) => (v.buste && x.e < 0.11 ? ligne(x.p, x.e + 0.09).replace('<path', '<path style="stroke:var(--fond, #ece8dc)"') : '');
+  const corps = fond.map((x) => ligne(x.p, x.e, profil ? 0.5 : 1)).join('')
+    + `<path d="M${[eg, ed, hd, hg].map(X).join('L')}z" fill="currentColor" stroke-width="${(0.13 * g).toFixed(1)}"/>` + ligne([milieu(eg, ed), bas], 0.2) + jupe
+    + devant.map((x) => lisere(x) + ligne(x.p, x.e)).join('')
+    + `<circle cx="${X(crane).split(' ')[0]}" cy="${X(crane).split(' ')[1]}" r="${(R * g).toFixed(1)}" fill="currentColor" stroke="none"/>`;
+  return (v.tourne ? `<g transform="rotate(${v.tourne} 24 24)">${corps}</g>` : corps) + (v.plus ?? '');
+}
+export const NOMS_PICTOS = [...Object.keys(CORPS), ...Object.keys(DESSINS)] as Picto[];

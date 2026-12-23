@@ -1,0 +1,204 @@
+/**
+ * Un corps humain fait de facettes, tenu par des os, et des mouvements enregistrés sur des personnes.
+ * Aucun affichage ici. Repère des fichiers : y vers le haut, il regarde vers +z ; à la sortie, il regarde vers +x comme tout ce qui est plié.
+ * Mouvements : Quaternius (CC0), par Mesh2Motion. Corps : MakeHuman (CC0), pliés par `outils/corps.py`.
+ */
+import { Pliage, type P3 } from './pliage';
+
+export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number }
+interface Tete { os: string[]; parent: number[]; haut: number; repos: number[][]; clips: Record<string, Clip> }
+interface Def { nom: string; haut: number; sommets: number; facettes: number; os: number[][]; p: number; o: number; w: number; t: number; g: number }
+
+/** Ce que porte une facette : la peau, l'œil, l'habit… La couleur vient de la personne. */
+export const PEAU = 0, LEVRES = 1, BLANC = 2, IRIS = 3, SOURCIL = 4, CHEVEUX = 5, TISSU = 6, BORD = 7, CEINTURE = 8, PARURE = 9;
+
+const lire = <T>(b: ArrayBuffer): { tete: T; debut: number } => {
+  const n = new DataView(b).getUint32(0, true);
+  return { tete: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as T, debut: 4 + n };
+};
+
+/** Une pose : la rotation de chaque os dans son parent, et la place du bassin (1 = sa hauteur debout). */
+export class Pose {
+  readonly q: Float32Array;
+  readonly b = new Float32Array(3);
+  constructor(readonly n: number) { this.q = new Float32Array(n * 4); for (let i = 3; i < n * 4; i += 4) this.q[i] = 1; }
+  copier(p: Pose): this { this.q.set(p.q); this.b.set(p.b); return this; }
+  /** Va vers une autre pose ; `masque` dit pour chaque os de combien. */
+  vers(p: Pose, k: number, masque?: Float32Array): this {
+    if (k <= 0) return this;
+    const [A, B] = [this.q, p.q];
+    for (let i = 0; i < this.n; i++) {
+      const w = masque ? k * masque[i] : k;
+      if (w <= 0) continue;
+      const j = i * 4;
+      const s = A[j] * B[j] + A[j + 1] * B[j + 1] + A[j + 2] * B[j + 2] + A[j + 3] * B[j + 3] < 0 ? -w : w;
+      let l = 0;
+      for (let c = j; c < j + 4; c++) { A[c] = A[c] * (1 - w) + B[c] * s; l += A[c] * A[c]; }
+      l = 1 / Math.sqrt(l);
+      for (let c = j; c < j + 4; c++) A[c] *= l;
+    }
+    const w = masque ? k * masque[0] : k;
+    for (let c = 0; c < 3; c++) this.b[c] += (p.b[c] - this.b[c]) * w;
+    return this;
+  }
+}
+
+export class Mouvements {
+  readonly os: string[]; readonly parent: number[]; readonly clips: Record<string, Clip>;
+  /** Rotation de chaque os au repos, dans le monde. */
+  readonly repos: Float32Array;
+  private data: Int16Array;
+  constructor(b: ArrayBuffer) {
+    const { tete, debut } = lire<Tete>(b);
+    this.os = tete.os; this.parent = tete.parent; this.clips = tete.clips;
+    this.repos = new Float32Array(tete.repos.flatMap((r) => r.slice(3)));
+    this.data = new Int16Array(b.slice(debut));
+  }
+  pose(): Pose { return new Pose(this.os.length); }
+  /** La pose d'un mouvement à l'instant `f` (0 à 1 ; un mouvement en boucle se répète). */
+  lire(nom: string, f: number, r: Pose): Pose {
+    const c = this.clips[nom];
+    const u = (c.boucle ? f - Math.floor(f) : Math.min(1, Math.max(0, f))) * (c.images - 1);
+    const i = Math.min(c.images - 2, Math.floor(u)), k = u - i, D = this.data;
+    for (let o = 0; o < c.os.length; o++) {
+      const d = c.os[o], j = o * 4;
+      if (d < 0) { for (let s = 0; s < 4; s++) r.q[j + s] = D[-1 - d + s] / 32767; continue; }
+      let l = 0;
+      for (let s = 0; s < 4; s++) { const a = D[d + i * 4 + s]; const v = a + (D[d + i * 4 + 4 + s] - a) * k; r.q[j + s] = v; l += v * v; }
+      l = 1 / Math.sqrt(l);
+      for (let s = 0; s < 4; s++) r.q[j + s] *= l;
+    }
+    for (let s = 0; s < 3; s++) { const a = D[c.bassin + i * 3 + s]; r.b[s] = (a + (D[c.bassin + i * 3 + 3 + s] - a) * k) * 2 / 32767; }
+    return r;
+  }
+  /** Quels os suivent une branche : 1 pour elle et ce qu'elle porte. */
+  branche(...racines: string[]): Float32Array {
+    const m = new Float32Array(this.os.length);
+    this.os.forEach((o, i) => { m[i] = racines.includes(o) || (this.parent[i] >= 0 && m[this.parent[i]]) ? 1 : 0; });
+    return m;
+  }
+}
+
+/** Produit de deux rotations. */
+const mul = (A: ArrayLike<number>, a: number, B: ArrayLike<number>, b: number, R: Float32Array, r: number): void => {
+  const [x, y, z, w, X, Y, Z, W] = [A[a], A[a + 1], A[a + 2], A[a + 3], B[b], B[b + 1], B[b + 2], B[b + 3]];
+  R[r] = w * X + x * W + y * Z - z * Y; R[r + 1] = w * Y - x * Z + y * W + z * X; R[r + 2] = w * Z + x * Y - y * X + z * W; R[r + 3] = w * W - x * X - y * Y - z * Z;
+};
+
+/** Ce que l'on ajoute à un corps (manteau, ramure) : des points au repos ; `sommets` reçoit les os qui tiennent chacun. */
+export interface Greffe { points: P3[]; facettes: { a: number; b: number; c: number; couleur: number }[] }
+
+export class Corps {
+  readonly nom: string;
+  /** Hauteur debout (m), et hauteur du bassin. */
+  readonly haut: number; readonly bassin: number;
+  readonly genres: Uint8Array;
+  readonly tris: Uint16Array;
+  /** Os principal de chaque facette. */
+  readonly porteur: Uint8Array;
+  private p: Float32Array; private o: Uint8Array; private w: Uint8Array;
+  private joints: Float32Array;
+  /** Rotation et place de chaque os dans la pose courante, puis ce qui mène du repos à la pose. */
+  readonly tourne: Float32Array; readonly ou: Float32Array;
+  private m: Float32Array;
+  constructor(readonly mv: Mouvements, b: ArrayBuffer, debut: number, d: Def) {
+    const N = mv.os.length;
+    this.nom = d.nom; this.haut = d.haut; this.bassin = d.os[0][1];
+    this.p = new Float32Array(b.slice(debut + d.p, debut + d.p + d.sommets * 12));
+    this.o = new Uint8Array(b, debut + d.o, d.sommets * 4); this.w = new Uint8Array(b, debut + d.w, d.sommets * 4);
+    this.tris = new Uint16Array(b.slice(debut + d.t, debut + d.t + d.facettes * 6)); this.genres = new Uint8Array(b, debut + d.g, d.facettes);
+    this.porteur = new Uint8Array(d.facettes).map((_, i) => this.o[this.tris[i * 3] * 4]);
+    this.joints = new Float32Array(d.os.flat());
+    this.tourne = new Float32Array(N * 4); this.ou = new Float32Array(N * 3); this.m = new Float32Array(N * 12);
+  }
+  /** Les os prennent la pose. */
+  prendre(p: Pose): void {
+    const { parent, repos } = this.mv;
+    const { tourne: T, ou: O, joints: J, m } = this;
+    const [d, inv] = [new Float32Array(4), new Float32Array(4)];
+    for (let i = 0; i < parent.length; i++) {
+      const [q, a, t, k] = [parent[i], i * 4, i * 3, i * 12];
+      if (q < 0) { for (let s = 0; s < 4; s++) T[a + s] = p.q[a + s]; for (let s = 0; s < 3; s++) O[t + s] = p.b[s] * this.bassin; }
+      else {
+        mul(T, q * 4, p.q, a, T, a);
+        const [K, x, y, z] = [q * 12, J[t] - J[q * 3], J[t + 1] - J[q * 3 + 1], J[t + 2] - J[q * 3 + 2]];
+        for (let s = 0; s < 3; s++) O[t + s] = O[q * 3 + s] + m[K + s * 4] * x + m[K + s * 4 + 1] * y + m[K + s * 4 + 2] * z;
+      }
+      for (let s = 0; s < 3; s++) inv[s] = -repos[a + s];
+      inv[3] = repos[a + 3];
+      mul(T, a, inv, 0, d, 0);
+      const [x, y, z, w] = d;
+      m[k] = 1 - 2 * (y * y + z * z); m[k + 1] = 2 * (x * y - z * w); m[k + 2] = 2 * (x * z + y * w);
+      m[k + 4] = 2 * (x * y + z * w); m[k + 5] = 1 - 2 * (x * x + z * z); m[k + 6] = 2 * (y * z - x * w);
+      m[k + 8] = 2 * (x * z - y * w); m[k + 9] = 2 * (y * z + x * w); m[k + 10] = 1 - 2 * (x * x + y * y);
+      for (let s = 0; s < 3; s++) m[k + s * 4 + 3] = O[t + s] - (m[k + s * 4] * J[t] + m[k + s * 4 + 1] * J[t + 1] + m[k + s * 4 + 2] * J[t + 2]);
+    }
+  }
+  /** Où va un point du repos quand il suit un os (repère de sortie : il regarde vers +x). */
+  suivre(os: number, x: number, y: number, z: number): P3 {
+    const k = os * 12, m = this.m;
+    return [m[k + 8] * x + m[k + 9] * y + m[k + 10] * z + m[k + 11], m[k + 4] * x + m[k + 5] * y + m[k + 6] * z + m[k + 7], -(m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3])];
+  }
+  /** La place d'une articulation, dans le même repère. */
+  joint(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.ou[t + 2], this.ou[t + 1], -this.ou[t]]; }
+  repos(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.joints[t], this.joints[t + 1], this.joints[t + 2]]; }
+
+  /** Un pliage vide aux facettes de ce corps ; `sommets` le remplit ensuite à chaque image. */
+  patron(couleur: (i: number) => number, greffe?: Greffe, garde: (i: number) => boolean = () => true): Pliage {
+    const p = new Pliage();
+    const n = this.p.length / 3;
+    p.points = Array.from({ length: n + (greffe?.points.length ?? 0) }, (): P3 => [0, 0, 0]);
+    for (let i = 0; i < this.genres.length; i++) if (garde(i)) p.facettes.push({ a: this.tris[i * 3], b: this.tris[i * 3 + 1], c: this.tris[i * 3 + 2], couleur: couleur(i) });
+    for (const f of greffe?.facettes ?? []) p.facettes.push({ ...f, a: f.a + n, b: f.b + n, c: f.c + n });
+    return p;
+  }
+  /** Ferme les yeux (0 à 1) : ils s'aplatissent. */
+  yeux = 1;
+  sommets(p: Pliage, k = 1, greffe?: { os: [number, number][][]; points: P3[] }): Pliage {
+    const { p: S, o, w, m } = this;
+    const n = S.length / 3;
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = [S[i * 3], S[i * 3 + 1], S[i * 3 + 2]];
+      let [X, Y, Z] = [0, 0, 0];
+      for (let j = i * 4; j < i * 4 + 4; j++) {
+        if (!w[j]) break;
+        const [q, c] = [w[j] / 255, o[j] * 12];
+        X += q * (m[c] * x + m[c + 1] * y + m[c + 2] * z + m[c + 3]); Y += q * (m[c + 4] * x + m[c + 5] * y + m[c + 6] * z + m[c + 7]); Z += q * (m[c + 8] * x + m[c + 9] * y + m[c + 10] * z + m[c + 11]);
+      }
+      const r = p.points[i]; r[0] = Z * k; r[1] = Y * k; r[2] = -X * k;
+    }
+    if (this.yeux < 0.98) this.fermer(p, k);
+    greffe?.points.forEach(([x, y, z], i) => {
+      const r = p.points[n + i]; r[0] = r[1] = r[2] = 0;
+      for (const [c, q] of greffe.os[i]) { const v = this.suivre(c, x, y, z); r[0] += v[0] * q * k; r[1] += v[1] * q * k; r[2] += v[2] * q * k; }
+    });
+    return p;
+  }
+  /** Les sommets de chaque œil, et la ligne où la paupière descend. */
+  private oeil: { i: number; d: number }[] | null = null;
+  private fermer(p: Pliage, k: number): void {
+    if (!this.oeil) {
+      this.oeil = [];
+      for (const cote of [1, -1]) {
+        const v = new Set<number>();
+        this.genres.forEach((g, i) => { if (g === BLANC || g === IRIS) for (let s = 0; s < 3; s++) { const a = this.tris[i * 3 + s]; if (this.p[a * 3] * cote > 0) v.add(a); } });
+        const y = [...v].map((a) => this.p[a * 3 + 1]);
+        const bas = Math.min(...y) * 0.8 + Math.max(...y) * 0.2;
+        for (const a of v) this.oeil.push({ i: a, d: this.p[a * 3 + 1] - bas });
+      }
+    }
+    const t = this.mv.os.indexOf('head') * 12, m = this.m, f = 1 - this.yeux;
+    for (const { i, d } of this.oeil) { const r = p.points[i], e = d * f * k; r[0] -= m[t + 9] * e; r[1] -= m[t + 5] * e; r[2] += m[t + 1] * e; }
+  }
+}
+
+export interface Humanite { mv: Mouvements; corps: Record<string, Corps> }
+export function ouvrir(mouvements: ArrayBuffer, corps: ArrayBuffer): Humanite {
+  const mv = new Mouvements(mouvements);
+  const { tete, debut } = lire<Def[]>(corps);
+  return { mv, corps: Object.fromEntries(tete.map((d) => [d.nom, new Corps(mv, corps, debut, d)])) };
+}
+export async function charger(base = './corps/'): Promise<Humanite> {
+  const [m, c] = await Promise.all(['mouvements.bin', 'corps.bin'].map((f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f} : ${r.status}`); return r.arrayBuffer(); })));
+  return ouvrir(m, c);
+}

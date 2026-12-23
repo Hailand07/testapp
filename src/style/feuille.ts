@@ -55,7 +55,7 @@ const FRAGMENT = /* glsl */ `
     vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * vec3(0.86, 0.94, 1.06));
     vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * vec3(0.7, 0.85, 1.25));
     vec3 c = mix(jour, lune, nuit);
-    vec3 encre = mix(vec3(0.10, 0.08, 0.07), c * 1.9 + 0.01, nuit);
+    vec3 encre = mix(min(vec3(0.10, 0.08, 0.07), c * 0.42), c * 1.9 + 0.01, nuit);
     c = mix(c, encre, pli * mix(0.42, 0.22, sol));
     if (fG > 0.5 && fG < 1.5) {
       vec3 dedans = mix(cielNuit(vue) * 1.1 + 0.8 * etoiles(vue, 75.0), mix(vec3(0.62, 0.74, 0.80), vec3(0.10, 0.27, 0.50), smoothstep(0.0, 2.1, vP.y)), nuit);

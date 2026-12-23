@@ -1,150 +1,231 @@
-import type { Prise } from '../marcheur/prise';
-import { ecart } from '../marcheur/prise';
-import { accroupi, assis, base, clin, epaule, FOULEE, marche, repos, type Sq } from './humain';
-import { doux, melanger, plus, souffle, type P3, type Pliage } from './pliage';
+import { ecart, FLOTTE, type Prise } from '../marcheur/prise';
+import { doux } from './pliage';
+import type { Corps, Mouvements, Pose } from './squelette';
 
 /**
- * Du corps que l'on mène à sa pose : chaque état a la sienne, et l'on passe de l'une à l'autre sans saut.
- * La main 0 est la droite.
+ * Du corps que l'on mène à sa pose : des mouvements enregistrés sur des personnes, choisis selon ce qu'il fait et mêlés sans saut.
+ * Aucune pose n'est écrite à la main ; aucun affichage ici.
  */
-const NOMS = ['marche', 'course', 'bas', 'assis', 'couche', 'nage', 'vol', 'air', 'garde', 'main', 'porte'] as const;
+/** Ce que l'on fait pour le plaisir ou pour parler aux autres. Bouger y met fin. */
+export type Libre = 'salue' | 'applaudit' | 'danse' | 'bras_croises' | 'refuse' | 'perplexe';
+/** Manière de s'asseoir ou de s'agenouiller. */
+export type Assise = 'assis' | 'tailleur' | 'prie';
+const NOMS = ['bouge', 'course', 'arriere', 'gauche', 'droite', 'bas', 'assis', 'couche', 'nage', 'crawl', 'vol', 'file', 'air', 'elan', 'chute', 'garde', 'main', 'porte', 'libre', 'tombe', 'choc', 'leve'] as const;
 type Part = (typeof NOMS)[number];
 const vers = (a: number, b: number, dt: number, v: number) => { const x = a + (b - a) * (1 - Math.exp(-dt * v)); return Math.abs(x - b) < 1e-3 ? b : x; };
+const borne = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+/** Dans « se relever » : couché à 0, assis à ce point, debout à 1. */
+const ASSIS = 0.42;
 
 export class Gestes {
   part = Object.fromEntries(NOMS.map((n) => [n, 0])) as Record<Part, number>;
-  /** Sommeil : 0 éveillé, 1 couché. Un corps que l'on quitte s'effondre ; un corps qui se couche fait le même chemin, plus lentement. */
+  /** Sommeil : 0 éveillé, 1 couché. */
   sommeil = 0;
-  /** Bascule vers l'avant (rad) : nager, filer dans l'air. */
-  plonge = 0;
-  /** Longueur de ses jambes, par rapport à un adulte : elle règle sa foulée. */
-  large = 1;
-  /** À la première personne, il tient ce qu'il porte plus haut : on le voit. */
   premiere = false;
+  assise: Assise = 'assis';
+  libre: Libre | null = null;
+  private dernier: Libre = 'salue';
+  private tLibre = 0;
+  private genou = 0;
+  /** Où il en est entre couché (0) et debout (1). */
+  private leve = 1;
+  private tombe = 0;
+  /** Tombé, il s'abandonne : ses membres se posent. */
+  private repose = 0;
+  private dortait = false;
+  private decale = 0;
+  private tAir = 9; private tSol = 9; private fort = 0; private enAir = false;
+  private tMain = 0;
+  private poing: 'coup_d' | 'coup_g' = 'coup_g'; private avantAction: unknown = null;
+  private vert = 0;
+  private a: Pose; private b: Pose; private r: Pose;
+  private readonly buste: Float32Array; private readonly brasD: Float32Array; private readonly doigtsD: Float32Array;
+  /** `femme` : une autre démarche, relevée sur une autre personne. */
+  constructor(private mv: Mouvements, private corps: Corps, private femme = false) {
+    this.a = mv.pose(); this.b = mv.pose(); this.r = mv.pose();
+    this.buste = mv.branche('spine_02'); this.brasD = mv.branche('upperarm_r');
+    this.doigtsD = mv.branche('thumb_01_r', 'index_01_r', 'middle_01_r', 'ring_01_r', 'pinky_01_r');
+  }
+  /** Le même geste, dans un autre corps. */
+  vetir(c: Corps, femme: boolean): void { this.corps = c; this.femme = femme; }
+  faire(l: Libre | null): void { this.libre = l; this.tLibre = 0; if (l) this.dernier = l; }
 
-  avancer(dt: number, p: Prise, o: { dort: boolean; main: boolean; porte: boolean }): void {
+  avancer(dt: number, p: Prise, o: { dort: boolean; main: boolean; porte: boolean; haut: number }): void {
     const w = this.part;
     const sol = p.milieu === 'sol';
     const v = p.vitesse;
+    /** Vitesse en hauteurs de bassin par seconde : un enfant et un géant ont la même allure à la même valeur. */
+    const jambe = this.corps.bassin * (o.haut / this.corps.haut);
+    const u = v / jambe;
+    const angle = v > 0.05 ? ecart(p.cap, Math.atan2(-p.vz, p.vx)) : 0;
+    const marche = sol && !o.dort;
+    const [av, co] = [Math.cos(angle), Math.sin(angle)];
+    const posture = o.dort ? 'debout' : p.posture;
+    if (p.milieu !== 'sol' || v > 0.3 || o.dort || p.action || posture !== 'debout') this.libre = null;
     const but: Record<Part, number> = {
-      marche: sol ? Math.min(1, v / (0.55 * Math.sqrt(p.taille))) : 0,
-      course: Math.min(1, Math.max(0, (v / Math.sqrt(p.taille) - 1.7) / 2.2)),
-      bas: sol && p.posture === 'accroupi' ? 1 : 0, assis: sol && p.posture === 'assis' && !o.dort ? 1 : 0, couche: p.posture === 'couche' || o.dort ? 1 : 0,
-      nage: p.milieu === 'eau' ? 1 : 0, vol: p.milieu === 'vol' ? 1 : 0, air: p.milieu === 'air' ? 1 : 0,
-      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0,
+      bouge: marche ? borne(u / 0.45) : 0, course: borne((u - 1.9) / 2.1),
+      arriere: borne((-av - 0.3) / 0.5), gauche: borne((co - 0.55) / 0.4), droite: borne((-co - 0.55) / 0.4),
+      bas: marche && posture === 'accroupi' ? 1 : 0, assis: 0, couche: 0,
+      nage: p.milieu === 'eau' ? borne(u / 0.5) : 0, crawl: borne((u - 1.2) / 0.4),
+      vol: p.milieu === 'vol' ? 1 : 0, file: borne((v - 1) / 7), air: p.milieu === 'air' ? 1 : 0, elan: borne((u - 2) / 1.5), chute: p.milieu === 'air' ? borne((-p.vy - 8) / 4) : 0,
+      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0, libre: this.libre ? 1 : 0, tombe: 0, choc: 0, leve: 0,
     };
-    for (const n of NOMS) w[n] = vers(w[n], but[n], dt, n === 'air' || n === 'garde' ? 12 : n === 'marche' ? 10 : 6);
-    this.sommeil = Math.min(1, Math.max(0, this.sommeil + (but.couche ? dt / (o.dort ? 1.5 : 2.2) : -dt / 1.5)));
-    const file = Math.min(1, v / 7);
-    this.plonge = vers(this.plonge, p.milieu === 'eau' ? 0.45 + 0.95 * Math.min(1, v / 0.8) : p.milieu === 'vol' ? 1.25 * file : 0, dt, 5);
+    if (p.milieu === 'eau' && !but.nage) but.nage = 0.001;
+    // --- Couché, assis, debout : un seul chemin, celui de quelqu'un qui se relève, dans un sens ou dans l'autre ---
+    if (o.dort) {
+      if (!this.dortait) { this.tombe = this.leve < 0.6 ? 1 : 0; this.repose = 0; this.dortait = true; }
+      this.tombe = Math.min(1, this.tombe + dt / this.mv.clips.tombe.duree);
+      if (this.tombe >= 1) this.repose = Math.min(1, this.repose + dt / 1.8);
+      if (this.leve < 1) this.leve = 0;
+      this.sommeil = this.tombe;
+    } else {
+      if (this.dortait) { this.dortait = false; if (this.tombe > 0.4) { this.leve = 0; this.decale = 1; w.leve = 1; } }
+      const vise = posture === 'couche' ? 0 : posture === 'assis' && this.assise !== 'prie' ? ASSIS : 1;
+      const pas = (dt / this.mv.clips.releve.duree) * (vise > this.leve ? 1.15 : 0.9);
+      this.leve = vise > this.leve ? Math.min(vise, this.leve + pas) : Math.max(vise, this.leve - pas);
+      this.sommeil = borne(1 - this.leve / ASSIS) * (posture === 'couche' || this.decale ? 1 : 0);
+      if (this.leve > 0.95) this.decale = 0;
+      but.assis = posture === 'assis' && (this.assise === 'prie' ? this.genou > 0.7 : this.leve <= ASSIS + 0.02) ? 1 : 0;
+      but.couche = posture === 'couche' && this.leve <= 0.02 ? 1 : 0;
+    }
+    but.tombe = o.dort && this.leve >= 0 ? 1 : 0;
+    but.leve = !o.dort && this.leve < 0.94 ? 1 : 0;
+    const agenouille = !o.dort && (posture === 'accroupi' || (posture === 'assis' && this.assise === 'prie'));
+    this.genou = borne(this.genou + (agenouille ? dt : -dt * 1.6) / 1.1);
+    // --- L'air et l'arrivée ---
+    if (p.milieu === 'air' && !this.enAir) { this.enAir = true; this.tAir = p.vy > 0.5 ? 0 : 9; }
+    if (p.milieu !== 'air' && this.enAir) { this.enAir = false; if (sol) { this.tSol = 0; this.fort = borne(p.amorti * 1.5, 0.25); } }
+    this.tAir += dt; this.tSol += dt;
+    but.choc = this.tSol < 0.75 ? this.fort * (1 - 0.75 * w.bouge) * (1 - doux((this.tSol - 0.35) / 0.4)) : 0;
+    this.tMain = o.main ? this.tMain + dt : 0;
+    this.tLibre += dt;
+    if (this.libre && !this.mv.clips[this.libre].boucle && this.tLibre > this.mv.clips[this.libre].duree - 0.25) this.libre = null;
+    if (p.action !== this.avantAction && p.action && !p.action.fait) { if (p.action.nom === 'frapper') this.poing = this.poing === 'coup_d' ? 'coup_g' : 'coup_d'; this.avantAction = p.action; }
+    const vite: Partial<Record<Part, number>> = { air: 16, choc: 22, garde: 12, bouge: 9, tombe: this.decale ? 5 : 9, leve: 9, arriere: 8, gauche: 8, droite: 8, assis: 4, couche: 3, nage: 5, vol: 5 };
+    for (const n of NOMS) w[n] = vers(w[n], but[n], dt, vite[n] ?? 6);
+    this.vert = vers(this.vert, p.milieu === 'vol' && v + Math.abs(p.vy) > 0.5 ? Math.atan2(p.vy, Math.max(v, 1)) : 0, dt, 4);
     // Le pas avance de la distance parcourue : le pied posé ne glisse pas.
-    const foulee = (FOULEE.marche + (FOULEE.course - FOULEE.marche) * w.course) * this.large * (1 - 0.35 * w.bas);
-    p.cycle += (sol ? (Math.sign(p.allure) || 1) * v / foulee : p.milieu === 'eau' ? 0.35 + v * 0.45 : 0) * dt;
+    const { clips } = this.mv;
+    const L = (n: string) => Math.abs(clips[n].vitesse ?? 0.71) * clips[n].duree;
+    const M = L(this.marche), C = this.foulee();
+    let foulee = M + (C - M) * w.course;
+    foulee += (L('recule') - foulee) * w.arriere; foulee += (L('gauche') - foulee) * Math.max(w.gauche, w.droite);
+    foulee += (L('marche_accroupi') - foulee) * w.bas;
+    p.cycle += (sol ? u / foulee : p.milieu === 'eau' ? 0.4 + 0.16 * u : 0) * dt;
   }
+  private get marche(): string { return this.femme ? 'marche_f' : 'marche'; }
+  private foulee(): number { const { clips: c } = this.mv; const L = (n: string) => c[n].vitesse! * c[n].duree; return this.femme ? (L('course_f') + L('petite_course')) / 2 : L('petite_course'); }
 
-  pose(p: Prise, t: number, regard: { lacet: number; leve: number }): Sq {
-    const w = this.part;
-    let s = repos(t);
-    if (w.marche) s = melanger(s, w.course ? melanger(marche(p.cycle, 0), marche(p.cycle, 1), w.course) : marche(p.cycle, 0), w.marche);
-    if (w.bas) {
-      // Immobile, il s'accroupit sur ses talons ; en marche, il avance les genoux pliés.
-      const m = marche(p.cycle, 0);
-      const a = accroupi(t);
-      a.mains = [[0.17, 0.42, 0.17], [0.17, 0.42, -0.17]]; a.coudes = [[-0.6, -0.4, 1], [-0.6, -0.4, -1]];
-      const d: P3 = [0.13, -0.33, 0];
-      m.bassin = plus(m.bassin, [-0.05, -0.27, 0]); m.poitrine = plus(m.poitrine, d); m.tete = plus(m.tete, [0.24, -0.38, 0]);
-      m.mains = [plus(m.mains[0], d), plus(m.mains[1], d)];
-      s = melanger(s, melanger(a, m, w.marche), doux(w.bas));
+  private lire(n: string, f: number, r = this.b): Pose { return this.mv.lire(n, f, r); }
+  private phase(n: string, f: number, r = this.b): Pose { return this.lire(n, f + (this.mv.clips[n].phase ?? 0), r); }
+
+  pose(p: Prise, t: number, regard: { lacet: number; leve: number }, haut: number): Pose {
+    const { part: w, r, a, mv } = this;
+    const { clips } = mv;
+    const c = p.cycle;
+    const pied = 1 / (haut / this.corps.haut) / this.corps.bassin;
+    // Debout : les pieds au repos, et le souffle de quelqu'un qui attend.
+    this.lire('ramasse', 0, r); r.vers(this.lire('repos', t / clips.repos.duree), 0.45);
+    if (w.libre) r.vers(this.lire(this.dernier, this.tLibre / clips[this.dernier].duree), doux(w.libre));
+    if (this.genou > 0) { r.vers(this.lire('genou', 0.12 + 0.88 * doux(this.genou)), doux(this.genou * 4)); }
+    if (w.bouge) {
+      this.phase(this.marche, c, a);
+      if (w.course) { const q = mv.pose(); this.phase('petite_course', c, q); if (this.femme) q.vers(this.phase('course_f', c), 0.5); a.vers(q, w.course); }
+      if (w.arriere) a.vers(this.phase('recule', c), w.arriere);
+      if (w.gauche) a.vers(this.phase('gauche', c), w.gauche);
+      if (w.droite) a.vers(this.phase('droite', c), w.droite);
+      if (w.bas) { a.vers(this.phase('marche_accroupi', c), w.bas); }
+      r.vers(a, w.bouge);
+      // Accroupi, il ne marche pas plié en deux : le dos se redresse.
+      if (w.bas) this.tourner(r, 'spine_01', [1, 0, 0], -0.42 * w.bas * w.bouge);
     }
-    if (w.assis) {
-      const a = assis(t);
-      a.mains = [[0.24, 0.29, 0.19], [0.24, 0.29, -0.19]]; a.coudes = [[-0.5, -1, 0.5], [-0.5, -1, -0.5]]; a.paumes = [-1.4, -1.4]; a.doigts = [0.45, 0.45];
-      s = melanger(s, a, doux(w.assis));
+    if (w.leve > 0) {
+      this.lire('releve', this.leve);
+      if (this.decale) b2(this.b, -0.34 * (1 - doux((this.leve - 0.35) / 0.6)));
+      r.vers(this.b, doux(w.leve));
     }
+    if (w.assis) r.vers(this.lire(this.assise, t / clips[this.assise].duree * 0.8), doux(w.assis));
+    if (w.couche) r.vers(this.lire('couche', t / clips.couche.duree * 0.6), doux(w.couche));
+    if (w.choc) r.vers(this.lire('arrivee', 0.04 + this.tSol / clips.arrivee.duree), w.choc);
     if (w.air) {
-      const m = base();
-      const u = Math.max(-1, Math.min(1, p.vy / 3));
-      m.bassin = [0, 0.93, 0]; m.poitrine = [0.05, 1.27, 0]; m.tete = [0.1, 1.57, 0];
-      m.chevilles = [[0.14, 0.3 - 0.06 * u, 0.1], [-0.2, 0.2 + 0.06 * u, -0.1]]; m.pas = [-0.35, -0.8]; m.orteils = [-0.35, -0.6];
-      m.mains = [[0.18, 1.12 - 0.12 * u, 0.42], [0.12, 1.16 - 0.12 * u, -0.44]]; m.coudes = [[-0.7, -0.6, 0.4], [-0.7, -0.6, -0.4]];
-      s = melanger(s, m, w.air);
+      this.lire('en_air', t / clips.en_air.duree, a);
+      const k = 1 - doux((this.tAir - 0.15) / 0.3);
+      if (k > 0) a.vers(this.lire('saut', 0.1 + this.tAir / clips.saut.duree), k);
+      if (w.elan) a.vers(this.lire('saut_course', t / clips.saut_course.duree), w.elan * (1 - w.chute));
+      if (w.chute) a.vers(this.lire('chute', t / clips.chute.duree), w.chute);
+      a.b[1] = Math.max(a.b[1], 0.95);
+      r.vers(a, w.air);
     }
-    if (w.nage) {
-      const m = base();
-      m.poitrine = [0.01, 1.28, 0]; m.tete = [0.04, 1.59, 0]; m.leveT = 0.75 * Math.min(1, this.plonge);
-      for (const i of [0, 1]) {
-        const c = i ? -1 : 1;
-        const a = Math.PI * 2 * (p.cycle + i * 0.5);
-        const e = epaule(m, 1, i);
-        // Le bras passe devant, tire l'eau, puis revient.
-        m.mains[i] = plus(e, [0.42 * Math.sin(a) + 0.06, -0.44 * Math.cos(a), 0.07 * c]);
-        m.coudes[i] = [-0.3, -0.2, c];
-        const b = 0.15 * Math.sin(Math.PI * 2 * p.cycle * 3 + i * Math.PI);
-        m.chevilles[i] = [b, 0.09, 0.075 * c]; m.pas[i] = -1.1; m.orteils[i] = -1.1; m.doigts[i] = 0.05;
-      }
-      m.lacetP = 0.3 * Math.sin(Math.PI * 2 * p.cycle);
-      s = melanger(s, m, w.nage);
-    }
+    if (p.milieu === 'eau' || w.nage > 0.01) {
+      const k = p.milieu === 'eau' ? 1 : w.nage;
+      this.lire('surplace', t / clips.surplace.duree, a); a.b[1] = 0.93;
+      if (w.nage > 0.01) { const q = this.lire('brasse', c, mv.pose()); if (w.crawl) q.vers(this.lire('crawl', c), w.crawl); q.b[1] = (FLOTTE * p.taille - 0.13 * haut / 1.73) * pied; a.vers(q, w.nage); }
+      this.eau = vers(this.eau, k, 0.016, 7); r.vers(a, this.eau);
+    } else this.eau = 0;
     if (w.vol) {
-      const m = base();
-      const k = Math.min(1, this.plonge);
-      const o = 0.02 * souffle(t * 1.1, 4);
-      m.bassin = [0, 0.95, 0]; m.poitrine = [0.01, 1.29, 0]; m.tete = [0.045, 1.6, 0]; m.leveT = 0.7 * k;
-      m.chevilles = [[0.04 - 0.05 * k + o, 0.1, 0.07], [-0.1 - o, 0.17 - 0.06 * k, -0.07]]; m.pas = [-0.9, -1.1]; m.orteils = [-0.9, -1.1];
-      m.mains = [[-0.05 - 0.12 * k, 0.86 + o, 0.36 - 0.12 * k], [-0.05 - 0.12 * k, 0.86 - o, -0.36 + 0.12 * k]]; m.coudes = [[-1, 0, 0.3], [-1, 0, -0.3]];
-      s = melanger(s, m, w.vol);
+      this.lire('flotte', t / clips.flotte.duree, a); a.b[1] = 1.03 + (a.b[1] - 1.3) * 0.5;
+      if (w.file) { this.lire('file', t / clips.file.duree); this.b.b[1] = 1.05; a.vers(this.b, w.file); }
+      if (w.file) this.tourner(a, 'pelvis', [1, 0, 0], -this.vert * w.file);
+      r.vers(a, w.vol);
     }
-    // Les genoux encaissent l'arrivée au sol.
-    if (p.amorti > 0.01) { const d = 0.26 * p.amorti; s.bassin = plus(s.bassin, [-0.5 * d, -d, 0]); s.poitrine = plus(s.poitrine, [0.25 * d, -1.05 * d, 0]); s.tete = plus(s.tete, [0.5 * d, -1.1 * d, 0]); s.mains = [plus(s.mains[0], [0, -d, 0]), plus(s.mains[1], [0, -d, 0])]; }
-
     // --- Ce que font les bras, par-dessus ---
-    const main = (i: 0 | 1, d: P3, coude: P3, k: number, doigts: number, paume = 0): void => {
-      s.mains[i] = melanger(s.mains[i], plus(s.poitrine, d), k); s.coudes[i] = melanger(s.coudes[i], coude, k);
-      s.doigts[i] = melanger(s.doigts[i], doigts, k); s.paumes[i] = melanger(s.paumes[i], paume, k);
-    };
-    if (w.porte) main(0, this.premiere ? [0.42, 0.07, 0.2] : [0.24, -0.16, 0.2], [-0.5, -1, 0.3], w.porte * (1 - w.nage), 0.7);
-    if (w.garde) {
-      s.bassin = plus(s.bassin, [-0.05 * w.garde, -0.07 * w.garde, 0]); s.poitrine = plus(s.poitrine, [-0.03 * w.garde, -0.07 * w.garde, 0]); s.tete = plus(s.tete, [0, -0.09 * w.garde, 0]);
-      main(0, [0.3, 0.27, 0.06], [0.25, -1, 0.5], w.garde, 0.9, -0.5); main(1, [0.34, 0.2, -0.07], [0.25, -1, -0.5], w.garde, 0.9, -0.5);
+    const debout = (1 - w.bouge) * (p.milieu === 'sol' ? 1 : 0);
+    if (w.garde) { this.lire('coup_d', 0); r.vers(this.b, w.garde * debout); if (debout < 1) r.vers(this.b, w.garde, this.buste); }
+    if (w.main) { this.lire('pouvoir_debut', this.tMain / clips.pouvoir_debut.duree, a); a.vers(this.lire('pouvoir', t / clips.pouvoir.duree), borne((this.tMain - 0.55) / 0.2)); r.vers(a, doux(w.main), this.buste); }
+    if (w.porte) {
+      this.lire('coup_d', 0); r.vers(this.b, w.porte, this.doigtsD);
+      // À la première personne, il tient ce qu'il porte plus haut : on le voit.
+      if (this.premiere) { const k = w.porte * (1 - w.nage) * (p.action ? 0 : 1); this.lire('coup_d', 0.72); r.vers(this.b, k, this.brasD); this.tourner(r, 'upperarm_r', [0, 1, 0], 0.42 * k); }
     }
-    if (w.main) main(0, [0.2, 0.52 + 0.015 * souffle(t, 3), 0.27], [0.2, -0.6, 1], doux(w.main), 0.05, -1.2);
     if (p.action) {
-      const f = p.action.t;
-      if (p.action.nom === 'frapper' || p.action.nom === 'lancer') {
-        const haut = p.action.nom === 'lancer' ? 0.32 : 0;
-        const k = Math.min(1, f / 0.15, (1 - f) / 0.35);
-        const arme = doux(f / 0.3) * (1 - doux((f - 0.3) / 0.18));
-        const part = doux((f - 0.3) / 0.18);
-        s.lacetP += k * (-0.45 * arme + 0.55 * part);
-        const d: P3 = [-0.12 * arme + 0.52 * part + 0.05, 0.02 + haut * (1 - 0.5 * part) + 0.03 * arme, 0.26 - 0.22 * part];
-        main(0, d, [-0.6, -0.5 + haut, 1], k, p.action.nom === 'lancer' ? 0.7 * (1 - part) : 1);
-        s.poitrine = plus(s.poitrine, [0.07 * part * k, 0, 0]); s.tete = plus(s.tete, [0.08 * part * k, 0, 0]);
-      } else {
-        const k = doux(Math.min(f, 1 - f) / 0.42);
-        const b = accroupi(t);
-        b.mains[0] = [0.4, 0.14, 0.12]; b.coudes[0] = [-0.4, 0.2, 1]; b.poitrine = [0.1, 0.55, 0]; b.tete = [0.27, 0.79, 0]; b.leveT = -0.4; b.doigts[0] = 0.6;
-        s = melanger(s, b, k);
-      }
+      const { nom, t: f } = p.action;
+      const plein = nom === 'frapper' || nom === 'lancer' ? debout : 1;
+      const k = borne(Math.min(f / 0.12, (1 - f) / 0.25));
+      if (nom === 'frapper') this.lire(this.poing, 0.1 + 0.62 * f);
+      else if (nom === 'lancer') this.lire('lance', 0.05 + 0.6 * f);
+      else this.lire('ramasse', nom === 'ramasser' ? 0.05 + 0.7 * f : f < 0.5 ? 0.05 + 0.7 * f : 0.05 + 0.7 * (1 - f));
+      r.vers(this.b, doux(k) * plein);
+      if (plein < 1) r.vers(this.b, doux(k), this.buste);
     }
-    // Le visage va vers ce que l'on regarde, autant que le cou le permet.
-    const libre = (1 - this.sommeil) * (p.action && p.action.nom !== 'frapper' && p.action.nom !== 'lancer' ? 0.2 : 1);
-    s.lacetT = melanger(s.lacetT, Math.max(-1.1, Math.min(1.1, ecart(p.cap, regard.lacet))), 0.85 * libre);
-    s.leveT = melanger(s.leveT, s.leveT + Math.max(-0.6, Math.min(0.6, regard.leve)), libre * (1 - w.nage));
-    s.yeux = clin(t);
-    if (this.sommeil > 0) {
-      s = melanger(s, accroupi(t), 0.55 * Math.sin(Math.PI * Math.min(1, this.sommeil * 1.15)));
-      if (this.sommeil > 0.5) { const l = repos(0); l.lacetT = 0.4; s = melanger(s, l, doux(this.sommeil * 2 - 1)); }
-      s.yeux *= 1 - doux(this.sommeil * 2);
+    if (w.tombe) {
+      this.lire('tombe', this.tombe, a);
+      if (this.repose) { this.lire('couche', t / clips.couche.duree * 0.5); b2(this.b, -0.55); a.vers(this.b, doux(this.repose)); }
+      r.vers(a, w.tombe);
     }
-    return s;
+    // Le visage va vers ce que l'on regarde, autant que le dos et le cou le permettent.
+    const libre = (1 - this.sommeil) * (1 - w.leve * 0.7) * (p.action && (p.action.nom === 'ramasser' || p.action.nom === 'poser') ? 0.15 : 1) * (1 - 0.8 * Math.max(w.nage, w.vol * w.file)) * (1 - w.tombe);
+    if (libre > 0.01) this.viser(r, borne(ecart(p.cap, regard.lacet), -1.25, 1.25) * libre, borne(regard.leve, -0.7, 0.8) * libre);
+    return r;
   }
-  /** Bascule le corps vers l'avant autour de ses hanches, pour nager ou filer. */
-  basculer(p: Pliage, taille: number): Pliage {
-    if (Math.abs(this.plonge) < 0.01) return p;
-    const [c, q] = [Math.cos(this.plonge), Math.sin(this.plonge)];
-    const h = 1.15 * taille;
-    // À la nage, le dos et la tête affleurent.
-    const leve = h + 0.13 * taille * this.part.nage;
-    return p.placer(([x, y, z]) => [x * c + (y - h) * q, leve - x * q + (y - h) * c, z]);
+  private eau = 0;
+
+  /** Rotation d'un os dans le monde, telle que la pose la donne. */
+  private monde(p: Pose, i: number): Q4 {
+    let q: Q4 = [p.q[i * 4], p.q[i * 4 + 1], p.q[i * 4 + 2], p.q[i * 4 + 3]];
+    for (let k = this.mv.parent[i]; k >= 0; k = this.mv.parent[k]) q = fois([p.q[k * 4], p.q[k * 4 + 1], p.q[k * 4 + 2], p.q[k * 4 + 3]], q);
+    return q;
+  }
+  /** Fait tourner un os, et tout ce qu'il porte, autour d'un axe du corps entier (x : sa gauche, y : le haut, z : devant). */
+  private tourner(p: Pose, os: string, [x, y, z]: [number, number, number], an: number): void {
+    if (!an) return;
+    const i = this.mv.os.indexOf(os);
+    const s = Math.sin(an / 2);
+    const R: Q4 = [x * s, y * s, z * s, Math.cos(an / 2)];
+    const k = this.mv.parent[i];
+    const P: Q4 = k < 0 ? [0, 0, 0, 1] : this.monde(p, k);
+    const q = fois(fois([-P[0], -P[1], -P[2], P[3]], fois(R, P)), [p.q[i * 4], p.q[i * 4 + 1], p.q[i * 4 + 2], p.q[i * 4 + 3]]);
+    p.q.set(q, i * 4);
+  }
+  private viser(p: Pose, lacet: number, leve: number): void {
+    const [c, s] = [Math.cos(lacet), Math.sin(lacet)];
+    for (const [os, k] of [['spine_02', 0.12], ['spine_03', 0.16], ['neck_01', 0.27], ['head', 0.45]] as const) {
+      this.tourner(p, os, [0, 1, 0], lacet * k);
+      this.tourner(p, os, [c, 0, -s], -leve * k);
+    }
   }
 }
+type Q4 = [number, number, number, number];
+const fois = ([x, y, z, w]: Q4, [X, Y, Z, W]: Q4): Q4 => [w * X + x * W + y * Z - z * Y, w * Y - x * Z + y * W + z * X, w * Z + x * Y - y * X + z * W, w * W - x * X - y * Y - z * Z];
+const b2 = (p: Pose, d: number): void => { p.b[2] += d; };
+/** Les yeux clignent, sans rythme. */
+export const clin = (t: number): number => { const f = (t * 0.27 + Math.sin(t * 0.13) * 0.4) % 1; return f > 0.965 ? Math.abs(f - 0.9825) / 0.0175 : 1; };

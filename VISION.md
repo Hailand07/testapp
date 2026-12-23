@@ -193,20 +193,30 @@ Même squelette et mêmes gestes qu'un humain, plus grand, d'une matière que ri
 4. **L'Astrolabe** : un cristal et des anneaux à la place de la tête, un manteau.
 5. **Le Sylvestre** : pierre, écorce, mousse et ramure.
 
+### Les corps et les mouvements 💡 (refaits le 2026-12-23, à valider)
+Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un humain au bord du feu), l'apparence des humains, les boutons en texte.
+- **Des mouvements enregistrés sur de vraies personnes** : 41, de Quaternius (CC0), par Mesh2Motion. Marcher (homme, femme), trottiner, courir, reculer, pas de côté, s'accroupir, marcher accroupi, s'asseoir, en tailleur, à genoux, se coucher, se relever, sauter, tomber, se recevoir, nager, voler, ramasser, lancer, frapper, se garder, saluer, danser, applaudir, croiser les bras, refuser, s'interroger.
+- **Aucun saut entre deux gestes** : ils se mêlent, et l'on passe par le vrai chemin (pour se coucher, on s'assied d'abord). Le pas avance de la distance parcourue : le pied posé ne glisse pas.
+- **Des corps humains justes** : homme, femme, enfant tirés de MakeHuman (CC0), pliés en 2 100 à 2 800 facettes ; visage, yeux qui clignent, mains, cheveux, habit, parures. Les cinq apparences du Marcheur portent ce même squelette.
+
 ### La prise en main 💡 (à l'essai dans `marcheur.html`, à valider avant d'entrer dans le monde)
+Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
+
 | Geste | Clavier et souris | Doigt |
 |---|---|---|
-| Marcher, reculer, courir | Z Q S D, Maj | pouce gauche ; à fond, il court |
-| Regarder | glisser, ou souris confiée d'un clic | pouce droit |
-| Sauter ; encore : voler (Marcheur) | Espace | Sauter |
-| S'accroupir, plonger, descendre | C | S'accroupir |
-| S'asseoir, se coucher | X, B | Posture |
-| Ramasser, poser | E | Ramasser (seulement si une pierre est à portée) |
-| Frapper, lancer | F ou clic | Frapper |
-| Se protéger | A ou clic droit (tenu) | Se protéger (tenu) |
-| 1re ou 3e personne | V | bouton |
-| Quitter le corps, y revenir | R | bouton |
-| Changer la pesanteur ; pouvoirs | G ; T | Pouvoirs |
+| Marcher, reculer | Z Q S D | manche, à gauche |
+| Courir | Maj | manche à fond, ou rond « course » |
+| Regarder | glisser, ou souris confiée d'un clic | glisser à droite |
+| Sauter ; encore : voler (Marcheur) | Espace | grand rond, dans le coin droit |
+| S'accroupir, plonger, descendre | C | rond |
+| S'asseoir, se coucher | X, B | roue des poses |
+| Toutes les poses et les gestes | P | rond, puis roue de dix dessins |
+| Ramasser, poser | E | rond (seulement si une pierre est à portée) |
+| Frapper, lancer | F ou clic | rond |
+| Se protéger | A ou clic droit (tenu) | rond (tenu) |
+| 1re ou 3e personne | V | rond, en haut |
+| Quitter le corps, y revenir | R | rond, en haut |
+| Changer la pesanteur ; pouvoirs | G ; T | rond, puis roue des pouvoirs |
 
 - Le corps tourne vers où il va ; le regard ne tourne jamais seul (sauf en quittant le corps : il s'élève et montre le Marcheur qui tombe, puis retrouve son inclinaison au retour).
 - L'humain subit : souffle (25 s de course), nage, saut de 45 cm, pas de vol. Le Marcheur s'en libère : vol, marche sur l'eau, aucune fatigue.
@@ -454,3 +464,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Nouvelle direction du fondateur : le Marcheur est le joueur** (§7 bis). Tout-puissant, d'apparence mi-humaine, endormi quand on le quitte ; mode survie en prenant forme humaine ; prise en main avec boutons ; outils, minerais, chimie ; savoir et peuples. Rien n'est encore codé ; nouvel ordre des phases 4 à 8 proposé.
 - 2026-12-23 — Planche du Marcheur (`marcheur.html`) : cinq apparences à côté d'un humain ordinaire, debout, en marche, usant d'un pouvoir, endormi ; de jour, de nuit, en Axiome. Choix du fondateur attendu.
 - 2026-12-23 — **Les cinq apparences sont gardées, le Ciel inversé par défaut** (fondateur). La planche devient un terrain d'essai de la prise en main : marcher, courir, sauter, nager, voler, postures, ramasser, lancer, frapper, se protéger, 1re et 3e personne, corps endormi veillé par des témoins, forme humaine. Le tout se valide ensemble avant d'entrer dans le monde.
+- 2026-12-23 — **Terrain d'essai refusé, puis refait** (à valider). Le fondateur refuse les mouvements, l'assise, l'apparence des humains et les boutons en texte. Refaits : 41 mouvements enregistrés (Quaternius, CC0), corps de MakeHuman (CC0) pliés en facettes, boutons ronds dessinés depuis les poses, roues des poses et des pouvoirs. Un témoin rend un salut ; il vient au côté du corps endormi et s'agenouille. Le monde (`index.html`) n'est pas touché.

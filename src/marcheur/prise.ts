@@ -36,9 +36,9 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.5, lancer: 0.6, ramasser: 0.9, poser: 0.9 };
+export const DUREES: Record<Action, number> = { frapper: 0.6, lancer: 0.8, ramasser: 1.35, poser: 1.35 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.45, lancer: 0.5, ramasser: 0.5, poser: 0.5 };
+const EFFET: Record<Action, number> = { frapper: 0.42, lancer: 0.5, ramasser: 0.5, poser: 0.5 };
 
 const vers = (a: number, b: number, dt: number, v: number): number => a + (b - a) * (1 - Math.exp(-dt * v));
 /** Écart entre deux directions, entre −π et π. */

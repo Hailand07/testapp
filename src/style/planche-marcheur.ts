@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { accroupi, humain, marche, repos, type Allure, type Sq } from './humain';
+import { Prise } from '../marcheur/prise';
 import { Essai } from './essai';
 import { BAR, CIEUX, Feuille, matiere, ombre, U } from './feuille';
-import { APPARENCES, marcheur, PAS, teinteSylvestre, type Etat } from './marcheurs';
-import { doux, melanger, type P3, type Pliage } from './pliage';
+import { clin, Gestes } from './gestes';
+import { ADULTE, APPARENCES, personne, type Etre } from './marcheurs';
+import { doux, type P3, type Pliage } from './pliage';
+import { charger } from './squelette';
 
 /** La planche du Marcheur, en deux lieux : le rang des cinq apparences, à côté d'un humain ordinaire, et le terrain où l'on prend le corps en main. */
 const $ = (id: string) => document.getElementById(id)!;
+const humanite = await charger().catch((e: unknown) => { $('e-phrase').textContent = "Les corps n'ont pas pu être chargés. Vérifie la connexion, puis recharge la page."; throw e; });
 const h = (i: number): number => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
 const rendu = new THREE.WebGLRenderer({ canvas: $('toile') as HTMLCanvasElement, antialias: true, stencil: true });
@@ -66,13 +69,14 @@ scene.add(voute);
 // --- Les êtres ---
 const ECART = 1.5;
 const place = (i: number) => -(i - 2) * ECART + (i < 0 ? 0.1 : 0);
+/** Chacun a ses gestes, tirés des mêmes mouvements que sur le terrain. */
+const poser = (e: Etre, femme = false) => ({ e, f: new Feuille(e.pliage, e.rendus, { ou: rang }), g: new Gestes(humanite.mv, e.corps, femme), p: new Prise('marcheur', e.haut / ADULTE) });
 const etres = APPARENCES.map((a, i) => {
-  const f = new Feuille(marcheur(a, 0, 0, { marche: 0, pouvoir: 0, sommeil: 0 }), a.rendus, { teinte: a.nom === 'sylvestre' ? teinteSylvestre : undefined, ou: rang });
-  f.groupe.position.z = place(i);
-  return { a, f, i };
+  const c = poser(a.faire(humanite));
+  c.f.groupe.position.z = place(i);
+  return { ...c, i };
 });
-const ALLURE: Allure = { peau: 0x7a4d33, cheveux: 0x241b17, habit: 0xb5803f, coiffure: 'boule', masse: 58, epauleNue: true };
-const temoin = new Feuille(humain(repos(0), ALLURE), null, { ou: rang });
+const temoin = poser(personne(humanite, 'femme'), true);
 /** Les pierres que son geste soulève. */
 const pierres = Array.from({ length: 7 }, (_, q) => {
   const g = new THREE.IcosahedronGeometry(0.05 + 0.07 * h(q + 70), 0).toNonIndexed();
@@ -93,8 +97,8 @@ const pierres = Array.from({ length: 7 }, (_, q) => {
 type Geste = 'debout' | 'marche' | 'pouvoir' | 'sommeil';
 type Lumiere = 'jour' | 'nuit' | 'axiome';
 let choix = 0, geste: Geste = 'debout', lumiere: Lumiere = 'jour';
-const etat: Etat = { marche: 0, pouvoir: 0, sommeil: 0 };
-let chute = 0, temps = 0, chemin = 0, approche = 0;
+const etat = { marche: 0, pouvoir: 0 };
+let temps = 0, chemin = 0, approche = 0;
 const GESTES: [Geste, string][] = [['debout', 'Debout'], ['marche', 'Il marche'], ['pouvoir', 'Son pouvoir'], ['sommeil', "Il s'endort"]];
 const LUMIERES: [Lumiere, string][] = [['jour', 'Jour'], ['nuit', 'Nuit'], ['axiome', 'Axiome']];
 const boutons = <T,>(id: string, l: [T, string][], lire: () => T, poser: (v: T) => void): void => {
@@ -122,7 +126,7 @@ function ecrire(): void {
   $('phrase').textContent = a ? a.phrase : "Cinq apparences possibles, à côté d'un humain ordinaire. Touche un corps pour t'en approcher.";
 }
 /** Passer du rang au terrain, et retour. L'apparence choisie dans le rang est celle que l'on mène. */
-const essai = new Essai(scene, camera, rendu.domElement, { rang: () => aller(false), lumiere: (l) => { lumiere = l; ecrire(); }, nuit: U.nuit });
+const essai = new Essai(scene, humanite, camera, rendu.domElement, { rang: () => aller(false), lumiere: (l) => { lumiere = l; ecrire(); }, nuit: U.nuit });
 function aller(jouer: boolean): void {
   rang.visible = !jouer; orbite.enabled = !jouer;
   document.body.dataset.lieu = jouer ? 'essai' : 'rang';
@@ -182,32 +186,30 @@ function avancer(dt: number): void {
   etat.marche = vers(etat.marche, geste === 'marche' ? 1 : 0, dt, 4);
   etat.pouvoir = vers(etat.pouvoir, geste === 'pouvoir' ? 1 : 0, dt, 3);
   for (const k of ['marche', 'pouvoir'] as const) if (etat[k] < 1e-3) etat[k] = 0;
-  chute = Math.min(1, Math.max(0, chute + (geste === 'sommeil' ? dt / 2 : -dt / 1.6)));
-  etat.sommeil = chute;
   eclairer(dt);
   chemin += dt * VITESSE * etat.marche;
   plaine.position.x = -(chemin % TUILE);
 
-  for (const { a, f, i } of etres) {
+  const dort = geste === 'sommeil';
+  for (const { e, f, g, p, i } of etres) {
     f.groupe.visible = choix < 0 || choix === i;
+    p.vx = VITESSE * etat.marche;
+    g.avancer(dt, p, { dort, main: geste === 'pouvoir', porte: false, haut: e.haut });
     if (!f.groupe.visible) continue;
-    f.maj(marcheur(a, temps + i * 3.7, chemin / (PAS * a.large) + i * 0.31, etat), temps, etat.sommeil);
-    // Il tombe un peu de travers : on voit tout son long.
-    f.groupe.rotation.y = (choix < 0 ? -0.55 : -0.35) * doux((etat.sommeil - 0.3) / 0.7);
-    f.groupe.position.x = 0.95 * doux((etat.sommeil - 0.3) / 0.7);
-    f.eveil.value = 1 - etat.sommeil;
+    f.maj(e.plier(g.pose(p, temps + i * 3.7, { lacet: 0, leve: 0 }, e.haut), temps + i * 3.7, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(temps + i * 5)), temps, g.sommeil);
+    f.eveil.value = 1 - g.sommeil;
   }
-  // L'humain : il marche avec lui, regarde la main levée, et s'accroupit près du corps tombé, avec un temps de retard.
-  approche = vers(approche, chute > 0.9 ? 1 : 0, dt, 1.4);
-  let s: Sq = repos(temps + 20, 1);
-  if (etat.marche) s = melanger(s, marche(chemin / PAS, 0), etat.marche);
-  s.lacetT = melanger(s.lacetT, 0.95, Math.max(etat.pouvoir, chute));
-  s.leveT = melanger(s.leveT, etat.pouvoir * 0.25 - chute * 0.25, Math.max(etat.pouvoir, chute));
-  if (approche > 0.001) { const q = accroupi(temps); q.lacetT = choix < 0 ? -0.6 : -0.1; q.leveT = -0.3; s = melanger(s, q, doux(approche)); }
-  temoin.maj(humain(s, ALLURE), temps, 0);
-  temoin.groupe.position.z = choix < 0 ? place(-1) : place(choix) + 1.05 - 0.4 * doux(approche);
-  temoin.groupe.rotation.y = choix < 0 ? 0 : doux(approche) * 1.35;
-  temoin.groupe.position.x = choix < 0 ? 0 : -0.55 * doux(approche);
+  // L'humaine : elle marche avec lui, regarde la main levée, et s'agenouille près du corps tombé, avec un temps de retard.
+  const vu = etres[Math.max(0, choix)].g;
+  approche = vers(approche, vu.sommeil > 0.9 ? 1 : 0, dt, 1.4);
+  const { e, f, g, p } = temoin;
+  p.vx = VITESSE * etat.marche; p.posture = approche > 0.5 ? 'accroupi' : 'debout';
+  g.avancer(dt, p, { dort: false, main: false, porte: false, haut: e.haut });
+  const vise = Math.max(etat.pouvoir, vu.sommeil);
+  f.maj(e.plier(g.pose(p, temps + 20, { lacet: 0.8 * vise, leve: etat.pouvoir * 0.2 - vu.sommeil * 0.4 }, e.haut), temps, { pouvoir: 0, sommeil: 0 }, clin(temps)), temps, 0);
+  f.groupe.position.z = choix < 0 ? place(-1) : place(choix) + 1.05 - 0.1 * doux(approche);
+  f.groupe.position.x = choix < 0 ? 0 : -0.75 * doux(approche);
+  f.groupe.rotation.y = choix < 0 ? 0 : doux(approche) * 1.2;
   pierres.forEach(({ m, x, z, y }, q) => {
     const k = doux(etat.pouvoir * 1.25 - 0.25 * h(q + 5));
     m.position.set(x, 0.04 + k * (y + 0.04 * Math.sin(temps * 1.1 + q)), (choix < 0 ? z * 4.4 : place(choix) - 0.95 + z * 0.45));

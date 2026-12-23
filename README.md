@@ -42,7 +42,7 @@ npm run test:e2e     # ouvre le site dans Chromium et vérifie l'affichage
 - ✅ Phase 3, étape 5 — Le lion (validé le 2026-12-22) : touche L, un clan arrive. Une lionne laissée seule contourne le vent, rampe dans l'herbe, se fige quand la gazelle lève la tête, puis charge. Rien ne décide du résultat : elle part plus fort, la gazelle court plus vite et plus longtemps. Seule, elle a réussi 9 chasses sur 66 ; à deux, 17 sur 66. Une proie tenue à la gorge manque d'oxygène et se débat ; ses cornes blessent. Une plaie assombrit une facette, saigne, ralentit, puis se ferme. Aucun point de vie. Le nombre de lions suit leurs prises. Simplifié : un seul clan au monde, sans voisins ; il vit de 25 à 90 ans, puis s'éteint.
 - ✅ Phase 3, étape 6 — Le criquet, l'abeille, le poisson (validée le 2026-12-23) : touches C, B, O. Des corps froids, qui vivent au rythme de l'air ou de l'eau. Le criquet mange, saute et vole ; serrés, ses semblables partent en nuée. L'abeille boit le nectar, rentre au nid, dit aux autres où aller, et porte le pollen : sans elle, le bosquet s'éclaircit. Le poisson est porté par l'eau, nage en banc et respire l'oxygène dissous : une eau trop chaude l'étouffe. Leurs lois se changent dans l'œil des lois.
 - 🔨 Phase 3, étape 7 — L'équilibre (à valider) : quatre troupeaux voisins autour du tien, et quinze clans dès que tu appelles les lions. Les jeunes s'en vont chez les voisins, une terre vidée se repeuple, et chaque départ est un vrai individu. Va voir un pré voisin et touche une gazelle : son troupeau devient celui que tu suis. Vingt mondes laissés seuls 300 ans, avec les cinq espèces : aucune ne s'est éteinte.
-- Suite (les fondements d'abord, demande du fondateur) : le Marcheur, qui est le joueur, puis la survie en prenant forme humaine (VISION §7 bis). Terrain d'essai de sa prise en main et de ses cinq apparences, à valider : `marcheur.html`. La flèche viendra avec la survie. Voir [`VISION.md`](./VISION.md).
+- Suite (les fondements d'abord, demande du fondateur) : le Marcheur, qui est le joueur, puis la survie en prenant forme humaine (VISION §7 bis). Terrain d'essai refait, à valider : `marcheur.html` (mouvements enregistrés sur de vraies personnes, nouveaux corps humains, boutons ronds dessinés). La flèche viendra avec la survie. Voir [`VISION.md`](./VISION.md).
 
 | Action | Au doigt | À la souris | Au clavier |
 |---|---|---|---|
@@ -152,3 +152,10 @@ Le panneau **Ambiance** (en haut à droite) choisit l'aube, l'après-midi, le so
 ## Mise en ligne (Vercel)
 
 En ligne : **https://axiome-univers.vercel.app** — suit la branche de travail `claude/inspiring-euler-a9mpbt` : chaque envoi la met à jour automatiquement (1 à 2 minutes). Projet Vercel `axiome` (compte « hailand07's projects »), relié au dépôt `Hailand07/testapp` ; Vite, `npm run build`, dossier `dist`. L'adresse https://axiome-amber.vercel.app est celle de la branche de production de Vercel (`main`) : elle garde la version de l'étape 7 tant que `main` n'est pas mise à jour.
+
+## Sources des corps et des mouvements
+
+- Mouvements : [Quaternius](https://quaternius.com), par [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0. Refaire le fichier : `node outils/mouvements.mjs <dossier static/assets/human>`.
+- Corps : maillage et formes de [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Refaire le fichier : `python -I outils/corps.py <dossier makehuman/data>` (demande le module `bpy`).
+
+Détail dans `public/corps/LICENCES.txt`.
