@@ -240,7 +240,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - Simplifications ⚠️ : ses objets sont semés une seule fois, là où il est au départ ; en vol, plafond à 3 000 m au-dessus du sol ; un tronc touché ne tremble pas ; les vagues le traversent sans le soulever.
 
 ### La survie, étape 1 : prendre forme humaine ✅ (validée le 2026-12-23)
-- **Ordre de la survie, accepté le 2026-12-23** : 1. prendre forme humaine ; 2. récolter et porter ; 3. fabriquer et faire du feu ; 4. chasser et se blesser ; 5. creuser et s'abriter.
+- **Ordre de la survie, accepté le 2026-12-23** : 1. prendre forme humaine ; 2. récolter et porter ; 3. fabriquer et faire du feu ; 4. chasser et se blesser ; 5. creuser et s'abriter (remplacée par l'ordre du §7 quater, proposé).
 - **Le passage** : pouvoirs → un corps humain → l'une des neuf personnes. Il perd tout : vol, marche sur l'eau, œil des lois, vue en traits, sortie du corps, et le temps, qui passe à une minute par seconde (une demi-heure par seconde quand il dort).
 - **Son corps suit les mêmes lois que les bêtes** (`humain.ts`) : ce qu'il brûle au repos et à l'effort, l'eau qu'il perd, la chair. Les changer avant de se transformer le change aussi.
   - *Chaleur* : ce qu'il produit contre ce que l'air, le vent, la pluie et l'eau emportent. La peau se ferme, puis il frissonne, puis il s'épuise ; au chaud, il sue et perd de l'eau. Ses vêtements comptent, et mouillés ils ne valent presque plus rien. Évanoui sous 30 °C, mort sous 26 °C ou au-dessus de 42,5 °C.
@@ -321,6 +321,74 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - Le sol est aujourd'hui une surface : creuser des galeries demande un volume, seulement là où l'on creuse.
 - Des humains crédibles sont la partie la plus incertaine ; ils suivront des règles lisibles, pas un vrai esprit.
 - Creuser, les objets et les humains devront rester fluides sur téléphone.
+
+## 7 ter. Les ateliers et la construction (demande du fondateur, 2026-12-23, notée à sa demande)
+
+### Ce que le fondateur a demandé ✅
+- Beaucoup d'ateliers, « comme dans la vraie vie », **eux-mêmes construits avec des matières** : un atelier de base pour les objets fréquents, une forge pour le métal (plus difficile, il faut des ressources précises), un laboratoire d'expériences, et d'autres.
+- **Un atelier pour construire n'importe quelle infrastructure** : bâtiments, ponts. Pièce par pièce, et « la physique ne trahit pas » : sans équilibre, tout s'effondre.
+- Pour les bâtiments, un outil complet et assisté dans l'esprit d'Archicad : murs et types de murs, hauteurs, dessin en 2D et en 3D, pose sur le site, adaptation automatique au terrain.
+- Pour toute autre forme (un tabouret, par exemple) : dessiner en 2D avec de simples bâtons, assembler en 3D, poser où l'on veut.
+- Un atelier d'armement : armes blanches, armes à distance, fusils.
+- Inventaire inspiré de ses deux images : fond sombre et transparent, grille à gauche, fiche au centre, objet en grand à droite.
+
+### Ce qui est proposé 💡
+- **Un atelier permet des gestes, il n'ouvre pas une liste** : chauffer jusqu'à tant de degrés, battre, scier, percer, mélanger. Ce que l'on peut y faire découle des matières et de ces gestes.
+
+| Atelier | Ce qu'il faut pour le bâtir | Ce qu'il permet |
+|---|---|---|
+| Établi | bois, corde, pierre taillée | outils, manches, pièces simples |
+| Table de dessin | établi, planches, peau | dessiner objets et bâtiments |
+| Charpente | établi, outils tranchants | poutres, planches, assemblages |
+| Peaux et tissage | bois, corde | cuir, étoffes, soufflet |
+| Four de potier | argile, pierres | poterie, briques, charbon de bois |
+| Taille de pierre | outils durs, four à chaux | blocs, mortier |
+| Forge | briques, charbon, soufflet, enclume (d'abord une pierre dure), minerai | cuivre, puis fer |
+| Laboratoire | verre, métal, poterie | mélanges, réactions, expériences |
+| Armurerie | forge et charpente | armes blanches et à distance |
+| Mécanique | métal, bois | roues, poulies, engrenages, moulins |
+
+- **Formes libres** : barres, plaques et profils, avec matière et épaisseur, assemblés en 3D. **Bâtiments** : plan 2D et vue 3D liés, cotes, aimantation ; murs, portes, fenêtres, dalles, poteaux, toits, escaliers, étages ; fondations qui suivent la pente ; quantités calculées.
+- **Le chantier** : le plan apparaît en transparence sur le terrain ; l'humain apporte les matières et monte pièce par pièce ; le Marcheur peut tout poser d'un coup (essais).
+- **La statique** : chaque pièce et chaque assemblage a un poids et une résistance ; les charges sont suivies jusqu'au sol ; ce qui cède reporte sa charge sur ses voisines, jusqu'à l'effondrement. Vrai aussi pendant le chantier : il faut des étais. L'assistant prévient, il n'empêche pas.
+- **Armes** : la forme et la matière décident ; les blessures suivent `gibier.ts`. Le fusil demande la forge et le laboratoire ; un canon trop mince éclate. Poudre et explosifs sont décrits par leur énergie, jamais par une recette réelle.
+- **Inventaire** : catégories dessinées et grille à gauche, fiche (nom, usage, jauges) au centre, objet en origami que l'on tourne à droite, emplacements rapides en bas, monde flou derrière.
+- Limites ⚠️ : l'essentiel d'Archicad, pas tout ; pas de sculpture libre au début ; taille maximale d'une structure à mesurer sur téléphone.
+
+## 7 quater. Le sous-sol : creuser, faire sauter, extraire (demande du fondateur, 2026-12-23)
+
+### Ce que le fondateur a demandé ✅
+- Le monde se détériore selon la physique : un sol tendre se creuse à la pioche ; la roche résiste et use vite la pioche ; une mine fait sauter un sol très dur, abîme une montagne, ouvre un tunnel. Il faut donc un vrai relief, en volume.
+- Le noyau de la Terre, ses lois, et **les vraies couches** : avec une machine assez puissante, on doit pouvoir creuser jusqu'en bas.
+- Les matières premières (pétrole, or, diamant, bauxite et autres) ; avec les bonnes expériences on en tire du carburant, de l'aluminium, etc.
+
+### Ce qui existe ✅
+- Les altitudes sont réelles (ETOPO 2022, tous les 5,5 km), avec un détail calculé en dessous. Mais le sol est une **surface** : rien dessous, ni surplomb ni galerie. La pesanteur vient de la masse de la Terre ; la croûte remonte quand l'érosion l'allège.
+
+### Ce qui est proposé 💡
+- **Un volume calculé à la demande** : une fonction pure dit, pour tout lieu et toute profondeur, la matière, la température et la pression. Rien n'est stocké tant que l'on n'y touche pas ; seul ce qui est creusé est gardé, en petites cellules près de soi, plus grosses pour une explosion.
+- **Creuser** : chaque coup apporte une énergie ; la matière en demande plus ou moins par volume arraché. Terre et sable tout de suite, calcaire lentement, granite presque pas à la main. L'outil s'use selon l'écart de dureté. La matière sortie existe : elle se porte, s'entasse, remblaie. La masse est conservée.
+- **Tenir** : le sable s'éboule à sa pente, l'argile tient puis glisse mouillée, la roche porte un plafond selon sa largeur et ses fissures ; au-delà, étais ou effondrement. Sous la nappe, l'eau entre. Même calcul que les structures du §7 ter.
+- **Faire sauter** : l'énergie se répartit avec la distance ; la roche proche est broyée, plus loin fissurée, au-delà elle tremble. Enfouie, la charge arrache bien plus que posée. Projections, souffle, éboulement du versant, bêtes en fuite.
+- **Les couches** (valeurs réelles arrondies) :
+
+| Couche | Jusqu'à | Ce que l'on y trouve |
+|---|---|---|
+| Sol et roche altérée | quelques mètres à dizaines de mètres | terre, sable, argile, bauxite sous les tropiques |
+| Croûte | 35 km sous les continents, 7 km sous l'océan | roches, minerais, charbon, pétrole ; + 25 à 30 °C par km |
+| Manteau | 2 890 km | roche dense, solide mais qui flue ; naissance du diamant vers 150 km |
+| Noyau liquide | 5 150 km | fer et nickel fondus, plus de 4 000 °C ; le champ magnétique |
+| Graine | 6 371 km | fer solide, environ 5 000 à 6 000 °C, 3,6 millions d'atmosphères, pesanteur nulle au centre |
+
+- **Descendre jusqu'en bas** : possible si la machine tient. Le vrai record est de 12,3 km, à 180 °C. Plus bas la roche flue et referme le trou, l'air s'y tasse, tout outil fond : il faut refroidir, tenir la paroi, évacuer. L'humain ne le peut pas sans machine ; le Marcheur, qui change les lois, y va dès que les couches existent.
+- **Ce qui découle du noyau** : le champ magnétique (boussole, bouclier contre le vent solaire, aurores), la chaleur interne (volcans, sources chaudes), la dérive des plaques. L'arrêter éteint le champ ; les effets sur l'air prennent des millions d'années.
+- **Les richesses ont une cause** : or des veines d'eau chaude, puis sable des rivières ; diamant remonté par de rares cheminées sous les plus vieux continents ; bauxite là où des millions d'années de pluie chaude lessivent la roche ; pétrole de vase marine enfouie à 2 à 4 km, chauffée, retenue sous une roche étanche ; charbon des forêts de marais enfouies ; cuivre au-dessus d'anciens magmas ; fer des mers très anciennes. Les grandes régions suivent une vraie carte géologique ⚠️ (source et licence à trouver) ; le détail est calculé.
+- **Transformer** : minerai de cuivre ou de fer + charbon + soufflet → métal ; pétrole chauffé en colonne → essence, kérosène, gazole, bitume ; bauxite → alumine → aluminium, avec énormément d'électricité, donc après la dynamo ; diamant → têtes de forage. Masse et énergie conservées.
+- **Machines** : pioche de pierre, pioche de métal, mine, foreuse, tunnelier ; chacune se définit par sa puissance, la dureté de sa tête, la chaleur supportée.
+- Limites ⚠️ : la frontière entre sol creusé et sol normal, sans trou visible, est la partie la plus difficile ; l'eau dans les galeries sera simplifiée ; couches, dureté et gisements sont des ordres de grandeur ; les plaques ne bougeront pas sous les yeux ; fluidité à mesurer sur téléphone.
+
+### L'ordre proposé 💡 (remplace l'étape 5 « creuser et s'abriter »)
+1. L'établi et le nouvel inventaire. 2. Les formes libres et l'effondrement (tabouret, puis pont). 3. Le sous-sol en volume : couches, creuser, éboulements. 4. Argile, minerais, four et forge. 5. Les bâtiments, sur un sol qui porte plus ou moins. 6. Laboratoire, armurerie, explosifs. 7. Pétrole, électricité, aluminium, machines, et la descente vers le noyau.
 
 ## 8. La prise en main 💡
 
@@ -568,3 +636,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Retour du fondateur sur la survie : barre de vie et jauges, effets d'écran, boutons « s'accroupir » et « ramper », arbres que l'on traverse, arbres qui disparaissent devant l'œil ; et l'étape 2, le sac** (à valider). La règle « aucune barre » est abandonnée. Les arbres disparaissaient parce que le shader rapetissait tout arbre entre l'œil et le corps, et la collision suivait : supprimé, c'est l'œil qui s'arrête. Nouvelles captures CMU 77_19, 79_68, 79_15 ; Quaternius pour ramper, cueillir et encaisser.
 - 2026-12-23 — **Survie, étape 3 construite : fabriquer et faire du feu, un feu qui se propage** (à valider). `fabrique.ts`, `feu.ts` (lois pures), `feux.ts`, `flammes.ts`, `lueur.ts`, `bucheron.ts` ; loi « combustion » et constante « oxygène ». Mouvements : CMU 79_09 et 80_02, Quaternius pour se mettre à genoux, nourrir le feu et abattre. Erreurs corrigées en route : les flammes, placées en millions de mètres, étaient écrasées par la précision de la carte graphique (tout est mesuré depuis le corps) ; le bouton du sac ne paraissait que si autre chose changeait à l'écran.
 - 2026-12-23 — **Survie, étape 3 validée. Demande du fondateur : aller n'importe où sur Terre, pour ne pas être limité dans ses essais ; construit. Étape 4 construite : chasser et se blesser** (à valider). `gibier.ts`, `cuisson.ts`, `homme.ts` (lois pures, testées), `broches.ts` ; scénarios `ailleurs` et `chasse`. Défaut trouvé par le scénario : la corde de l'arc se détendait avant le départ du trait. La chance de prise d'une gazelle par un lion n'est pas touchée. Trouvé aussi en rejouant trois cents ans : un jeune lion pouvait quitter son clan deux fois le même jour, ce qui en effaçait un autre ; corrigé.
+- 2026-12-23 — **Notés à la demande du fondateur, rien n'est codé** : les ateliers à bâtir, la construction libre et les bâtiments avec leur statique, l'armement, l'inventaire (§7 ter) ; le sous-sol en volume, les couches jusqu'au noyau, les matières premières et leur transformation (§7 quater). Nouvel ordre proposé : le sous-sol passe avant les bâtiments, parce que leurs fondations en dépendent.
