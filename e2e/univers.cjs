@@ -47,7 +47,7 @@ async function lois(nav) {
   const A = (f) => page.evaluate(f);
   await page.keyboard.press('p');
   verifier('P arrête le temps', await A(() => window.__univers.etat().pause));
-  verifier('aucun bouton permanent', await A(() => [...document.querySelectorAll('button')].every((b) => !b.checkVisibility({ visibilityProperty: true }))));
+  verifier('un seul bouton permanent : revenir dans son corps', await A(() => [...document.querySelectorAll('button')].every((b) => b.id === 'b-quitter' || !b.checkVisibility({ visibilityProperty: true }))));
 
   const t = await ou(page, 'terre');
   await page.mouse.click(t.x, t.y);
@@ -179,13 +179,12 @@ async function sol(nav) {
   verifier('au ras du sol aussi, glisser déplace le regard', angle(ras, await lieu()) * 6.371e6 > 0.5, `${(angle(ras, await lieu()) * 6.371e6).toFixed(1)} m`);
   verifier('le Marcheur est resté à sa place', await A(() => { const l = window.__univers.marcheur.lieu; return `${l.latitude}/${l.longitude}`; }) === chezLui);
   await A(() => { const { vue } = window.__univers; vue.lieu = { latitude: vue.lieu.latitude + 0.002, longitude: vue.lieu.longitude }; });
-  verifier('loin de lui, un mot permet de le retrouver', await page.locator('#retour').waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false));
+  verifier('hors du corps, un seul bouton : revenir', await page.locator('#b-quitter').isVisible() && (await page.locator('#commandes button:visible').count()) === 1 && !(await page.locator('#retour').isVisible()));
   await page.keyboard.press('m');
   verifier('la touche M ramène au Marcheur, là où il était', await venu(() => { const { vue, marcheur, dessin } = window.__univers; return !vue.enVoyage && vue.D < 8 && Math.abs(vue.lieu.latitude - marcheur.lieu.latitude) < 1e-8 && dessin.marcheurVu; }));
-  verifier('près de lui, le mot s’efface', await attendre(page, () => document.getElementById('retour').hidden));
-  const lui = await A(() => { const m = window.__univers.dessin.marcheurVu; return [m.x, m.y]; });
-  await page.mouse.click(...lui);
-  verifier('un clic : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
+  verifier('le regard entre en lui, il se réveille', await attendre(page, () => window.__univers.vue.dedans === 1 && window.__univers.corps.gestes.leve > 0.95));
+  await page.keyboard.press('Space');
+  verifier('Espace : il saute, son poids et sa vitesse se montrent', await attendre(page, () => ['P = m g', 'v = '].every((x) => document.getElementById('noms').textContent.includes(x))));
   await page.screenshot({ path: path.join(dossier, 'univers-saut.png') });
   verifier('il retombe et les flèches s’effacent', await attendre(page, () => window.__univers.marcheur.auSol && document.getElementById('noms').textContent === ''));
 }
@@ -201,18 +200,22 @@ async function auDesert(page) {
   await page.waitForFunction(() => { const { dessin } = window.__univers; const t = dessin.terrain; return dessin.marcheurVu && t.mesure.manque === 0 && t.partis.size === 0 && t.visibles.some((x) => x.n.l === 18); }, null, { timeout: 40000 });
 }
 
-/** Il marche, court, saute au clavier et à la souris ; le regard ne le suit que si on est allé le retrouver. */
+/** Revenir dans son corps, et attendre qu'il soit debout. */
+async function entrer(page) {
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => { const { vue, corps } = window.__univers; return vue.dedans === 1 && corps.gestes.leve > 0.95; }, null, { timeout: 40000 });
+}
+
+/** On est le Marcheur : il marche, court, saute ; puis on quitte son corps, on explore jusqu'à l'espace, et l'on revient. */
 async function marche(nav) {
   const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
   await auDesert(page);
   const chemin = (a, b) => angle(a, b) * 6.371e6;
   const lui = () => A(() => { const l = window.__univers.marcheur.lieu; return [l.latitude, l.longitude]; });
-  const regard = () => A(() => { const l = window.__univers.vue.lieu; return [l.latitude, l.longitude]; });
   const etat = (e) => page.waitForFunction((x) => window.__univers.marcheur.etat === x, e, { timeout: 30000 }).then(() => true, () => false);
-  await page.keyboard.press('p');
-  await page.keyboard.press('m');
-  await page.waitForFunction(() => !window.__univers.vue.route, null, { timeout: 20000 });
-  const [a, va] = [await lui(), await regard()];
+  const vue = () => A(() => { const { vue: v, corps: c } = window.__univers; return { D: v.D, foyer: v.foyer, recul: c.recul, dedans: v.dedans }; });
+  await entrer(page);
+  const a = await lui();
   await page.keyboard.down('KeyD');
   verifier('D : il marche', await etat('marche'));
   await page.keyboard.down('Shift');
@@ -221,27 +224,27 @@ async function marche(nav) {
   await page.keyboard.up('KeyD');
   await page.keyboard.up('Shift');
   verifier('on lâche : il s’arrête', await etat('debout'));
-  const [b, vb] = [await lui(), await regard()];
-  verifier('il a avancé vers la droite de l’image', b[1] > a[1] && chemin(a, b) > 0.5, `${chemin(a, b).toFixed(1)} m`);
-  verifier('on est allé le retrouver : le regard l’accompagne', Math.abs(chemin(va, vb) - chemin(a, b)) < 0.05);
+  const b = await lui();
+  verifier('il a avancé vers la droite de l’image, même si le temps du monde est arrêté', b[1] > a[1] && chemin(a, b) > 0.5 && await A(() => window.__univers.etat().pause), `${chemin(a, b).toFixed(1)} m`);
   await page.keyboard.press('Space');
-  verifier('Espace, près de lui : il saute, le temps ne s’arrête pas', await etat('air') && !(await A(() => window.__univers.etat().pause)));
+  verifier('Espace : il saute', await etat('air'));
   await etat('debout');
-  // On repart explorer : il ne nous retient plus.
-  await page.mouse.move(120, 350);
-  await page.mouse.down();
-  await page.mouse.move(150, 345, { steps: 3 });
-  await page.waitForTimeout(200);
-  await page.mouse.up();
-  await page.waitForTimeout(1500);
-  const vc = await regard();
-  const m = await A(() => { const w = window.__univers.dessin.marcheurVu; return [w.x, w.y]; });
-  await page.mouse.move(...m);
-  await page.mouse.down();
-  await page.mouse.move(m[0] - 100, m[1], { steps: 4 });
-  verifier('pris par la main et mené vers la gauche, il y va', await page.waitForFunction((x) => window.__univers.marcheur.lieu.longitude < x - 5e-8, b[1], { timeout: 30000 }).then(() => true, () => false));
-  await page.mouse.up();
-  verifier('le regard, lui, n’a pas bougé', chemin(vc, await regard()) < 0.01);
+  // La molette recule l'œil derrière lui : elle ne quitte jamais son corps, et le monde ne change pas d'échelle.
+  await page.mouse.move(320, 200);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(400);
+  const v = await vue();
+  verifier('dans son corps, la molette éloigne seulement l’œil', v.recul > 8 && v.recul <= 9 && v.dedans === 1 && v.foyer === 'terre' && v.D < 60, JSON.stringify(v));
+  // On quitte son corps : la même molette mène jusqu'au système solaire.
+  await page.click('#b-quitter');
+  verifier('quitter son corps : il s’endort, le regard se détache', await attendre(page, () => window.__univers.vue.dedans === 0 && window.__univers.corps.gestes.sommeil > 0.9));
+  const c = await lui();
+  await page.mouse.move(320, 200);
+  for (let i = 0; i < 150 && (await vue()).foyer === 'terre' && (await vue()).D < 1e9; i++) await page.mouse.wheel(0, 400);
+  verifier('hors du corps, la même molette mène jusque dans l’espace', (await vue()).D > 5e7, `${(await vue()).D.toExponential(1)} m`);
+  verifier('lui n’a pas bougé', chemin(c, await lui()) < 0.01);
+  await page.click('#b-quitter');
+  verifier('Revenir : de l’espace, on rentre dans son corps', await attendre(page, () => window.__univers.vue.dedans === 1 && window.__univers.corps.etat === 'marcheur'));
 }
 
 /** Le temps filé jusqu'aux millénaires : le sol s'use, les deltas avancent, puis tout revient. */
@@ -386,16 +389,30 @@ async function doigt(nav) {
   const cdp = await page.context().newCDPSession(page);
   const doigts = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   await auDesert(page);
-  const [x, y] = await page.evaluate(() => { const m = window.__univers.dessin.marcheurVu; return [m.x, m.y]; });
+  await entrer(page);
+  const boite = await page.locator('#manche').boundingBox();
+  const [x, y] = [boite.x + boite.width / 2, boite.y + boite.height / 2];
   const lon = await page.evaluate(() => window.__univers.marcheur.lieu.longitude);
   await doigts('touchStart', [[x, y]]);
-  for (let i = 1; i <= 6; i++) await doigts('touchMove', [[x + 18 * i, y]]);
-  verifier('iPhone : le doigt le prend et le mène vers la droite', await attendre(page, (l) => window.__univers.marcheur.lieu.longitude > l + 5e-8 && window.__univers.marcheur.etat === 'marche', lon));
-  await doigts('touchStart', [[x + 108, y], [80, 300]]);
-  verifier('iPhone : un second doigt le fait sauter', await attendre(page, () => window.__univers.marcheur.etat === 'air'));
+  for (let i = 1; i <= 6; i++) await doigts('touchMove', [[x + 7 * i, y]]);
+  verifier('iPhone : le pouce le mène vers la droite', await attendre(page, (l) => window.__univers.marcheur.lieu.longitude > l + 5e-8 && ['marche', 'course'].includes(window.__univers.marcheur.etat), lon));
   await page.screenshot({ path: path.join(dossier, 'univers-iphone-marche.png') });
   await doigts('touchEnd', []);
-  verifier('iPhone : on lève les doigts, il s’arrête', await attendre(page, () => window.__univers.marcheur.etat === 'debout'));
+  verifier('iPhone : on lève le pouce, il s’arrête', await attendre(page, () => window.__univers.marcheur.etat === 'debout'));
+  const loin = async () => {
+    await doigts('touchStart', [[330, 120], [420, 200]]);
+    for (let i = 1; i <= 6; i++) await doigts('touchMove', [[330 + 6 * i, 120 + 5 * i], [420 - 6 * i, 200 - 5 * i]]);
+    await doigts('touchEnd', []);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => { const { vue, corps } = window.__univers; return [vue.D, corps.recul, vue.dedans]; });
+  };
+  const avant = await page.evaluate(() => window.__univers.corps.recul);
+  const mene = await loin();
+  verifier('iPhone : pincer en le menant éloigne seulement l’œil', mene[1] > avant && mene[2] === 1 && mene[0] < 60, String(mene));
+  await page.tap('#b-quitter');
+  await attendre(page, () => window.__univers.vue.dedans === 0);
+  const D = await page.evaluate(() => window.__univers.vue.D);
+  verifier('iPhone : hors du corps, le même geste explore', (await loin())[0] > D * 1.5);
 }
 
 async function telephone(nav) {
@@ -520,29 +537,26 @@ async function tete(nav) {
   });
   await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
   await page.keyboard.press('p');
-  await page.keyboard.press('m');
-  await page.waitForFunction(() => !window.__univers.vue.route && window.__univers.etat().incarne === 'marcheur', null, { timeout: 20000 });
+  await entrer(page);
   const est = (b) => attendre(page, (x) => window.__univers.gazelle.besoin === x, b);
   verifier('le Marcheur arrêté, elle broute', await est('faim'));
   await page.keyboard.down('KeyD');
   verifier('il marche vers elle : elle se fige, le regarde', await attendre(page, () => { const g = window.__univers.gazelle; return g.besoin === 'garde' && g.regard() !== null && g.marche.etat === 'debout'; }));
   await page.keyboard.up('KeyD');
-  await page.keyboard.press('q');
-  // Tout près d'elle, en Axiome : le trait de ce qu'elle perçoit, et son nom.
-  await A(() => { const { vue, gazelle: g } = window.__univers; vue.D = 5; vue.lieu = g.marche.lieu; });
+  // En Axiome : le trait de ce qu'elle perçoit, et son nom.
+  await A(() => window.__univers.vue.regarder(1));
   await page.keyboard.down('KeyD');
   verifier('en Axiome, un trait dit ce qu’elle perçoit', await attendre(page, () => window.__univers.vue.axiome > 0.9 && /elle le voit|l’entend/.test(document.getElementById('noms').textContent)));
   await page.screenshot({ path: path.join(dossier, 'univers-tete.png') });
   await page.keyboard.up('KeyD');
-  await page.keyboard.press('q');
-  await page.keyboard.press('m');
-  await page.waitForFunction(() => { const { vue, marcheur: m } = window.__univers; return !vue.route && Math.abs(vue.lieu.longitude - m.lieu.longitude) < 1e-7; }, null, { timeout: 20000 });
+  await A(() => window.__univers.vue.regarder(0));
   const x = await A(() => window.__univers.gazelle.marche.lieu.longitude);
   await page.keyboard.down('Shift');
   await page.keyboard.down('KeyD');
   verifier('il court vers elle : elle fuit à l’opposé, le cœur emballé', (await est('peur')) && await attendre(page, (a) => { const g = window.__univers.gazelle; return g.marche.lieu.longitude > a + 5e-7 && g.coeur > 150; }, x));
   await page.keyboard.up('KeyD');
   await page.keyboard.up('Shift');
+  await page.keyboard.press('r');
   verifier('assoiffée près d’une rivière, elle y va seule et boit', await A(() => {
     const { u, gazelle: g, vue } = window.__univers;
     for (let la = 5; la < 12; la += 0.13) for (let lo = 16; lo < 30; lo += 0.13) {

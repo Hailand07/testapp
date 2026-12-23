@@ -90,6 +90,10 @@ export const ombre = (bas = { value: 0 }) => new THREE.ShaderMaterial({
   fragmentShader: 'uniform float axiome; uniform float nuit; void main() { gl_FragColor = vec4(0.03, 0.03, 0.06, mix(0.34, 0.4, nuit) * (1.0 - axiome)); }',
 });
 
+/** Avec quoi une feuille se montre : la lumière de la planche, ou celle du monde. */
+export interface Presse { matiere: typeof matiere; ombre: typeof ombre }
+export const PLANCHE: Presse = { matiere, ombre };
+
 export const BAR = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** Une feuille affichée : on n'y change que la position de ses facettes. */
 export class Feuille {
@@ -101,8 +105,8 @@ export class Feuille {
   readonly bas = { value: 0 };
   /** 1 : entière ; 0 : chaque facette s'est repliée sur elle-même. */
   entier = 1;
-  constructor(p: Pliage, private rendus: Rendu[] | null, o: { teinte?: (i: number) => number | null; sol?: number; ou?: THREE.Object3D; alpha?: number } = {}) {
-    const { teinte = () => null, sol = 0 } = o;
+  constructor(p: Pliage, private rendus: Rendu[] | null, o: { teinte?: (i: number) => number | null; sol?: number; ou?: THREE.Object3D; alpha?: number; presse?: Presse } = {}) {
+    const { teinte = () => null, sol = 0, presse = PLANCHE } = o;
     // Les facettes réduites à leurs traits sont dessinées à part, après les pleines.
     const de = (traits: boolean) => p.facettes.map((_, i) => i).filter((i) => ((rendus?.[i].genre ?? PEINTE) > CIEL) === traits);
     for (const [lot, traits] of [[de(false), false], [de(true), true]] as const) {
@@ -120,10 +124,10 @@ export class Feuille {
       });
       g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));
       this.pos.push(pos); this.lots.push(lot);
-      const m = new THREE.Mesh(g, matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha));
+      const m = new THREE.Mesh(g, presse.matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha));
       m.frustumCulled = false; m.renderOrder = traits ? 3 : 1;
       this.groupe.add(m);
-      if (!sol && !traits) { const s = new THREE.Mesh(g, ombre(this.bas)); s.frustumCulled = false; s.renderOrder = 2; this.groupe.add(s); }
+      if (!sol && !traits) { const s = new THREE.Mesh(g, presse.ombre(this.bas)); s.frustumCulled = false; s.renderOrder = 2; this.groupe.add(s); }
     }
     this.maj(p, 0, 0);
     o.ou?.add(this.groupe);

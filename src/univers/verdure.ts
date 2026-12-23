@@ -39,7 +39,7 @@ const SOMMET = /* glsl */ `
   // genre : 0 tronc et 1 feuillage d'une forme qui se plie selon le climat ; 2 feuillage et 3 bois d'un arbre complet.
   attribute vec3 bar; attribute vec4 modele; attribute vec3 peint;
   attribute vec4 ou; attribute vec4 quoi; attribute vec4 etre; attribute vec3 teinte;
-  uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float grandit;
+  uniform vec3 est; uniform vec3 haut; uniform vec3 sud; uniform vec3 oeil; uniform vec3 pied; uniform float ecarte; uniform float tient; uniform float grandit;
   uniform float ans; uniform float temps; uniform vec2 vent; uniform float feuille; uniform float bord;
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
   ${TAILLE}
@@ -56,16 +56,16 @@ const SOMMET = /* glsl */ `
     if (bord > 0.0) t *= 1.0 - smoothstep(bord * 0.7, bord, length(ou.xyz - pied));
     float H = quoi.x * t;
     float L = quoi.y * mix(t, sqrt(t), 0.5);
-    // Entre l'œil et le Marcheur, les arbres s'écartent.
+    // Entre l'œil et le Marcheur, les arbres s'écartent. Quand on le mène, seul s'efface un tronc juste devant l'œil : les autres sont là, on les touche.
     if (ecarte > 0.0) {
       vec2 a = vec2(dot(ou.xyz - pied, est), dot(ou.xyz - pied, sud));
       vec2 b = vec2(dot(oeil - pied, est), dot(oeil - pied, sud));
       float k = clamp(dot(a, b) / max(dot(b, b), 1e-3), 0.0, 1.0);
-      float s = mix(1.0, smoothstep(L + 0.6, L + 1.4, length(a - b * k)), ecarte);
+      float s = mix(1.0, smoothstep(L * tient + 0.6, L * tient + 1.4, length(a - b * k)), ecarte);
       // Ce qui est derrière lui ne le cache pas : ces arbres-là restent (repris dans troncs()).
       s = max(s, smoothstep(0.0, 1.5, -dot(a, b) / max(length(b), 1e-3)));
       // Et rien ne se colle à l'œil.
-      s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte);
+      s *= mix(1.0, smoothstep(L + 1.0, L * 1.4 + 6.0, length(a - b)), ecarte * tient);
       H *= s; L *= s;
     }
     vec3 q;
@@ -204,7 +204,7 @@ class Peuple {
   }
 }
 
-export interface Scene { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; /** Uniformes du terrain : même lumière, même air. */ lumiere: Record<string, THREE.IUniform>; feuille: number; k: number }
+export interface Scene { D: number; oeil: V3; cible: V3; axes: [V3, V3, V3]; echelle: number; /** Uniformes du terrain : même lumière, même air. */ lumiere: Record<string, THREE.IUniform>; feuille: number; k: number; /** On mène un corps (0 à 1) : son œil est parmi les arbres. */ dedans?: number }
 
 /** Un brin vu de plus de quinze mètres : la même silhouette, pliée en deux au lieu de sept facettes. */
 function brinLoin(p: Pliage, o: [number, number, number], an: number, h: number, l: number): void {
@@ -235,7 +235,7 @@ export class Verdure {
 
   constructor() {
     const uniforms = () => ({
-      est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, grandit: { value: 1 },
+      est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, tient: { value: 1 }, grandit: { value: 1 },
       ans: { value: 0 }, temps: { value: 0 }, vent: { value: new THREE.Vector2() }, feuille: { value: 1 }, bord: { value: 0 },
       soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 },
     });
@@ -323,7 +323,7 @@ export class Verdure {
   /** Altitude du sol au centre, quand on a planté. */
   private hauteur = 0;
   private hauteurH = 0;
-  private regard: Pick<Scene, 'oeil' | 'cible' | 'D'> | null = null;
+  private regard: Pick<Scene, 'oeil' | 'cible' | 'D' | 'dedans'> | null = null;
   /** Les troncs à moins de six mètres d'un lieu, tels qu'on les voit : vers l'est, vers le nord, rayon (m). Un arbre qui s'est écarté du regard ne gêne pas. */
   troncs(l: { latitude: number; longitude: number }, ans: number): { e: number; n: number; r: number }[] {
     const s = this.regard;
@@ -331,7 +331,7 @@ export class Verdure {
     const d = direction(l.latitude, l.longitude);
     const [sa, ca, so, co] = [Math.sin(l.latitude), Math.cos(l.latitude), Math.sin(l.longitude), Math.cos(l.longitude)];
     const local = (x: number, y: number, z: number): [number, number] => [-so * x - co * z, -sa * co * x + ca * y + sa * so * z];
-    const w = Math.min(1, Math.max(0, (160 - s.D) / 60));
+    const w = Math.min(1, Math.max(0, (160 - s.D) / 60)), tient = 1 - (s.dedans ?? 0);
     const lisse = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const r: { e: number; n: number; r: number }[] = [];
     for (const p of this.proches) {
@@ -344,7 +344,7 @@ export class Verdure {
       const b = local(s.oeil[0] - s.cible[0], s.oeil[1] - s.cible[1], s.oeil[2] - s.cible[2]);
       const [ab, lb] = [a[0] * b[0] + a[1] * b[1], Math.hypot(...b) || 1e-3];
       const k = Math.min(1, Math.max(0, ab / lb / lb));
-      let vu = 1 + (lisse(L + 0.6, L + 1.4, Math.hypot(a[0] - b[0] * k, a[1] - b[1] * k)) - 1) * w;
+      let vu = 1 + (lisse(L * tient + 0.6, L * tient + 1.4, Math.hypot(a[0] - b[0] * k, a[1] - b[1] * k)) - 1) * w;
       vu = Math.max(vu, lisse(0, 1.5, -ab / lb));
       if (vu * t < 0.15) continue;
       r.push({ e, n, r: 0.023 * p.h * t * vu });
@@ -378,6 +378,7 @@ export class Verdure {
     (x.oeil.value as THREE.Vector3).set(oeil[0] - c[0], oeil[1] - c[1], oeil[2] - c[2]);
     (x.pied.value as THREE.Vector3).set(cible[0] - c[0], cible[1] - c[1], cible[2] - c[2]);
     x.ecarte.value = Math.min(1, Math.max(0, (160 - D) / 60));
+    x.tient.value = 1 - (this.regard?.dedans ?? 0);
     // Les ans, comptés depuis une borne ronde : assez précis pour voir pousser.
     x.ans.value = u.ansPlantes;
     x.temps.value = this.temps;

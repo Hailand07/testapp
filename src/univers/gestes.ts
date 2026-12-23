@@ -6,6 +6,8 @@
  * Le Marcheur : on pose le doigt (ou la souris) sur lui et on glisse, il va de ce côté, plus loin = plus vite ; un second doigt le fait sauter. Au clavier : Z Q S D (avec Maj, il court), Espace (il saute ; loin de lui, le temps s'arrête).
  */
 export interface Reactions {
+  /** Faux quand on mène un corps : ses commandes à lui écoutent, celles-ci se taisent. */
+  libre(): boolean;
   toucher(x: number, y: number): void;
   double(x: number, y: number): void;
   appuiLong(x: number, y: number): void;
@@ -88,6 +90,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
   };
 
   zone.addEventListener('pointerdown', (e) => {
+    if (!r.libre()) return;
     pas = [];
     if (e.button === 2) {
       droit = { x: e.clientX, y: e.clientY, bouge: false };
@@ -202,6 +205,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
 
   zone.addEventListener('contextmenu', (e) => e.preventDefault());
   zone.addEventListener('wheel', (e) => {
+    if (!r.libre()) return;
     e.preventDefault();
     const d = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 30 : 1);
     const pas = Math.max(-120, Math.min(120, d));
@@ -219,6 +223,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
 
   addEventListener('keydown', (e) => {
     vite = e.shiftKey;
+    if (!r.libre() && !['g', 'G', 'l', 'L', 'o', 'O'].includes(e.key)) return;
     if ((e.target as HTMLElement).closest?.('[role=slider], button')) {
       if (e.key === 'Escape') r.fermer();
       return;
@@ -236,7 +241,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => aller(40, 0), ArrowRight: () => aller(-40, 0), ArrowUp: () => aller(0, 40), ArrowDown: () => aller(0, -40),
       '+': () => r.echelle(0.7, cx, cy), '=': () => r.echelle(0.7, cx, cy), '-': () => r.echelle(1.43, cx, cy), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
-      ' ': r.espace, p: r.pause, P: r.pause, a: r.basculer, A: r.basculer, q: r.basculer, Q: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), g: () => r.gazelle(false), G: () => r.gazelle(e.shiftKey), l: () => r.lion(false), L: () => r.lion(e.shiftKey),
+      ' ': r.espace, p: r.pause, P: r.pause, a: r.basculer, A: r.basculer, q: r.basculer, Q: r.basculer, r: () => r.marcheur(false), m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), g: () => r.gazelle(false), G: () => r.gazelle(e.shiftKey), l: () => r.lion(false), L: () => r.lion(e.shiftKey),
       c: () => r.petit('criquet', false), C: () => r.petit('criquet', e.shiftKey), b: () => r.petit('abeille', false), B: () => r.petit('abeille', e.shiftKey), o: () => r.petit('poisson', false), O: () => r.petit('poisson', e.shiftKey), Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];

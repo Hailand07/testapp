@@ -1,0 +1,48 @@
+#commandes [hidden] { display: none !important; }
+/* Les boutons du corps : des ronds, un dessin, rien d'écrit. */
+/* Sombres et transparents à toute heure : on voit le monde au travers. */
+:root { --fond: #14161f; --bord: #ffffff2e; --clair: #f6f1e6; }
+.rond, #manche, .roue, #v-aide { color: var(--clair); }
+.rond { --t: 46px; width: var(--t); height: var(--t); min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bord); background: radial-gradient(circle at 50% 38%, #14161f52, #14161f8c); opacity: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: transform .09s, background .12s; }
+.rond svg { width: 68%; height: 68%; pointer-events: none; display: block; }
+.rond:active, .rond[aria-expanded=true] { background: #14161fc4; transform: scale(.93); border-color: #ffffff8c; }
+.rond[aria-pressed=true] { background: #f6f1e6d9; color: var(--fond); --fond: #f6f1e6; }
+.rond.las { opacity: .45; }
+.rond:focus-visible { outline-offset: 2px; border-radius: 50%; }
+#haut { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; }
+#gauche, #droite, #manche { --d: max(20px, env(safe-area-inset-left)); --b: max(18px, env(safe-area-inset-bottom)); position: fixed; }
+/* À droite, l'arc du pouce : sauter dans le coin, le reste autour. */
+#droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
+#droite .rond { position: absolute; }
+#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-asseoir { --t: 52px; right: 10px; bottom: 88px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
+#manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
+#manche i { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #f6f1e6b8, #f6f1e67a); }
+#manche.fond { border-color: #ffffffb3; }
+#gauche { left: calc(var(--d) + 140px); bottom: calc(var(--b) + 2px); display: flex; flex-direction: column-reverse; gap: 10px; }
+#gauche .rond { --t: 52px; }
+.tiroir { position: fixed; z-index: 3; }
+.roue { left: 50%; top: 50%; width: 0; height: 0; }
+.roue::before { content: ""; position: absolute; width: 292px; height: 292px; margin: -146px; border-radius: 50%; background: radial-gradient(circle, #14161f59, #14161f9e); border: 1px solid var(--bord); }
+.roue .rond { --t: 58px; position: absolute; left: -29px; top: -29px; transform: rotate(var(--a)) translate(108px) rotate(calc(-1 * var(--a))); }
+.roue .rond:hover { border-color: #ffffff8c; }
+.roue .rond[data-fermer] { --t: 46px; left: -23px; top: -23px; transform: none; }
+.roue output { position: absolute; left: -70px; width: 140px; top: 27px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.15; pointer-events: none; }
+#v-visages { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(5, auto); gap: 12px; padding: 18px; border-radius: 28px; background: #14161f9e; border: 1px solid var(--bord); }
+#v-visages .rond { --t: min(104px, 15.5vw, 34vh); overflow: hidden; } #v-visages canvas { position: static; width: 100%; height: 100%; touch-action: auto; }
+#v-visages .rond:hover, #v-visages .rond:focus-visible { border-color: #ffffffb3; }
+#v-aide { right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 58px); display: grid; grid-template-columns: auto auto; gap: 3px 16px; padding: 14px 18px; font-size: 15px; justify-content: start; border-radius: 14px; background: #14161fc9; max-height: calc(100vh - 84px); overflow-y: auto; }
+#v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 56px); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; } #v-menu[hidden] { display: none; }
+#v-aide b { font-weight: 700; } #v-aide p { grid-column: 1 / -1; margin: 6px 0 0; max-width: 330px; }
+#v-aide .doigt svg { width: 30px; height: 30px; display: block; }
+#v-aide .doigt { align-self: center; }
+#v-aide .lumieres { grid-column: 1 / -1; display: flex; gap: 9px; margin-top: 8px; }
+#viseur { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--mire, var(--encre)); opacity: .7; pointer-events: none; }
+@media (pointer: coarse) { .souris { display: none !important; } }
+@media (pointer: fine) { .doigt, #droite, #gauche, #manche { display: none !important; } }
+@media (max-width: 700px) and (orientation: portrait) {
+  #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
+  #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 156px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
+  #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
+  #b-prendre { right: 142px; bottom: 74px; }
+}
+@media (max-height: 500px) { #v-aide { grid-template-columns: auto auto auto auto; font-size: 14px; padding: 10px 14px; gap: 1px 10px; } #v-aide .doigt svg { width: 26px; height: 26px; } #v-aide p.doigt { display: none; } #v-aide .lumieres { margin-top: 5px; } }

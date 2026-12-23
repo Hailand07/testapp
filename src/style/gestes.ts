@@ -68,7 +68,8 @@ export class Gestes {
   private tLibre = 0;
   private genou = 0;
   /** Où il en est entre couché (0) et debout (1), et s'il descend. */
-  private leve = 1;
+  /** De 0 (allongé, au sol) à 1 (sur ses pieds) : la fin du lever. */
+  leve = 1;
   private descend = false;
   private tSol = 9; private enAir = false; private fort = 0; private v0 = 3; private vy = 0; private saute = false;
   /** Le saut en cours : 0 sur place, 1 en pleine course. */

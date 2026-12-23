@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ARC, CORDE, coup, COUTEAU, enfonce, FLECHE, LANCE, PIERRE, visee, voler, type Matiere, type Objet } from '../marcheur/objets';
 import type { Prise } from '../marcheur/prise';
 import { Arc, carquois, couteau, fleche, lance } from './armes';
-import { Feuille } from './feuille';
+import { Feuille, type Presse } from './feuille';
 import type { Gestes, Main } from './gestes';
 import type { Etre } from './marcheurs';
 import { doux, type P3, type Pliage } from './pliage';
@@ -40,7 +40,7 @@ export class Choses {
   /** Le trait que tient l'archer. */
   private trait: Chose | null = null;
   private corde = 0;
-  constructor(private ou: THREE.Object3D, pierres: { plis: Pliage; r: number; p: P3; souleve: number }[], places: { couteau: P3; lance: P3; arc: P3 }, traits = 8) {
+  constructor(private ou: THREE.Object3D, pierres: { plis: Pliage; r: number; p: P3; souleve: number }[], places: { couteau: P3; lance: P3; arc: P3 }, traits = 8, private presse?: Presse) {
     for (const { plis, r, p, souleve } of pierres) this.ajouter({ ...PIERRE, masse: 2600 * 2.5 * r ** 3 }, plis, p, 0, r, souleve);
     this.ajouter(COUTEAU, couteau(), places.couteau, 0.7, 0.025); this.ajouter(LANCE, lance(), places.lance, 0.35, 0.03);
     this.fArc = this.ajouter(ARC, this.arc, places.arc, 2.2, 0.03).f;
@@ -48,9 +48,10 @@ export class Choses {
     for (let i = 0; i < traits; i++) this.ajouter(FLECHE, fleche(), places.arc, 0, 0.012).etat = 'carquois';
   }
   private ajouter(o: Objet, plis: Pliage, p: P3, cap: number, r: number, souleve = 0): Chose {
-    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve };
+    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou, presse: this.presse }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve };
     this.liste.push(c); return c;
   }
+  get tout(): Chose[] { return [...this.liste, this.etui]; }
   get pierres(): Chose[] { return this.liste.filter((c) => c.r > 0.04); }
   /** Les traits qu'il lui reste dans le dos. */
   get traits(): number { return this.tenu?.o.ressort ? this.liste.filter((c) => c.etat === 'carquois').length + (this.trait ? 1 : 0) : 0; }
@@ -82,6 +83,15 @@ export class Choses {
     c.etat = 'libre'; c.repos = false; c.v.set(0, 0, 0); c.cap = p.cap + (c.o.longueur > 1 ? 1.2 : 0.4); this.tenu = null;
     if (c.o.longueur > 1) { c.p.x = p.x + Math.cos(p.cap) * 0.55; c.p.z = p.z - Math.sin(p.cap) * 0.55; c.p.y = Math.min(c.p.y, p.y + 0.5); }
     if (c.o.ressort) { this.rengainer(); this.etui.p.copy(c.p).add(new THREE.Vector3(Math.cos(p.cap + 0.9) * 0.5, 0, -Math.sin(p.cap + 0.9) * 0.5)); this.etui.cap = c.cap + 0.3; this.etui.repos = false; }
+  }
+  /** Pose tout ce qu'il ne tient pas à ces places, et le laisse tomber sur le sol. */
+  semer(place: (i: number) => P3): void {
+    let i = 0;
+    for (const c of [...this.liste, this.etui]) if (c.etat === 'libre' || c.etat === 'plante') { c.p.set(...place(i++)); c.v.set(0, 0, 0); c.etat = 'libre'; c.repos = false; }
+  }
+  /** Le sol a changé de forme : ce qui y était posé s'y repose. */
+  reposer(sol: (x: number, z: number) => number): void {
+    for (const c of [...this.liste, this.etui]) if (c.etat === 'plante' ? c.p.y < sol(c.p.x, c.p.z) : c.etat === 'libre' && c.repos) { c.etat = 'libre'; c.p.y = sol(c.p.x, c.p.z) + c.r; c.repos = false; }
   }
   private rengainer(): void { if (this.trait) { this.trait.etat = 'carquois'; this.trait = null; } }
   /** Ce que l'on tient, ou le trait sur la corde, part avec cette vitesse. */
@@ -149,7 +159,7 @@ export class Choses {
         if (arrache && c.repos && c.r > 0.04) { c.repos = false; c.v.y = 1.1 + 1.6 * c.souleve; }
         if (!c.repos) this.voler(c, dt, l);
       }
-      c.f.bas.value = Math.max(Math.min(l.sol(c.p.x, c.p.z), 50), l.eau(c.p.x, c.p.z) ?? -9);
+      c.f.bas.value = Math.max(Math.min(l.sol(c.p.x, c.p.z), c.p.y + 50), l.eau(c.p.x, c.p.z) ?? -1e4);
     }
     let i = 0;
     for (const c of this.liste) if (c.etat === 'carquois') {
@@ -174,7 +184,7 @@ export class Choses {
         if (s > 1.5) l.heurte(...b, m, 0.5 * c.o.masse * s * s);
         const f = vite && m !== 'corps' ? enfonce(c.o, s, m) : 0;
         if (f > 0) { c.p.set(p[0] + u[0] * f, p[1] + u[1] * f, p[2] + u[2] * f); c.q.copy(repere(new THREE.Vector3(...u), HAUT)); c.v.set(0, 0, 0); c.etat = 'plante'; return; }
-        const sol = l.sol(p[0], p[2]), dessus = b[1] < sol + 0.02 && sol < 50 && p[1] > sol - 0.12;
+        const sol = l.sol(p[0], p[2]), dessus = b[1] < sol + 0.02 && p[1] > sol - 0.12;
         if (dessus) {
           // Il retombe sur le sol : il rebondit un peu, puis glisse et s'arrête.
           p[1] = sol + c.r * 0.72; v[1] = v[1] < -0.8 ? -v[1] * 0.3 : 0; const k2 = Math.exp((-6 * dt) / n); v[0] *= k2; v[2] *= k2;

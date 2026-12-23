@@ -213,7 +213,7 @@ Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un
 - La règle AXIOME des boutons (validée avec le plan) : l'action vient des propriétés de l'objet (ce qui tranche coupe, ce qui est lourd assomme, ce qui est élastique propulse), jamais d'une liste d'armes. Les armes à feu attendent la chimie.
 - **Ordre, chaque étape validée avant la suivante** : 1. les mouvements ; 2. la planche de visages ; 3. les boutons, avec une pierre, un couteau, une lance et un arc. Tout reste sur le terrain d'essai.
 
-### Ce que l'on tient, et les boutons 💡 (étape 3, à valider sur `marcheur.html`)
+### Ce que l'on tient, et les boutons ✅ (étape 3, validée le 2026-12-23)
 Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant, ressort, freinage de l'air. L'action s'en déduit ; un objet jamais prévu trouve donc son geste.
 
 | En main | Appui bref | Appui tenu, puis lâché |
@@ -229,7 +229,16 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
 - **Les lois** : un objet lourd part moins vite ; la flèche reçoit l'énergie de la corde (un bras d'enfant tend moins, donc tire moins loin) ; tout retombe selon la pesanteur du lieu, l'air freine un peu, l'eau beaucoup. Une pointe s'enfonce selon son énergie et la matière (paille, terre, bois) et rebondit sur la roche.
 - Simplifications ⚠️ : le corps compense la chute tout seul vers le point visé ; un seul objet en main (pas encore de sac) ; rien ne s'use ; un projectile rebondit sur les gens, qui prennent peur (les blessures viendront avec la survie) ; lame et corde sans dégâts.
 
-### La prise en main 💡 (à l'essai dans `marcheur.html`, à valider avant d'entrer dans le monde)
+### Dans le monde : entrer dans son corps, le quitter 💡 (étape 4, à valider)
+- **En arrivant, on est un regard libre** devant le système solaire ; le Marcheur dort sur la Terre. Un seul bouton : « Revenir ». De n'importe où, il ramène au Marcheur et le réveille.
+- **Dans son corps** : les mêmes mouvements, boutons et objets que sur le terrain d'essai, sur le vrai relief, dans la vraie eau, entre les vrais arbres, sous la vraie lumière. Pincer (ou la molette) éloigne seulement l'œil, de 1,8 à 9 m.
+- **Quitter** : l'œil glisse hors de lui, il s'endort là ; s'il volait, il tombe droit. Les gestes redeviennent ceux de l'exploration, du sol au système solaire. Rien d'autre n'a changé.
+- **Arrêter le temps ne l'arrête pas** : c'est lui qui change les règles.
+- **Son pouvoir est une force comme une autre** : en vol, une flèche « pouvoir » s'ajoute à son poids ; la somme de ses forces reste exactement son mouvement.
+- Les animaux le perçoivent toujours (vue, bruit, odeur). Ce qu'il lance rebondit sur eux, sans blessure, jusqu'à la survie.
+- Simplifications ⚠️ : la forme humaine n'est pas encore dans le monde (elle vient avec la survie) ; ses objets sont semés une seule fois, là où il est au départ ; en vol, plafond à 3 000 m au-dessus du sol ; un tronc touché ne tremble pas ; les vagues le traversent sans le soulever.
+
+### La prise en main ✅ (validée sur `marcheur.html`, la même dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
 
 | Geste | Clavier et souris | Doigt |
@@ -499,3 +508,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Étape 1, deuxième retour du fondateur : course trop molle, corps pas droit, épaules déformées** (à valider). Les épaules venaient d'une erreur de transposition, pas des captures : l'alignement des clavicules les tournait de 30 à 40° vers l'avant, et la peau était pliée deux fois. Corrigé : peau gardée dans sa pose naturelle, os d'appoint aux épaules et aux avant-bras. Toutes les captures sont recalées sur **une même posture droite** ; les cycles de marche et de course sont rendus symétriques. Course tirée d'un vrai sprint, saut en course d'un vrai franchissement. Vitesses : marche 1,4 m/s, course 6,2 m/s, atteinte en moins d'une seconde. Règle du fondateur : ne jamais suivre une donnée à l'aveuglette ; prendre le meilleur de chaque source, tester, vérifier, adapter.
 - 2026-12-23 — **Étape 1 acceptée ; étape 2 : l'apparence des humains** (à valider, sur `marcheur.html`). Visages et corps redessinés facette par facette, neuf personnes à choisir par leur portrait, regard vivant. Vêtements refaits en étoffes simulées, séparées du corps (demande du fondateur). Noté pour plus tard : sauter selon le pied d'appui.
 - 2026-12-23 — **Étape 2 validée ; repos calmé ; étape 3 construite : les boutons selon ce que tient la main** (à valider, sur `marcheur.html`). `objets.ts`, `choses.ts`, `armes.ts` ; nouveaux gestes : poignarder et piquer (Quaternius, CC0), tirer à l'arc (capture CMU 79_86). Corrigés en passant : une première image trop tôt faisait bondir les pierres du terrain ; un bras pouvait pousser l'étoffe dans la jambe ; un témoin restait bloqué devant un obstacle.
+- 2026-12-23 — **Étape 3 validée ; étape 4 construite : le Marcheur dans le monde, et le regard libre quand on quitte son corps** (à valider). Tout ce qui ne dépend pas du terrain est sorti du terrain d'essai (`mene.ts`, `commandes.ts`) ; le monde lui donne son sol, son eau, ses arbres, son vent (`incarnation.ts`) et sa lumière (`presse.ts`). Le bonhomme bâton du monde disparaît. On ne mène plus le Marcheur du dehors en le tirant à la main : on entre en lui.

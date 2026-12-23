@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Prise } from '../marcheur/prise';
 import { Essai } from './essai';
+import { poserCommandes } from './commandes';
 import { BAR, CIEUX, Feuille, matiere, ombre, U } from './feuille';
 import { clin, Gestes } from './gestes';
 import { ADULTE, APPARENCES, personne, type Etre } from './marcheurs';
@@ -11,6 +12,10 @@ import { charger } from './squelette';
 
 /** La planche du Marcheur, en deux lieux : le rang des cinq apparences, à côté d'un humain ordinaire, et le terrain où l'on prend le corps en main. */
 const $ = (id: string) => document.getElementById(id)!;
+poserCommandes($('commandes'), {
+  pouvoirs: `<button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Prendre forme humaine" id="b-visages"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button>`,
+  aide: `<div class="lumieres"><button type="button" class="rond" data-picto="soleil" title="Jour" data-lum="jour"></button><button type="button" class="rond" data-picto="lune" title="Nuit" data-lum="nuit"></button><button type="button" class="rond" data-picto="axiome" title="Axiome" data-lum="axiome"></button></div>`,
+});
 const humanite = await charger().catch((e: unknown) => { $('e-phrase').textContent = "Les corps n'ont pas pu être chargés. Vérifie la connexion, puis recharge la page."; throw e; });
 const h = (i: number): number => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 

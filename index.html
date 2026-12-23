@@ -36,6 +36,16 @@
     .jour #noms span { text-shadow: inherit; }
     .oeil header { opacity: 0; }
 
+    /* Dans son corps : ses boutons ronds. Dehors, un seul : revenir. */
+    #commandes { --mire: #fff; }
+    body:not(.corps) #commandes, .oeil #commandes, .perdu #commandes, body:not(.mene) #commandes > :not(#haut), body:not(.mene) #haut > :not(#b-quitter) { display: none; }
+    .corps:not(.oeil) header { right: calc(max(14px, env(safe-area-inset-right)) + 58px); }
+    .mene #ou { visibility: hidden; }
+    @media (pointer: coarse) {
+      .mene #sous { width: min(400px, calc(100vw - 440px)); font-size: 14px; }
+      @media (orientation: portrait) { .mene #sous { width: calc(100vw - 48px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 250px); } .mene header { right: 20px; } }
+    }
+
     /* L'œil des lois : du texte posé sur le monde, assombri sur les bords seulement */
     .volet { position: fixed; top: 0; bottom: 0; width: min(360px, 40vw); padding: 50px 24px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; touch-action: pan-y; }
     .volet::-webkit-scrollbar { display: none; }
@@ -82,11 +92,12 @@
   </style>
 </head>
 <body>
-  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. P : arrêter le temps. M : retrouver le Marcheur. G : devenir la gazelle. L : devenir une lionne. C : devenir un criquet. B : une abeille. O : un poisson. Z Q S D : marcher, avec Maj courir. Espace : sauter. A : passer du monde habillé aux seuls traits. Entrée : l'œil des lois."></canvas>
+  <canvas id="toile" tabindex="0" aria-label="Le système solaire. Flèches : tourner la vue. Plus et moins : changer d'échelle. Virgule et point : ralentir ou accélérer le temps. P : arrêter le temps. M : revenir dans le corps du Marcheur. R : le quitter. G : devenir la gazelle. L : devenir une lionne. C : devenir un criquet. B : une abeille. O : un poisson. Z Q S D : marcher, avec Maj courir. Espace : sauter. A : passer du monde habillé aux seuls traits. Entrée : l'œil des lois."></canvas>
   <div id="noms" aria-hidden="true"></div>
   <header><div><h1>AXIOME</h1><p id="temps"></p></div><div><p id="ou"></p><button id="retour" hidden>Retrouver le Marcheur</button></div></header>
   <aside id="lois" class="volet" aria-label="Les lois"></aside>
   <aside id="effets" class="volet" aria-label="Les effets sur la Terre"></aside>
+  <div id="commandes"></div>
   <p id="sous" role="status"></p>
   <script type="module" src="/src/univers/main.ts"></script>
 </body>

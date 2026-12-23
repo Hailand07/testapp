@@ -24,55 +24,10 @@
     [data-lieu=essai] .rang, [data-lieu=rang] .essai { display: none; }
     [hidden] { display: none !important; }
     #jouer { font-weight: 700; opacity: 1; }
-    /* Les boutons du corps : des ronds, un dessin, rien d'écrit. */
-    /* Sombres et transparents à toute heure : on voit le monde au travers. */
-    :root { --fond: #14161f; --bord: #ffffff2e; --clair: #f6f1e6; }
-    .rond, #manche, .roue, #v-aide, header.essai { color: var(--clair); }
-    .rond { --t: 46px; width: var(--t); height: var(--t); min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bord); background: radial-gradient(circle at 50% 38%, #14161f52, #14161f8c); opacity: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: transform .09s, background .12s; }
-    .rond svg { width: 68%; height: 68%; pointer-events: none; display: block; }
-    .rond:active, .rond[aria-expanded=true] { background: #14161fc4; transform: scale(.93); border-color: #ffffff8c; }
-    .rond[aria-pressed=true] { background: #f6f1e6d9; color: var(--fond); --fond: #f6f1e6; }
-    .rond.las { opacity: .45; }
-    .rond:focus-visible { outline-offset: 2px; border-radius: 50%; }
-    header.essai { background: #14161f7a; }
-    #haut { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; }
-    #gauche, #droite, #manche { --d: max(20px, env(safe-area-inset-left)); --b: max(18px, env(safe-area-inset-bottom)); position: fixed; }
-    /* À droite, l'arc du pouce : sauter dans le coin, le reste autour. */
-    #droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
-    #droite .rond { position: absolute; }
-    #b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-asseoir { --t: 52px; right: 10px; bottom: 88px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
-    #manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
-    #manche i { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #f6f1e6b8, #f6f1e67a); }
-    #manche.fond { border-color: #ffffffb3; }
-    #gauche { left: calc(var(--d) + 140px); bottom: calc(var(--b) + 2px); display: flex; flex-direction: column-reverse; gap: 10px; }
-    #gauche .rond { --t: 52px; }
-    .volet { position: fixed; z-index: 3; }
-    .roue { left: 50%; top: 50%; width: 0; height: 0; }
-    .roue::before { content: ""; position: absolute; width: 292px; height: 292px; margin: -146px; border-radius: 50%; background: radial-gradient(circle, #14161f59, #14161f9e); border: 1px solid var(--bord); }
-    .roue .rond { --t: 58px; position: absolute; left: -29px; top: -29px; transform: rotate(var(--a)) translate(108px) rotate(calc(-1 * var(--a))); }
-    .roue .rond:hover { border-color: #ffffff8c; }
-    .roue .rond[data-fermer] { --t: 46px; left: -23px; top: -23px; transform: none; }
-    .roue output { position: absolute; left: -70px; width: 140px; top: 27px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.15; pointer-events: none; }
-    #v-visages { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(5, auto); gap: 12px; padding: 18px; border-radius: 28px; background: #14161f9e; border: 1px solid var(--bord); }
-    #v-visages .rond { --t: min(104px, 15.5vw, 34vh); overflow: hidden; } #v-visages canvas { position: static; width: 100%; height: 100%; touch-action: auto; }
-    #v-visages .rond:hover, #v-visages .rond:focus-visible { border-color: #ffffffb3; }
-    #v-aide { right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 58px); display: grid; grid-template-columns: auto auto; gap: 3px 16px; padding: 14px 18px; font-size: 15px; justify-content: start; border-radius: 14px; background: #14161fc9; max-height: calc(100vh - 84px); overflow-y: auto; }
-    #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 56px); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; } #v-menu[hidden] { display: none; }
-    #v-aide b { font-weight: 700; } #v-aide p { grid-column: 1 / -1; margin: 6px 0 0; max-width: 330px; }
-    #v-aide .doigt svg { width: 30px; height: 30px; display: block; }
-    #v-aide .doigt { align-self: center; }
-    #v-aide .lumieres { grid-column: 1 / -1; display: flex; gap: 9px; margin-top: 8px; }
-    #viseur { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--encre); opacity: .7; pointer-events: none; }
-    @media (pointer: coarse) { .souris { display: none !important; } }
-    @media (pointer: fine) { .doigt, #droite, #gauche, #manche { display: none !important; } }
-    @media (max-width: 700px) and (orientation: portrait) {
-      #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
-      header.essai { right: max(12px, env(safe-area-inset-right)); max-width: none; } #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 156px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
-      #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
-      #b-prendre { right: 142px; bottom: 74px; }
-    }
+    header.essai { color: #f6f1e6; background: #14161f7a; }
+    @media (max-width: 700px) and (orientation: portrait) { header.essai { right: max(12px, env(safe-area-inset-right)); max-width: none; } }
     @media (max-width: 480px) { nav button { padding: 0 9px; font-size: 14px; } #noms span { font-size: 11px; max-width: 58px; } }
-    @media (max-height: 500px) { [data-vue=tous] #phrase { display: none; } header { font-size: 13px; line-height: 1.3; max-width: 235px; } h1 { font-size: 17px; } nav { gap: 6px; } nav button { padding: 0 9px; font-size: 14px; } #noms span { font-size: 12px; } #v-aide { grid-template-columns: auto auto auto auto; font-size: 14px; padding: 10px 14px; gap: 1px 10px; } #v-aide .doigt svg { width: 26px; height: 26px; } #v-aide p.doigt { display: none; } #v-aide .lumieres { margin-top: 5px; } }
+    @media (max-height: 500px) { [data-vue=tous] #phrase { display: none; } header { font-size: 13px; line-height: 1.3; max-width: 235px; } h1 { font-size: 17px; } nav { gap: 6px; } nav button { padding: 0 9px; font-size: 14px; } #noms span { font-size: 12px; } }
   </style>
 </head>
 <body data-lumiere="jour" data-lieu="essai">
@@ -86,31 +41,7 @@
     <div id="lumieres" role="group" aria-label="Lumière"></div>
   </nav>
   <header class="essai"><h1 id="e-titre">Le Marcheur</h1><p id="e-phrase" aria-live="polite">Son corps arrive…</p></header>
-  <div class="essai">
-    <div id="haut"><button id="b-redevenir" type="button" class="rond"></button><button id="b-quitter" type="button" class="rond"></button><button id="b-pouvoirs" type="button" class="rond"></button><button id="b-menu" type="button" class="rond" aria-expanded="false"></button></div>
-    <div id="v-menu" class="volet" role="group" aria-label="Vue, poses et aide" hidden><button id="b-vue" type="button" class="rond"></button><button id="b-posture" type="button" class="rond" aria-expanded="false"></button><button id="b-aide" type="button" class="rond"></button></div>
-    <div id="gauche"><button id="b-courir" type="button" class="rond"></button><button id="b-poses" type="button" class="rond"></button></div>
-    <div id="droite"><button id="b-sauter" type="button" class="rond"></button><button id="b-frapper" type="button" class="rond"></button><button id="b-garde" type="button" class="rond"></button><button id="b-asseoir" type="button" class="rond"></button><button id="b-prendre" type="button" class="rond"></button></div>
-    <div id="v-posture" class="volet roue" role="group" aria-label="Poses et gestes" hidden>
-      <button type="button" class="rond" data-picto="accroupi" title="S'accroupir" data-posture="accroupi"></button><button type="button" class="rond" data-picto="tailleur" title="En tailleur" data-posture="assis" data-assise="tailleur"></button><button type="button" class="rond" data-picto="prie" title="À genoux" data-posture="assis" data-assise="prie"></button><button type="button" class="rond" data-picto="couche" title="Se coucher" data-posture="couche"></button><button type="button" class="rond" data-picto="perplexe" title="S'interroger" data-geste="perplexe"></button>
-      <button type="button" class="rond" data-picto="refuse" title="Refuser" data-geste="refuse"></button><button type="button" class="rond" data-picto="bras_croises" title="Croiser les bras" data-geste="bras_croises"></button><button type="button" class="rond" data-picto="danse" title="Danser" data-geste="danse"></button><button type="button" class="rond" data-picto="applaudit" title="Applaudir" data-geste="applaudit"></button><button type="button" class="rond" data-picto="salue" title="Saluer" data-geste="salue"></button>
-      <button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button><output></output>
-    </div>
-    <div id="v-pouvoirs" class="volet roue" role="group" aria-label="Pouvoirs" hidden>
-      <button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Prendre forme humaine" id="b-visages"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button>
-      <button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button><output></output>
-    </div>
-    <div id="v-visages" class="volet" role="group" aria-label="Quel humain devenir" hidden><button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button></div>
-    <div id="v-aide" class="volet">
-      <b class="souris">Z Q S D</b><span class="souris">marcher, reculer</span><b class="souris">Maj</b><span class="souris">courir</span><b class="souris">Espace</b><span class="souris">sauter, encore : voler</span><b class="souris">C</b><span class="souris">s'accroupir, plonger</span><b class="souris">X, B</b><span class="souris">s'asseoir, se coucher</span><b class="souris">P</b><span class="souris">toutes les poses</span><b class="souris">E</b><span class="souris">ramasser, poser</span><b class="souris">F ou clic</b><span class="souris">attaquer ; tenir : viser</span><b class="souris">A ou clic droit</b><span class="souris">se protéger</span><b class="souris">V</b><span class="souris">1re ou 3e personne</span><b class="souris">R</b><span class="souris">quitter le corps, y revenir</span><b class="souris">G, T</b><span class="souris">pesanteur, pouvoirs</span>
-      <p class="souris">Glisse pour regarder. Un clic confie la souris au regard, Échap la rend.</p>
-      <b class="doigt" data-picto="saut"></b><span class="doigt">sauter ; deux fois, voler</span><b class="doigt" data-picto="court"></b><span class="doigt">courir, ou manche à fond</span><b class="doigt" data-picto="frappe"></b><span class="doigt">attaquer ; tenir : viser</span><b class="doigt" data-picto="garde"></b><span class="doigt">se protéger</span><b class="doigt" data-picto="tailleur"></b><span class="doigt">s'asseoir ; tenir : se coucher</span><b class="doigt" data-picto="ramasse"></b><span class="doigt">ramasser, poser</span><b class="doigt" data-picto="salue"></b><span class="doigt">parler par gestes, près de quelqu'un</span><b class="doigt" data-picto="pouvoir"></b><span class="doigt">pouvoirs, prendre forme humaine</span><b class="doigt" data-picto="dort"></b><span class="doigt">quitter le corps</span><b class="doigt" data-picto="oeil"></b><span class="doigt">1re ou 3e personne</span>
-      <p class="doigt">Glisse le doigt à droite pour regarder.</p>
-      <div class="lumieres"><button type="button" class="rond" data-picto="soleil" title="Jour" data-lum="jour"></button><button type="button" class="rond" data-picto="lune" title="Nuit" data-lum="nuit"></button><button type="button" class="rond" data-picto="axiome" title="Axiome" data-lum="axiome"></button></div>
-    </div>
-    <div id="manche"><i></i></div>
-    <div id="viseur" hidden></div>
-  </div>
+  <div id="commandes" class="essai"></div>
   <script type="module" src="/src/style/planche-marcheur.ts"></script>
 </body>
 </html>

@@ -74,6 +74,19 @@ export class Vue {
     return Math.max(u.altitude(l), u.niveauEau(l));
   }
 
+  /**
+   * Le corps que l'on mène : son œil (m depuis ses pieds : vers l'est, vers le haut, vers le sud), où il regarde, son ouverture (degrés).
+   * Le mener ne change rien au zoom : on entre dans son œil, puis on en sort là où l'on veut explorer.
+   */
+  corps: { lieu: Lieu; y: number; oeil: V3; devant: V3; fov: number; recul: number; plonge: boolean } | null = null;
+  tenu = false;
+  /** De 0 (le regard libre) à 1 (dans son œil). */
+  dedans = 0;
+  /** Demi-ouverture de l'image, de bas en haut (tangente). */
+  tan = TAN;
+  /** Hauteur, dans l'image, du sol ou de l'eau du lieu regardé (m). */
+  ras = 0;
+
   /** Calculés par `placer`. */
   cible: V3 = [0, 0, 0];
   /** Lignes : axes x, y, z de l'image exprimés dans le repère de l'écliptique. */
@@ -208,7 +221,7 @@ export class Vue {
     const z = unitaire(c);
     const X = unitaire([z[2], 0, -z[0]]);
     const Y: V3 = [z[1] * X[2] - z[2] * X[1], z[2] * X[0] - z[0] * X[2], z[0] * X[1] - z[1] * X[0]];
-    const d = unitaire([0, 1, 2].map((i) => X[i] * x * TAN * aspect + Y[i] * y * TAN - z[i]) as V3);
+    const d = unitaire([0, 1, 2].map((i) => X[i] * x * this.tan * aspect + Y[i] * y * this.tan - z[i]) as V3);
     const o = moins(c, this.versImage(u.systeme.position(u.systeme.de('terre'))));
     const [b, cc] = [o[0] * d[0] + o[1] * d[1] + o[2] * d[2], o[0] ** 2 + o[1] ** 2 + o[2] ** 2];
     const [A, B, C] = this.repere;
@@ -402,6 +415,41 @@ export class Vue {
       const libre = norme(d) - u.systeme.de('terre').rayon - sol * this.exageration - Math.min(this.D * 0.12, 4000) - mix(0.6, Math.min(0.12, this.D * 0.08), p);
       if (libre < 0) this.camera[1] -= libre * this.echelle;
     }
+    this.ras = 0;
+    if (this.foyer !== 'terre') { this.dedans = 0; this.tan = TAN; return; }
+    this.incarner(dt, u);
+    const c = u.systeme.position(u.systeme.de('terre'));
+    const rs = u.systeme.de('terre').rayon + (this.altitude || 0) * this.exageration;
+    this.ras = this.versImage([0, 1, 2].map((i) => c[i] + haut[i] * rs) as V3)[1] / this.echelle;
+  }
+
+  /** Du regard libre à l'œil du corps mené, et retour : l'œil glisse de l'un à l'autre, le reste du monde ne s'en aperçoit pas. */
+  private incarner(dt: number, u: Univers): void {
+    const b = this.corps;
+    this.dedans = !b || !this.explore ? 0 : Math.min(1, Math.max(0, this.dedans + (this.tenu ? dt : -dt) / 1.1));
+    this.tan = TAN;
+    if (!b || !this.dedans) return;
+    const w = lisse(0, 1, this.dedans), e = this.echelle;
+    const c = u.systeme.position(u.systeme.de('terre')), n = u.verticale(b.lieu), R = u.systeme.de('terre').rayon + b.y;
+    const pieds = this.versImage([0, 1, 2].map((i) => c[i] + n[i] * R) as V3);
+    const libre = unitaire(this.camera);
+    const oeil = [0, 1, 2].map((i) => mix(this.camera[i], pieds[i] + b.oeil[i] * e, w)) as V3;
+    const d = unitaire([0, 1, 2].map((i) => mix(-libre[i], b.devant[i], w)) as V3);
+    const r = mix(this.D, b.recul, w) * e;
+    this.cible = this.depuisImage([0, 1, 2].map((i) => oeil[i] + d[i] * r) as V3);
+    this.camera = [-d[0] * r, -d[1] * r, -d[2] * r];
+    this.tan = mix(TAN, Math.tan((b.fov / 2) * DEG), w);
+  }
+  /** La direction que regarde l'œil libre : cap (0 : l'est, puis vers le nord) et hauteur (rad). */
+  get regardLibre(): { lacet: number; leve: number } {
+    const c = unitaire(this.camera);
+    return { lacet: Math.atan2(c[2], -c[0]), leve: Math.asin(-c[1]) };
+  }
+  /** Le regard libre part de là où l'œil du corps regardait, à la même distance du sol : du ciel, on le voit retomber. */
+  sortir(lacet: number): void {
+    this.azimut = Math.atan2(-Math.cos(lacet), Math.sin(lacet));
+    this.penche = 0.38;
+    this.elan = this.ancre = this.route = null;
   }
 
   /** Direction de l'écliptique vers le repère de l'image. */

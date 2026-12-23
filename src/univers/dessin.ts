@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 import { ambiance } from '../monde/ambiance';
-import type { EtatMarcheur } from '../marcheur/controleur';
-import { attitude, CORPS, melanger, REPOS, SEGMENTS, squelette } from '../marcheur/pose';
 import { couleurDesTraits, majResolution } from '../rendu/vectoriel';
 import { FlechesCorps, type ForceAffichee } from '../visualisation/flechesCorps';
 import { TraitsVivants } from '../visualisation/vues';
@@ -24,6 +22,7 @@ import { Terrain } from './terrain';
 import type { Lieu, Univers } from './univers';
 import { Nuees } from './nuees';
 import { Verdure } from './verdure';
+import type { Incarnation } from './incarnation';
 import { TAN, type Vue } from './vue';
 
 /** L'univers en traits : astres voilés, orbites, côtes, étoiles réelles, sol, ciel et Marcheur. Aucun calcul de loi ici. */
@@ -97,8 +96,7 @@ export class Dessin {
   private readonly reperes = new TraitsVivants(12 * 20);
   private readonly ciel: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly etoiles: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly bonhomme = new TraitsVivants(SEGMENTS.length + 28);
-  private readonly ombre = new TraitsVivants(SEGMENTS.length + 28);
+  private tan = TAN;
   private readonly fleches = new FlechesCorps(1, 60);
   /** Les flèches des petits corps : le même outil, réduit à leur taille. */
   private readonly flechesDe: Record<Sorte, FlechesCorps> = { criquet: new FlechesCorps(1, 200), abeille: new FlechesCorps(1, 200), poisson: new FlechesCorps(1, 200) };
@@ -123,7 +121,6 @@ export class Dessin {
   /** Le ciel est clair : les textes passent en sombre. */
   jour = false;
   etiquettes: { cle: string; texte: string; point: THREE.Vector3; alpha: number; gauche: boolean; rang?: number }[] = [];
-  private pose = { ...REPOS };
   private largeur = 1;
   private hauteur = 1;
 
@@ -169,7 +166,7 @@ export class Dessin {
       this.astres.push({ id: a.id, boule, groupe, matiere, traits });
     }
 
-    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.bonhomme.objet, this.ombre.objet, this.gazelle.objet, this.fleches.objet, ...Object.values(this.flechesDe).map((x) => x.objet), this.alentours.objet, this.airs.objet, this.derives.traits.objet, this.chemin.traits.objet);
+    this.scene.add(this.terrain.objet, this.verdure.objet, this.nuees.objet, this.terrain.vagues.traits.objet, this.orbites.objet, this.orbitesReelles.objet, this.orbiteLune.objet, this.reperes.objet, this.gazelle.objet, this.fleches.objet, ...Object.values(this.flechesDe).map((x) => x.objet), this.alentours.objet, this.airs.objet, this.derives.traits.objet, this.chemin.traits.objet);
     this.redimensionner();
   }
 
@@ -237,11 +234,11 @@ export class Dessin {
     for (let i = 0; i < n; i++) t.segment(p(i), p(i + 1));
   }
 
-  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; marcheur: Marche; gazelle: Animal; /** Les bêtes proches, elle comprise. */ troupeau: readonly Animal[]; /** Ce qu'explique l'œil des lois. */ choix: string | null; temps: number; allure: number; petits: readonly Petit[]; petit: Petit | null; fleurs: readonly Fleur[]; nid: (Lieu & { sol: number }) | null }): void {
+  dessiner(dt: number, u: Univers, vue: Vue, o: { jumeau: Univers | null; choisi: string | null; marcheur: Marche; corps: Incarnation | null; gazelle: Animal; /** Les bêtes proches, elle comprise. */ troupeau: readonly Animal[]; /** Ce qu'explique l'œil des lois. */ choix: string | null; temps: number; allure: number; petits: readonly Petit[]; petit: Petit | null; fleurs: readonly Fleur[]; nid: (Lieu & { sol: number }) | null }): void {
     const cam = this.camera;
     const pres = Math.min(0.05, vue.D * vue.echelle * 0.12);
-    if (cam.near !== pres) { cam.near = pres; cam.updateProjectionMatrix(); }
-    this.plonge += ((vue.petit?.eau && vue.pres > 0.3 ? 1 : 0) - this.plonge) * (1 - Math.exp(-dt * 6));
+    if (cam.near !== pres || this.tan !== vue.tan) { cam.near = pres; this.tan = vue.tan; cam.fov = (2 * Math.atan(vue.tan)) / DEG; cam.updateProjectionMatrix(); }
+    this.plonge += (((vue.petit?.eau && vue.pres > 0.3) || (vue.dedans > 0.5 && vue.corps?.plonge) ? 1 : 0) - this.plonge) * (1 - Math.exp(-dt * 6));
     this.terrain.matiere.uniforms.plonge.value = this.plonge < 0.01 ? 0 : this.plonge;
     cam.position.set(...vue.camera);
     cam.lookAt(0, 0, 0);
@@ -265,7 +262,7 @@ export class Dessin {
       const p = v3(vue.versImage(pos));
       const r = c.rayon * vue.echelle;
       const loin = p.distanceTo(cam.position);
-      const px = (r / (loin * TAN)) * (this.hauteur / 2);
+      const px = (r / (loin * this.tan)) * (this.hauteur / 2);
       const e = p.clone().project(cam);
       const devant = p.clone().applyMatrix4(cam.matrixWorldInverse).z < 0;
       // Derrière la Terre : on ne le voit pas, son nom non plus.
@@ -275,7 +272,7 @@ export class Dessin {
       const cache = a.id !== 'terre' && !s.de('terre').absorbe && passe > 0 && passe < loin && Math.sqrt(Math.max(0, pt.lengthSq() - passe * passe)) < s.de('terre').rayon * vue.echelle;
       this.projetes.push({ id: a.id, x: ((e.x + 1) / 2) * this.largeur, y: ((1 - e.y) / 2) * this.hauteur, rayon: px, devant: devant && !cache });
       // Trop petit pour se voir : un cercle fin de taille fixe dit où il est.
-      if (px < 4 && devant && !cache && !auSol && (a.id !== 'lune' || D < 3e10)) this.cercle(this.reperes, p, (loin * TAN * 4.5) / (this.hauteur / 2), 18);
+      if (px < 4 && devant && !cache && !auSol && (a.id !== 'lune' || D < 3e10)) this.cercle(this.reperes, p, (loin * this.tan * 4.5) / (this.hauteur / 2), 18);
       if (a.id === 'terre') {
         // Dès qu'elle est assez grande pour se voir, la Terre est son relief ; plus petite, une simple boule.
         const relief = this.terrain.pret && px > 3;
@@ -331,7 +328,7 @@ export class Dessin {
     // --- Le ciel : l'air de la Terre, éclairé par le Soleil, s'efface en montant ---
     const surTerre = vue.foyer === 'terre' && !u.terreAbsorbee;
     const sousCiel = surTerre ? 1 - vue.axiome : 0;
-    const altitude = surTerre ? Math.max(0, D * Math.sin(Math.asin(Math.min(1, vue.camera[1] / (D * vue.echelle))))) : Infinity;
+    const altitude = surTerre ? Math.max(0, vue.camera[1] / vue.echelle - (vue.dedans ? vue.ras : 0)) : Infinity;
     const air = surTerre && D < 3e6 ? Math.exp(-altitude / 45000) : 0;
     const h = surTerre ? u.hauteurSoleil(vue.lieu) / DEG : -90;
     const amb = ambiance(heureDuCiel(h, estMatin(u, vue)));
@@ -371,7 +368,7 @@ export class Dessin {
     // L'œil sous l'eau : on ne voit qu'à une dizaine de mètres, dans le vert et le bleu.
     this.sousEau = 0;
     if (this.plonge > 0.01) {
-      const niveau = (u.niveauEau(vue.lieu) - (vue.altitude || 0) - vue.suivi) * vue.echelle;
+      const niveau = (u.niveauEau(vue.lieu) - (vue.altitude || 0) + vue.ras) * vue.echelle;
       this.sousEau = this.plonge * (cam.position.y < niveau ? 1 : 0);
       if (this.sousEau > 0.5) {
         const jour = Math.max(0.05, Math.min(1, (h + 6) / 30)) * eclat;
@@ -402,7 +399,7 @@ export class Dessin {
       this.derives.maj(this.calme ? 0 : dt * Math.min(1, o.allure), u, { axiome: vue.axiome, D, lieu: vue.lieu, placer });
       this.chemin.maj(dt, { D, oeil: cam.position, camera: cam, exageration: vue.exageration, vue: vue.lieu, placer });
       this.airs.maj(dt, u, {
-        axiome: vue.axiome, D, calme: o.allure > 10800, echelle: vue.echelle, lieu: vue.lieu, sol: -vue.suivi,
+        axiome: vue.axiome, D, calme: o.allure > 10800, echelle: vue.echelle, lieu: vue.lieu, sol: vue.ras,
         placer,
       });
     }
@@ -435,10 +432,10 @@ export class Dessin {
     if (v3(vue.tournerVers(n)).dot(versOeil) < 0 || p.clone().applyMatrix4(this.camera.matrixWorldInverse).z > 0) return null;
     const demi = m.corps.taille * 0.6;
     const e = p.clone().add(new THREE.Vector3(0, demi * vue.echelle, 0)).project(this.camera);
-    const r = (((demi + Math.min(0.25, 2 * demi)) * vue.echelle) / (loin * TAN)) * (this.hauteur / 2);
+    const r = (((demi + Math.min(0.25, 2 * demi)) * vue.echelle) / (loin * this.tan)) * (this.hauteur / 2);
     const vu = { x: ((e.x + 1) / 2) * this.largeur, y: ((1 - e.y) / 2) * this.hauteur, r };
     const deja = p === this.pied ? null : this.marcheurVu;
-    if (cercle && loin / vue.echelle > 300 && !(deja && Math.hypot(deja.x - vu.x, deja.y - vu.y) < 16)) this.cercle(this.reperes, p, (loin * TAN * 6) / (this.hauteur / 2), 18);
+    if (cercle && loin / vue.echelle > 300 && !(deja && Math.hypot(deja.x - vu.x, deja.y - vu.y) < 16)) this.cercle(this.reperes, p, (loin * this.tan * 6) / (this.hauteur / 2), 18);
     return vu;
   }
 
@@ -461,14 +458,14 @@ export class Dessin {
     m.bois.value = u.registre.valeur('bois');
     m.echelle.value = vue.echelle * k;
     m.force.value = Math.min(1.5, Math.sqrt(u.lumiere / 1361)) * (1 - 0.5 * this.voile);
-    m.parPixel.value = (2 * TAN) / this.hauteur / (vue.echelle * k);
+    m.parPixel.value = (2 * this.tan) / this.hauteur / (vue.echelle * k);
     m.finesse.value = this.rendu.getPixelRatio() * 0.55;
     (m.temperatures.value as Float32Array).set(u.climat.T);
     (m.soleil.value as THREE.Vector3).set(...vue.tournerVers(u.versSoleil)).transformDirection(this.camera.matrixWorldInverse);
     const [oeil, cible] = [dansLeGlobe(vue.depuisImage(vue.camera)), dansLeGlobe(vue.cible)];
     // Ce qui est devant l'œil passe d'abord : un cône un peu plus large que l'image.
     const vers = unitaire(moins(cible, oeil));
-    const ouvert = Math.atan(TAN * Math.hypot(1, this.camera.aspect)) + 0.1;
+    const ouvert = Math.atan(this.tan * Math.hypot(1, this.camera.aspect)) + 0.1;
     const devant = (c: V3, r: number) => {
       const v = moins(c, oeil);
       const d = norme(v);
@@ -480,7 +477,7 @@ export class Dessin {
     this.nuees.maj(dt, u, { D: vue.D, oeil, cible, axes: versImage, echelle: vue.echelle * k, k, lieu: vue.lieu, lumiere: m, relief: m.relief.value as number, sombre: this.voile, souffle: this.calme ? 0 : dt * Math.min(40, o.allure), ouvre: this.chemin.fondu });
     // En hiver, les feuilles tombent et l'herbe jaunit : la chaleur du moment, à cet endroit.
     const feuille = Math.min(1, Math.max(0.1, (u.temperatureIci(vue.lieu) - 273) / 11));
-    this.verdure.maj(dt, u, { D: vue.D, oeil, cible, axes: axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], echelle: vue.echelle * k, lumiere: m, feuille, k });
+    this.verdure.maj(dt, u, { D: vue.D, oeil, cible, axes: axes.map((a) => vue.tournerVers(a)) as [V3, V3, V3], echelle: vue.echelle * k, lumiere: m, feuille, k, dedans: vue.dedans });
   }
 
   private forcesAstre(id: string, u: Univers, vue: Vue): void {
@@ -489,7 +486,7 @@ export class Dessin {
     const p = v3(vue.versImage(s.position(c)));
     const loin = p.distanceTo(this.camera.position);
     // L'outil des flèches travaille en mètres autour d'un corps d'un mètre : on l'agrandit à la taille de la vue.
-    const U = loin * TAN * 0.34;
+    const U = loin * this.tan * 0.34;
     this.fleches.objet.scale.setScalar(U);
     const centre = ASTRES.find((a) => a.id === id)?.autour ?? 'soleil';
     const autre = s.de(centre);
@@ -502,52 +499,18 @@ export class Dessin {
     this.fleches.corps(id, p.divideScalar(U), Math.max((c.rayon * vue.echelle) / U, 0.06), liste, { etiqueter: true });
   }
 
-  private phase = 0;
   private readonly forcesDe = new Map<string, Agit>();
 
-  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { marcheur: Marche; temps: number; allure: number }): void {
-    this.bonhomme.alpha = f;
-    this.ombre.alpha = 0;
+  private poserMarcheur(dt: number, f: number, u: Univers, vue: Vue, o: { marcheur: Marche; corps: Incarnation | null; allure: number }): void {
+    const [m, c, k] = [o.marcheur, o.corps, vue.echelle];
+    if (c) c.groupe.visible = f > 0;
     if (f <= 0) return;
-    const m = o.marcheur;
-    const pied = this.pied;
-    const k = vue.echelle;
     this.fleches.objet.scale.setScalar(1);
-    // Le pas avance avec le chemin parcouru : les pieds ne patinent pas.
-    const vite = Math.hypot(m.v[0], m.v[1]);
-    const etat: EtatMarcheur = m.etat === 'nage' ? 'air' : m.etat;
-    if (etat === 'marche' || etat === 'course') this.phase += ((vite * dt * (o.allure ? 1 : 0)) / (etat === 'course' ? 1.7 : 1.15)) * Math.PI * 2;
-    const voulue = attitude(etat, this.phase, o.temps, m.etat === 'nage' ? -9 : m.v[2]);
-    this.pose = melanger(this.pose, voulue, 1 - Math.exp(-dt * (etat === 'marche' || etat === 'course' ? 20 : 10)));
-    const q = squelette(this.pose);
-    const [c, s] = [Math.cos(m.cap), Math.sin(m.cap)];
-    const P = (p: readonly number[]) => new THREE.Vector3((p[0] * c + p[2] * s) * k, p[1] * k, (-p[0] * s + p[2] * c) * k).add(pied);
-    this.bonhomme.vider();
-    for (const [a, b] of SEGMENTS) this.bonhomme.segment(P(q[a]), P(q[b]));
-    this.cercle(this.bonhomme, P(q.tete), CORPS.tete * k, 24);
-    this.bonhomme.envoyer();
-
-    // Son ombre : la même silhouette, projetée sur la pente par la lumière du Soleil.
-    const L = vue.tournerVers(u.versSoleil);
-    const sol = Math.max(u.niveauEau(m.lieu), m.auSol ? m.y : u.altitude(m.lieu));
-    const bas = pied.y - (m.y - sol) * k;
-    const [px, pz] = sol > m.y + 0.02 ? [0, 0] : [-m.normale[0] / m.normale[2], m.normale[1] / m.normale[2]];
-    const versPente = L[1] - px * L[0] - pz * L[2];
-    if (L[1] > 0.06 && versPente > 0.05) {
-      this.ombre.alpha = f * 0.4;
-      this.ombre.vider();
-      const O = (p: THREE.Vector3) => {
-        const t = Math.max(0, (p.y - bas - px * (p.x - pied.x) - pz * (p.z - pied.z)) / versPente);
-        return new THREE.Vector3(p.x - L[0] * t, p.y - L[1] * t + 0.02 * k, p.z - L[2] * t);
-      };
-      for (const [a, b] of SEGMENTS) this.ombre.segment(O(P(q[a])), O(P(q[b])));
-      const t = P(q.tete);
-      const X = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-      const r = (i: number) => O(t.clone().addScaledVector(X, Math.cos((i / 24) * 2 * Math.PI) * CORPS.tete * k).add(new THREE.Vector3(0, Math.sin((i / 24) * 2 * Math.PI) * CORPS.tete * k, 0)));
-      for (let i = 0; i < 24; i++) this.ombre.segment(r(i), r(i + 1));
-      this.ombre.envoyer();
-    }
-    if (o.allure) this.forcesCorps('marcheur', dt, m, k, pied, 0.72 * k, 0.34 * k);
+    if (!c) return;
+    if (!c.groupe.parent) this.scene.add(c.groupe);
+    c.montrer(this.pied, k, vue.axiome, vue.tournerVers(u.versSoleil), this.terrain.matiere.uniforms);
+    // Dans ses yeux, ses propres flèches cacheraient le monde.
+    if (!(c.premiere && vue.dedans > 0.5)) this.forcesCorps('marcheur', dt, m, k, this.pied, 0.95 * k, 0.5 * k);
   }
 
   /** Chaque bête garde son corps plié tant qu'on la voit : sa pose suit la précédente. */
@@ -689,7 +652,7 @@ export class Dessin {
     agit.calme = special ? 0 : agit.calme + dt;
     if (agit.repos > 2.5 && long('prise') < 0.2) return;
     const n1 = (x: number) => x.toFixed(1).replace('.', ',');
-    const NOMS: Record<NomForce, string> = { P: `P = m g, g = ${n1(long('P'))} m/s²`, N: 'N', f: 'f', vent: 'vent', archimede: 'Archimède', eau: 'eau', arbre: 'N tronc', bras: 'f', prise: 'prise', ailes: 'ailes', nageoires: 'nageoires' };
+    const NOMS: Record<NomForce, string> = { P: `P = m g, g = ${n1(long('P'))} m/s²`, N: 'N', f: 'f', vent: 'vent', archimede: 'Archimède', pouvoir: 'pouvoir', eau: 'eau', arbre: 'N tronc', bras: 'f', prise: 'prise', ailes: 'ailes', nageoires: 'nageoires' };
     const liste: ForceAffichee[] = [];
     if (agit.calme < 0.8) for (const [cle, a] of agit.forces) if (a.length() > (cle === 'P' || cle === 'N' ? 0.05 : 0.25)) liste.push({ cle, nom: NOMS[cle as NomForce], a: a.clone(), echelle: 0.06 * k });
     // Une flèche de vitesse garde une longueur lisible, même à 80 km/h.

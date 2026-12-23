@@ -17,7 +17,7 @@ export const TAILLE_CORPS = 1.43;
 export const MASSE = 60;
 /** Il n'entre pas de lui-même dans une eau plus profonde (m) : la taille. */
 export const PROFOND = 0.95;
-const VENT_AU_SOL = 0.7;
+export const VENT_AU_SOL = 0.7;
 const REPONSE = 0.18;
 const PAS_DE_TEMPS = 1 / 120;
 
@@ -36,7 +36,7 @@ export interface Gabarit {
 }
 export const HUMAIN: Gabarit = { masse: MASSE, jambe: JAMBE, taille: TAILLE_CORPS, profond: PROFOND, largeur: 0.2, surface: 0.36 * TAILLE_CORPS, densite: 0.93, course: 4.2, poussee: 6, nage: 1.2, elan: 1, prevoit: 0 };
 /** Freinage par l'eau (1000 kg/m³) ou par l'air (1,2), par kilo : ½ ρ C S / m. Au ras du sol, le vent est plus faible qu'à dix mètres. */
-const freinage = (c: Gabarit, rho: number) => (0.5 * rho * 1.1 * c.surface) / c.masse;
+export const freinage = (c: Gabarit, rho: number) => (0.5 * rho * 1.1 * c.surface) / c.masse;
 
 export type EtatMarche = 'debout' | 'marche' | 'course' | 'glisse' | 'air' | 'nage';
 /** Le sol sous un point : sa hauteur, et sa montée vers l'est et vers le nord (m par m). */
@@ -59,7 +59,7 @@ export interface Milieu {
 export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean; /** Vitesse qu'il ne peut pas dépasser en ce moment (m/s) : son souffle. */ limite?: number; /** Il bat des ailes, ou des nageoires ; et monte à cette vitesse (m/s). */ voler?: boolean; haut?: number; /** Il s'accroche à une fleur, à une branche : c'est elle qui le porte. */ tenu?: boolean }
 export const IMMOBILE: Ordre = { est: 0, nord: 0, courir: false, sauter: false };
 
-export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras' | 'prise' | 'ailes' | 'nageoires';
+export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras' | 'prise' | 'ailes' | 'nageoires' | 'pouvoir';
 
 /** On marche en se laissant tomber d'un pied sur l'autre, comme un pendule : au plus confortable, v² = g × jambe / 4 (nombre de Froude). */
 export const allureMarche = (g: number, jambe = JAMBE): number => 0.5 * Math.sqrt(g * jambe) * forces(g);
