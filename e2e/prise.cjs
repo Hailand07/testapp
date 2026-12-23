@@ -42,13 +42,38 @@ async function clavier(nav) {
   await page.keyboard.press('v'); await passer(1);
   verifier('V : première personne, l’œil dans la tête', await lire('Math.hypot(e.camera.position.x - p.x, e.camera.position.z - p.z)') < 0.4);
   await page.keyboard.press('v'); await passer(1);
-  await lire('(p.x = 0, p.z = 0, p.y = 0, e.cailloux[0].p.set(0.5, 0.1, 0), 1)'); await passer(0.2);
+  await lire('(p.x = 0, p.z = 0, p.y = 0, e.choses.liste[0].p.set(0.5, 0.1, 0), 1)'); await passer(0.2);
   await page.keyboard.press('e'); await passer(2.2);
-  verifier('E ramasse une pierre', await lire('!!e.porte'));
-  await page.keyboard.press('f'); await passer(1.5);
-  verifier('F la lance', await lire('!e.porte && Math.hypot(e.cailloux[0].p.x, e.cailloux[0].p.z) > 4'));
+  verifier('E ramasse une pierre', await lire('!!e.choses.tenu'));
+  await page.keyboard.press('f'); await passer(1.8);
+  verifier('F la lance', await lire('!e.choses.tenu && Math.hypot(e.choses.liste[0].p.x, e.choses.liste[0].p.z) > 4'));
+  // Le couteau, la lance, l'arc : on les prend par terre, et le même bouton change d'effet.
+  const prendre = async (n) => { await lire(`(() => { const c = e.choses.liste.find((x) => x.o.nom.includes('${n}')); p.x = c.p.x - 0.3; p.z = c.p.z; p.vx = p.vz = 0; e.choses.liste.forEach((q) => { if (q.r > 0.04) q.p.x = -20; }); return 1; })()`); await passer(0.2); await page.keyboard.press('e'); await passer(2.4); return lire(`e.choses.tenu?.o.nom.includes('${n}')`); };
+  const bouton = () => page.getAttribute('#b-frapper', 'aria-label');
+  const effets = [];
+  for (const [n, mot, coup] of [['couteau', 'Poignarder', 'poignarder'], ['lance', 'Piquer', 'piquer']]) { const pris = await prendre(n), dit = await bouton(); await page.keyboard.press('f'); await passer(0.2); effets.push(pris && dit === mot && await lire('p.action?.nom') === coup); await passer(1.5); }
+  verifier('le couteau poignarde, la lance pique', effets.every(Boolean), String(effets));
+  await lire('(p.x = 0, p.z = 0, p.vx = p.vz = 0, p.cap = 0, e.regard.lacet = -Math.atan2(1.2, 10.5) - 0.02, e.regard.leve = -0.09, 1)'); await passer(0.5);
+  await page.keyboard.down('f'); await passer(1.2);
+  verifier('F tenu : il vise, la lance prête', await lire("p.vise?.quoi === 'lancer' && p.vise.pret === 1") && await page.isVisible('#viseur') && await bouton() === 'Lancer');
+  await page.keyboard.down('a'); await page.keyboard.up('a'); await page.keyboard.down('q'); await passer(0.1); await page.keyboard.up('q'); await page.keyboard.up('f'); await passer(0.5);
+  verifier('se protéger fait renoncer', await lire('!p.vise && !!e.choses.tenu'));
+  await page.keyboard.down('f'); await passer(1.2); await page.keyboard.up('f'); await passer(2);
+  verifier('lâchée, la lance se plante', await lire("!e.choses.tenu && e.choses.liste.find((x) => x.o.nom.includes('lance')).etat") === 'plante');
+  verifier('l’arc et ses huit flèches', await prendre('arc') && await bouton() === 'Tirer' && await lire('e.choses.traits') === 8);
+  await lire('(p.x = 0, p.z = 0, p.vx = p.vz = 0, 1)'); await passer(0.6);
+  // On règle le regard sur la cible, comme le ferait la main, puis on lâche.
+  await page.keyboard.down('f'); await passer(1.2);
+  await lire("(() => { const c = e.camera.position; e.regard.lacet = Math.atan2(-(1.2 - c.z), 10.35 - c.x); e.regard.leve = Math.atan2(1.15 - c.y, Math.hypot(1.2 - c.z, 10.35 - c.x)); return 1; })()"); await passer(1);
+  await lire("(() => { const c = e.camera.position; e.regard.lacet = Math.atan2(-(1.2 - c.z), 10.35 - c.x); e.regard.leve = Math.atan2(1.15 - c.y, Math.hypot(1.2 - c.z, 10.35 - c.x)); return 1; })()"); await passer(0.5);
+  await page.keyboard.up('f'); await passer(1.2);
+  verifier('la flèche se plante dans la cible, là où l’on visait', await lire("e.choses.traits === 7 && e.choses.liste.some((x) => x.etat === 'plante' && x.o.nom.includes('flèche') && Math.hypot(x.p.y - 1.15, x.p.z - 1.2) < 0.35 && Math.abs(x.p.x - 10.3) < 0.6)"), String(await lire("e.choses.liste.filter((x) => x.etat === 'plante').map((x) => x.p.toArray().map((v) => v.toFixed(2)))")));
+  await lire('(p.x = -6, p.z = 6, 1)'); await passer(0.2); await page.keyboard.press('e'); await passer(2.2);
+  verifier('E pose ce que l’on tient', await lire('!e.choses.tenu') && await bouton() === 'Frapper');
+  // On remet le terrain en ordre : les témoins, effrayés par les armes, étaient partis.
+  await lire('(p.x = 0, p.z = 0, p.vx = p.vz = 0, 1)'); await passer(12);
   await lire('(p.x = 1.5, p.z = 0.6, 1)');
-  await page.keyboard.press('r'); await passer(10);
+  await page.keyboard.press('r'); await passer(16);
   verifier('R : le corps s’endort et un témoin vient veiller', await lire("e.etat === 'esprit' && e.gestes.sommeil === 1") && await lire('Math.min(...e.temoins.map((w) => Math.hypot(w.x - p.x + 0.9 * Math.cos(p.cap), w.z - p.z - 0.9 * Math.sin(p.cap))))') < 1.4);
   const corps = await lire('[p.x, p.z]'), vue = await lire('e.esprit.x'); await tenir('w', 1);
   verifier('le regard part, le corps reste', Math.abs(await lire('e.esprit.x') - vue) > 1 && String(await lire('[p.x, p.z]')) === String(corps));
@@ -87,14 +112,23 @@ async function doigts(nav) {
     const cachent = await page.evaluate(() => { const b = [...document.querySelectorAll('.essai button')].filter((x) => x.offsetParent && !x.closest('.volet')).map((x) => x.getBoundingClientRect()); return b.some((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.height < 44) || b.some((r, i) => b.some((s, j) => j > i && r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom)); });
     verifier(`${nom} : boutons entiers, assez grands, jamais l’un sur l’autre`, !cachent);
     const roue = async (b) => { await page.tap(b); const ok = await page.evaluate(() => { const r = [...document.querySelectorAll('.roue:not([hidden]) .rond')].map((x) => x.getBoundingClientRect()); return r.length > 3 && r.every((q, i) => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44 && r.every((s, j) => j <= i || Math.hypot(q.x + q.width / 2 - s.x - s.width / 2, q.y + q.height / 2 - s.y - s.height / 2) >= (q.width + s.width) / 2)); }); await page.tap('.roue:not([hidden]) [data-fermer]'); return ok; };
-    verifier(`${nom} : les roues tiennent dans l’écran`, await roue('#b-poses') && await roue('#b-pouvoirs'));
+    verifier(`${nom} : les roues tiennent dans l’écran`, await (async () => { await page.tap('#b-menu'); return roue('#b-posture'); })() && await roue('#b-pouvoirs'));
     await page.tap('#b-pouvoirs'); await page.tap('#b-visages'); await page.waitForFunction(() => document.querySelectorAll('#v-visages canvas').length === 9);
     verifier(`${nom} : les neuf visages tiennent dans l’écran, chacun son nom`, await page.evaluate(() => { const B = [...document.querySelectorAll('#v-visages button')], r = B.map((b) => b.getBoundingClientRect()); return new Set(B.map((b) => b.getAttribute('aria-label'))).size === 10 && r.every((q, i) => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44 && r.every((o, j) => j <= i || Math.hypot(o.x + o.width / 2 - q.x - q.width / 2, o.y + o.height / 2 - q.y - q.height / 2) > (o.width + q.width) / 2 - 1)); }));
     await page.tap('#v-visages [data-fermer]');
     await page.tap('#b-courir'); const r0 = await lire('p.x'); await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 30, 1]); await passer(1); await toucher('touchEnd');
     verifier(`${nom} : le bouton Courir`, Math.abs(await lire('p.x') - r0) + Math.abs(await lire('p.vz')) > 2); await page.tap('#b-courir'); await passer(1);
-    await page.tap('#b-sauter'); await passer(1.5); await page.tap('#b-poses'); await page.tap('[data-assise=assis]'); await passer(2);
-    verifier(`${nom} : s’asseoir`, await lire("p.posture") === 'assis');
+    await page.tap('#b-sauter'); await passer(1.5); await page.tap('#b-asseoir'); await passer(3);
+    verifier(`${nom} : s’asseoir`, await lire("p.posture") === 'assis'); await page.tap('#b-asseoir'); await passer(3);
+    const [ax, ay] = await page.evaluate(() => { const r = document.getElementById('b-asseoir').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await toucher('touchStart', [ax, ay, 1]); await page.waitForTimeout(600); await toucher('touchEnd'); await passer(1);
+    verifier(`${nom} : appui long, il se couche`, await lire("p.posture") === 'couche'); await page.tap('#b-asseoir'); await passer(6);
+    await lire("(e.choses.prendre(e.choses.liste.find((x) => x.o.nom.includes('arc')), p), 1)"); await passer(0.5);
+    const [fx, fy] = await page.evaluate(() => { const r = document.getElementById('b-frapper').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), l1 = await lire('e.regard.lacet');
+    await toucher('touchStart', [fx, fy, 1]); await passer(2); const tendu = await lire('e.choses.tension'); await toucher('touchMove', [fx - 60, fy, 1]); await page.waitForTimeout(120); const l2 = await lire('e.regard.lacet'); await toucher('touchEnd'); await passer(0.3);
+    verifier(`${nom} : le même pouce tend l’arc, vise en glissant et tire`, tendu > 0.9 && Math.abs(l2 - l1) > 0.1 && await lire('e.choses.traits') === 7, `${tendu} ${l2 - l1}`);
+    await lire('(p.x = -14, p.z = -14, p.vx = p.vz = 0, 1)'); await passer(0.3);
+    verifier(`${nom} : loin de tous, le bouton des gestes s’efface`, await page.isHidden('#b-poses'));
   }
 }
 (async () => {

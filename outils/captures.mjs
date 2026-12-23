@@ -22,14 +22,14 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
   const local = OS.map((o, i) => (K[i] < 0 ? null : repos[o].p.clone().sub(repos[OS[K[i]]].p).applyQuaternion(repos[OS[K[i]]].q.clone().invert())));
   // Le corps d'homme, pour savoir où est vraiment son point le plus bas (semelle, cuisse, dos).
   const b = readFileSync(new URL('../public/corps/corps.bin', import.meta.url));
-  const n0 = b.readUInt32LE(0), def = JSON.parse(b.subarray(4, 4 + n0)).find((d) => d.nom === 'homme'), d0 = 4 + n0;
+  const n0 = b.readUInt32LE(0), { commun, gens } = JSON.parse(b.subarray(4, 4 + n0)), def = gens.find((d) => d.nom === 'homme'), d0 = 4 + n0;
   // Sa peau est au repos bras à demi baissés : `pli` ramène à la pose bras en croix du squelette.
   const pli = def.os.map((x) => new Quaternion(...x.slice(3)));
   const pts = [], mains = { l: [], r: [] }, siege = [];
-  for (let i = 0; i < def.sommets; i++) {
-    const os = [...b.subarray(d0 + def.o + i * 4, d0 + def.o + i * 4 + 4)], w = [...b.subarray(d0 + def.w + i * 4, d0 + def.w + i * 4 + 4)];
+  for (let i = 0; i < commun.sommets; i++) {
+    const os = [...b.subarray(d0 + commun.o + i * 4, d0 + commun.o + i * 4 + 4)], w = [...b.subarray(d0 + commun.w + i * 4, d0 + commun.w + i * 4 + 4)];
     const nom = OS[os[0]] ?? (os[0] < OS.length + 2 ? 'upperarm' : 'lowerarm');
-    const v = new Vector3(...[0, 4, 8].map((k) => b.readFloatLE(d0 + def.p + i * 12 + k)));
+    const v = new Vector3(...[0, 2, 4].map((k) => (b.readInt16LE(d0 + def.p + i * 6 + k) * 2) / 32767));
     const point = os.map((o, k) => [o, w[k] / 255, o < OS.length ? v.clone().sub(new Vector3(...def.os[o].slice(0, 3))).applyQuaternion(pli[o]).applyQuaternion(repos[OS[o]].q.clone().invert()) : null]).filter((x) => x[1] > 0 && x[2]);
     const somme = point.reduce((s, x) => s + x[1], 0); if (!somme) continue; for (const x of point) x[1] /= somme;
     if (!/arm|hand|thumb|index|middle|ring|pinky/.test(nom)) pts.push(point); else if (!/arm/.test(nom)) mains[nom.at(-1)].push(point);

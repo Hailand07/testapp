@@ -381,6 +381,8 @@ export class Etoffe {
         }
         this.heurter(f);
       }
+      // Un bras, ou une jambe, a pu repousser l'étoffe dans l'autre : la peau a le dernier mot.
+      this.heurter(f, false);
     }
   }
   /** Une cape passe par-dessus la jupe : on relève le tour de celle-ci, tant que le corps est droit. */
@@ -416,7 +418,7 @@ export class Etoffe {
   private heurter(f: Float32Array, bras = true): void {
     const { p, q, d, jeu, marge, proches, combien } = this, n = jeu.length, [bras0, bras1] = this.m.bras, [jambe0, jambe1] = this.m.jambe, { sens } = this;
     for (let i = 0; i < n; i++) {
-      if (jeu[i] < 0.007) continue;
+      if (jeu[i] < 0.007) { p[i * 3 + 1] = Math.max(0.004, p[i * 3 + 1]); continue; }
       const x = i * 3, bord = marge[i]; let touche = false; const X0 = p[x], Y0 = p[x + 1], Z0 = p[x + 2]; let D0 = 0, D1 = 0, D2 = 0;
       for (let c = i * 8; c < i * 8 + combien[i]; c++) {
         const q3 = proches[c], o = q3 * 14; if (!bras && q3 >= bras0 && q3 < bras1) continue;

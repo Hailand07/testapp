@@ -15,6 +15,7 @@ const CLIPS = {
   bras_croises: ['idle-foldarms', 12, 1], tailleur: ['meditate', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
   brasse: ['swim-fwd', 24, 1], crawl: ['swim-2', 24, 1], surplace: ['swim-idle', 15, 1],
   flotte: ['levitate-idle', 12, 1], file: ['flying-forward', 12, 1], pouvoir_debut: ['spell-simple-enter', 24, 0], pouvoir: ['spell-simple-idle', 12, 1],
+  poignarde: ['dagger-stab', 24, 0], pique: ['spear-thrust', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
 };
 const DOIGTS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -100,6 +101,8 @@ capture('saut', { cmu: '16_04', de: 0.8, a: 2.6, air: 1, ips: 40, droit: { t: 0.
 capture('saut_course', { cmu: '127_21', de: 0.2, a: 1.3, air: 1, ips: 40 });
 capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.1, droit: { t: 5.05 } });
 capture('lance', { cmu: '113_24', de: 2.2, a: 3.8 });
+// Tirer à l'arc : il prend la flèche dans son dos, l'encoche, tend, lâche.
+capture('arc', { cmu: '79_86', de: 1, a: 5.1, droit: { t: 0.3 }, face: 1 });
 capture('coup_d', { droit: { buste: 6 }, cmu: '143_23', de: 0.9, a: 1.6, ips: 40 });
 capture('coup_g', { droit: { buste: 6 }, cmu: '143_23', de: 3.1, a: 3.9, ips: 40 });
 capture('garde', { droit: { buste: 6 }, cmu: '143_23', de: 0.95, a: 1.05 });

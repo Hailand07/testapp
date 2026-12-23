@@ -16,7 +16,7 @@ function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur', lieu = plat) {
   let t = 0;
   const instant = (o: Partial<Commandes> = {}, dort = false) => {
     p.avancer(DT, { ...IMMOBILE, ...o }, lieu); t += DT;
-    g.avancer(DT, p, { dort, main: false, porte: false, haut: c.haut });
+    g.avancer(DT, p, { dort, main: false, porte: null, haut: c.haut });
     c.prendre(g.pose(p, t, { lacet: p.cap, leve: 0 }, c.haut));
     const [k, s] = [Math.cos(p.cap), Math.sin(p.cap)];
     return Object.fromEntries(OS.map((n) => { const [x, y, z] = c.joint(n); return [n, [p.x + x * k + z * s, p.y + y, p.z - x * s + z * k] as P3]; }));
@@ -117,9 +117,45 @@ describe('les corps et leurs mouvements', () => {
   it('les yeux arrivent les premiers, la tête suit, puis ils reviennent au milieu', () => {
     const c = m.corps.femme, p = new Prise('humain', 1), g = new Gestes(m.mv, c, true); let debut = 0;
     for (let i = 0; i < 180; i++) {
-      g.avancer(DT, p, { dort: false, main: false, porte: false, haut: c.haut }); g.pose(p, i * DT, { lacet: i > 60 ? 0.8 : 0, leve: 0 }, c.haut);
+      g.avancer(DT, p, { dort: false, main: false, porte: null, haut: c.haut }); g.pose(p, i * DT, { lacet: i > 60 ? 0.8 : 0, leve: 0 }, c.haut);
       if (i === 65) debut = g.oeil[0];
     }
     expect(debut).toBeGreaterThan(0.25); expect(Math.abs(g.oeil[0])).toBeLessThan(0.15);
+  });
+});
+
+describe('au repos', () => {
+  const tete = (s: number) => { const a = acteur('homme'); a.durer(1); const L: P3[] = []; for (let i = 0; i < s / DT; i++) L.push(a.instant().head); return L; };
+  const allure = (A: P3, B: P3) => Math.hypot(...A.map((v, k) => v - B[k])) / DT;
+  it('il se tient tranquille : la tête bouge à peine, et ne se hâte jamais', () => {
+    const L = tete(90), v = L.slice(1).map((q, i) => allure(q, L[i])).sort((x, y) => x - y);
+    expect(v[Math.floor(v.length / 2)]).toBeLessThan(0.02);
+    expect(v.at(-1)!).toBeLessThan(0.16);
+    // Il n'est pas figé pour autant.
+    expect(v[Math.floor(v.length * 0.1)]).toBeGreaterThan(0.0005);
+    expect(Math.max(...L.map((q) => q[2])) - Math.min(...L.map((q) => q[2]))).toBeGreaterThan(0.04);
+  });
+  it('en changeant d’appui, ses pieds restent où ils sont', () => {
+    const a = acteur('homme'); a.durer(1);
+    const p = a.instant(); let e = 0;
+    for (let i = 0; i < 80 / DT; i++) { const q = a.instant(); for (const o of ['foot_l', 'foot_r']) e = Math.max(e, Math.hypot(q[o][0] - p[o][0], q[o][1] - p[o][1], q[o][2] - p[o][2])); }
+    expect(e).toBeLessThan(0.035);
+  });
+  it('essoufflé, il respire plus vite et plus fort', () => {
+    const souffles = (s: number) => { const a = acteur('homme'); a.durer(1); a.p.souffle = s; let n = 0, avant = 0, dy = 0; for (let i = 0; i < 6 / DT; i++) { a.p.souffle = s; a.instant(); const y = a.c.joint('spine_03')[0], d = y - avant; if (i > 1 && d > 0 !== dy > 0) n++; avant = y; dy = d; } return n; };
+    expect(souffles(0.05)).toBeGreaterThan(souffles(1) * 1.8);
+  });
+});
+describe('ce que font les mains', () => {
+  it('à pleine corde, la flèche est dans l’axe de la visée, pour tous les corps', () => {
+    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const pointe of [0, 0.35]) {
+      const c = m.corps[nom], p = new Prise('humain', c.haut / 1.73), g = new Gestes(m.mv, c);
+      p.viser('tirer'); g.pointe = pointe;
+      for (let i = 0; i < 150; i++) { p.avancer(DT, IMMOBILE, plat); g.avancer(DT, p, { dort: false, main: false, porte: 'gauche', haut: c.haut }); c.prendre(g.pose(p, i * DT, { lacet: 0, leve: 0 }, c.haut)); }
+      const [D, G] = [c.pres('hand_r', [-0.085, -0.045, 0.01]), c.pres('hand_l', [0.085, -0.045, 0.01])], d = G.map((v, k) => v - D[k]);
+      expect(Math.abs(Math.atan2(d[2], d[0])), `${nom} : de côté`).toBeLessThan(0.08);
+      expect(Math.abs(Math.atan2(d[1], Math.hypot(d[0], d[2])) - pointe), `${nom} : en hauteur`).toBeLessThan(0.1);
+      expect(Math.hypot(...d) / c.haut).toBeGreaterThan(0.35);
+    }
   });
 });

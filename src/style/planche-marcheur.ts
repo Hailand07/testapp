@@ -195,7 +195,7 @@ function avancer(dt: number): void {
   for (const { e, f, g, p, i } of etres) {
     f.groupe.visible = choix < 0 || choix === i;
     p.vx = VITESSE * etat.marche;
-    g.avancer(dt, p, { dort, main: geste === 'pouvoir', porte: false, haut: e.haut });
+    g.avancer(dt, p, { dort, main: geste === 'pouvoir', porte: null, haut: e.haut });
     if (!f.groupe.visible) continue;
     e.monde = { ...CALME, x: chemin };
     f.maj(e.plier(g.pose(p, temps + i * 3.7, { lacet: 0, leve: 0 }, e.haut), temps + i * 3.7, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(temps + i * 5), true, g.oeil), temps, g.sommeil);
@@ -206,7 +206,7 @@ function avancer(dt: number): void {
   approche = vers(approche, vu.sommeil > 0.9 ? 1 : 0, dt, 1.4);
   const { e, f, g, p } = temoin;
   p.vx = VITESSE * etat.marche; p.posture = approche > 0.5 ? 'accroupi' : 'debout';
-  g.avancer(dt, p, { dort: false, main: false, porte: false, haut: e.haut });
+  g.avancer(dt, p, { dort: false, main: false, porte: null, haut: e.haut });
   e.monde = { ...CALME, x: chemin };
   const vise = Math.max(etat.pouvoir, vu.sommeil);
   f.maj(e.plier(g.pose(p, temps + 20, { lacet: 0.8 * vise, leve: etat.pouvoir * 0.2 - vu.sommeil * 0.4 }, e.haut), temps, { pouvoir: 0, sommeil: 0 }, clin(temps), true, g.oeil), temps, 0);
@@ -234,7 +234,7 @@ function dessiner(dt: number): void {
 }
 let avant = performance.now();
 function image(m: number): void {
-  const dt = Math.min(0.05, (m - avant) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (m - avant) / 1000));
   avant = m;
   if (essai.actif) { eclairer(dt); essai.avancer(dt); voute.position.copy(camera.position); rendu.render(scene, camera); }
   else { avancer(dt); dessiner(dt); }

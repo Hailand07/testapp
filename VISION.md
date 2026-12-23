@@ -193,7 +193,7 @@ Même squelette et mêmes gestes qu'un humain, plus grand, d'une matière que ri
 4. **L'Astrolabe** : un cristal et des anneaux à la place de la tête, un manteau.
 5. **Le Sylvestre** : pierre, écorce, mousse et ramure.
 
-### Les corps, les vêtements et les mouvements 💡 (corps et vêtements à valider)
+### Les corps, les vêtements et les mouvements ✅ (corps et vêtements validés le 2026-12-23)
 Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un humain au bord du feu), l'apparence des humains, les boutons en texte.
 - **Des captures de vraies personnes** (base de l'université Carnegie Mellon, usage libre avec mention) pour ce que l'on fait sans cesse : attendre, marcher (deux démarches, relevées sur deux personnes), trottiner, courir, reculer, marcher accroupi, s'asseoir, se coucher, se relever, sauter sur place, sauter en courant, ramasser, lancer, frapper, se garder, saluer. Le reste (nager, voler, danser, applaudir, en tailleur, à genoux…) vient toujours de Quaternius (CC0).
 - **Le corps a du poids** : il met une demi-seconde à prendre son pas, autant à s'arrêter ; il ralentit pour se retourner, se penche pour partir et dans les virages. Avant de sauter il plie les genoux ; en l'air, sa pose suit la montée et la chute (sur la Lune, le même saut dure plus longtemps) ; il amortit en se recevant.
@@ -201,7 +201,8 @@ Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un
 - **Mouvements acceptés par le fondateur** (« c'est beaucoup mieux »). Reste, plus tard ✅ : **sauter selon le pied d'appui** (en pleine course, l'élan part du pied posé au sol à cet instant).
 - **Neuf humains** (quatre hommes, quatre femmes, un enfant), à choisir par leur portrait : jeunes et vieux, teints, traits et coiffures variés. Les proportions viennent de MakeHuman (CC0) ; **le dessin des facettes est fait à la main**, le même pour tous : 2 914 facettes placées sur ce qui fait un visage (paupières, arête du nez, lèvres, mâchoire), mains à cinq doigts, pieds à cinq orteils. Les yeux sont de vrais globes : ils arrivent les premiers sur ce qu'ils regardent, la tête suit, ils sautent d'un détail à l'autre et clignent. Les plis ne sont tracés que là où la forme tourne.
 - **Les vêtements sont des tissus, indépendants du corps** (demande du fondateur) : pagne, drapé, corsage, robe, tunique, cape, manteau (`tissu.ts`). La même coupe s'ajuste à tous les corps. Une étoffe est faite de fils qui ne s'étirent presque pas ; elle pèse selon la pesanteur du lieu, prend le vent et l'eau, est poussée par le corps, et ne tient qu'à la ceinture ou à l'épaule. Sur la Lune, la cape retombe moins vite.
-- Simplifications ⚠️ : une étoffe ne se touche pas elle-même et ne touche pas celle d'un autre ; une jupe ignore les bras ; en pleine course, une cuisse peut dépasser un instant d'une tunique courte ; les vêtements ne se retirent pas encore à la main (ce sera un objet, avec la survie).
+- **Au repos, le calme** (retour du fondateur : les petits mouvements semblaient accélérés). La capture n'était pas accélérée, mais la personne filmée bougeait sans cesse et le souffle montait à 34 par minute dans certaines postures. Maintenant : environ 14 souffles par minute, le poids passe d'un pied à l'autre toutes les dix à vingt secondes, en trois secondes ; le souffle ne s'accélère qu'après l'effort.
+- Simplifications ⚠️ : une cape levée par le bras cache le carquois au lieu de s'y accrocher ; un pan passé entre les jambes peut être traversé un court instant ; une étoffe ne se touche pas elle-même et ne touche pas celle d'un autre ; une jupe ignore les bras ; en pleine course, une cuisse peut dépasser un instant d'une tunique courte ; les vêtements ne se retirent pas encore à la main (ce sera un objet, avec la survie).
 
 ### Retour du fondateur sur le deuxième essai ✅ (2026-12-23)
 - **Mouvements** : la variété est bonne, mais ils sont trop brusques. Il les veut naturels, « très proches des humains normaux », pas comme dans un jeu. Le saut est à refaire ; s'asseoir et se coucher ne doivent pas être exagérés.
@@ -212,6 +213,22 @@ Refusé par le fondateur : les poses calculées à la main (l'assise venait d'un
 - La règle AXIOME des boutons (validée avec le plan) : l'action vient des propriétés de l'objet (ce qui tranche coupe, ce qui est lourd assomme, ce qui est élastique propulse), jamais d'une liste d'armes. Les armes à feu attendent la chimie.
 - **Ordre, chaque étape validée avant la suivante** : 1. les mouvements ; 2. la planche de visages ; 3. les boutons, avec une pierre, un couteau, une lance et un arc. Tout reste sur le terrain d'essai.
 
+### Ce que l'on tient, et les boutons 💡 (étape 3, à valider sur `marcheur.html`)
+Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant, ressort, freinage de l'air. L'action s'en déduit ; un objet jamais prévu trouve donc son geste.
+
+| En main | Appui bref | Appui tenu, puis lâché |
+|---|---|---|
+| rien | coup de poing | le même coup |
+| pierre (lourde, sans pointe) | lancer | viser, lancer |
+| couteau (court, pointu) | poignarder | viser, lancer |
+| lance (longue, pointue) | piquer, à deux mains | viser, lancer |
+| arc (ressort) et flèches | tirer | tendre, viser, tirer |
+
+- **Toujours là, six** : manche, courir, sauter, assis/debout (appui long : se coucher), attaque, défense. Dans l'eau et en vol, sauter fait monter et s'asseoir fait descendre. **Seulement quand cela sert** : prendre ou poser, et la roue des gestes quand quelqu'un est près. Vue, posture et aide sont dans un petit menu. Pouvoirs et « quitter le corps » : le Marcheur seul.
+- **Viser** : le même pouce tient, glisse pour viser, lâche pour envoyer. La vue se resserre sans se recentrer. En visant on marche lentement, on ne court pas ; se protéger fait renoncer.
+- **Les lois** : un objet lourd part moins vite ; la flèche reçoit l'énergie de la corde (un bras d'enfant tend moins, donc tire moins loin) ; tout retombe selon la pesanteur du lieu, l'air freine un peu, l'eau beaucoup. Une pointe s'enfonce selon son énergie et la matière (paille, terre, bois) et rebondit sur la roche.
+- Simplifications ⚠️ : le corps compense la chute tout seul vers le point visé ; un seul objet en main (pas encore de sac) ; rien ne s'use ; un projectile rebondit sur les gens, qui prennent peur (les blessures viendront avec la survie) ; lame et corde sans dégâts.
+
 ### La prise en main 💡 (à l'essai dans `marcheur.html`, à valider avant d'entrer dans le monde)
 Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vraie pose du corps (`pictos.ts`) : le bouton montre ce que le personnage va faire, et change quand son effet change. Manche toujours visible à gauche ; arc du pouce à droite.
 
@@ -221,13 +238,13 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 | Courir | Maj | manche à fond, ou rond « course » |
 | Regarder | glisser, ou souris confiée d'un clic | glisser à droite |
 | Sauter ; encore : voler (Marcheur) | Espace | grand rond, dans le coin droit |
-| S'accroupir, plonger, descendre | C | rond |
-| S'asseoir, se coucher | X, B | roue des poses |
-| Toutes les poses et les gestes | P | rond, puis roue de dix dessins |
-| Ramasser, poser | E | rond (seulement si une pierre est à portée) |
-| Frapper, lancer | F ou clic | rond |
+| S'accroupir, plonger, descendre | C | roue des poses ; dans l'eau et en vol, le rond « s'asseoir » |
+| S'asseoir, se relever ; se coucher | X ; B | rond : appui bref ; appui long |
+| Toutes les poses et les gestes | P | rond, si quelqu'un est près, ou petit menu |
+| Prendre, poser | E | rond (seulement si un objet est à portée ou en main) |
+| Attaquer selon l'objet ; viser | F ou clic ; tenu | rond ; tenu, glissé |
 | Se protéger | A ou clic droit (tenu) | rond (tenu) |
-| 1re ou 3e personne | V | rond, en haut |
+| 1re ou 3e personne | V | petit menu, en haut |
 | Quitter le corps, y revenir | R | rond, en haut |
 | Changer la pesanteur ; pouvoirs | G ; T | rond, puis roue des pouvoirs |
 
@@ -481,3 +498,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-23 — **Retour du fondateur, puis étape 1 : les mouvements** (à valider). Trop brusques, comme dans un jeu : marche accélérée d'environ une fois et demie, départs et virages en un dixième de seconde. Remplacés par des captures de vraies personnes, avec élan, virage et saut préparé ; vitesses ramenées à 1,3 m/s et 4 m/s. Correction : les premiers mouvements étaient annoncés « enregistrés sur de vraies personnes » sans que ce soit vérifié. Boutons passés en sombre et transparent. Restent les visages (étape 2) et les boutons selon ce que tient la main (étape 3).
 - 2026-12-23 — **Étape 1, deuxième retour du fondateur : course trop molle, corps pas droit, épaules déformées** (à valider). Les épaules venaient d'une erreur de transposition, pas des captures : l'alignement des clavicules les tournait de 30 à 40° vers l'avant, et la peau était pliée deux fois. Corrigé : peau gardée dans sa pose naturelle, os d'appoint aux épaules et aux avant-bras. Toutes les captures sont recalées sur **une même posture droite** ; les cycles de marche et de course sont rendus symétriques. Course tirée d'un vrai sprint, saut en course d'un vrai franchissement. Vitesses : marche 1,4 m/s, course 6,2 m/s, atteinte en moins d'une seconde. Règle du fondateur : ne jamais suivre une donnée à l'aveuglette ; prendre le meilleur de chaque source, tester, vérifier, adapter.
 - 2026-12-23 — **Étape 1 acceptée ; étape 2 : l'apparence des humains** (à valider, sur `marcheur.html`). Visages et corps redessinés facette par facette, neuf personnes à choisir par leur portrait, regard vivant. Vêtements refaits en étoffes simulées, séparées du corps (demande du fondateur). Noté pour plus tard : sauter selon le pied d'appui.
+- 2026-12-23 — **Étape 2 validée ; repos calmé ; étape 3 construite : les boutons selon ce que tient la main** (à valider, sur `marcheur.html`). `objets.ts`, `choses.ts`, `armes.ts` ; nouveaux gestes : poignarder et piquer (Quaternius, CC0), tirer à l'arc (capture CMU 79_86). Corrigés en passant : une première image trop tôt faisait bondir les pierres du terrain ; un bras pouvait pousser l'étoffe dans la jambe ; un témoin restait bloqué devant un obstacle.

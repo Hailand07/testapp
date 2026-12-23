@@ -4,7 +4,7 @@ import type { Humanite } from './squelette';
  * Les dessins des boutons. Un geste se dessine tout seul : on prend la vraie pose du corps à cet instant, vue sous un angle, et on trace ses membres.
  * Le reste (l'œil, la lune…) est dessiné ici à la main. Aucune image à charger, aucune police.
  */
-interface Vue { clip: string; f: number; /** Angle de vue (rad) : 0 de face, −π/2 de profil, tourné vers la droite. */ a: number; /** Tracé ajouté, dans la boîte 0–48. */ plus?: string; /** Place du corps dans la boîte : marge, décalage. */ marge?: number; dx?: number; dy?: number; tete?: number; jupe?: boolean; /** Cadré sur le haut du corps : ce sont les bras qui parlent. */ buste?: boolean; /** Bascule du corps (degrés). */ tourne?: number }
+interface Vue { clip: string; f: number; /** Angle de vue (rad) : 0 de face, −π/2 de profil, tourné vers la droite. */ a: number; /** Tracé ajouté, dans la boîte 0–48. */ plus?: string; /** Place du corps dans la boîte : marge, décalage. */ marge?: number; dx?: number; dy?: number; tete?: number; jupe?: boolean; /** Cadré sur le haut du corps : ce sont les bras qui parlent. */ buste?: boolean; /** Bascule du corps (degrés). */ tourne?: number; /** Ce que tient sa main, dessiné avec lui. */ tient?: 'couteau' | 'lance' | 'arc' | 'javelot' }
 const P = -Math.PI / 2;
 const fleche = (x: number, y: number, bas = false) => `<path d="M${x - 4} ${y}l4 ${bas ? 4 : -4} 4 ${bas ? -4 : 4}" stroke-width="2.6"/>`;
 const CORPS = {
@@ -15,6 +15,8 @@ const CORPS = {
   court: { clip: 'course', f: 0.1, a: P + 0.15, marge: 4 },
   frappe: { clip: 'coup_g', f: 0.46, a: P + 0.2, buste: true, marge: 5 },
   lance: { clip: 'lance', f: 0.42, a: P + 0.1, marge: 6, dy: 2, plus: '<path d="M37 5l5-1 3 4-3 4-5-1-2-3z" fill="currentColor" stroke="none"/>' },
+  poignarde: { clip: 'poignarde', f: 0.21, a: P + 0.2, buste: true, marge: 7, dx: -3, tient: 'couteau' }, pique: { clip: 'pique', f: 0.31, a: P + 0.15, marge: 9, dx: -5, tient: 'lance' },
+  tire: { clip: 'arc', f: 0.5, a: P + 0.1, buste: true, marge: 9, tient: 'arc' }, javelot: { clip: 'lance', f: 0.24, a: P + 0.15, marge: 7, dy: 2, tient: 'javelot' },
   garde: { clip: 'garde', f: 0, a: P + 0.45, buste: true, marge: 5, dx: -3, plus: '<path d="M41 10q6 14 0 28" stroke-width="2.6"/>' },
   ramasse: { clip: 'ramasse', f: 0.42, a: P + 0.25, marge: 7, dy: 1, plus: '<path d="M38 38l4-2 4 3-1 4h-7l-2-3z" fill="currentColor" stroke="none"/>' },
   dort: { clip: 'couche', f: 0, a: P + 0.2, marge: 3, dy: 9, plus: '<path d="M24 25V9" stroke-width="2.6"/><path d="M20 12l4-4 4 4" stroke-width="2.6"/>' },
@@ -30,6 +32,13 @@ const DESSINS = {
   oeil: '<path d="M5 24q19-24 38 0-19 24-38 0z" stroke-width="3"/><circle cx="24" cy="24" r="5.500" fill="currentColor" stroke="none"/>',
   epaule: '<circle cx="17" cy="16" r="6.500" fill="currentColor" stroke="none"/><path d="M6 40q0-14 11-14t11 14z" fill="currentColor" stroke="none"/><path d="M34 13h9v9M43 13l-9 9" stroke-width="2.800"/>',
   aide: '<path d="M16 17q0-9 8.500-9t8.500 8q0 5-5 7.500-3.500 2-3.500 6"/><circle cx="24.500" cy="38" r="2.800" fill="currentColor" stroke="none"/>',
+  pierre: '<path d="M11 31l5-13 13-5 10 9-2 12-13 4z" fill="currentColor" stroke-width="2"/>',
+  couteau: '<path d="M9 39l11-11" stroke-width="7"/><path d="M19 23l6 6Q38 19 40 8 28 11 19 23z" fill="currentColor" stroke-width="2"/>',
+  epieu: '<path d="M7 41l25-25" stroke-width="3.500"/><path d="M29 14l5 5 9-14z" fill="currentColor" stroke-width="2"/>',
+  arc: '<path d="M13 6Q42 10 42 35" stroke-width="4"/><path d="M13 6l29 29" stroke-width="1.600"/><path d="M10 38l22-22M32 23v-7h-7" stroke-width="2.600"/>',
+  fleche: '<path d="M9 39l28-28M39 19V9H29M9 32v7h7M14 27v7h7" stroke-width="3"/>',
+  pose: '<path d="M24 6v18M16 17l8 8 8-8M9 40h30" stroke-width="4"/>',
+  menu: '<circle cx="11" cy="24" r="3.800" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="3.800" fill="currentColor" stroke="none"/><circle cx="37" cy="24" r="3.800" fill="currentColor" stroke="none"/>',
   fermer: '<path d="M13 13l22 22M35 13L13 35"/>',
   lune: '<path d="M31 7a18 18 0 1 0 10 26A16 16 0 0 1 31 7z" fill="currentColor" stroke="none"/>', terre: '<circle cx="24" cy="24" r="16" stroke-width="3"/><path d="M24 14v17M17.500 25l6.500 6.500 6.500-6.500" stroke-width="3"/>',
   soleil: '<circle cx="24" cy="24" r="8" fill="currentColor" stroke="none"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.500 10.500l3.500 3.500M34 34l3.500 3.500M37.500 10.500L34 14M14 34l-3.500 3.500" stroke-width="3"/>',
@@ -79,6 +88,18 @@ function tracer(m: Humanite, v: Vue): string {
     + `<path d="M${[eg, ed, hd, hg].map(X).join('L')}z" fill="currentColor" stroke-width="${(0.13 * g).toFixed(1)}"/>` + ligne([milieu(eg, ed), bas], 0.2) + jupe
     + devant.map((x) => lisere(x) + ligne(x.p, x.e)).join('')
     + `<circle cx="${X(crane).split(' ')[0]}" cy="${X(crane).split(' ')[1]}" r="${(R * g).toFixed(1)}" fill="currentColor" stroke="none"/>`;
-  return (v.tourne ? `<g transform="rotate(${v.tourne} 24 24)">${corps}</g>` : corps) + (v.plus ?? '');
+  const arme = v.tient ? tenir(v.tient, J, X, g) : '';
+  return arme + (v.tourne ? `<g transform="rotate(${v.tourne} 24 24)">${corps}</g>` : corps) + (v.plus ?? '');
+}
+/** Ce qu'il tient, là où sont vraiment ses mains. */
+function tenir(quoi: NonNullable<Vue['tient']>, J: (n: string) => number[], X: (q: number[]) => string, g: number): string {
+  const [d, l] = [J('middle_01_r'), J('middle_01_l')], trait = (a: number[], b: number[], e: number) => `<path d="M${X(a)}L${X(b)}" stroke-width="${(e * g).toFixed(1)}"/>`;
+  const u = [l[0] - d[0], l[1] - d[1]], n = Math.hypot(...u) || 1, x = [u[0] / n, u[1] / n], va = (a: number[], k: number, h = 0) => [a[0] + x[0] * k - x[1] * h, a[1] + x[1] * k + x[0] * h];
+  const pointe = (a: number[], w: number, h: number) => `<path d="M${X([a[0], a[1] - h])}L${X([a[0] + w, a[1]])}L${X([a[0], a[1] + h])}z" fill="currentColor" stroke-width="1"/>`;
+  if (quoi === 'couteau') return trait(d, [d[0] + 0.1, d[1]], 0.05) + pointe([d[0] + 0.1, d[1]], 0.26, 0.05);
+  if (quoi === 'lance') { const a = va(d, -0.35), b = va(l, 0.4); return trait(a, b, 0.045) + pointe(b, 0.2, 0.06); }
+  if (quoi === 'javelot') { const a = [d[0] - 0.55, d[1] + 0.04], b = [d[0] + 0.6, d[1] - 0.1]; return trait(a, b, 0.045) + pointe(b, 0.2, 0.06); }
+  const [h, b, m] = [va(l, -0.2, -0.62), va(l, -0.2, 0.62), va(l, 0.17)];
+  return `<path d="M${X(h)}Q${X(m)} ${X(b)}" stroke-width="${(0.06 * g).toFixed(1)}"/><path d="M${X(h)}L${X(d)}L${X(b)}" stroke-width="1.300"/>` + trait(d, va(l, 0.1), 0.03);
 }
 export const NOMS_PICTOS = [...Object.keys(CORPS), ...Object.keys(DESSINS)] as Picto[];

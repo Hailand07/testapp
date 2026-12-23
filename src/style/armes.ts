@@ -1,0 +1,78 @@
+import { Pliage, type P3 } from './pliage';
+
+/**
+ * Les objets que l'on tient, pliés comme le reste. Chacun est allongé sur l'axe x, la pointe vers +x, son centre de prise à l'origine.
+ * L'arc : ses branches suivent x, la corde est du côté +y ; il envoie vers −y.
+ */
+const BOIS = [0x8a6240, 0x7a5434, 0x986e49], PIERRE = [0xa9a59a, 0x8f8b82, 0xbdb9ad], LIEN = 0x5b4632, PLUME = [0xe9e2d2, 0xd3c8b2];
+const tour = (x: number, r: number, plat = 1, n = 5, t = 0): P3[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI + t; return [x, r * plat * Math.sin(a), r * Math.cos(a)]; });
+const bois = (i: number, k: number) => BOIS[(i * 2 + k) % 3], pierre = (i: number, k: number) => PIERRE[(i + k) % 3];
+
+export function couteau(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.085, 0.013), tour(-0.05, 0.017), tour(0.03, 0.014), tour(0.05, 0.017)], bois);
+  p.tendre([tour(0.045, 0.018, 1, 5, 0.3), tour(0.062, 0.018, 1, 5, 0.3)], LIEN);
+  // La lame : une pierre taillée, large et mince.
+  p.tendre([tour(0.058, 0.021, 0.35, 4), tour(0.11, 0.027, 0.3, 4), tour(0.17, 0.02, 0.28, 4), [[0.215, 0, 0.002]]], pierre);
+  return p;
+}
+export function lance(): Pliage {
+  const p = new Pliage(), t = (x: number, r: number, k: number): P3[] => tour(x, r).map(([a, b, c]) => [a, b + 0.006 * Math.sin(k), c + 0.006 * Math.cos(k * 1.7)]);
+  p.tendre([t(-1.02, 0.012, 0), t(-0.6, 0.016, 1), t(-0.15, 0.018, 2), t(0.35, 0.017, 3), t(0.86, 0.014, 4)], bois);
+  p.tendre([tour(0.8, 0.021, 1, 5, 0.4), tour(0.87, 0.022, 1, 5, 0.4)], LIEN);
+  p.tendre([tour(0.86, 0.02, 0.4, 4), tour(0.93, 0.036, 0.3, 4), tour(1.01, 0.026, 0.28, 4), [[1.1, 0, 0]]], pierre);
+  return p;
+}
+export function fleche(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.37, 0.0055, 1, 3), tour(0.35, 0.0055, 1, 3)], bois);
+  p.tendre([tour(0.34, 0.008, 0.5, 4), tour(0.36, 0.013, 0.35, 4), [[0.41, 0, 0]]], pierre);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * 2 * Math.PI, d = (x: number, r: number): P3 => [x, r * Math.sin(a), r * Math.cos(a)]; p.pan([d(-0.36, 0.004), d(-0.345, 0.024), d(-0.25, 0.022), d(-0.22, 0.004)], PLUME[k % 2]); }
+  return p.placer(([x, y, z]) => [x * 1.1, y, z]);
+}
+export function carquois(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.42, 0.036, 1, 6), tour(-0.1, 0.045, 1, 6), tour(0.2, 0.052, 1, 6)], (i, k) => [0x8b5e3c, 0x7a5033, 0x966843][(i + k) % 3], [true, false]);
+  p.tendre([tour(0.17, 0.055, 1, 6), tour(0.21, 0.056, 1, 6)], LIEN, [false, false]);
+  return p;
+}
+/** La demi-longueur de l'arc au repos (m). */
+const DEMI = 0.75;
+/** L'arc tendu de 0 à 1 : ses branches plient, la corde garde sa longueur. `forme` remplit le même pliage à chaque image. */
+export class Arc extends Pliage {
+  /** Le milieu de la corde, dans son repère. */
+  corde: P3 = [0, 0.15, 0];
+  private demi = 0;
+  /** Où recule la corde, pour onze tensions : de quoi retrouver la tension quand la main tire. */
+  private reculs: number[];
+  constructor() { super(); this.forme(0); this.reculs = Array.from({ length: 11 }, (_, i) => { this.forme(i / 10); return this.corde[1]; }); this.forme(0); }
+  /** La main tient le milieu de la corde à cette distance de la poignée (m). */
+  tirer(recul: number): void { let i = 0; while (i < 9 && this.reculs[i + 1] < recul) i++; const [a, b] = [this.reculs[i], this.reculs[i + 1]]; this.forme(Math.min(1, Math.max(0, (i + (recul - a) / (b - a)) / 10))); }
+  forme(tendu: number): void {
+    const neuf = !this.points.length, branche = (s: number): { p: P3; r: number }[] => {
+      const L = []; let [x, y, a] = [0.06, 0, 0.1 + 0.16 * tendu];
+      for (let i = 0; i <= 5; i++) { L.push({ p: [x * s, y, 0] as P3, r: 0.017 - 0.0021 * i }); const d = (DEMI - 0.06) / 5; x += d * Math.cos(a); y += d * Math.sin(a); a += 0.03 + 0.2 * tendu; }
+      return L;
+    };
+    const [h, b] = [branche(1), branche(-1)], T = [...b.reverse(), ...h];
+    // La corde ne s'allonge pas : on trouve où son milieu recule quand les pointes se rapprochent.
+    const [bx, by] = h[5].p; this.demi ||= bx;
+    this.corde = [0, by + Math.sqrt(Math.max(0, this.demi ** 2 - bx * bx)), 0];
+    const anneaux = T.map(({ p, r }) => [0, 1, 2, 3].map((k): P3 => { const a = (k / 4) * 2 * Math.PI + 0.785; return [p[0], p[1] + r * 0.8 * Math.sin(a), p[2] + r * 1.35 * Math.cos(a)]; }));
+    const fil = [T[0].p, this.corde, T[T.length - 1].p].map((p) => [0, 1, 2].map((k): P3 => { const a = (k / 3) * 2 * Math.PI; return [p[0] + 0.0028 * Math.cos(a), p[1] + 0.0028 * Math.cos(a), p[2] + 0.0028 * Math.sin(a)]; }));
+    if (neuf) { this.tendre(anneaux, (i, k) => (i === 5 ? LIEN : bois(i, k))); this.tendre(fil, 0xe6dcc4); } else [...anneaux, ...fil].flat().forEach((p, i) => { this.points[i] = p; });
+  }
+}
+/** Une botte de paille ronde sur trois pieds : la cible. Elle regarde vers −x. */
+export function cible(r = 0.6): Pliage {
+  const p = new Pliage(), n = 12, rond = (x: number, R: number): P3[] => Array.from({ length: n }, (_, k) => [x, 1.15 + R * Math.sin((k / n) * 2 * Math.PI), R * Math.cos((k / n) * 2 * Math.PI)]);
+  const paille = [0xd9bd76, 0xcbad63, 0xe3c988];
+  const T = [0xa4552f, 0xefe5cd, 0x9c4f2c];
+  p.tendre([rond(0.14, r * 0.9), rond(0.1, r), rond(-0.1, r), rond(-0.14, r * 0.92)], (i, k) => paille[(i + k) % 3], [true, false]);
+  p.tendre([rond(-0.14, r * 0.92), rond(-0.145, r * 0.62)], (_, k) => paille[k % 3], [false, false]);
+  p.tendre([rond(-0.145, r * 0.62), rond(-0.15, r * 0.4)], T[0], [false, false]);
+  p.tendre([rond(-0.15, r * 0.4), rond(-0.155, r * 0.18)], T[1], [false, false]);
+  p.tendre([rond(-0.155, r * 0.18), [[-0.158, 1.15, 0]]], T[2], [false, false]);
+  for (const [z, x] of [[0.42, 0.05], [-0.42, 0.05], [0, 0.75]] as const) p.membre([[x, -0.05, z], [x ? 0.16 : 0.1, 1.55, z * 0.25]], [[0.03, 0.03], [0.024, 0.024]], bois, 4, false);
+  return p;
+}

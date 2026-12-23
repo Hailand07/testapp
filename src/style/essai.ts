@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { FLOTTE, MARCHE, Prise, type Action, type Commandes, type Lieu, type Posture } from '../marcheur/prise';
+import { FLOTTE, Prise, type Action, type Commandes, type Lieu, type Posture } from '../marcheur/prise';
+import { allonge, depart, elan, FLECHE, hausse } from '../marcheur/objets';
+import { cible } from './armes';
+import { Choses, type Endroit } from './choses';
 import { arbre } from './decor';
 import { Feuille, U } from './feuille';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
@@ -36,6 +39,8 @@ const relief = (x: number, z: number): number => {
 /** Des pierres taillées par le temps, où sauter : x, z, demi-largeurs, hauteur. */
 const PIERRES_PLATES: [number, number, number, number, number][] = [[3.6, -3.4, 0.9, 0.8, 0.3], [5.2, -2.6, 0.8, 0.9, 0.68], [6.9, -2.3, 0.9, 0.8, 1.05], [-4, -6, 1.6, 1.1, 1.7]];
 const ARBRE = { x: 1.6, z: -5.2, r: 0.28 };
+/** Une cible de paille, à dix pas. */
+const CIBLE = { x: 10.5, z: 1.2, r: 0.6 };
 const M = 2, N = 44;
 const coin = (i: number, j: number): P3 => {
   const bord = Math.abs(i) === N || Math.abs(j) === N ? 0 : 1;
@@ -63,7 +68,7 @@ const LIMITE = M * N - 14;
 const lieu: Lieu = {
   g: 9.81,
   sol: (x, z) => {
-    if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < ARBRE.r + 0.18 || Math.hypot(x, z) > LIMITE) return 1e3;
+    if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < ARBRE.r + 0.18 || Math.hypot(x - CIBLE.x - 0.15, z - CIBLE.z) < 0.45 || Math.hypot(x, z) > LIMITE) return 1e3;
     let y = facette(x, z);
     for (const [px, pz, a, b, H] of PIERRES_PLATES) if (Math.abs(x - px) < a + 0.08 && Math.abs(z - pz) < b + 0.08) y = Math.max(y, H);
     return y;
@@ -81,9 +86,7 @@ function pierre(r: number, graine: number): Pliage {
   return p;
 }
 
-/** Une pierre que l'on ramasse, que l'on lance, et qui retombe comme tout le reste. */
-interface Caillou { f: Feuille; r: number; p: THREE.Vector3; v: THREE.Vector3; tenu: boolean; souleve: number }
-interface Temoin { f: Feuille; e: Etre; p: Prise; g: Gestes; x: number; z: number; cap: number; allure: number; salut: number; peur: number; veille: number; vu: number; i: number }
+interface Temoin { f: Feuille; e: Etre; p: Prise; g: Gestes; x: number; z: number; cap: number; allure: number; salut: number; peur: number; veille: number; vu: number; detour: number; i: number }
 
 export class Essai {
   actif = false;
@@ -104,8 +107,12 @@ export class Essai {
   private t = 0;
   private legere = false;
   private main = 0;
-  private cailloux: Caillou[] = [];
-  private porte: Caillou | null = null;
+  readonly choses: Choses;
+  private paille: Feuille;
+  private tremble = 0;
+  /** Depuis combien de temps le bouton d'attaque est tenu ; −1 : il ne l'est pas. */
+  private presse = -1;
+  private serre = 0;
   private temoins: Temoin[];
   private feuillage: Feuille;
   private secousse = 0;
@@ -166,16 +173,16 @@ export class Essai {
     this.eau = new Feuille(this.surface, null, { sol: 1, ou: this.groupe, alpha: 0.6 });
     this.eau.groupe.traverse((m) => { m.renderOrder = 4; });
 
-    for (let q = 0; q < 9; q++) {
-      const r = 0.055 + 0.035 * h(q + 70);
-      const a = q * 2.1;
-      const c: Caillou = { f: new Feuille(pierre(r, q), null, { ou: this.groupe }), r, p: new THREE.Vector3(1.4 + Math.cos(a) * (0.6 + q * 0.32), 0, Math.sin(a) * (0.6 + q * 0.32)), v: new THREE.Vector3(), tenu: false, souleve: h(q + 40) };
-      c.p.y = lieu.sol(c.p.x, c.p.z) + r * 0.75;
-      this.cailloux.push(c);
-    }
+    const pose = (x: number, z: number, y = 0.05): P3 => [x, lieu.sol(x, z) + y, z];
+    this.choses = new Choses(this.groupe, Array.from({ length: 9 }, (_, q) => {
+      const r = 0.055 + 0.035 * h(q + 70), a = q * 2.1, d = 0.6 + q * 0.32;
+      return { plis: pierre(r, q), r, p: pose(1.4 + Math.cos(a) * d, Math.sin(a) * d, r * 0.75), souleve: h(q + 40) };
+    }), { couteau: pose(1.2, 1.5), lance: pose(2.6, 1.9), arc: pose(0.2, 2.4) });
+    this.paille = new Feuille(cible(CIBLE.r), null, { ou: this.groupe });
+    this.paille.groupe.position.set(CIBLE.x, facette(CIBLE.x, CIBLE.z), CIBLE.z); this.paille.bas.value = facette(CIBLE.x, CIBLE.z);
     this.temoins = TEMOINS.map((w, i) => {
       const e = personne(humanite, w.qui), { haut, forme } = PERSONNES[w.qui];
-      return { f: new Feuille(e.pliage, null, { ou: this.groupe }), e, p: new Prise('humain', haut / ADULTE), g: new Gestes(humanite.mv, e.corps, forme === 'femme'), x: w.x, z: w.z, cap: Math.PI, allure: 0, salut: 0, peur: 0, veille: 0, vu: 0, i };
+      return { f: new Feuille(e.pliage, null, { ou: this.groupe }), e, p: new Prise('humain', haut / ADULTE), g: new Gestes(humanite.mv, e.corps, forme === 'femme'), x: w.x, z: w.z, cap: Math.PI, allure: 0, salut: 0, peur: 0, veille: 0, vu: 0, detour: 1, i };
     });
     scene.add(this.groupe);
     this.groupe.visible = false;
@@ -190,7 +197,7 @@ export class Essai {
   }
   sortir(): void { this.actif = false; this.groupe.visible = false; this.lacher(); if (document.pointerLockElement) document.exitPointerLock(); }
   lumiere(l: Lumiere): void { document.querySelectorAll<HTMLElement>('[data-lum]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lum === l))); }
-  private lacher(): void { this.touches.clear(); this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.rendreManche(); }
+  private lacher(): void { this.touches.clear(); this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
   private get nomCorps(): string { return this.prise.forme === 'humain' ? this.personne : APPARENCES[this.apparence].nom; }
   /** Une mue : l'ancien corps se replie facette par facette, le nouveau se déplie à la même place. */
   private muer(avant: string): void {
@@ -236,6 +243,11 @@ export class Essai {
     else { if (p === 'assis') this.gestes.assise = assise; this.prise.prendre(p); }
     this.ecrire();
   }
+  private lever(): void { this.prise.posture = 'debout'; this.ecrire(); }
+  /** Il ne touche pas le sol : on monte et on descend au lieu de sauter et de s'asseoir. */
+  private get flotte(): boolean { return this.etat === 'esprit' || this.prise.milieu === 'eau' || this.prise.milieu === 'vol'; }
+  /** Quelqu'un est assez près pour comprendre un geste. */
+  private get voisin(): boolean { return this.etat !== 'esprit' && this.temoins.some((w) => Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 7); }
   /** Un geste pour les autres : ceux qui le voient de près répondent à un salut. */
   geste(l: Libre): void {
     if (this.etat === 'esprit' || this.prise.milieu !== 'sol') return;
@@ -244,28 +256,37 @@ export class Essai {
     if (l === 'salue') for (const w of this.temoins) if (Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 14 && w.peur < 0.2) w.salut = 1.1 + 0.6 * w.i;
   }
   changerVue(): void { this.premiere = !this.premiere; this.depart.copy(this.camera.position); this.fondu = 0; this.ecrire(); }
+  /** Le bouton « agir » : prendre ce qui est à portée ; sinon, poser ce que l'on tient. */
   prendreOuPoser(): void {
     if (this.etat === 'esprit') return;
-    if (this.porte) this.prise.agir('poser');
-    else if (this.aPortee()) this.prise.agir('ramasser');
+    if (this.choses.aPortee(this.prise)) this.prise.agir('ramasser');
+    else if (this.choses.tenu) this.prise.agir('poser');
   }
-  frapper(): void { if (this.etat !== 'esprit') this.prise.agir(this.porte ? 'lancer' : 'frapper'); }
-  private aPortee(): Caillou | null {
-    const { x, y, z } = this.prise;
-    let [m, d] = [null as Caillou | null, 1.25];
-    for (const c of this.cailloux) { const e = Math.hypot(c.p.x - x, c.p.y - y, c.p.z - z); if (!c.tenu && e < d) { m = c; d = e; } }
-    return m;
+  /** Le bouton d'attaque s'enfonce : ce qui se lance ou se tire se vise tout de suite ; le reste attend de voir si l'on tient l'appui. */
+  appuyer(): void {
+    if (this.etat === 'esprit' || this.presse >= 0) return;
+    const { coup } = this.choses;
+    if (coup === 'lancer' || coup === 'tirer') this.prise.viser(coup); else this.presse = 0;
+  }
+  relever(): void {
+    if (this.presse >= 0) { this.presse = -1; this.prise.agir(this.choses.coup); } else this.prise.lacher();
+  }
+  private tenirAppui(dt: number): void {
+    if (this.presse < 0) return;
+    this.presse += dt;
+    const v = this.choses.visee;
+    if (this.presse > 0.28 && v) { this.presse = -1; this.prise.viser(v); }
   }
 
   // --- Les mains du joueur ---
   private ecouter(): void {
     const auto = (f: () => void) => (e: Event) => { e.preventDefault(); f(); (e.currentTarget as HTMLElement).blur(); };
     const clic = (id: string, f: () => void) => { $(id).onclick = auto(f); };
-    clic('b-vue', () => this.changerVue()); clic('b-frapper', () => this.frapper()); clic('b-prendre', () => this.prendreOuPoser());
+    clic('b-vue', () => this.changerVue()); clic('b-prendre', () => this.prendreOuPoser());
     clic('b-quitter', () => this.quitter()); clic('b-main', () => { this.pesanteur(); this.fermer(); }); clic('b-redevenir', () => this.redevenir());
     clic('b-rang', () => { this.fermer(); this.o.rang(); });
     const volet = (b: string, v: string) => clic(b, () => { const x = $(v).hidden; this.fermer(); $(v).hidden = !x; $(b).setAttribute('aria-expanded', String(x)); });
-    volet('b-posture', 'v-posture'); volet('b-pouvoirs', 'v-pouvoirs'); volet('b-aide', 'v-aide');
+    volet('b-posture', 'v-posture'); volet('b-pouvoirs', 'v-pouvoirs'); volet('b-aide', 'v-aide'); volet('b-menu', 'v-menu');
     clic('b-visages', () => { this.fermer(); $('v-visages').hidden = false; this.dessinerVisages(); });
     clic('b-poses', () => $('b-posture').click());
     // Au doigt, l'écran reste libre : l'aide ne s'ouvre que si on la demande.
@@ -287,10 +308,33 @@ export class Essai {
       l.forEach((b, i) => { b.style.setProperty('--a', `${(i / l.length) * 360 - 90}deg`); b.onpointerenter = b.onfocus = () => { dit.textContent = b.getAttribute('aria-label'); }; b.onpointerleave = b.onblur = () => { dit.textContent = ''; }; });
     });
     document.querySelectorAll<HTMLElement>('[data-lum]').forEach((b) => { b.onclick = auto(() => this.o.lumiere(b.dataset.lum as Lumiere)); });
-    for (const [id, k] of [['b-sauter', 'sauter'], ['b-descendre', 'descendre'], ['b-garde', 'garde']] as const) {
+    for (const [id, k] of [['b-sauter', 'sauter'], ['b-garde', 'garde']] as const) {
       const b = $(id);
       b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.tenus[k] = true; };
       b.onpointerup = b.onpointercancel = () => { this.tenus[k] = false; };
+      b.oncontextmenu = (e) => e.preventDefault();
+    }
+    // S'asseoir d'un appui, se coucher d'un appui long ; dans l'eau et en l'air, le même bouton fait descendre.
+    {
+      const b = $('b-asseoir'); let long = 0;
+      b.onpointerdown = (e) => {
+        e.preventDefault(); b.setPointerCapture(e.pointerId);
+        if (this.flotte) { this.tenus.descendre = true; return; }
+        long = window.setTimeout(() => { long = 0; if (this.prise.posture !== 'couche') this.posture('couche'); }, 450);
+      };
+      b.onpointerup = b.onpointercancel = (e) => {
+        if (this.tenus.descendre) { this.tenus.descendre = false; return; }
+        if (long) { clearTimeout(long); long = 0; if (e.type === 'pointerup') { if (this.prise.posture !== 'debout') this.lever(); else this.posture('assis'); } }
+      };
+      b.oncontextmenu = (e) => e.preventDefault();
+    }
+    // Attaquer : le pouce qui tient l'appui vise aussi, en glissant.
+    {
+      const b = $('b-frapper'); let [x, y] = [0, 0];
+      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); [x, y] = [e.clientX, e.clientY]; this.appuyer(); };
+      b.onpointermove = (e) => { if (!b.hasPointerCapture(e.pointerId)) return; this.tourner(e.clientX - x, e.clientY - y, this.prise.vise ? 0.0036 : 0.0065); [x, y] = [e.clientX, e.clientY]; };
+      b.onpointerup = () => this.relever();
+      b.onpointercancel = () => { this.presse = -1; this.prise.renoncer(); };
       b.oncontextmenu = (e) => e.preventDefault();
     }
     addEventListener('keydown', (e) => {
@@ -298,14 +342,14 @@ export class Essai {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
-          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.frapper(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(),
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(),
           KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
       }
       this.touches.add(e.code);
     });
-    addEventListener('keyup', (e) => this.touches.delete(e.code));
+    addEventListener('keyup', (e) => { if (this.actif && e.code === 'KeyF' && this.touches.has('KeyF')) this.relever(); this.touches.delete(e.code); });
     addEventListener('blur', () => this.lacher());
     const T = this.toile;
     T.addEventListener('contextmenu', (e) => { if (this.actif) e.preventDefault(); });
@@ -314,7 +358,7 @@ export class Essai {
       this.fermer();
       if (e.pointerType === 'mouse') {
         // Souris capturée : elle tourne la vue sans bouton, le clic agit. Sinon, on glisse pour regarder.
-        if (document.pointerLockElement === T) { if (e.button === 0) this.frapper(); if (e.button === 2) this.tenus.garde = true; }
+        if (document.pointerLockElement === T) { if (e.button === 0) this.appuyer(); if (e.button === 2) this.tenus.garde = true; }
         else { this.vue = { id: e.pointerId, x: e.clientX, y: e.clientY, bouge: 0 }; T.setPointerCapture(e.pointerId); if (e.button === 2) this.tenus.garde = true; }
         return;
       }
@@ -341,6 +385,7 @@ export class Essai {
     const fin = (e: PointerEvent) => {
       if (!this.actif) return;
       if (e.button === 2) this.tenus.garde = false;
+      if (e.button === 0 && e.pointerType === 'mouse' && document.pointerLockElement === T) { this.relever(); return; }
       if (e.pointerId === this.manche.id) this.rendreManche();
       if (e.pointerId === this.vue.id) {
         this.vue.id = -1;
@@ -351,7 +396,7 @@ export class Essai {
     T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
     T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.recul = Math.min(9, Math.max(1.8, this.recul * Math.exp(e.deltaY * 0.001))); }, { passive: false });
   }
-  private fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide']) $(b).setAttribute('aria-expanded', 'false'); }
+  private fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu']) $(b).setAttribute('aria-expanded', 'false'); }
   private vite = false;
   /** Les portraits se dessinent quand on les demande, un par image : rien ne se fige. */
   private dessinerVisages(): void {
@@ -386,32 +431,36 @@ export class Essai {
   private ecrire(): void {
     const p = this.prise;
     const esprit = this.etat === 'esprit';
-    const haut = esprit || p.milieu === 'eau' || p.milieu === 'vol';
+    const haut = this.flotte, { choses } = this, pres = esprit ? null : choses.aPortee(p), nom = choses.objet?.nom ?? '', { coup } = choses;
     const a = APPARENCES[this.apparence];
-    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, !!this.porte, !!this.aPortee(), this.legere, this.premiere, p.essouffle, this.vite]);
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise]);
     if (s === this.affiche) return;
     this.affiche = s;
     const mot = (id: string, t: string) => { $(id).textContent = t; };
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
     mot('e-titre', esprit ? 'Hors du corps' : this.etat === 'humain' ? PERSONNES[this.personne].nom : a.titre);
     mot('e-phrase', esprit ? "Ton regard est libre. Le Marcheur dort là où tu l'as laissé."
+      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
       : this.etat === 'humain' ? (p.essouffle ? 'À bout de souffle : plus moyen de courir.' : p.milieu === 'eau' ? "L'eau le porte : un humain y nage." : 'Un humain ordinaire : il s\'essouffle, nage, et saute bas.')
         : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
     /** Un bouton change de dessin quand il change d'effet. */
     const dessin = (id: string, n: Picto, t: string, touche = '') => { const b = $(id); if (b.dataset.dessin !== n) { b.dataset.dessin = n; b.innerHTML = this.picto(n); } b.setAttribute('aria-label', t); b.title = touche ? `${t} (${touche})` : t; };
     const eau = p.milieu === 'eau', assis = p.posture === 'assis' || p.posture === 'couche';
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
-    dessin('b-descendre', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se lever' : "S'accroupir");
-    dessin('b-frapper', this.porte ? 'lance' : 'frappe', this.porte ? 'Lancer' : 'Frapper'); dessin('b-prendre', 'ramasse', this.porte ? 'Poser' : 'Ramasser');
+    dessin('b-asseoir', haut ? 'descendre' : p.posture !== 'debout' ? 'debout' : 'tailleur', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture !== 'debout' ? 'Se lever' : "S'asseoir ; appui long : se coucher");
+    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
+    if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
+    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : 'fleche';
+    dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
-    dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide');
+    dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'salue', 'Lui faire un geste');
     $('b-courir').setAttribute('aria-pressed', String(this.vite)); $('b-courir').classList.toggle('las', p.essouffle);
-    voir('b-prendre', !esprit && (!!this.porte || !!this.aPortee()));
-    for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir', 'b-poses']) voir(b, !esprit);
+    voir('b-prendre', !esprit && !p.vise && (!!nom || !!pres)); voir('b-poses', this.voisin && !haut && !p.vise);
+    for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit);
     voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain'); voir('b-quitter', this.etat !== 'humain');
-    voir('viseur', this.premiere && !esprit);
+    voir('viseur', (this.premiere || !!p.vise) && !esprit);
   }
 
   // --- Le temps qui passe ---
@@ -437,13 +486,16 @@ export class Essai {
     const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: false, garde: false } : c;
     // Bouger réveille d'abord : il se relève, puis il marche.
     if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || p.posture === 'assis')) p.posture = 'debout';
+    this.tenirAppui(dt);
+    if (p.vise) this.gestes.pointe = this.tir().angle;
     // De petits pas de calcul : une image lente ne change pas la hauteur d'un saut.
     const n = Math.max(1, Math.ceil(dt / 0.0085));
     for (let i = 0; i < n; i++) { const f = p.avancer(dt / n, ordre, lieu); if (f) this.effet(f); }
     this.gestes.premiere = this.premiere;
-    this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: !!this.porte, haut: this.etre(this.nomCorps).e.haut, presse: !!(c.avant || c.droite) });
+    this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: this.choses.main, haut: this.etre(this.nomCorps).e.haut, presse: !!(c.avant || c.droite) });
     this.corpsMene(dt);
-    this.lancerCailloux(dt);
+    this.choses.avancer(dt, this.endroit, this.main > 1.1 && this.legere);
+    this.tremble = Math.max(0, this.tremble - dt * 1.8); this.paille.groupe.rotation.z = -0.05 * this.tremble * Math.sin(this.t * 22);
     for (const w of this.temoins) this.temoigner(w, dt);
     this.secousse = Math.max(0, this.secousse - dt * 1.4);
     this.feuillage.groupe.rotation.z = 0.02 * this.secousse * Math.sin(this.t * 26);
@@ -455,19 +507,50 @@ export class Essai {
 
   private effet(a: Action): void {
     const p = this.prise;
-    if (a === 'ramasser') { const c = this.aPortee(); if (c) { c.tenu = true; this.porte = c; } }
-    else if (this.porte && (a === 'poser' || a === 'lancer')) {
-      const c = this.porte;
-      c.tenu = false; this.porte = null;
-      if (a === 'poser') c.v.set(0, 0, 0);
-      else { const f = this.regard.lacet, v = this.etat === 'marcheur' ? 19 : 11 * Math.sqrt(p.taille), e = Math.min(1.2, this.regard.leve + 0.22); c.v.set(Math.cos(f) * Math.cos(e) * v + p.vx, Math.sin(e) * v, -Math.sin(f) * Math.cos(e) * v + p.vz); }
-    } else if (a === 'frapper') {
-      const [x, z] = [p.x + Math.cos(p.cap) * 0.6, p.z - Math.sin(p.cap) * 0.6];
-      if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < 0.75) this.secousse = this.etat === 'marcheur' ? 3 : 1;
+    if (a === 'ramasser') { const c = this.choses.aPortee(p); if (c) this.choses.prendre(c, p); }
+    else if (a === 'poser') this.choses.lacher(p);
+    else if (a === 'lancer' || a === 'tirer') {
+      const { angle, cap, v } = this.tir();
+      this.choses.envoyer(new THREE.Vector3(Math.cos(cap) * Math.cos(angle), Math.sin(angle), -Math.sin(cap) * Math.cos(angle)).multiplyScalar(v));
+    } else {
+      // Un coup porte jusqu'où va ce que l'on tient.
+      const L = allonge(this.choses.objet, a) * p.taille, [ux, uz] = [Math.cos(p.cap), -Math.sin(p.cap)];
+      for (let d = 0.35; d <= L; d += 0.08) {
+        const [x, y, z] = [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = this.endroit.touche(x, y, z);
+        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60); break; }
+      }
       for (const w of this.temoins) if (Math.hypot(w.x - p.x, w.z - p.z) < 5) w.peur = 1;
       // Le poing pousse les pierres qu'il rencontre.
-      for (const q of this.cailloux) if (!q.tenu && Math.hypot(q.p.x - x, q.p.z - z) < 0.5 && Math.abs(q.p.y - p.y - 1) < 0.6) q.v.set(Math.cos(p.cap) * 5, 1.5, -Math.sin(p.cap) * 5);
+      if (a === 'frapper') for (const q of this.choses.pierres) if (q.etat === 'libre' && Math.hypot(q.p.x - p.x - ux * 0.6, q.p.z - p.z - uz * 0.6) < 0.5 && Math.abs(q.p.y - p.y - 1) < 0.6) { q.repos = false; q.v.set(ux * 5, 1.5, uz * 5); }
     }
+  }
+  /** Ce que rencontre un point : la cible, l'arbre, une personne, la roche, la terre. */
+  private endroit: Endroit = {
+    get g() { return lieu.g; }, sol: lieu.sol, eau: lieu.eau,
+    touche: (x, y, z) => {
+      if (Math.abs(x - CIBLE.x) < 0.15 && Math.hypot(y - facette(CIBLE.x, CIBLE.z) - 1.15, z - CIBLE.z) < CIBLE.r) return 'paille';
+      if (y < 3.2 && Math.hypot(x - ARBRE.x, z - ARBRE.z) < ARBRE.r * (1 - 0.1 * y)) return 'bois';
+      for (const w of this.temoins) if (Math.hypot(x - w.x, z - w.z) < 0.24 && y > facette(w.x, w.z) && y < facette(w.x, w.z) + w.e.haut) return 'corps';
+      for (const [px, pz, a, b, H] of PIERRES_PLATES) if (y < H && Math.abs(x - px) < a && Math.abs(z - pz) < b) return 'pierre';
+      return y < facette(x, z) || Math.hypot(x, z) > LIMITE ? 'terre' : null;
+    },
+    heurte: (x, _y, z, m, energie) => {
+      const k = Math.min(3, 0.4 + energie / 50);
+      if (m === 'bois') this.secousse = Math.max(this.secousse, k);
+      if (m === 'paille') this.tremble = Math.max(this.tremble, k);
+      for (const w of this.temoins) if (Math.hypot(w.x - x, w.z - z) < (m === 'corps' ? 5 : 1.5)) w.peur = 1;
+    },
+  };
+  /** Où tombe le centre de l'écran, puis l'angle et la vitesse pour y envoyer ce que l'on tient. */
+  private tir(): { angle: number; cap: number; v: number } {
+    const d = this.devant(), but = this.camera.position.clone(), { x, y, z } = this.prise;
+    let k = Math.max(0, d.x * (x - but.x) + d.y * (y + 1.4 - but.y) + d.z * (z - but.z)) + 0.8;
+    const o = but.clone();
+    for (; k < 90; k += 0.12) { but.copy(o).addScaledVector(d, k); if (this.endroit.touche(but.x, but.y, but.z)) break; }
+    const de = this.choses.bout, arme = this.choses.objet, loin = Math.hypot(but.x - de.x, but.z - de.z);
+    const force = this.etat === 'marcheur' ? 2.4 : 1;
+    const plein = !arme ? 0 : arme.ressort ? depart(arme, FLECHE, Math.max(this.choses.tension, Math.min(1, this.prise.taille) * 0.9)) : elan(arme, this.prise.taille, force);
+    return { angle: hausse(loin, but.y - de.y, plein, lieu.g).angle, cap: Math.atan2(-(but.z - de.z), but.x - de.x), v: arme?.ressort ? depart(arme, FLECHE, this.choses.tension) : plein };
   }
 
   private etre(nom: string): { f: Feuille; e: Etre } {
@@ -485,8 +568,7 @@ export class Essai {
     const v = 0.9 + 0.9 * Math.sin(this.t * 0.6 - x * 0.15) * Math.sin(this.t * 0.23 + z * 0.1);
     return { x, y, z, cap, g: lieu.g, vent: [v * 0.8, 0, v * 0.6], eau: lieu.eau(x, z) };
   }
-  /** Le creux de sa main droite et la place de ses yeux, dans son repère. */
-  private poing: P3 = [0, 0, 0];
+  /** La place de ses yeux, dans son repère. */
   private yeux: P3 = [0, 1.6, 0];
   private corpsMene(dt: number): void {
     const p = this.prise, g = this.gestes;
@@ -498,39 +580,13 @@ export class Essai {
     e.monde = this.autour(p.x, p.y, p.z, p.cap);
     f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
     f.maj(e.plier(g.pose(p, this.t, this.regard, e.haut), this.t, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(this.t), p.milieu === 'sol', g.oeil), this.t, g.sommeil);
-    this.poing = e.ou('hand_r', [-0.085, -0.045, 0.01]); this.yeux = e.ou('head', [0, 0.075, 0.1]);
+    this.yeux = e.ou('head', [0, 0.075, 0.1]);
     f.eveil.value = 1 - g.sommeil;
     f.groupe.rotation.y = p.cap;
     f.groupe.position.set(p.x, p.y, p.z);
     const eau = lieu.eau(p.x, p.z);
     f.bas.value = Math.min(p.y, Math.max(Math.min(lieu.sol(p.x, p.z), 50), eau ?? -9));
-    if (this.porte) this.porte.p.set(...this.poing).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.cap).add(f.groupe.position);
-  }
-  private lancerCailloux(dt: number): void {
-    this.cailloux.forEach((c, i) => {
-      if (!c.tenu) {
-        const n = Math.max(1, Math.ceil(dt / 0.01));
-        for (let k = 0; k < n; k++) {
-          const d = dt / n;
-          const bas = Math.min(lieu.sol(c.p.x, c.p.z), 50) + c.r * 0.72;
-          const e = lieu.eau(c.p.x, c.p.z);
-          const mouille = e !== null && c.p.y < e;
-          c.v.y -= lieu.g * d * (mouille ? 0.6 : 1);
-          if (mouille) c.v.multiplyScalar(Math.exp(-3 * d));
-          const [x, z] = [c.p.x + c.v.x * d, c.p.z + c.v.z * d];
-          // Contre un tronc ou une paroi, elle rebondit.
-          if (lieu.sol(x, z) + c.r > c.p.y + MARCHE && c.p.y < 3.5) { if (Math.hypot(x - ARBRE.x, z - ARBRE.z) < 0.6) this.secousse = 0.7; c.v.x *= -0.3; c.v.z *= -0.3; } else if (lieu.sol(x, z) > 900 && Math.hypot(x, z) > LIMITE - 1) { c.v.x = c.v.z = 0; } else { c.p.x = x; c.p.z = z; }
-          c.p.y += c.v.y * d;
-          if (c.p.y < bas) { c.p.y = bas; c.v.y = c.v.y < -0.8 ? -c.v.y * 0.3 : 0; const k2 = Math.exp(-6 * d); c.v.x *= k2; c.v.z *= k2; }
-        }
-        // Le geste du Marcheur arrache les pierres du sol, un instant.
-        if (this.main > 1.1 && this.legere && Math.hypot(c.p.x - this.prise.x, c.p.z - this.prise.z) < 9 && Math.abs(c.v.y) < 0.2) c.v.y = 1.1 + 1.6 * c.souleve;
-      }
-      c.f.groupe.position.copy(c.p);
-      if (c.v.lengthSq() > 0.01) { c.f.groupe.rotation.x += c.v.z * dt * 2; c.f.groupe.rotation.z -= c.v.x * dt * 2; }
-      c.f.bas.value = Math.max(Math.min(lieu.sol(c.p.x, c.p.z), 50), lieu.eau(c.p.x, c.p.z) ?? -9);
-      c.f.groupe.visible = !(c.tenu && this.gestes.sommeil > 0.8) || i >= 0;
-    });
+    this.choses.porter(e, g, p); this.choses.dos(e, p);
   }
 
   /** Un témoin ne connaît que ce qu'il voit : un être étrange l'inquiète, un corps qui s'effondre le fige, puis il s'approche et veille. */
@@ -557,14 +613,22 @@ export class Essai {
     w.allure = vers(w.allure, v, dt, 5);
     const vise = d >= 25 ? w.cap : dort && v > 0 ? Math.atan2(-bz, bx) : Math.atan2(-dz, dx);
     w.cap += Math.atan2(Math.sin(vise - w.cap), Math.cos(vise - w.cap)) * (1 - Math.exp(-dt * 4));
-    const [nx, nz] = [w.x + Math.cos(w.cap) * w.allure * dt, w.z - Math.sin(w.cap) * w.allure * dt];
-    if (Math.abs(facette(nx, nz) - facette(w.x, w.z)) < 0.1 && lieu.sol(nx, nz) < facette(w.x, w.z) + 0.3 && lieu.eau(nx, nz) === null && Math.hypot(nx, nz) < 45) { w.x = nx; w.z = nz; } else w.allure = 0;
+    // L'eau ou un rocher en travers : il longe l'obstacle, du côté qui s'écarte le moins.
+    const libre = (a: number): boolean => {
+      const s = Math.sign(w.allure), [nx, nz] = [w.x + Math.cos(a) * s * 0.35, w.z - Math.sin(a) * s * 0.35];
+      return Math.abs(facette(nx, nz) - facette(w.x, w.z)) < 0.25 && lieu.sol(nx, nz) < facette(w.x, w.z) + 0.3 && lieu.eau(nx, nz) === null && Math.hypot(nx, nz) < 45;
+    };
+    if (Math.abs(w.allure) > 0.02) {
+      const ecart = [0, 0.5, -0.5, 1, -1, 1.5, -1.5].map((a) => a * w.detour).find((a) => libre(w.cap + a));
+      if (ecart === undefined) w.allure = 0;
+      else { if (ecart) { w.detour = Math.sign(ecart); w.cap += ecart * Math.min(1, dt * 8); } const a = w.cap + ecart; w.x += Math.cos(a) * w.allure * dt; w.z -= Math.sin(a) * w.allure * dt; }
+    }
     if (w.salut > 0 && (w.salut -= dt) <= 0) w.g.faire('salue');
     // Son corps suit les mêmes lois de mouvement que celui que l'on mène.
     const q = w.p;
     q.cap = w.cap; q.vx = Math.cos(w.cap) * w.allure; q.vz = -Math.sin(w.cap) * w.allure;
     q.garde = w.peur > 0.25; q.posture = dort && reste < 0.3 && !w.i && w.veille > 4 ? 'accroupi' : 'debout';
-    w.g.avancer(dt, q, { dort: false, main: false, porte: false, haut: w.e.haut });
+    w.g.avancer(dt, q, { dort: false, main: false, porte: null, haut: w.e.haut });
     const leve = Math.atan2(p.y + (dort ? 0.2 : 1.6) - facette(w.x, w.z) - 1.55, Math.max(0.6, d));
     const voit = d < 25 ? { lacet: Math.atan2(-dz, dx), leve } : { lacet: w.cap, leve: 0 };
     const y = facette(w.x, w.z);
@@ -585,6 +649,7 @@ export class Essai {
     const premiere = this.premiere && !esprit;
     const vise = new THREE.Vector3();
     const H = p.taille;
+    this.serre = vers(this.serre, p.vise || (p.action && (p.action.nom === 'tirer' || p.action.nom === 'lancer') && p.action.t < 0.7) ? 1 : 0, dt, 6);
     if (esprit) vise.copy(this.esprit);
     else if (premiere) {
       // L'œil est dans la tête, où que le geste la mène ; le balancement du pas est adouci, pour ne pas donner le mal de mer.
@@ -600,8 +665,8 @@ export class Essai {
       this.oeil.y = vers(this.oeil.y, c.y, dt, 10); this.oeil.x = c.x; this.oeil.z = c.z;
       // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
       const l = this.regard.lacet;
-      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(0.42);
-      let r = this.recul * (0.7 + 0.3 * H);
+      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(0.42 + 0.2 * this.serre);
+      let r = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H);
       for (let i = 0; i < 12; i++) {
         vise.copy(this.oeil).add(cote).addScaledVector(d, -r);
         const s = lieu.sol(vise.x, vise.z);
@@ -612,7 +677,7 @@ export class Essai {
     if (this.fondu < 1) vise.lerpVectors(this.depart, vise, doux(this.fondu));
     C.position.copy(vise);
     C.lookAt(vise.clone().add(d));
-    const fov = (premiere ? 68 : 50) + (p.court && p.vitesse > 4 ? 6 : 0);
+    const fov = (premiere ? 68 : 50) + (p.court && p.vitesse > 4 ? 6 : 0) - (premiere ? 14 : 8) * this.serre;
     C.fov = vers(C.fov, fov, dt, 7); C.near = 0.05; C.updateProjectionMatrix();
     U.pres.value = premiere && this.fondu > 0.8 ? 0.27 * H : 0;
   }
