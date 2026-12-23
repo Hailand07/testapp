@@ -160,6 +160,7 @@ export function criquet(q: PoseI, t = 0): Pliage {
   });
   p.os.push([M([-0.6, 0, 0]), M([0, 0, 0])], [M([0, 0, 0]), M([0.3, 0, 0])], [M([0.3, 0, 0]), T([0.42, 0, 0])]);
   p.centre = M([-0.02, 0, 0]);
+  p.place = { tronc: M, tete: T, cou: [] };
   p.masse = 0.9;
   return p;
 }
@@ -240,6 +241,7 @@ export function abeille(q: PoseI, t = 0): Pliage {
   p.os.push([ab([-0.55, 0, 0]), ab([-0.15, 0, 0])], [M([-0.15, 0, 0]), M([0.18, 0, 0])], [M([0.18, 0, 0]), T([0.3, -0.02, 0])]);
   if (!p.appuis.length) p.portance = 1;
   p.centre = M([-0.06, 0, 0]);
+  p.place = { tronc: M, tete: T, cou: [] };
   p.masse = 0.9;
   return p;
 }

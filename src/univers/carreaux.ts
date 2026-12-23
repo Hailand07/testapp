@@ -160,5 +160,13 @@ export function choisir(racines: Noeud[], oeil: V3, ou: Boule, pret: (n: Noeud) 
   else aFaire.push(n);
   return liste;
 }
+/** Le plus petit carreau où tombe cette direction. */
+export function carreauDe(d: V3): { f: number; i: number; j: number } {
+  const ps = (a: V3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+  const f = FACES.reduce((m, x, i) => (ps(x[0]) > ps(FACES[m][0]) ? i : m), 0);
+  const T = 2 ** NIVEAUX;
+  const rang = (c: number) => Math.min(T - 1, Math.max(0, Math.floor((Math.atan(c / ps(FACES[f][0])) / (Math.PI / 2) + 0.5) * T)));
+  return { f, i: rang(ps(FACES[f][1])), j: rang(ps(FACES[f][2])) };
+}
 /** Un carreau de ce niveau a-t-il besoin des données fines ? (lui, ou la feuille du dessus) */
 export const veutFin = (l: number): boolean => maille(l) < MAILLE_FINE;

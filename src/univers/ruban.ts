@@ -22,6 +22,8 @@ const MAX = 12000;
 const MAX_PRES = 5000;
 
 export class Rubans {
+  /** Vu de dessous, le ruban cacherait le fond. */
+  voile = false;
   readonly objet: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly centre: V3 = [0, 0, 0];
   /** Altitude du sol au centre, quand on a tracé. */
@@ -131,7 +133,7 @@ export class Rubans {
     const n = Math.hypot(cx, cy, cz);
     const k = n ? 1 + (sol([cx / n, cy / n, cz / n], false) - this.hauteur) / n : 1;
     poser(this.objet, [cx * k, cy * k, cz * k]);
-    this.objet.visible = this.mailles > 0;
+    this.objet.visible = this.mailles > 0 && !this.voile;
   }
 
   private *construire(e: Eaux, flots: Flots, cible: V3, portee: number, D: number, mer: number, sol: (d: V3, terme: boolean) => number): Generator<void> {

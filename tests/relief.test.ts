@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEG, type V3 } from '../src/univers/astres';
-import { boule, choisir, cote, maille, N, noeud, NIVEAUX, RANGS, sommet, tailler, type Noeud } from '../src/univers/carreaux';
+import { boule, carreauDe, choisir, cote, maille, N, noeud, NIVEAUX, RANGS, sommet, tailler, type Noeud } from '../src/univers/carreaux';
 import { detail, direction, R0, Relief } from '../src/univers/relief';
 import { Univers } from '../src/univers/univers';
 import { lire } from './images';
@@ -25,6 +25,18 @@ describe('le vrai relief', () => {
     expect(Math.abs(a(48.86, 2.35) - 60)).toBeLessThan(60);
     expect(a(-80, 0)).toBeGreaterThan(2000);
     expect(a(30, -45)).toBeLessThan(-2000);
+  });
+
+  it('le carreau le plus fin d’un lieu est bien sous ce lieu, sur les six faces', () => {
+    for (let k = 0; k < 200; k++) {
+      const d = direction(Math.asin(2 * ((k * 0.618) % 1) - 1), k * 2.4);
+      const { f, i, j } = carreauDe(d);
+      const [p, q, r, t] = [[0, 0], [N, 0], [0, N], [N, N]].map(([x, y]) => sommet(f, NIVEAUX, i * N + x, j * N + y));
+      const loin = (z: V3) => Math.hypot(z[0] - d[0], z[1] - d[1], z[2] - d[2]);
+      // Un point d'un carré est plus près de chaque coin que la diagonale.
+      const diagonale = Math.max(Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]), Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]));
+      for (const z of [p, q, r, t]) expect(loin(z)).toBeLessThanOrEqual(diagonale * 1.001);
+    }
   });
 
   it('29 % de terres ; mer plus basse de 120 m : plus de terres, et l’Alaska touche la Sibérie', () => {
@@ -119,7 +131,7 @@ describe('les lois et le relief', () => {
   });
   it('le niveau de la mer change l’altitude, la terre ferme et la chaleur ici, pas l’orbite', () => {
     const t = u.registre.touchees(['mer']);
-    expect([...t].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'courantIci', 'couvertTerre', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'gazellesIci', 'ici', 'lionsIci', 'nuagesIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'pousseIci', 'repousseIci', 'riviere', 'usureIci', 'vaguesIci', 'voitIci']);
+    expect([...t].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'coloniesIci', 'courantIci', 'couvertTerre', 'criquetIci', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'gazellesIci', 'ici', 'lionsIci', 'nuagesIci', 'oxygeneIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'poissonsIci', 'pousseIci', 'repousseIci', 'riviere', 'usureIci', 'vaguesIci', 'voitIci']);
     const dit = (l: { latitude: number; longitude: number }) => u.consequences(l, null).find((c) => c.id === 'altitudeIci')!.texte;
     expect(dit(everest)).toMatch(/^\S.* m$/);
     expect(dit({ latitude: 0.5, longitude: -0.8 })).toMatch(/^sous /);

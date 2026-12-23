@@ -1,4 +1,5 @@
 import type { Constante } from '../noyau/registre';
+import { ESPECES, type Sorte } from './petits';
 import { nomDe } from './vue';
 import { direTrajet, lireLieu, trajet, type Lecture, type Trajet } from './pourquoi';
 import type { Lieu, Univers } from './univers';
@@ -16,7 +17,7 @@ export interface Commandes {
   /** Rendre au sol son relief d'aujourd'hui. */
   rajeunir(): void;
   /** Faire venir le Marcheur là où on regarde. */
-  venir(qui: 'marcheur' | 'gazelle' | 'lion'): void;
+  venir(qui: 'marcheur' | 'gazelle' | 'lion' | Sorte): void;
   /** Pourquoi cet être va ainsi. */
   lire(sujet: string): Lecture | null;
   /** Montrer le lieu et le chemin de son eau ; rien quand l'œil se ferme. */
@@ -43,6 +44,9 @@ export function loisDe(sujet: string): { lois: string[]; masse: string | null } 
   if (sujet === 'sol') return { lois: ['frottement', 'pas', 'saut', 'pesanteur', 'photosynthese', 'arbre', 'repousse', 'vagues', 'courants', 'nuages', 'tempetes', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'pluie', 'vents', 'altitude', 'mer', 'rotation', 'chaleur'], masse: null };
   if (sujet === 'gazelle') return { lois: ['vue', 'ouie', 'odorat', 'peur', 'contagion', 'groupe', 'chasse', 'blessure', 'sang', 'etouffer', 'naissance', 'heredite', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur', 'repousse', 'arbre', 'pluie', 'chaleur'], masse: null };
   if (sujet === 'lion') return { lois: ['chasse', 'viande', 'etouffer', 'blessure', 'sang', 'vue', 'ouie', 'odorat', 'groupe', 'effort', 'metabolisme', 'coeur', 'vieillesse', 'frottement', 'pas', 'saut', 'pesanteur'], masse: null };
+  if (sujet === 'criquet') return { lois: ['digestion', 'vol', 'sangFroid', 'ponte', 'nuee', 'repousse', 'peur', 'saut', 'frottement', 'pesanteur'], masse: null };
+  if (sujet === 'abeille') return { lois: ['nectar', 'vol', 'danse', 'pollen', 'sangFroid', 'arbre', 'peur', 'pesanteur'], masse: null };
+  if (sujet === 'poisson') return { lois: ['oxygeneEau', 'nage', 'algues', 'sangFroid', 'groupe', 'peur', 'ecoulement', 'photosynthese', 'pesanteur'], masse: null };
   if (sujet === 'soleil') return { lois: ['rayonnement', 'eclairement', 'gravitation'], masse: 'm_soleil' };
   if (sujet === 'terre') return { lois: ['mer', 'pluie', 'nuages', 'vents', 'tempetes', 'courants', 'boucle', 'vagues', 'photosynthese', 'arbre', 'repousse', 'ecoulement', 'crues', 'erosion', 'depot', 'flottaison', 'altitude', 'gravitation', 'rotation', 'chaleur', 'pesanteur'], masse: null };
   return { lois: ['gravitation'], masse: `m_${sujet}` };
@@ -128,7 +132,7 @@ export class Oeil {
       }
       const suite = document.createElement('h2');
       suite.className = 'suite';
-      suite.textContent = this.sujet === 'gazelle' ? 'Les autres lois qu’elle suit' : this.sujet === 'lion' ? 'Les autres lois de sa vie' : this.sujet === 'sol' ? 'Les autres lois d’ici' : 'Les autres lois de la Terre';
+      suite.textContent = this.sujet === 'gazelle' ? 'Les autres lois qu’elle suit' : this.sujet in ESPECES || this.sujet === 'lion' ? 'Les autres lois de sa vie' : this.sujet === 'sol' ? 'Les autres lois d’ici' : 'Les autres lois de la Terre';
       blocs.push(suite);
       this.dit = { nom: titre, reel, goutte, causes };
     }
@@ -145,7 +149,7 @@ export class Oeil {
       blocs.splice(1, 0, jeune);
     }
     if (this.sujet === 'sol') {
-      const venir = ([['marcheur', 'Faire venir le Marcheur ici'], ['gazelle', 'Faire venir le troupeau ici'], ['lion', 'Faire venir les lions ici']] as const).map(([qui, texte]) => {
+      const venir = ([['marcheur', 'Faire venir le Marcheur ici'], ['gazelle', 'Faire venir le troupeau ici'], ['lion', 'Faire venir les lions ici'], ['criquet', 'Faire venir les criquets ici'], ['abeille', 'Faire venir les abeilles ici'], ['poisson', 'Faire venir les poissons ici']] as const).map(([qui, texte]) => {
         const b = document.createElement('button');
         b.className = 'venir';
         b.dataset.qui = qui;

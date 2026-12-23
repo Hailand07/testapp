@@ -17,7 +17,11 @@ const SOMMET = /* glsl */ `
   attribute vec3 bar; attribute vec3 peint;
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
   void main() {
-    vec4 p = modelViewMatrix * vec4(position, 1.0);
+    vec4 p = vec4(position, 1.0);
+    #ifdef USE_INSTANCING
+      p = instanceMatrix * p;
+    #endif
+    p = modelViewMatrix * p;
     vP = p.xyz; vBar = bar; fC = peint;
     vH = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);
     gl_Position = projectionMatrix * p;
@@ -67,7 +71,7 @@ const SANG = new THREE.Color('#4a120d').toArray();
 const PLAIES: Record<Endroit, P3> = { croupe: [-0.27, 0.6, 0.09], flanc: [0.02, 0.56, 0.1], gorge: [0.3, 0.62, 0.05] };
 
 /** Une peau pliée qui bouge : toujours les mêmes facettes, des points qui se déplacent. */
-class Peau {
+export class Peau {
   readonly geo = new THREE.BufferGeometry();
   private readonly index: number[];
   constructor(p: Pliage) {
@@ -116,42 +120,33 @@ export interface Cadre {
   /** Le temps passe-t-il ? */ vif: boolean;
 }
 
-export class BeteDessinee {
+/** Une matière de papier plié : la peau, un organe, une fleur. */
+const uniformes = (vitre: number, fin: number): Record<string, THREE.IUniform> => ({ soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 }, fondu: { value: 1 }, vitre: { value: vitre }, fin: { value: fin } });
+export const papier = (plus: THREE.ShaderMaterialParameters = {}, vitre = 0.08, fin = 1, fragmentShader = PEAU) => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader, uniforms: uniformes(vitre, fin), side: THREE.DoubleSide, transparent: true, ...plus });
+export function eclairerPapier(x: Record<string, THREE.IUniform>, lumiere: Record<string, THREE.IUniform>, fondu: number): void {
+  for (const n of ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome']) x[n].value = lumiere[n].value;
+  x.teinteSoleil.value = lumiere.teinte.value;
+  x.fondu.value = fondu;
+}
+
+/** Tout corps plié : sa peau, son cœur, ses autres organes, ses os et son ombre. Chaque espèce y ajoute ses poses. */
+export class CorpsPlie {
   readonly objet = new THREE.Group();
-  private readonly peau: Peau;
-  private readonly coeur: Peau;
-  private readonly autres: Peau;
+  protected readonly peau: Peau;
+  protected readonly coeur: Peau;
+  protected readonly autres: Peau;
   private readonly mailles: THREE.Mesh[] = [];
   private readonly u: Record<string, THREE.IUniform>[] = [];
   private readonly ombre: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly interieurs: THREE.Mesh[];
+  protected readonly interieurs: THREE.Mesh[];
   readonly os = new TraitsVivants(120);
-  /** Ce qu'elle perçoit, en Axiome. */
-  readonly sens = new TraitsVivants(4);
-  percues: { cle: string; texte: string; point: THREE.Vector3 }[] = [];
-  private pose: Pose4;
-  private cou = 0.9;
-  private phase = 0;
-  private t = 0;
-  private couchee = 0;
-  private readonly matrice = new THREE.Matrix4();
-  private dedans: Interieur;
+  protected readonly matrice = new THREE.Matrix4();
+  /** Faux tant que ce corps n'a pas pris la pose de sa bête : il se plie alors avant d'être montré. */
+  plie = false;
 
-  /** Un seul plan pour les quadrupèdes : seuls changent la peau et les mesures. */
-  private readonly espece: 'gazelle' | 'lion';
-  private get peauPliee(): Pliage { return this.forme === 'gazelle' ? gazelle(this.pose, this.cou) : lion(this.pose, this.forme === 'lion'); }
-
-  constructor(readonly forme: Forme = 'gazelle') {
-    this.espece = forme === 'gazelle' ? 'gazelle' : 'lion';
-    this.pose = repos4(this.espece, 0);
-    const p = this.peauPliee;
-    this.dedans = interieur(p, { battement: 0, souffle: 0, panse: 0.5, vit: 1 });
-    [this.peau, this.coeur, this.autres] = [new Peau(p), new Peau(this.dedans.coeur), new Peau(this.dedans.autres)];
-    const matiere = (fragmentShader: string, plus: THREE.ShaderMaterialParameters = {}, vitre = 0.08, fin = 1) => {
-      const uniforms = { soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 }, fondu: { value: 1 }, vitre: { value: vitre }, fin: { value: fin } };
-      this.u.push(uniforms);
-      return new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader, uniforms, side: THREE.DoubleSide, transparent: true, ...plus });
-    };
+  constructor(peau: Pliage, coeur: Pliage, autres: Pliage) {
+    [this.peau, this.coeur, this.autres] = [new Peau(peau), new Peau(coeur), new Peau(autres)];
+    const matiere = (...x: Parameters<typeof papier>) => { const m = papier(...x); this.u.push(m.uniforms); return m; };
     // Le cœur d'abord, les autres organes, puis la peau : seule la face tournée vers l'œil se dessine, et ce qu'elle contient se voit au travers.
     const poser = (g: Peau, m: THREE.Material, ordre: number) => {
       const x = new THREE.Mesh(g.geo, m);
@@ -161,9 +156,9 @@ export class BeteDessinee {
       this.objet.add(x);
       return x;
     };
-    this.interieurs = [poser(this.coeur, matiere(ROUGE), 1), poser(this.autres, matiere(PEAU, { depthWrite: false }, 0.03, 0.55), 2)];
-    poser(this.peau, matiere(PEAU, { colorWrite: false }), 3);
-    poser(this.peau, matiere(PEAU, { depthWrite: false }), 4);
+    this.interieurs = [poser(this.coeur, matiere({}, 0.08, 1, ROUGE), 1), poser(this.autres, matiere({ depthWrite: false }, 0.03, 0.55), 2)];
+    poser(this.peau, matiere({ colorWrite: false }), 3);
+    poser(this.peau, matiere({ depthWrite: false }), 4);
     // Là où deux facettes jettent leur ombre au même endroit, elle ne compte qu'une fois.
     this.ombre = poser(this.peau, new THREE.ShaderMaterial({
       vertexShader: SOMMET_OMBRE, fragmentShader: OMBRE, uniforms: { soleilIci: { value: new THREE.Vector3(0, 1, 0) }, pente: { value: new THREE.Vector2() }, bas: { value: 0 }, force: { value: 0.3 } },
@@ -171,15 +166,56 @@ export class BeteDessinee {
     }), 0) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     // Ses os se tracent avant la peau : elle ne les cache pas.
     this.os.objet.children.forEach((x) => { x.renderOrder = 2; });
-    this.objet.add(this.os.objet, this.sens.objet);
+    this.objet.add(this.os.objet);
     this.objet.visible = false;
   }
-
   /** Un point du corps, dans l'image. */
   place = (p: P3): THREE.Vector3 => new THREE.Vector3(...p).applyMatrix4(this.matrice);
+  protected poser(): void { for (const x of this.mailles) { x.matrix.copy(this.matrice); x.matrixWorldNeedsUpdate = true; } }
+  protected tracerOs(l: [P3, P3][]): void {
+    this.os.vider();
+    for (const [a, b] of l) this.os.segment(this.place(a), this.place(b));
+    this.os.envoyer();
+  }
+  protected eclairer(c: Cadre): void { for (const x of this.u) eclairerPapier(x, c.lumiere, c.f); }
+  /** `s`, `q` : sinus et cosinus de son cap ; `monte`, `cote` : la pente sous lui, devant et à droite. */
+  protected ombrager(c: Cadre, s: number, q: number, monte: number, cote: number, si = true): void {
+    const L = new THREE.Vector3(...c.soleil);
+    const ici = [L.x * s + L.z * q, L.y, -L.x * q + L.z * s];
+    const x = this.ombre.material.uniforms;
+    this.ombre.visible = si && c.axiome < 0.98 && L.y > 0.08 && L.y - ici[0] * monte - ici[2] * cote > 0.08;
+    (x.soleilIci.value as THREE.Vector3).set(ici[0], ici[1], ici[2]);
+    (x.pente.value as THREE.Vector2).set(monte, cote);
+    x.bas.value = c.bas;
+    x.force.value = 0.34 * c.f * (1 - c.axiome) * Math.min(1, (L.y - 0.08) * 6);
+  }
+}
 
-  /** Faux tant que ce corps n'a pas pris la pose de sa bête : il se plie alors avant d'être montré. */
-  plie = false;
+export class BeteDessinee extends CorpsPlie {
+  /** Ce qu'elle perçoit, en Axiome. */
+  readonly sens = new TraitsVivants(4);
+  percues: { cle: string; texte: string; point: THREE.Vector3 }[] = [];
+  private pose: Pose4;
+  private cou = 0.9;
+  private phase = 0;
+  private t = 0;
+  private couchee = 0;
+  private dedans: Interieur;
+
+  /** Un seul plan pour les quadrupèdes : seuls changent la peau et les mesures. */
+  private readonly espece: 'gazelle' | 'lion';
+  private get peauPliee(): Pliage { return this.forme === 'gazelle' ? gazelle(this.pose, this.cou) : lion(this.pose, this.forme === 'lion'); }
+
+  constructor(readonly forme: Forme = 'gazelle') {
+    const espece = forme === 'gazelle' ? 'gazelle' : 'lion';
+    const pose = repos4(espece, 0);
+    const p = forme === 'gazelle' ? gazelle(pose, 0.9) : lion(pose, forme === 'lion');
+    const dedans = interieur(p, { battement: 0, souffle: 0, panse: 0.5, vit: 1 });
+    super(p, dedans.coeur, dedans.autres);
+    [this.espece, this.pose, this.dedans] = [espece, pose, dedans];
+    this.objet.add(this.sens.objet);
+  }
+
   /** `plier` : refaire ses plis, ou seulement la remettre à sa place. */
   maj(dt: number, a: Animal, cadre: Cadre, plier = true): void {
     // Tout ce qui suit se compte dans les mesures du pliage.
@@ -191,7 +227,7 @@ export class BeteDessinee {
     if (!this.objet.visible) return;
     if (!plier && this.plie) {
       this.matrice.setPosition(c.pied);
-      for (const x of this.mailles) { x.matrix.copy(this.matrice); x.matrixWorldNeedsUpdate = true; }
+      this.poser();
       return;
     }
     this.plie = true;
@@ -260,7 +296,7 @@ export class BeteDessinee {
     const Z = Z0.clone().multiplyScalar(cw).addScaledVector(Y0, -sw);
     const o = c.pied.clone().addScaledVector(Y0, 0.1 * this.couchee * c.k).addScaledVector(Z0, -0.6 * sw * c.k);
     this.matrice.makeBasis(X.multiplyScalar(c.k), Y.multiplyScalar(c.k), Z.multiplyScalar(c.k)).setPosition(o);
-    for (const x of this.mailles) { x.matrix.copy(this.matrice); x.matrixWorldNeedsUpdate = true; }
+    this.poser();
 
     // --- Ses plis ---
     const p = this.peauPliee;
@@ -272,9 +308,7 @@ export class BeteDessinee {
       this.dedans = interieur(p, { battement: a.battement, souffle: a.souffle, panse: a.panse / a.espece.panse, vit: Math.min(1, a.coeur / 40) });
       this.coeur.maj(this.dedans.coeur);
       this.autres.maj(this.dedans.autres);
-      this.os.vider();
-      for (const [g, d] of [...p.os, ...this.dedans.vaisseaux]) this.os.segment(this.place(g), this.place(d));
-      this.os.envoyer();
+      this.tracerOs([...p.os, ...this.dedans.vaisseaux]);
     }
     // En Axiome, un trait va d'elle à ce qu'elle perçoit : la lumière, le bruit ou l'odeur qui lui parvient.
     this.sens.vider();
@@ -295,21 +329,9 @@ export class BeteDessinee {
     this.sens.envoyer();
     this.sens.alpha = voit ? c.axiome * c.f : 0;
     this.os.alpha = voit ? c.axiome * c.f : 0;
-    for (const x of this.u) {
-      for (const n of ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome']) x[n].value = c.lumiere[n].value;
-      x.teinteSoleil.value = c.lumiere.teinte.value;
-      x.fondu.value = c.f;
-    }
-
+    this.eclairer(c);
     // --- Son ombre ---
-    const L = new THREE.Vector3(...c.soleil);
-    const ici = [L.x * s + L.z * q, L.y, -L.x * q + L.z * s];
-    const x = this.ombre.material.uniforms;
-    this.ombre.visible = c.axiome < 0.98 && this.couchee < 0.5 && L.y > 0.08 && L.y - ici[0] * monte - ici[2] * cote > 0.08;
-    (x.soleilIci.value as THREE.Vector3).set(ici[0], ici[1], ici[2]);
-    (x.pente.value as THREE.Vector2).set(monte, cote);
-    x.bas.value = c.bas;
-    x.force.value = 0.34 * c.f * (1 - c.axiome) * Math.min(1, (L.y - 0.08) * 6);
+    this.ombrager(c, s, q, monte, cote, this.couchee < 0.5);
   }
 
   private signe = '';

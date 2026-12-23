@@ -8,9 +8,10 @@ import type { Demande } from './ouvrier';
 import { VERT } from './plantes';
 import { HP, LP, type Pluies } from './pluie';
 import { EAU_ICI, Rubans } from './ruban';
-import { boule, choisir, cote, facettes, FINESSE, maille, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
+import { boule, carreauDe, choisir, cote, facettes, FINESSE, maille, NIVEAUX, noeud, RANGS, tailler, veutFin, type Noeud, type Taille } from './carreaux';
 import { TEINTES } from './verdure';
-import { CARREAU, decoder, R0, Relief, type Usure } from './relief';
+import { CARREAU, decoder, direction, R0, Relief, type Usure } from './relief';
+import type { Lieu } from './univers';
 
 /** La Terre en papier plié : taille les carreaux au fil du regard et les habille. Aucun calcul de loi ici. */
 
@@ -44,7 +45,7 @@ const SOMMET = /* glsl */ `
   #include <logdepthbuf_pars_vertex>
   attribute vec4 ici; attribute vec4 dessus; attribute vec3 grille; attribute vec2 avant; uniform float mue;
   uniform vec3 centre; uniform float portee; uniform float naissance; uniform float cote; uniform float echelle;
-  uniform float relief; uniform float axiome; uniform float gamma; uniform float temperatures[${BANDES}];
+  uniform float relief; uniform float axiome; uniform float plonge; uniform float gamma; uniform float temperatures[${BANDES}];
   ${EAU_ICI}
   ${HOULE_GLSL}
   uniform vec3 merE; uniform vec3 merN; uniform vec2 ancre;
@@ -57,7 +58,7 @@ const SOMMET = /* glsl */ `
     vec4 ici_ = vec4(ici.xyz, mix(avant.x, ici.w, mue)); vec4 dessus_ = vec4(dessus.xyz, mix(avant.y, dessus.w, mue));
     vec3 di = normalize(ici.xyz + centre);
     float eau = niveauEau(di);
-    vec4 loin = modelViewMatrix * vec4(ici.xyz + di * mix(max(ici_.w, eau), ici_.w, axiome) * relief, 1.0);
+    vec4 loin = modelViewMatrix * vec4(ici.xyz + di * mix(max(ici_.w, eau), ici_.w, max(axiome, plonge)) * relief, 1.0);
     float m = max(naissance, smoothstep(0.88, 0.99, length(loin.xyz) / (portee * echelle)));
     vec4 q = mix(ici_, dessus_, m);
     vMorph = m;
@@ -73,7 +74,7 @@ const SOMMET = /* glsl */ `
       eau += fOnde;
     }
     vMont = fOnde;
-    float h = mix(max(q.w, eau), q.w, axiome) * relief - grille.z * cote * 0.03;
+    float h = mix(max(q.w, eau), q.w, max(axiome, plonge)) * relief - grille.z * cote * 0.03;
     vec4 p = modelViewMatrix * vec4(q.xyz + vG * h, 1.0);
     vP = p.xyz;
     vH = mat3(modelViewMatrix) * vG;
@@ -89,7 +90,7 @@ const FACETTE = /* glsl */ `
   #include <logdepthbuf_pars_fragment>
   varying vec3 vP; varying vec3 vH; varying vec3 vG; varying float vAlt; varying float vMorph; varying vec2 vUv2; varying float vJupe;
   flat varying float fAlt; flat varying float fT; flat varying float fGrain; flat varying vec3 fG;
-  uniform sampler2D climat; uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float axiome; uniform float gamma; uniform float echelle;
+  uniform sampler2D climat; uniform sampler2D carte; uniform float parCarte; uniform float relief; uniform float axiome; uniform float plonge; uniform float gamma; uniform float echelle;
   uniform vec3 soleil; uniform float force; uniform vec3 teinte; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float parPixel;
   ${EAU_ICI}
   ${VERT}
@@ -101,7 +102,7 @@ const FACETTE = /* glsl */ `
   /** Une courbe de niveau tous les « pas » mètres, le pas s'adaptant à ce qu'on voit. */
   float courbes(float h) {
     // Le pas vient de la distance, pas de la pente : une courbe reste entière d'une facette à l'autre.
-    float e = log(max(parPixel * length(vP), 1e-4) * 14.0) / log(10.0);
+    float e = log(max(parPixel * length(vP), 0.0035) * 14.0) / log(10.0);
     float p = pow(10.0, ceil(e)); float k = fract(e);
     if (p > 1000.0) return max(trait(h / 2000.0, finesse, 0.4), trait(h / 1000.0, finesse, 0.3) * smoothstep(4.6, 4.0, e)) * smoothstep(6.4, 5.7, e);
     return max(trait(h / p, finesse, 0.3), trait(h / (p * 0.2), finesse, 0.3) * smoothstep(0.6, 0.3, k));
@@ -160,10 +161,11 @@ const FACETTE = /* glsl */ `
     sol *= 1.0 - 0.3 * step(0.02, hauteurMer) * smoothstep(1.3, 0.7, sec / max(bord.x, 0.05));
     vec3 mers = mix(vec3(0.115, 0.32, 0.38), vec3(0.022, 0.085, 0.17), smoothstep(0.0, 1.0, sqrt(clamp(-min(h, fAlt - nappe) / 5200.0, 0.0, 1.0))));
     mers = mix(mers, vec3(0.60, 0.655, 0.70), smoothstep(${T_GLACE.toFixed(2)} + 1.5, ${T_GLACE.toFixed(2)} - 1.5, chaleur - gamma * max(0.0, nappe - mer) / 1000.0));
-    vec3 base = mix(sol, mers, eau) * (0.90 + 0.20 * fGrain);
+    // Quand on suit un poisson, l'eau est claire : on voit le fond, un peu moins à mesure qu'il descend.
+    vec3 base = mix(mix(sol, vec3(0.30, 0.27, 0.19) * (0.8 + 0.4 * fGrain), 0.75 * eau * plonge), mers, eau * mix(1.0, 1.0 - exp(min(h, 0.0) * 0.14), plonge)) * (0.90 + 0.20 * fGrain);
     float blanc = 0.0;
     vec3 nEau = haut;
-    if (eau > 0.5 && axiome < 0.99) {
+    if (eau > 0.5 && axiome < 0.99 && plonge < 0.5) {
       vec3 vers = normalize(-vP);
       if (hauteurMer > 0.02) {
         // La mer est pliée comme le sol : une facette, une teinte. On force un peu les pentes, trop douces pour se lire.
@@ -178,7 +180,7 @@ const FACETTE = /* glsl */ `
       base = mix(base, horizon * 0.85, air * (1.0 - smoothstep(-1.0, 1.0, ${T_GLACE.toFixed(2)} - chaleur)) * 0.6 * pow(1.0 - max(dot(nEau, vers), 0.0), 4.0));
       base = mix(base, vec3(0.62, 0.67, 0.70), blanc);
     }
-    float l = dot(mix(n, nEau, eau * (1.0 - axiome)), soleil);
+    float l = dot(mix(n, nEau, eau * (1.0 - axiome) * (1.0 - plonge)), soleil);
     float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
     vec3 vu = base * (0.07 * vec3(0.8, 0.95, 1.25) + 0.21 * jour * vec3(0.8, 0.95, 1.25) + 1.12 * max(l, 0.0) * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinte);
 
@@ -244,6 +246,11 @@ export class Terrain {
   readonly vagues = new Vagues();
   readonly rubans: Rubans;
   private visibles: { n: Noeud; p: Piece }[] = [];
+  /** Le sol le plus fin est-il dessiné ici ? Avant, un regard au ras du sol passerait dessous. */
+  fin(l: Lieu): boolean {
+    const { f, i, j } = carreauDe(direction(l.latitude, l.longitude));
+    return this.visibles.some(({ n }) => n.l === NIVEAUX && n.f === f && n.i === i && n.j === j);
+  }
   private image = 0;
   private ouvrier: Worker | null = null;
   /** Carreaux confiés à l'ouvrier, pas encore revenus. */
@@ -271,7 +278,7 @@ export class Terrain {
       fragmentShader: FACETTE,
       uniforms: {
         centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, mue: { value: 1 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
-        echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
+        echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, plonge: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
         carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
         horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
       },
@@ -480,8 +487,9 @@ export class Terrain {
     this.image++;
     this.temps += dt;
     this.relief.muer(dt / this.dureeMue);
-    const { relief, mer, axiome } = this.matiere.uniforms;
-    const ou = boule(relief.value, mer.value, axiome.value);
+    const { relief, mer, axiome, plonge } = this.matiere.uniforms;
+    const ou = boule(relief.value, mer.value, Math.max(axiome.value, plonge.value));
+    this.rubans.voile = plonge.value > 0.5;
     const aFaire: Noeud[] = [];
     // Un carreau consulté sert encore, même si ce sont ses fils qu'on voit.
     const pret = (n: Noeud) => {

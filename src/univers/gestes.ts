@@ -2,7 +2,7 @@
  * Les gestes d'AXIOME : aucun bouton, les mêmes partout (VISION.md §8).
  * Toucher, double toucher, appui long, glisser (déplace le sol, ou tourne autour) ; à deux doigts : pincer (échelle, là où sont les doigts), tourner (temps), glisser de haut en bas (regard) ou de côté (tourner autour).
  * À la souris : clic, double-clic, clic droit ou appui long, glisser, glisser avec le bouton droit (tourner autour), molette (échelle, là où est la souris), Maj + molette (temps), Alt + molette (regard).
- * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), P (pause), A (regard Axiome), G (la gazelle, de même), L (les lions, de même), M (retrouver le Marcheur ; avec Maj, le faire venir ici), Entrée (œil des lois), Échap.
+ * Au clavier : flèches (se déplacer ; avec Maj, tourner autour), + et − (échelle), virgule et point (temps), P (pause), A (regard Axiome), G (la gazelle, de même), L (les lions, de même), C (un criquet), B (une abeille), O (un poisson), M (retrouver le Marcheur ; avec Maj, le faire venir ici), Entrée (œil des lois), Échap.
  * Le Marcheur : on pose le doigt (ou la souris) sur lui et on glisse, il va de ce côté, plus loin = plus vite ; un second doigt le fait sauter. Au clavier : Z Q S D (avec Maj, il court), Espace (il saute ; loin de lui, le temps s'arrête).
  */
 export interface Reactions {
@@ -19,6 +19,7 @@ export interface Reactions {
   /** Aller à la gazelle ; ou la faire venir ici. */
   gazelle(ici: boolean): void;
   lion(ici: boolean): void;
+  petit(qui: 'criquet' | 'abeille' | 'poisson', ici: boolean): void;
   /** Prendre le Marcheur par la main : vrai si le geste part de lui. Puis le mener vers ce point ; null : on le lâche. */
   prendre(x: number, y: number): boolean;
   mener(ou: { x: number; y: number } | null): void;
@@ -235,7 +236,8 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => aller(40, 0), ArrowRight: () => aller(-40, 0), ArrowUp: () => aller(0, 40), ArrowDown: () => aller(0, -40),
       '+': () => r.echelle(0.7, cx, cy), '=': () => r.echelle(0.7, cx, cy), '-': () => r.echelle(1.43, cx, cy), ',': () => r.temps(0.5), '.': () => r.temps(2), ';': () => r.temps(2),
-      ' ': r.espace, p: r.pause, P: r.pause, a: r.basculer, A: r.basculer, q: r.basculer, Q: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), g: () => r.gazelle(false), G: () => r.gazelle(e.shiftKey), l: () => r.lion(false), L: () => r.lion(e.shiftKey), Enter: r.oeil, Escape: r.fermer,
+      ' ': r.espace, p: r.pause, P: r.pause, a: r.basculer, A: r.basculer, q: r.basculer, Q: r.basculer, m: () => r.marcheur(false), M: () => r.marcheur(e.shiftKey), g: () => r.gazelle(false), G: () => r.gazelle(e.shiftKey), l: () => r.lion(false), L: () => r.lion(e.shiftKey),
+      c: () => r.petit('criquet', false), C: () => r.petit('criquet', e.shiftKey), b: () => r.petit('abeille', false), B: () => r.petit('abeille', e.shiftKey), o: () => r.petit('poisson', false), O: () => r.petit('poisson', e.shiftKey), Enter: r.oeil, Escape: r.fermer,
     };
     const f = actions[e.key];
     if (!f || e.ctrlKey || e.metaKey) return;

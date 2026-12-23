@@ -31,6 +31,8 @@ export interface Gabarit {
   course: number; poussee: number; nage: number;
   /** Élan de son saut, comparé à celui d'un humain ; jusqu'où il regarde devant lui, en distances d'arrêt. */
   elan: number; prevoit: number;
+  /** Poussée la plus forte de ses ailes dans l'air, de ses nageoires dans l'eau (m/s²), et vitesse voulue en vol ou à la nage (m/s). */
+  ailes?: number; nageoires?: number; croisiere?: number;
 }
 export const HUMAIN: Gabarit = { masse: MASSE, jambe: JAMBE, taille: TAILLE_CORPS, profond: PROFOND, largeur: 0.2, surface: 0.36 * TAILLE_CORPS, densite: 0.93, course: 4.2, poussee: 6, nage: 1.2, elan: 1, prevoit: 0 };
 /** Freinage par l'eau (1000 kg/m³) ou par l'air (1,2), par kilo : ½ ρ C S / m. Au ras du sol, le vent est plus faible qu'à dix mètres. */
@@ -54,10 +56,10 @@ export interface Milieu {
   troncs(l: Lieu): { e: number; n: number; r: number }[];
 }
 /** Où il veut aller : longueur 0 à 1. */
-export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean; /** Vitesse qu'il ne peut pas dépasser en ce moment (m/s) : son souffle. */ limite?: number }
+export interface Ordre { est: number; nord: number; courir: boolean; sauter: boolean; /** Vitesse qu'il ne peut pas dépasser en ce moment (m/s) : son souffle. */ limite?: number; /** Il bat des ailes, ou des nageoires ; et monte à cette vitesse (m/s). */ voler?: boolean; haut?: number; /** Il s'accroche à une fleur, à une branche : c'est elle qui le porte. */ tenu?: boolean }
 export const IMMOBILE: Ordre = { est: 0, nord: 0, courir: false, sauter: false };
 
-export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras' | 'prise';
+export type NomForce = 'P' | 'N' | 'f' | 'vent' | 'archimede' | 'eau' | 'arbre' | 'bras' | 'prise' | 'ailes' | 'nageoires';
 
 /** On marche en se laissant tomber d'un pied sur l'autre, comme un pendule : au plus confortable, v² = g × jambe / 4 (nombre de Froude). */
 export const allureMarche = (g: number, jambe = JAMBE): number => 0.5 * Math.sqrt(g * jambe) * forces(g);
@@ -126,7 +128,9 @@ export class Marche {
     // Le sol lui-même a bougé (données plus fines, mer qui monte ou qui gèle) : il suit.
     if (this.auSol && this.y < sous.h) this.y = sous.h;
     const eau = m.eau(this.lieu);
-    if (!eau.gelee && eau.niveau - this.y > this.corps.taille + 3) [this.y, this.auSol] = [eau.niveau - this.corps.taille, false];
+    // Un nageur commence entre deux eaux.
+    if (this.corps.nageoires && this.auSol && !eau.gelee && eau.niveau - sous.h > 2 * this.corps.taille) [this.y, this.auSol] = [Math.max(this.y, sous.h + 0.5 * Math.min(2, eau.niveau - sous.h)), false];
+    if (!this.corps.nageoires && !eau.gelee && eau.niveau - this.y > this.corps.taille + 3) [this.y, this.auSol] = [eau.niveau - this.corps.taille, false];
     const troncs = m.troncs(this.lieu);
     const somme = {} as Record<NomForce, V3>;
     this.a = [0, 0, 0];
@@ -157,6 +161,7 @@ export class Marche {
     const { v, corps } = this;
     const sol = this.appui(this.lieu, m, eau);
     const a: V3 = [0, 0, 0];
+    if (this.auSol && corps.ailes && o.voler && (o.haut ?? 0) > 0) this.decoller();
     const agir = (nom: NomForce, x: V3) => {
       ajouter(a, x);
       ajouter((somme[nom] ??= [0, 0, 0]), x, w);
@@ -185,6 +190,13 @@ export class Marche {
     const q = Math.hypot(sol.est, sol.nord, 1);
     const n: V3 = [-sol.est / q, -sol.nord / q, 1 / q];
     const voulu = Math.min(1, Math.hypot(o.est, o.nord));
+    if (corps.nageoires && !this.auSol && voulu > 0.01) {
+      // Un poisson fait demi-tour avant de s'échouer.
+      const [u0, u1] = [o.est / Math.hypot(o.est, o.nord), o.nord / Math.hypot(o.est, o.nord)];
+      const la = avance(this.lieu, u0 * 0.7, u1 * 0.7, m.R);
+      const [e2, f2] = [m.eau(la), m.sol(la)];
+      if (e2.gelee || e2.niveau - f2.h < corps.profond) { o = { ...o, est: 0, nord: 0 }; this.devantEau = true; }
+    }
     let glisse = false;
     if (this.auSol) {
       const N = -ps(a, n);
@@ -219,6 +231,18 @@ export class Marche {
       }
     }
     if (!this.auSol && mouille > 0.4 && voulu > 0.01) agir('bras', [o.est * corps.nage, o.nord * corps.nage, 0]);
+
+    // --- Ailes et nageoires : elles poussent l'air ou l'eau, qui les repousse d'autant ---
+    const pousse = o.voler && !this.auSol ? (corps.nageoires ?? 0) * (mouille > 0.3 ? mouille : 0) || (corps.ailes ?? 0) * (1 - mouille) : 0;
+    if (pousse > 0) {
+      const vite = Math.min(o.limite ?? Infinity, (corps.croisiere ?? 1) * (o.courir ? 1 : 0.4));
+      const f: V3 = [(o.est * vite - v[0]) / 0.2 - a[0], (o.nord * vite - v[1]) / 0.2 - a[1], ((o.haut ?? 0) - v[2]) / 0.2 - a[2]];
+      // À bout de force, porter son poids passe avant avancer.
+      f[2] = Math.max(-pousse, Math.min(pousse, f[2]));
+      const [plat, reste] = [Math.hypot(f[0], f[1]), Math.sqrt(pousse * pousse - f[2] * f[2])];
+      if (plat > reste) for (const i of [0, 1]) f[i] *= reste / plat;
+      agir(o.tenu ? 'N' : corps.nageoires ? 'nageoires' : 'ailes', f);
+    }
 
     // --- Un tronc : il ne passe pas au travers ---
     for (const t of troncs) {

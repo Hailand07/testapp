@@ -297,6 +297,11 @@ async function courants(nav) {
   const placer = (la, lo, D) => page.evaluate(([la, lo, D]) => { const { u, vue } = window.__univers; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 }; vue.D = D; for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600, 0); }, [la, lo, D]);
   // Une plage des Landes : l'eau doit bouger jusqu'au sable
   await placer(44.5, -1.264, 300);
+  // Certains jours, le vent vient de la terre et la mer est plate : on attend un jour de houle, quinze jours au plus.
+  for (let k = 0; k < 45 && await A(() => { const t = window.__univers.dessin.terrain; return !(t.matiere.uniforms.hauteurMer.value > 0.5 && t.vagues.bord[0] > 0.05); }); k++) {
+    await A(() => window.__univers.u.avancer(0, 8 * 3600));
+    await page.waitForTimeout(400);
+  }
   verifier('à la côte, il y a de la houle', await venu(() => window.__univers.dessin.terrain.matiere.uniforms.hauteurMer.value > 0.2 && window.__univers.dessin.terrain.vagues.bord[0] > 0.02), String(await A(() => window.__univers.dessin.terrain.vagues.bord[0].toFixed(2))));
   // Le rivage est là où la première eau touche la terre, sur une ligne d'ouest en est : on le suit dans l'image même.
   const rive = () => A(() => {
@@ -637,6 +642,47 @@ async function lion(nav) {
   verifier('par le sol, on fait venir les lions ici', await attendre(page, () => { const { clan, gazelle: g } = window.__univers; return clan.betes.includes(g) && !g.mort; }));
 }
 
+/** Le criquet, l'abeille, le poisson : les appeler, les voir vivre, les mener, et faire disparaître leur nectar. */
+async function petits(nav) {
+  const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
+  await A(() => {
+    const { u, vue, marcheur, gazelle, troupeau } = window.__univers;
+    const l = { latitude: 7 * Math.PI / 180, longitude: 22 * Math.PI / 180 };
+    vue.foyer = 'terre'; vue.D = 14; vue.lieu = l;
+    gazelle.naitre(l); troupeau.rejoindre(l, gazelle);
+    marcheur.poser({ latitude: l.latitude, longitude: l.longitude - 9e-5 });
+    for (let i = 0; i < 300 && Math.abs(u.heureSolaire(l) - 9) > 0.2; i++) u.avancer(300);
+  });
+  await page.waitForFunction(() => { const t = window.__univers.dessin.terrain; return t.mesure.manque === 0 && t.partis.size === 0; }, null, { timeout: 60000 });
+  await page.keyboard.press('p');
+  const lue = async (nom) => { await page.keyboard.press('Enter'); const ok = await attendre(page, (n) => { const t = document.getElementById('lois').textContent; return t.includes(n) && !/NaN|undefined|Infinity/.test(t); }, nom); await page.keyboard.press('Escape'); return ok; };
+
+  await page.keyboard.press('c');
+  verifier('C : les criquets, on en suit un de près', await attendre(page, () => { const { petit: a, vue, dessin } = window.__univers; return a?.espece.sorte === 'criquet' && !vue.route && vue.D < 0.5 && dessin.petitVu?.r > 10; }));
+  verifier('laissé seul, il va à l’herbe et la mange', await attendre(page, () => window.__univers.petit.occupation === 'mange'));
+  verifier('l’œil des lois lit le criquet', await lue('Criquet'));
+  await page.keyboard.down('ArrowUp'); await page.keyboard.press(' ');
+  verifier('Espace : il saute', await attendre(page, () => !window.__univers.petit.marche.auSol));
+  await page.keyboard.up('ArrowUp');
+
+  await page.keyboard.press('b');
+  verifier('B : l’abeille, ses ailes la portent', await attendre(page, () => { const { petit: a, dessin } = window.__univers; return a?.espece.sorte === 'abeille' && dessin.petitVu && a.marche.parts.ailes?.[2] > 8; }));
+  verifier('elle se pose sur une fleur, au centimètre près', await attendre(page, () => { const a = window.__univers.petit; return a.occupation === 'mange' && a.but?.quoi === 'fleur' && Math.hypot(a.but.e, a.but.n) < 0.025; }));
+  await page.screenshot({ path: path.join(dossier, 'univers-abeille.png') });
+  verifier('l’œil des lois lit l’abeille', await lue('Abeille'));
+  await A(() => { const { u } = window.__univers; window.nectar = u.registre.valeur('nectar'); u.registre.changer('nectar', 0); });
+  verifier('sans nectar, plus une fleur', await attendre(page, () => window.__univers.peuples.abeille.fleurs.length === 0));
+  await A(() => window.__univers.u.registre.changer('nectar', window.nectar));
+
+  await page.keyboard.press('o');
+  verifier('O : le poisson, dans l’eau, avec son banc', await attendre(page, () => { const { petit: a, vue, dessin, peuples } = window.__univers; return a?.espece.sorte === 'poisson' && !vue.route && dessin.petitVu && a.marche.trempe > 0.07 && peuples.poisson.corps.length > 5; }));
+  verifier('l’eau porte exactement son poids', await A(() => { const { archimede: x, P } = window.__univers.petit.marche.parts; return Math.abs(x[2] + P[2]) < 0.05 * Math.abs(P[2]); }));
+  await page.screenshot({ path: path.join(dossier, 'univers-poisson.png') });
+  verifier('l’œil des lois lit le poisson', await lue('Poisson'));
+  await page.keyboard.press('g');
+  verifier('G : on redevient une gazelle', await attendre(page, () => window.__univers.etat().incarne === 'gazelle'));
+}
+
 (async () => {
   const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: racine, stdio: 'ignore', detached: true });
   try {
@@ -646,7 +692,7 @@ async function lion(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

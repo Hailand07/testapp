@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { anneau, melanger, partage, pied, Pliage, plier, type P3 } from '../src/style/pliage';
 import { accroupi, assis, baisser, FOULEE, garde, humain, marche, repos, salut, type Allure } from '../src/style/humain';
 import { allure4, FOULEES, gazelle, lion, repos4, rugir } from '../src/style/quadrupede';
+import { poisson, poseP } from '../src/style/poisson';
 import { abeille, abeillePosee, abeilleVol, criquet, criquetMarche, criquetRepos, criquetSaut, FOULEE_C, SAUT } from '../src/style/insectes';
 
 const GENS: Allure = { peau: 0, cheveux: 0, habit: 0, coiffure: 'courte', barbe: true, masse: 60 };
@@ -63,6 +64,19 @@ describe('les êtres', () => {
       expect(poses[0].facettes.length).toBeLessThan(1700);
     });
   }
+
+  it('poisson : une même feuille quand il ondule, et sa queue bat plus que sa tête', () => {
+    const poses = [...CYCLES.map((c) => poisson(poseP(c, 1, c))), poisson({ ...poseP(0, 0, 0), pli: 1 })];
+    const ref = poses[0].facettes.map((f) => [f.a, f.b, f.c]).join(';');
+    for (const p of poses) {
+      expect(p.facettes.map((f) => [f.a, f.b, f.c]).join(';')).toBe(ref);
+      expect(p.points.every((v) => v.every(Number.isFinite))).toBe(true);
+    }
+    expect(aretes(poses[0]).impossibles).toBe(0);
+    const bat = (i: number) => { const x = CYCLES.map((_, k) => poses[k].points[i]); return Math.max(...x.map((q) => ecart(q, x[0]))); };
+    const [avant, arriere] = [1, -1].map((s) => poses[0].points.reduce((m, q, i, t) => (s * q[0] > s * t[m][0] ? i : m), 0));
+    expect(bat(arriere)).toBeGreaterThan(4 * bat(avant));
+  });
 
   it('la peau est cousue : aux articulations, aucun bord libre', () => {
     const attendus: Record<string, number> = {

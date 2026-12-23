@@ -1,3 +1,5 @@
+import { colonies, jeunesse, poissonsNourris } from './peuples';
+import { loisPetits, oxygeneEau } from './petits';
 import { airIci, loisSens, porteeVue } from './sens';
 import { joursDeRepousse, Paturage } from './paturage';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
@@ -151,10 +153,10 @@ export class Univers {
     return { e: e * k, n: n * k, debit: r.debit };
   }
   /** La rivière la plus proche à moins de `rayon` mètres, même loin. */
-  riviereLoin(l: Lieu, rayon: number): Lieu | null {
+  riviereLoin(l: Lieu, rayon: number, moins = 0.4): Lieu | null {
     if (!this.eaux || !this.flots || this.gelee(l)) return null;
     const { debit } = this.flots;
-    const i = this.eaux.proche(l.latitude, l.longitude, rayon, (n) => debit[n] >= 0.4);
+    const i = this.eaux.proche(l.latitude, l.longitude, rayon, (n) => debit[n] >= moins);
     if (i < 0) return null;
     const p = [0, 0, 0];
     this.eaux.point(i, 0, p);
@@ -191,6 +193,9 @@ export class Univers {
     return this.systeme.maintenant / (365.25 * JOUR) + this.seve;
   }
 
+  /** Ce que les fleurs visitées ont laissé d'arbres autour d'un nid d'abeilles (`peuples.ts`). */
+  semis: { lieu: Lieu; rayon: number; part: number } | null = null;
+
   /** Ce qui pousse ici ; rien sous l'eau, ni tant que la pluie n'est pas connue. `altitude` : si on la connaît déjà. */
   vert(l: Lieu, altitude = this.altitude(l), r = this.reglagePlantes): Vert | null {
     const nappe = this.nappe(l);
@@ -203,7 +208,12 @@ export class Univers {
       // Les racines trouvent l'eau de la rivière tant que la terre est basse et proche.
       rive = Math.exp(-q.loin / (40 + 5 * Math.sqrt(q.debit))) * Math.min(1, Math.max(0, 1.6 - (altitude - q.surface) / 20));
     }
-    return vertA(this.pluies, l.latitude, l.longitude, altitude, r, rive);
+    const v = vertA(this.pluies, l.latitude, l.longitude, altitude, r, rive);
+    // Là où l'on suit les abeilles, le bosquet vaut ce que valent leurs visites ; l'herbe prend la lumière que les arbres laissent.
+    const s = this.semis;
+    if (!s || s.part > 0.995 || Math.hypot((l.longitude - s.lieu.longitude) * Math.cos(l.latitude), l.latitude - s.lieu.latitude) * R0 > s.rayon) return v;
+    const arbres = v.arbres * s.part;
+    return { ...v, arbres, herbe: (v.herbe * (1 - 0.8 * arbres)) / (1 - 0.8 * v.arbres) };
   }
 
   /** Part des terres sous les arbres. */
@@ -566,6 +576,10 @@ export class Univers {
       voitIci: this.pluies ? `${fr(rond(porteeVue(1.7, true, airIci(this, l), loisSens(this))))} m` : '…',
       gazellesIci: !this.pluies ? '…' : `${fr(rond(vert ? nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) : 0))} par km²`,
       // Dix tonnes de proies portent environ 90 kg de chasseurs (Carbone et Gittleman, 2002) ; plus si la chair rend plus, moins si vivre coûte plus.
+      criquetIci: this.temperatureIci(l) < 288 ? 'jamais, trop froid' : `${fr(jeunesse(this, l))} jours`,
+      coloniesIci: !this.pluies ? '…' : `${fr(rond(colonies(this, l, vert)))} colonies par km²`,
+      oxygeneIci: `${fr(oxygeneEau(this.temperatureIci(l), loisPetits(this)), 1)} mg par litre`,
+      poissonsIci: !this.pluies ? '…' : `${fr(rond(poissonsNourris(this, l)))} kg par hectare`,
       lionsIci: !this.pluies ? '…' : `${fr(rond(vert ? (100 * nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) * GAZELLE.corps.masse * 0.009 * (vie.viande! / 6) * (3.4 / vie.feu)) / 140 : 0))} pour 100 km²`,
       forets: this.pluies ? `${fr(this.boisees * 100)} %` : '…',
       glace: `${fr(this.climat.glace * 100)} %`,

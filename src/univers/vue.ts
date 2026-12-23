@@ -11,6 +11,8 @@ import { moins, norme } from './gravitation';
 export type M3 = [V3, V3, V3];
 
 export const D_MIN = 2.5;
+/** D'où l'on attend que le sol fin arrive (m). */
+const D_ATTENTE = 12;
 export const D_MAX = 1.6e13;
 /** Demi-angle de l'image, de bas en haut (tangente). */
 export const TAN = Math.tan((45 / 2) * DEG);
@@ -60,6 +62,12 @@ export class Vue {
   get exageration(): number {
     return Math.exp(selon(this.D, [[4.7, 0], [6, Math.log(4)], [7.2, Math.log(12)]]));
   }
+  /** Un corps bien plus petit que nous, tout près du regard : sa hauteur (m), jusqu'où l'approcher, et s'il vit sous l'eau. */
+  petit: { y: number; min: number; eau: boolean; /** Le sol fin est dessiné sous lui : on peut descendre. Sinon, on attend un peu plus haut. */ pret: boolean; attend: boolean } | null = null;
+  /** De 0 à 1 : le regard a le droit d'aller au ras du sol. */
+  private descente = 0;
+  /** Part du regard qui est à sa hauteur : 1 tout près de lui. */
+  get pres(): number { return this.petit ? this.descente * (1 - lisse(this.petit.eau ? 5 : 2.5, this.petit.eau ? 16 : 9, this.D)) : 0; }
   /** Hauteur du sol sous le regard (m), adoucie quand la donnée s'affine. */
   altitude = NaN;
   private hauteur(u: Univers, l: Lieu): number {
@@ -80,7 +88,7 @@ export class Vue {
 
   /** Plus petite distance permise : sur Terre on va jusqu'au sol, ailleurs on reste au-dessus. */
   private min(u: Univers): number {
-    return this.foyer === 'terre' ? D_MIN : u.systeme.de(this.foyer).rayon * 1.6;
+    return this.foyer === 'terre' ? (this.petit?.pret ? Math.min(D_MIN, this.petit.min) : this.petit?.attend ? D_ATTENTE : D_MIN) : u.systeme.de(this.foyer).rayon * 1.6;
   }
 
   zoomer(k: number, u: Univers): void {
@@ -225,6 +233,7 @@ export class Vue {
     this.penche += dy * 0.005;
   }
 
+  get enRoute(): boolean { return !!this.route; }
   /** S'envoler vers un lieu de la Terre et s'y poser à la distance `D` : loin, on prend de la hauteur en route. */
   voler(l: Lieu, D: number, u: Univers): void {
     this.ancre = this.elan = null;
@@ -236,7 +245,7 @@ export class Vue {
     const loin = arc(this.lieu, l);
     const haut = Math.max(0, Math.log(Math.max(1, loin * u.systeme.de('terre').rayon * 0.8)) - (Math.log(this.D) + Math.log(D)) / 2);
     const duree = 1 + 0.14 * haut + 0.1 * Math.abs(Math.log(this.D / D));
-    this.route = { de: { ...this.lieu }, vers: { ...l }, t: 0, duree, penche: this.penche, d0: this.D, d1: Math.max(D_MIN, D), haut };
+    this.route = { de: { ...this.lieu }, vers: { ...l }, t: 0, duree, penche: this.penche, d0: this.D, d1: Math.max(this.min(u), D), haut };
   }
 
   /** Le regard accompagne quelqu'un qui bouge : il fait le même chemin que lui, sans se centrer ni changer d'angle. */
@@ -275,7 +284,7 @@ export class Vue {
   private sol = 0;
   /** De tout près, on regarde un peu au-dessus du sol (m). */
   get suivi(): number {
-    return 0.85 * Math.min(1, Math.max(0, (60 - this.D) / 50));
+    return 0.85 * Math.min(1, Math.max(0, (60 - this.D) / 50)) * (1 - this.pres);
   }
 
   /** Le voisinage du sol : 0 dans l'espace, 1 quand le repère est celui du lieu. */
@@ -347,14 +356,16 @@ export class Vue {
       extra = [v.ecart[0] * reste, v.ecart[1] * reste, v.ecart[2] * reste];
       if (v.t >= 1) this.voyage = null;
     }
-    this.D = Math.max(this.D, this.min(u));
+    this.descente += ((this.petit?.pret ? 1 : 0) - this.descente) * (dt ? 1 - Math.exp(-dt * 5) : 1);
+    // Celui qu'on regardait de tout près n'est plus là : le regard recule, sans bond.
+    this.D = this.foyer === 'terre' && this.D < this.min(u) && dt ? Math.min(this.min(u), this.D * Math.exp(dt * 2.5)) : Math.max(this.D, this.min(u));
     if (norme(this.decalage) < this.D * 1e-4) this.decalage = [0, 0, 0];
     else if (this.D < 1.02 * this.min(u) || (this.foyer === 'terre' && this.D < D_GLOBE)) this.decalage = this.decalage.map((x) => x * Math.exp(-dt * 3)) as V3;
     this.axiome += (this.versAxiome - this.axiome) * (1 - Math.exp(-dt * 7));
     if (Math.abs(this.versAxiome - this.axiome) < 0.002) this.axiome = this.versAxiome;
     if (this.foyer === 'terre') {
-      const h = this.hauteur(u, this.lieu);
-      this.altitude = Number.isNaN(this.altitude) || !dt ? h : this.altitude + (h - this.altitude) * (1 - Math.exp(-dt * 8));
+      const h = mix(this.hauteur(u, this.lieu), this.petit?.y ?? 0, this.pres);
+      this.altitude = Number.isNaN(this.altitude) || !dt ? h : this.altitude + (h - this.altitude) * (1 - Math.exp(-dt * (8 + 60 * this.pres)));
     }
     const p = this.point(u);
     this.cible = [p[0] + extra[0], p[1] + extra[1], p[2] + extra[2]];
@@ -385,7 +396,10 @@ export class Vue {
       const c = u.systeme.position(u.systeme.de('terre'));
       const e = this.depuisImage(this.camera);
       const d: V3 = [e[0] - c[0], e[1] - c[1], e[2] - c[2]];
-      const libre = norme(d) - u.systeme.de('terre').rayon - this.hauteur(u, u.lieuSous(d)) * this.exageration - Math.min(this.D * 0.12, 4000) - 0.6;
+      const l = u.lieuSous(d);
+      const p = this.pres;
+      const sol = this.petit?.eau && p ? mix(this.hauteur(u, l), u.altitude(l), Math.min(1, p * 3)) : this.hauteur(u, l);
+      const libre = norme(d) - u.systeme.de('terre').rayon - sol * this.exageration - Math.min(this.D * 0.12, 4000) - mix(0.6, Math.min(0.12, this.D * 0.08), p);
       if (libre < 0) this.camera[1] -= libre * this.echelle;
     }
   }
