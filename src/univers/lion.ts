@@ -458,7 +458,8 @@ export class Clan {
   private passages(h: number): void {
     const v = this.vivants;
     if (v.length) this.centre = v[0].marche.lieu;
-    const part = (a: Lion) => { if (a === this.suivi) return; a.lacher(); this.betes.splice(this.betes.indexOf(a), 1); this.errants.push(a); };
+    // Déjà parti ce jour-là, il ne repart pas : le retirer deux fois en effacerait un autre.
+    const part = (a: Lion) => { if (a === this.suivi || !this.betes.includes(a)) return; a.lacher(); this.betes.splice(this.betes.indexOf(a), 1); this.errants.push(a); };
     const maitre = v.filter((a) => a.vie.sexe === 'm' && a.vie.age > 4);
     for (const a of v) if (a.vie.sexe === 'm' && a.vie.age > MURE && a.vie.age < 4 && maitre.length && this.al() < h / 90) part(a);
     // De jeunes sœurs s'en vont ensemble chercher des terres libres : quand elles ont faim, et sinon une sur trois avant cinq ans (Pusey et Packer, 1987). Sans elles, une terre vidée le resterait.

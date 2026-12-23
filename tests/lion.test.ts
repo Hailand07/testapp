@@ -228,3 +228,16 @@ describe('le lion et l’humain', () => {
     expect(attente({ feu: true, max: 90 })).toBe(Infinity);
   });
 });
+
+describe('les départs', () => {
+  it('un jeune mâle qui aurait deux raisons de partir le même jour ne part qu’une fois', () => {
+    const { c } = monde(5, 4, 500);
+    for (const [k, age] of [[0, 6], [1, 3.5]] as const) { c.betes[k].vie.sexe = 'm'; c.betes[k].vie.age = age; }
+    c.betes = c.betes.slice(0, 2);
+    const p = c as unknown as { al: () => number; passages(h: number): void };
+    let n = 0; p.al = () => (n++ < 3 ? 0 : 0.999999);
+    const tous = [...c.betes]; p.passages(1);
+    const la = [...c.betes, ...c.errants];
+    expect(new Set(la).size).toBe(la.length); expect(la.length).toBe(tous.length);
+  });
+});
