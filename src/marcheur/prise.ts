@@ -26,14 +26,14 @@ export interface Lieu {
 export const IMMOBILE: Commandes = { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false };
 
 /** Vitesses (m/s) d'un adulte. Un corps plus petit va moins vite, comme la racine de sa taille (nombre de Froude). */
-export const VITESSES = { marche: 1.3, course: 4, accroupi: 0.6, nage: 0.9, crawl: 1.6, vol: 7, volRapide: 28 } as const;
+export const VITESSES = { marche: 1.4, course: 6.2, accroupi: 0.6, nage: 0.9, crawl: 1.6, vol: 7, volRapide: 28 } as const;
 /** Hauteur du saut sur Terre (m) : l'élan des jambes est le même partout, c'est la pesanteur qui décide de la hauteur. */
-export const SAUT = { humain: 0.32, marcheur: 1.1 } as const;
+export const SAUT = { humain: 0.4, marcheur: 1.1 } as const;
 /** Avant de quitter le sol, les genoux plient puis poussent (s) : plus longtemps à l'arrêt qu'en pleine course. */
 export const APPEL = { arret: 0.3, course: 0.12 } as const;
 /** Un corps a du poids : ce que ses jambes peuvent lui donner ou lui reprendre (m/s²), et la vitesse à laquelle il se tourne (rad/s). */
-const ELAN = { part: 2.6, court: 3.6, freine: 3.8, freineCourse: 5 } as const;
-const VIRAGE = { marche: 4.6, course: 3.4 } as const;
+const ELAN = { part: 3.2, court: 7.5, freine: 4.5, freineCourse: 9 } as const;
+const VIRAGE = { marche: 4.6, course: 4.4 } as const;
 const TERRE = 9.81;
 /** Marche que l'on monte sans sauter (m). */
 export const MARCHE = 0.36;
@@ -41,9 +41,9 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.72, lancer: 1.35, ramasser: 1.95, poser: 1.95 };
+export const DUREES: Record<Action, number> = { frapper: 0.72, lancer: 1.35, ramasser: 1.8, poser: 1.8 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.43, lancer: 0.5, ramasser: 0.45, poser: 0.45 };
+const EFFET: Record<Action, number> = { frapper: 0.43, lancer: 0.5, ramasser: 0.5, poser: 0.5 };
 
 const vers = (a: number, b: number, dt: number, v: number): number => a + (b - a) * (1 - Math.exp(-dt * v));
 /** Écart entre deux directions, entre −π et π. */

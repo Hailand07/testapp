@@ -98,24 +98,39 @@ export class Corps {
   readonly porteur: Uint8Array;
   private p: Float32Array; private o: Uint8Array; private w: Uint8Array;
   private joints: Float32Array;
+  /** Ce qui sépare le repos de ce corps (bras à demi baissés) de celui du squelette (bras en croix). */
+  private pli: Float32Array;
+  /** Après les os, des aides : l'épaule, à mi-chemin entre clavicule et bras ; l'avant-bras, qui prend la moitié de la torsion du poignet. */
+  private aides: { a: number; b: number; axe?: P3 }[];
   /** Rotation et place de chaque os dans la pose courante, puis ce qui mène du repos à la pose. */
   readonly tourne: Float32Array; readonly ou: Float32Array;
-  private m: Float32Array;
+  private m: Float32Array; private delta: Float32Array;
   constructor(readonly mv: Mouvements, b: ArrayBuffer, debut: number, d: Def) {
     const N = mv.os.length;
     this.nom = d.nom; this.haut = d.haut; this.bassin = d.os[0][1];
     this.p = new Float32Array(b.slice(debut + d.p, debut + d.p + d.sommets * 12));
     this.o = new Uint8Array(b, debut + d.o, d.sommets * 4); this.w = new Uint8Array(b, debut + d.w, d.sommets * 4);
     this.tris = new Uint16Array(b.slice(debut + d.t, debut + d.t + d.facettes * 6)); this.genres = new Uint8Array(b, debut + d.g, d.facettes);
-    this.porteur = new Uint8Array(d.facettes).map((_, i) => this.o[this.tris[i * 3] * 4]);
-    this.joints = new Float32Array(d.os.flat());
-    this.tourne = new Float32Array(N * 4); this.ou = new Float32Array(N * 3); this.m = new Float32Array(N * 12);
+    this.joints = new Float32Array(d.os.flatMap((x) => x.slice(0, 3))); this.pli = new Float32Array(d.os.flatMap((x) => x.slice(3)));
+    const os = (n: string) => mv.os.indexOf(n), J = (n: string) => this.repos(n);
+    this.aides = [
+      ...['l', 'r'].map((c) => ({ a: os(`clavicle_${c}`), b: os(`upperarm_${c}`) })),
+      ...['l', 'r'].map((c) => { const [x, y] = [J(`lowerarm_${c}`), J(`hand_${c}`)], v = [y[0] - x[0], y[1] - x[1], y[2] - x[2]], l = Math.hypot(v[0], v[1], v[2]); return { a: os(`lowerarm_${c}`), b: os(`hand_${c}`), axe: [v[0] / l, v[1] / l, v[2] / l] as P3 }; }),
+    ];
+    this.porteur = new Uint8Array(d.facettes).map((_, i) => { const q = this.o[this.tris[i * 3] * 4]; return q < N ? q : this.aides[q - N].axe ? this.aides[q - N].a : this.aides[q - N].b; });
+    this.tourne = new Float32Array(N * 4); this.ou = new Float32Array(N * 3); this.m = new Float32Array((N + this.aides.length) * 12); this.delta = new Float32Array(N * 4);
   }
   /** Les os prennent la pose. */
   prendre(p: Pose): void {
     const { parent, repos } = this.mv;
-    const { tourne: T, ou: O, joints: J, m } = this;
+    const { tourne: T, ou: O, joints: J, m, delta: D } = this;
     const [d, inv] = [new Float32Array(4), new Float32Array(4)];
+    const matrice = (k: number, x: number, y: number, z: number, w: number, o: number, j: number): void => {
+      m[k] = 1 - 2 * (y * y + z * z); m[k + 1] = 2 * (x * y - z * w); m[k + 2] = 2 * (x * z + y * w);
+      m[k + 4] = 2 * (x * y + z * w); m[k + 5] = 1 - 2 * (x * x + z * z); m[k + 6] = 2 * (y * z - x * w);
+      m[k + 8] = 2 * (x * z - y * w); m[k + 9] = 2 * (y * z + x * w); m[k + 10] = 1 - 2 * (x * x + y * y);
+      for (let s = 0; s < 3; s++) m[k + s * 4 + 3] = O[o + s] - (m[k + s * 4] * J[j] + m[k + s * 4 + 1] * J[j + 1] + m[k + s * 4 + 2] * J[j + 2]);
+    };
     for (let i = 0; i < parent.length; i++) {
       const [q, a, t, k] = [parent[i], i * 4, i * 3, i * 12];
       if (q < 0) { for (let s = 0; s < 4; s++) T[a + s] = p.q[a + s]; for (let s = 0; s < 3; s++) O[t + s] = p.b[s] * this.bassin; }
@@ -127,12 +142,25 @@ export class Corps {
       for (let s = 0; s < 3; s++) inv[s] = -repos[a + s];
       inv[3] = repos[a + 3];
       mul(T, a, inv, 0, d, 0);
-      const [x, y, z, w] = d;
-      m[k] = 1 - 2 * (y * y + z * z); m[k + 1] = 2 * (x * y - z * w); m[k + 2] = 2 * (x * z + y * w);
-      m[k + 4] = 2 * (x * y + z * w); m[k + 5] = 1 - 2 * (x * x + z * z); m[k + 6] = 2 * (y * z - x * w);
-      m[k + 8] = 2 * (x * z - y * w); m[k + 9] = 2 * (y * z + x * w); m[k + 10] = 1 - 2 * (x * x + y * y);
-      for (let s = 0; s < 3; s++) m[k + s * 4 + 3] = O[t + s] - (m[k + s * 4] * J[t] + m[k + s * 4 + 1] * J[t + 1] + m[k + s * 4 + 2] * J[t + 2]);
+      mul(d, 0, this.pli, a, D, a);
+      matrice(k, D[a], D[a + 1], D[a + 2], D[a + 3], t, t);
     }
+    this.aides.forEach(({ a, b, axe }, i) => {
+      const [A, B, k] = [a * 4, b * 4, (parent.length + i) * 12];
+      if (!axe) {
+        const s = D[A] * D[B] + D[A + 1] * D[B + 1] + D[A + 2] * D[B + 2] + D[A + 3] * D[B + 3] < 0 ? -1 : 1;
+        for (let c = 0; c < 4; c++) d[c] = D[A + c] + s * D[B + c];
+      } else {
+        for (let s = 0; s < 3; s++) inv[s] = -D[A + s];
+        inv[3] = D[A + 3]; mul(inv, 0, D, B, d, 0);
+        // De la rotation du poignet, seule la part autour de l'avant-bras, et la moitié de son angle.
+        const v = d[0] * axe[0] + d[1] * axe[1] + d[2] * axe[2], an = Math.atan2(d[3] < 0 ? -v : v, Math.abs(d[3])) / 2, s = Math.sin(an);
+        inv[0] = axe[0] * s; inv[1] = axe[1] * s; inv[2] = axe[2] * s; inv[3] = Math.cos(an);
+        mul(D, A, inv, 0, d, 0);
+      }
+      const l = 1 / Math.hypot(d[0], d[1], d[2], d[3]), j = (axe ? a : b) * 3;
+      matrice(k, d[0] * l, d[1] * l, d[2] * l, d[3] * l, j, j);
+    });
   }
   /** Où va un point du repos quand il suit un os (repère de sortie : il regarde vers +x). */
   suivre(os: number, x: number, y: number, z: number): P3 {
@@ -141,6 +169,12 @@ export class Corps {
   }
   /** La place d'une articulation, dans le même repère. */
   joint(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.ou[t + 2], this.ou[t + 1], -this.ou[t]]; }
+  /** Un point à côté d'un os, donné dans le repère du squelette bras en croix (`avance`), là où la pose l'emmène. */
+  pres(nom: string, [x, y, z]: P3): P3 {
+    const i = this.mv.os.indexOf(nom), J = this.repos(nom), [a, b, c, w] = [-this.pli[i * 4], -this.pli[i * 4 + 1], -this.pli[i * 4 + 2], this.pli[i * 4 + 3]];
+    const [u, v, n] = [2 * (b * z - c * y), 2 * (c * x - a * z), 2 * (a * y - b * x)];
+    return this.suivre(i, J[0] + x + w * u + b * n - c * v, J[1] + y + w * v + c * u - a * n, J[2] + z + w * n + a * v - b * u);
+  }
   repos(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.joints[t], this.joints[t + 1], this.joints[t + 2]]; }
 
   /** Un pliage vide aux facettes de ce corps ; `sommets` le remplit ensuite à chaque image. */

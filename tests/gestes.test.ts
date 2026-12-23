@@ -43,6 +43,29 @@ describe('les corps et leurs mouvements', () => {
       expect(moitie.reduce((x, y) => x + y, 0) / moitie.length, `${nom} ${JSON.stringify(o)}`).toBeLessThan(a.p.vitesse * 0.15);
     }
   });
+  it('il se tient droit, épaules basses et symétriques, sur tous les corps', () => {
+    for (const c of Object.values(m.corps)) {
+      const n = 40, S: Record<string, P3> = {};
+      for (let i = 0; i < n; i++) { c.prendre(m.mv.lire('repos', i / n, m.mv.pose())); for (const o of ['head', 'thigh_l', 'thigh_r', 'neck_01', 'upperarm_l', 'upperarm_r', 'hand_l', 'hand_r', 'foot_l', 'foot_r']) { const q = c.joint(o), s = (S[o] ??= [0, 0, 0]); q.forEach((v, k) => { s[k] += v / n / c.haut; }); } }
+      // x : devant ; y : haut ; z : côté. En parts de sa taille. L'aplomb se prend aux hanches : l'os du bassin commence au sacrum, derrière.
+      const hanche = S.thigh_l.map((v, k) => (v + S.thigh_r[k]) / 2);
+      expect(Math.abs(S.head[0] - hanche[0]), `${c.nom} : tête au-dessus des hanches`).toBeLessThan(0.035);
+      expect(Math.abs(S.head[2] - hanche[2]), `${c.nom} : penché de côté`).toBeLessThan(0.012);
+      for (const [a, b] of [['upperarm_l', 'upperarm_r'], ['hand_l', 'hand_r']]) expect(Math.abs(S[a][1] - S[b][1]), `${c.nom} : ${a}`).toBeLessThan(0.012);
+      for (const o of ['upperarm_l', 'upperarm_r']) {
+        expect(S.neck_01[1] - S[o][1], `${c.nom} : épaule basse`).toBeGreaterThan(0.015);
+        expect(S[o][0] - S.neck_01[0], `${c.nom} : épaule pas ramenée en avant`).toBeLessThan(0.03);
+      }
+    }
+  });
+  it('à la course, il court vraiment : plus de 6 m/s en une seconde, et ne boite pas', () => {
+    const a = acteur('homme'); for (let i = 0; i < 1 / DT; i++) a.instant({ avant: 1, courir: true });
+    expect(a.p.vitesse).toBeGreaterThan(6);
+    for (const n of ['marche', 'marche_f', 'petite_course', 'course']) {
+      const c = m.corps.homme, pied = (o: string, f: number) => { c.prendre(m.mv.lire(n, f, m.mv.pose())); return c.joint(o); };
+      for (let i = 0; i < 8; i++) { const [g, d] = [pied('foot_l', i / 8), pied('foot_r', i / 8 + 0.5)]; expect(Math.hypot(g[0] - d[0], g[1] - d[1], g[2] + d[2]), `${n} ${i}`).toBeLessThan(0.05); }
+    }
+  });
   it('un corps a du poids : aucune partie ne part ni ne s’arrête d’un coup', () => {
     // Accélération de la tête et du bassin (m/s²), lissée sur trois images : une personne qui marche, s’arrête, se retourne ou s’assied reste loin d’un choc.
     const a = acteur('homme'); a.durer(1);

@@ -69,12 +69,13 @@ for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await a
 { const a = await animation('punch-cross', 30), n = a.images.length - 1; garder('poing', [a.images[0], a.images[Math.round(0.72 * n)]], 1, false); }
 
 // --- Vraies personnes ---
-capture('repos', { cmu: '77_02', de: 0.5, a: 7, boucle: 1, ips: 15 });
-capture('marche', { cmu: '35_01', cycle: [0.9, 1.25] });
-capture('marche_f', { cmu: '12_01', cycle: [0.9, 1.35] });
-capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1 });
-capture('course', { cmu: '09_01', cycle: [0.55, 0.8], course: 1 });
-capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI });
+capture('repos', { droit: { tout: 1 }, cmu: '77_02', de: 0.5, a: 7, boucle: 1, ips: 15 });
+// Marcher et trottiner viennent de la même personne ; la course, d'un vrai sprint, un peu ouvert.
+capture('marche', { cmu: '16_31', cycle: [0.9, 1.3], droit: { buste: 2 } });
+capture('marche_f', { cmu: '12_01', cycle: [0.9, 1.35], droit: { buste: 1 } });
+capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1, droit: { buste: 6 } });
+capture('course', { cmu: '78_12', cycle: [0.42, 0.75], mini: 4, course: 1, ips: 40, droit: { buste: 12, tete: 2 }, ampleur: { thigh: 1.15, calf: 1.05, upperarm: 1.1 } });
+capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI, droit: { buste: 1 } });
 capture('marche_accroupi', { cmu: '136_09', de: 3, a: 9.3, cycle: [0.9, 1.6] });
 // S'asseoir, s'allonger, s'étendre : trois prises mises bout à bout, là où elles se ressemblent.
 const bout = (A, B, n) => {
@@ -93,16 +94,16 @@ garder('descend', D2.images, D2.duree, false, { assis: +(sit / (D2.images.length
 const [A, L] = [D2.images[sit].p.clone().setY(0), D2.images.at(-1).p.clone().setY(0)];
 garder('couche', D2.images.slice(-6), 0.2, false);
 capture('releve', { siege: [null, [3.2, 4]], cmu: '140_08', de: 0.7, a: 5.75, vite: 1.25, face: 5.75, marques: { assis: 2.95 }, ancres: [[0.7, L], [2.95, A], [5.75, new Vector3()]] });
-capture('assis', { siege: [], cmu: '82_05', de: 1, a: 9, boucle: 1, ips: 10, ancres: [[1, A], [9, A]] });
+capture('assis', { siege: [], cmu: '82_05', de: 8, a: 18, boucle: 1, ips: 10, ancres: [[8, A], [18, A]] });
 capture('accroupi', { cmu: '114_16', de: 3.95, a: 4.1, ips: 15, face: 4 });
-capture('saut', { cmu: '16_01', de: 0.45, a: 2.2, air: 1, ips: 40 });
-capture('saut_course', { cmu: '49_04', de: 1.0, a: 2.05, air: 1, ips: 40 });
-capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.4 });
+capture('saut', { cmu: '16_04', de: 0.8, a: 2.6, air: 1, ips: 40, droit: { t: 0.3 } });
+capture('saut_course', { cmu: '127_21', de: 0.2, a: 1.3, air: 1, ips: 40 });
+capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.1, droit: { t: 5.05 } });
 capture('lance', { cmu: '113_24', de: 2.2, a: 3.8 });
-capture('coup_d', { cmu: '143_23', de: 0.9, a: 1.6, ips: 40 });
-capture('coup_g', { cmu: '143_23', de: 3.1, a: 3.9, ips: 40 });
-capture('garde', { cmu: '143_23', de: 0.95, a: 1.05 });
-capture('salue', { cmu: '113_27' });
+capture('coup_d', { droit: { buste: 6 }, cmu: '143_23', de: 0.9, a: 1.6, ips: 40 });
+capture('coup_g', { droit: { buste: 6 }, cmu: '143_23', de: 3.1, a: 3.9, ips: 40 });
+capture('garde', { droit: { buste: 6 }, cmu: '143_23', de: 0.95, a: 1.05 });
+capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);
 j += ' '.repeat((4 - (Buffer.byteLength(j) % 4)) % 4);

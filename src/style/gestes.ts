@@ -232,7 +232,9 @@ export class Gestes {
     // Le visage va vers ce que l'on regarde, autant que le dos et le cou le permettent.
     const libre = (1 - this.sommeil) * (1 - w.leve * 0.7) * (p.action && (p.action.nom === 'ramasser' || p.action.nom === 'poser') ? 0.15 : 1) * (1 - 0.8 * Math.max(w.nage, w.vol * w.file));
     const dt = borne(t - this.tVu, 0, 0.1); this.tVu = t;
-    const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(regard.leve, -0.6, 0.7) * libre, dt, 9)];
+    // Vu de dehors, la caméra plonge toujours un peu : il ne baisse pas la tête pour autant, il se tient droit.
+    const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4);
+    const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);
     return r;
   }

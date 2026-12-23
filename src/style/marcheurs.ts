@@ -59,8 +59,7 @@ export class Etre {
   }
   /** Un point du corps, à sa taille : la paume droite, l'œil… */
   ou(os: string, avance: P3 = [0, 0, 0]): P3 {
-    const j = this.corps.repos(os);
-    const q = this.corps.suivre(this.corps.mv.os.indexOf(os), j[0] + avance[0], j[1] + avance[1], j[2] + avance[2]);
+    const q = this.corps.pres(os, avance);
     return [q[0] * this.k, q[1] * this.k + this.monte, q[2] * this.k];
   }
 }

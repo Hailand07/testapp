@@ -7,7 +7,7 @@ import json, os, struct, sys
 import numpy as np
 import bpy, bmesh
 from mathutils.bvhtree import BVHTree
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 D = sys.argv[1].rstrip('/') + '/'
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +17,10 @@ Q = json.loads(b[4:4 + n])
 OS, PARENT = Q['os'], Q['parent']
 QP = np.array([r[:3] for r in Q['repos']])
 I = {o: i for i, o in enumerate(OS)}
+# Des aides, après les vrais os : l'épaule tourne à mi-chemin entre la clavicule et le bras, l'avant-bras prend la moitié de la torsion du poignet.
+AIDES = ['epaule_l', 'epaule_r', 'torsion_l', 'torsion_r']
+NB = len(OS) + len(AIDES)
+for k, a in enumerate(AIDES): I[a] = len(OS) + k
 
 # --- MakeHuman : sommets, groupes, poids ---
 V0, G, g = [], {}, None
@@ -36,12 +40,12 @@ def vers(nom):
     else: base, c = nom, ''
     if base.startswith('finger'):
         d, k = base[6:].split('-'); return f"{['thumb', 'index', 'middle', 'ring', 'pinky'][int(d) - 1]}_0{k}{c}"
-    for debut, o in [('wrist', 'hand'), ('metacarpal', 'hand'), ('toe', 'ball'), ('foot', 'foot'), ('lowerleg', 'calf'), ('upperleg', 'thigh'), ('lowerarm', 'lowerarm'), ('upperarm', 'upperarm'), ('clavicle', 'clavicle'), ('shoulder', 'clavicle')]:
+    for debut, o in [('wrist', 'hand'), ('metacarpal', 'hand'), ('toe', 'ball'), ('foot', 'foot'), ('lowerleg', 'calf'), ('upperleg', 'thigh'), ('lowerarm02', 'torsion'), ('lowerarm', 'lowerarm'), ('upperarm', 'upperarm'), ('clavicle', 'clavicle'), ('shoulder', 'epaule')]:
         if base.startswith(debut): return o + c
     for debut, o in [('breast', 'spine_03'), ('pelvis', 'pelvis'), ('root', 'pelvis'), ('spine05', 'spine_01'), ('spine04', 'spine_01'), ('spine03', 'spine_02'), ('spine02', 'spine_03'), ('spine01', 'spine_03'), ('neck', 'neck_01')]:
         if base.startswith(debut): return o
     return 'head'
-W0 = np.zeros((len(V0), len(OS)))
+W0 = np.zeros((len(V0), NB))
 for o, l in poids.items():
     k = I[vers(o)]
     for i, w in l: W0[i, k] += w
@@ -66,6 +70,8 @@ def arc(a, c):
     if k < -0.9999: return -np.eye(3)
     K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
     return np.eye(3) + K + K @ K / (1 + k)
+def quat(M):
+    q = Matrix(M.tolist()).to_quaternion(); return q.x, q.y, q.z, q.w
 def repere(d, n_):
     d = unite(d); s = unite(np.cross(n_, d)); return np.stack([d, s, np.cross(d, s)], 1)
 def lisse(a, b_, x): t = np.clip((x - a) / (b_ - a), 0, 1); return t * t * (3 - 2 * t)
@@ -142,7 +148,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
     H = V[corps, 1].max()
     arbre = BVHTree.FromPolygons([Vector(v) for v in V], [tuple(f) for f in F])
     def poids_de(X):
-        r = np.zeros((len(X), len(OS)))
+        r = np.zeros((len(X), NB))
         for i, x in enumerate(X):
             q, _, k, _ = arbre.find_nearest(Vector(x)); t = F[k]
             A, B, C = V[t]; M = np.stack([B - A, C - A], 1); uv = np.linalg.lstsq(M, np.array(q) - A, rcond=None)[0]
@@ -168,7 +174,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
             R = []
             for x, y in pts:
                 q = peau.ray_cast(Vector((x, y, 1.0)), Vector((0, 0, -1)))[0]; R.append([x, y, (q[2] if q else tete_[2]) + avance])
-            R = np.array(R); w = np.zeros((len(R), len(OS))); w[:, I['head']] = 1; lots.append((R, w, np.array(tris), np.full(len(tris), k)))
+            R = np.array(R); w = np.zeros((len(R), NB)); w[:, I['head']] = 1; lots.append((R, w, np.array(tris), np.full(len(tris), k)))
         e = V[np.unique(np.array(G['helper-l-eye']))]; oc = e.mean(0); r = (e[:, 0].max() - e[:, 0].min()) / 2
         for s in (1, -1):
             c = oc * [s, 1, 1]
@@ -195,7 +201,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
         f = Fr[k[Fr].all(1)]
         U = Vr + N * (0.002 * H + ep * dedans)[:, None] + np.array([0, 0.25, -0.35]) * (ep * dedans)[:, None] * coiffure.get('arriere', 1)
         A, B = menage(U, f, seul=True); A, B = reduire(A, B, reste)
-        w = np.zeros((len(A), len(OS))); w[:, I['head']] = 1
+        w = np.zeros((len(A), NB)); w[:, I['head']] = 1
         for i in range(len(A)): A[i] += 0.0035 * H * (np.array([h(i), h(i + 50), h(i + 90)]) - 0.5) * coiffure.get('froisse', 1)
         lots.append((A, w, B, np.full(len(B), CHEVEUX)))
         if 'tresses' in coiffure:
@@ -207,7 +213,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
                     t = i / (M - 1); rr = 0.0088 * H * (1.12 - 0.55 * t) * (1.18 if i % 2 else 0.86)
                     c = np.array([bx * (1 + 0.42 * t), tete_[1] + 0.028 * H - long * H * t, bz - 0.014 * H * np.sin(np.pi * min(1, t * 1.1)) + avant_ * H * t])
                     for j in range(4): an = j * np.pi / 2 + 0.6; R.append(c + rr * np.array([np.cos(an), 0, np.sin(an)]))
-                    v = np.zeros(len(OS)); s = lisse(0.25, 1, t); v[I['head']] = 1 - s; v[I['neck_01']] = s * 0.35; v[I['spine_03']] = s * 0.65; ww += [v] * 4
+                    v = np.zeros(NB); s = lisse(0.25, 1, t); v[I['head']] = 1 - s; v[I['neck_01']] = s * 0.35; v[I['spine_03']] = s * 0.65; ww += [v] * 4
                 R.append(c - [0, 0.012 * H, 0]); ww.append(v); T_ = []
                 for i in range(M - 1):
                     for j in range(4): a0, a1, b0, b1 = i * 4 + j, i * 4 + (j + 1) % 4, i * 4 + 4 + j, i * 4 + 4 + (j + 1) % 4; T_ += [(a0, a1, b0), (a1, b1, b0)]
@@ -260,7 +266,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
             for x in tour(y, 0.007 * H + 0.004 * H * t, 0.055 * t * habit.get('plisse', 1)):
                 if i == R_ - 1: x[1] += 0.012 * H * (h(len(S)) - 0.5) * habit.get('dechire', 1)
                 S.append(x)
-                v = np.zeros(len(OS)); s = lisse(0.02, 0.75, t) * 0.94; c = lisse(-0.055 * H, 0.055 * H, x[0])
+                v = np.zeros(NB); s = lisse(0.02, 0.75, t) * 0.94; c = lisse(-0.055 * H, 0.055 * H, x[0])
                 v[I['spine_01']] = (1 - s) * (1 - t) * 0.6; v[I['pelvis']] = (1 - s) * (1 - (1 - t) * 0.6); v[I['thigh_l']] = s * c; v[I['thigh_r']] = s * (1 - c); ws.append(v)
         for i in range(R_ - 1):
             for j in range(M):
@@ -269,7 +275,7 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
         lots.append((np.array(S), np.array(ws), np.array(T_), gs))
         S, ws, T_ = [], [], []
         for i, (dy, pl) in enumerate([(0.012, 0.0095), (0.009, 0.0135), (-0.009, 0.0135), (-0.012, 0.0095)]):
-            for x in tour(taille_ + dy * H, pl * H, 0): S.append(x); v = np.zeros(len(OS)); v[I['spine_01']] = 0.6; v[I['pelvis']] = 0.4; ws.append(v)
+            for x in tour(taille_ + dy * H, pl * H, 0): S.append(x); v = np.zeros(NB); v[I['spine_01']] = 0.6; v[I['pelvis']] = 0.4; ws.append(v)
         for i in range(3):
             for j in range(M): a0, a1, b0, b1 = i * M + j, i * M + (j + 1) % M, (i + 1) * M + j, (i + 1) * M + (j + 1) % M; T_ += [(a0, b0, a1), (a1, b0, b1)]
         lots.append((np.array(S), np.array(ws), np.array(T_), np.full(len(T_), CEINTURE)))
@@ -281,16 +287,15 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
         for j in range(perles):
             for q in (-1, 1): an = 2 * np.pi * j / perles; p = c + u * np.cos(an) * 0.075 + v * np.sin(an) * 0.075; q0 = arbre.ray_cast(Vector(p + d * q * r), Vector(unite(c + d * q * r - (p + d * q * r))))[0]; R.append(np.array(q0 if q0 else c) + unite(p - c) * 0.0045 * H)
         for j in range(perles): a0, b0, a1, b1 = 2 * j, 2 * j + 1, 2 * ((j + 1) % perles), 2 * ((j + 1) % perles) + 1; T_ += [(a0, a1, b0), (a1, b1, b0)]
-        w = np.zeros((len(R), len(OS))); w[:, I[o]] = 1; lots.append((np.array(R), w, np.array(T_), np.full(len(T_), k)))
+        w = np.zeros((len(R), NB)); w[:, I[o]] = 1; lots.append((np.array(R), w, np.array(T_), np.full(len(T_), k)))
     for o, t in (habit or {}).get('parures', []): anneau(o, t, 0.007 * H, 9)
 
     lots[0] = (X, W, T[~cache[T].all(1)], genre[~cache[T].all(1)])
 
-    # --- Du repos de MakeHuman (bras à demi baissés) à celui du squelette (bras en croix) ---
-    De = [np.eye(3)] * len(OS); N_ = P.copy()
+    # --- Du squelette (bras en croix) au repos de MakeHuman (bras à demi baissés) : la peau n'est pliée qu'une fois, depuis sa forme naturelle ---
+    De = [np.eye(3)] * len(OS)
     for i, o in enumerate(OS):
         p = PARENT[i]
-        if p >= 0: N_[i] = N_[p] + De[p] @ (P[i] - P[p])
         base = De[p] if p >= 0 else np.eye(3)
         if o in ENFANT and not o.startswith(('pelvis', 'spine', 'neck', 'clavicle')):
             e = I[ENFANT[o]]
@@ -301,22 +306,15 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
         elif o in bouts: De[i] = De[p]
         elif o.startswith('ball'): De[i] = De[p]
         else: De[i] = base
-    # L'avant-bras partage la torsion du poignet.
     S, Wt, Tt, Gt = [], [], [], []; k = 0
-    for A, w, B, g_ in lots:
-        A, B = np.asarray(A, float), np.asarray(B, int)
-        Y = np.zeros_like(A)
-        for i in range(len(OS)):
-            m = w[:, i] > 1e-6
-            if m.any(): Y[m] += w[m, i:i + 1] * ((A[m] - P[i]) @ De[i].T + N_[i])
-        S.append(Y); Wt.append(w); Tt.append(B + k); Gt.append(np.asarray(g_)); k += len(A)
+    for A, w, B, g_ in lots: S.append(np.asarray(A, float)); Wt.append(w); Tt.append(np.asarray(B, int) + k); Gt.append(np.asarray(g_)); k += len(A)
     S, Wt, Tt, Gt = np.concatenate(S), np.concatenate(Wt), np.concatenate(Tt), np.concatenate(Gt)
     # Rien ne reste sans facette ; quatre os au plus par sommet.
     u, inv = np.unique(Tt, return_inverse=True); S, Wt, Tt = S[u], Wt[u], inv.reshape(-1, 3)
     o4 = np.argsort(-Wt, 1)[:, :4]; w4 = np.take_along_axis(Wt, o4, 1); w4 = w4 / w4.sum(1, keepdims=True)
     w8 = np.floor(w4 * 255).astype(int); w8[:, 0] += 255 - w8.sum(1)
     print(nom, 'haut', round(H, 3), 'sommets', len(S), 'facettes', len(Tt), np.bincount(Gt, minlength=10))
-    return dict(nom=nom, haut=round(float(H), 4), sommets=len(S), facettes=len(Tt), os=[[round(float(x), 5) for x in p] for p in N_]), S, o4, w8, Tt, Gt
+    return dict(nom=nom, haut=round(float(H), 4), sommets=len(S), facettes=len(Tt), os=[[round(float(x), 5) for x in [*P[i], *quat(De[i])]] for i in range(len(OS))]), S, o4, w8, Tt, Gt
 
 ENFANT = {'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'neck_01', 'neck_01': 'head'}
 for c in 'lr':

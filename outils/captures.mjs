@@ -8,8 +8,9 @@ const SOURCE = { pelvis: 'Hips', spine_01: 'LowerBack', spine_02: 'Spine', spine
 const BOUT = {};
 for (const [c, C] of [['l', 'Left'], ['r', 'Right']]) {
   Object.assign(SOURCE, { [`clavicle_${c}`]: `${C}Shoulder`, [`upperarm_${c}`]: `${C}Arm`, [`lowerarm_${c}`]: `${C}ForeArm`, [`hand_${c}`]: `${C}Hand`, [`thigh_${c}`]: `${C}UpLeg`, [`calf_${c}`]: `${C}Leg`, [`foot_${c}`]: `${C}Foot`, [`ball_${c}`]: `${C}ToeBase` });
+  // La clavicule n'y est pas : la leur part de la colonne, la nôtre du sternum ; les aligner ramenait les épaules en avant.
   // Os dont la direction au repos diffère d'un squelette à l'autre : [bout ici, bout là-bas].
-  Object.assign(BOUT, { [`clavicle_${c}`]: [`upperarm_${c}`, `${C}Arm`], [`upperarm_${c}`]: [`lowerarm_${c}`, `${C}ForeArm`], [`lowerarm_${c}`]: [`hand_${c}`, `${C}Hand`], [`thigh_${c}`]: [`calf_${c}`, `${C}Leg`], [`calf_${c}`]: [`foot_${c}`, `${C}Foot`] });
+  Object.assign(BOUT, { [`upperarm_${c}`]: [`lowerarm_${c}`, `${C}ForeArm`], [`lowerarm_${c}`]: [`hand_${c}`, `${C}Hand`], [`thigh_${c}`]: [`calf_${c}`, `${C}Leg`], [`calf_${c}`]: [`foot_${c}`, `${C}Foot`] });
 }
 const HAUTEUR = new Vector3(0, 1, 0);
 const doux = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -22,17 +23,20 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
   // Le corps d'homme, pour savoir où est vraiment son point le plus bas (semelle, cuisse, dos).
   const b = readFileSync(new URL('../public/corps/corps.bin', import.meta.url));
   const n0 = b.readUInt32LE(0), def = JSON.parse(b.subarray(4, 4 + n0)).find((d) => d.nom === 'homme'), d0 = 4 + n0;
-  const pts = [], mains = { l: [], r: [] }, siege = [], bras = new Set(OS.filter((o) => /arm|hand|thumb|index|middle|ring|pinky/.test(o)).map((o) => OS.indexOf(o)));
+  // Sa peau est au repos bras à demi baissés : `pli` ramène à la pose bras en croix du squelette.
+  const pli = def.os.map((x) => new Quaternion(...x.slice(3)));
+  const pts = [], mains = { l: [], r: [] }, siege = [];
   for (let i = 0; i < def.sommets; i++) {
     const os = [...b.subarray(d0 + def.o + i * 4, d0 + def.o + i * 4 + 4)], w = [...b.subarray(d0 + def.w + i * 4, d0 + def.w + i * 4 + 4)];
+    const nom = OS[os[0]] ?? (os[0] < OS.length + 2 ? 'upperarm' : 'lowerarm');
     const v = new Vector3(...[0, 4, 8].map((k) => b.readFloatLE(d0 + def.p + i * 12 + k)));
-    const point = os.map((o, k) => [o, w[k] / 255, v.clone().sub(new Vector3(...def.os[o])).applyQuaternion(repos[OS[o]].q.clone().invert())]).filter((x) => x[1] > 0);
-    const nom = OS[os[0]];
-    if (!bras.has(os[0])) pts.push(point); else if (!/arm/.test(nom)) mains[nom.at(-1)].push(point);
+    const point = os.map((o, k) => [o, w[k] / 255, o < OS.length ? v.clone().sub(new Vector3(...def.os[o].slice(0, 3))).applyQuaternion(pli[o]).applyQuaternion(repos[OS[o]].q.clone().invert()) : null]).filter((x) => x[1] > 0 && x[2]);
+    const somme = point.reduce((s, x) => s + x[1], 0); if (!somme) continue; for (const x of point) x[1] /= somme;
+    if (!/arm|hand|thumb|index|middle|ring|pinky/.test(nom)) pts.push(point); else if (!/arm/.test(nom)) mains[nom.at(-1)].push(point);
     if (/pelvis|thigh/.test(nom)) siege.push(point);
   }
   const bassinCorps = def.os[0][1];
-  const lien = OS.map((_, i) => (K[i] < 0 ? null : new Vector3(...def.os[i]).sub(new Vector3(...def.os[K[i]])).applyQuaternion(repos[OS[K[i]]].q.clone().invert())));
+  const lien = OS.map((_, i) => (K[i] < 0 ? null : new Vector3(...def.os[i].slice(0, 3)).sub(new Vector3(...def.os[K[i]].slice(0, 3))).applyQuaternion(pli[K[i]]).applyQuaternion(repos[OS[K[i]]].q.clone().invert())));
   /** Place de chaque os (en mètres) pour une pose donnée. */
   const places = ({ q, p }) => { const O = []; OS.forEach((_, i) => { O[i] = K[i] < 0 ? p.clone().multiplyScalar(bassinCorps) : lien[i].clone().applyQuaternion(q[K[i]]).add(O[K[i]]); }); return O; };
   /** Point le plus bas du corps, ou d'une de ses parties (en hauteurs de bassin). */
@@ -65,6 +69,32 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
       X.forEach((x, i) => { if (m[i] > 0.001) plier(x, [`upperarm_${c}`, `lowerarm_${c}`, `hand_${c}`], m[i] * bassinCorps); });
     }
   };
+  // --- Une seule façon de se tenir droit, pour tous les mouvements ---
+  const NEUTRE = new Quaternion(), DEG = Math.PI / 180;
+  const rot = (x, y, z) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), y * DEG).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), x * DEG)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), z * DEG));
+  /** Debout, à l'aise : dos et tête droits, bras qui pendent, coudes à peine pliés, pieds sous les hanches. */
+  const DROIT = {};
+  for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'clavicle_l', 'clavicle_r', 'ball_l', 'ball_r']) DROIT[n] = rot(0, 0, 0);
+  for (const [c, s] of [['l', 1], ['r', -1]]) {
+    DROIT[`upperarm_${c}`] = rot(2, 0, -82.5 * s); DROIT[`lowerarm_${c}`] = rot(-13, -6 * s, -86 * s); DROIT[`hand_${c}`] = rot(-15, -4 * s, -86 * s);
+    DROIT[`thigh_${c}`] = rot(-1, 0, 2.5 * s); DROIT[`calf_${c}`] = rot(2, 0, 1.5 * s); DROIT[`foot_${c}`] = DROIT[`ball_${c}`] = rot(0, 9 * s, 0);
+  }
+  const correction = {};
+  const moyenne = (L) => { const m = L[0].clone(); for (const q of L.slice(1)) { const g = m.dot(q) < 0 ? -1 : 1; m.set(m.x + q.x * g, m.y + q.y * g, m.z + q.z * g, m.w + q.w * g); } return m.normalize(); };
+  /** Ce qu'une pose devient dans un miroir. */
+  const refleter = (x) => ({ p: new Vector3(-x.p.x, x.p.y, x.p.z), q: OS.map((n, i) => { const j = OS.indexOf(n.replace(/_([lr])$/, (_, c) => (c === 'l' ? '_r' : '_l'))); if (!x.q[j]) return null; const d = x.q[j].clone().multiply(repos[OS[j]].q.clone().invert()); return new Quaternion(d.x, -d.y, -d.z, d.w).multiply(repos[n].q); }) });
+  /** Redresse un mouvement : sa posture moyenne (ou celle de la pose `debout`, prise quand la personne se tient simplement) devient celle de référence, penchée de `buste` degrés ; ce qui bouge autour reste. */
+  const redresser = (X, { debout, buste = 0, tete = 0, tout }) => {
+    const cible = { pelvis: buste * 0.6, spine_01: buste, spine_02: buste, spine_03: buste, neck_01: buste * 0.6 + tete + 5, head: tete + 6, clavicle_l: buste, clavicle_r: buste };
+    for (const n of tout ? Object.keys(DROIT) : Object.keys(cible)) {
+      const k = OS.indexOf(n), but = rot(cible[n] ?? 0, 0, 0).multiply(DROIT[n]).multiply(repos[n].q);
+      const m = debout ? debout.q[k].clone() : moyenne(X.map((x) => x.q[k]));
+      const inv = m.clone().invert();
+      // Un cycle garde ses oscillations dans le monde ; un geste, qui se tourne et se couche, les garde dans l'os.
+      const c = inv.clone().multiply(but);
+      for (const x of X) x.q[k] = !debout ? x.q[k].clone().multiply(inv).multiply(but) : x.q[k].multiply(c);
+    }
+  };
   const fichiers = {};
   /** Une pose de la capture, dans notre squelette : rotations du monde et place du bassin. */
   const capture = (id) => (fichiers[id] ??= (() => {
@@ -79,7 +109,7 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
       if (x) { const y = n.startsWith('hand') ? n.replace('hand', 'lowerarm') : n; q.premultiply(new Quaternion().setFromUnitVectors(repos[x[0]].p.clone().sub(repos[y].p).normalize(), T.P[o[x[1]]].clone().sub(T.P[o[SOURCE[y]]]).normalize())); }
       base[n] = T.Q[o[s]].clone().invert().multiply(q);
     }
-    const lire = (f) => { const { P, Q } = c.image(Math.min(c.images - 1, Math.max(1, f))); return { q: OS.map((n) => (SOURCE[n] ? Q[o[SOURCE[n]]].clone().multiply(base[n]) : null)), p: P[0].clone().multiplyScalar(ech) }; };
+    const lire = (f) => { const { P, Q } = c.image(Math.min(c.images - 1, Math.max(1, f))); return { q: OS.map((n) => (SOURCE[n] ? Q[o[SOURCE[n]]].clone().multiply(base[n]).multiply(correction[n] ?? NEUTRE) : null)), p: P[0].clone().multiplyScalar(ech) }; };
     /** Autour de l'instant `t`, une moyenne courte : le tremblement des marqueurs disparaît. */
     const a = (t) => {
       const f = t / c.dt, R = lire(Math.round(f));
@@ -99,14 +129,22 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
    * de, a : instants gardés ; vite : combien de fois plus vite ; cycle : [durée mini, maxi] d'une foulée à refermer ;
    * tour : instant où se lit son orientation, s'il n'est pas debout ; boucle : se referme sur elle-même ; face : instant où il regarde droit devant ; air : contient un saut ; ancre : place du bassin à certains instants.
    */
-  return function transposer(o) {
+  // Le biais commun à toutes les captures (bras, clavicules), lu sur des personnes simplement debout.
+  {
+    const poses = [['77_02', 2], ['139_02', 3], ['82_08', 1], ['16_01', 0.2], ['140_06', 0.6]].map(([id, s]) => { const x = capture(id).a(s); return tourner(x, -devant(x)); });
+    for (const n of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) correction[n] = moyenne(poses.map((x) => x.q[OS.indexOf(n)])).invert().multiply(DROIT[n]).multiply(repos[n].q);
+    for (const k of Object.keys(fichiers)) delete fichiers[k];
+  }
+  transposer.capture = capture; transposer.tourner = tourner; transposer.devant = devant;
+  return transposer;
+  function transposer(o) {
     const c = capture(o.cmu), ips = o.ips ?? 30, vite = o.vite ?? 1;
     let { de = 0.05, a = c.duree - 0.05 } = o, sens = 0, trajet = null;
     const ecart = (A, B) => A.q.reduce((s, q, i) => s + (q ? 1 - Math.abs(q.dot(B.q[i])) : 0) * (/thigh|calf|foot/.test(OS[i]) ? 3 : 1), 0);
     if (o.cycle) {
       const P = []; for (let t = de; t <= a; t += 1 / 60) P.push(c.a(t));
       let m = 1e9, [i0, i1] = [0, 0];
-      for (let i = 0; i < P.length; i++) for (let j = i + Math.round(o.cycle[0] * 60); j < P.length && j <= i + o.cycle[1] * 60; j++) { let e = ecart(P[i], P[j]); if (i && j + 1 < P.length) e += ecart(P[i - 1], P[j - 1]) + ecart(P[i + 1], P[j + 1]); else e = 1e9; if (e < m) { m = e; [i0, i1] = [i, j]; } }
+      for (let i = 0; i < P.length; i++) for (let j = i + Math.round(o.cycle[0] * 60); j < P.length && j <= i + o.cycle[1] * 60; j++) { if (Math.hypot(P[j].p.x - P[i].p.x, P[j].p.z - P[i].p.z) * bassinCorps * 60 / (j - i) < (o.mini ?? 0.3)) continue; let e = ecart(P[i], P[j]); if (i && j + 1 < P.length) e += ecart(P[i - 1], P[j - 1]) + ecart(P[i + 1], P[j + 1]); else e = 1e9; if (e < m) { m = e; [i0, i1] = [i, j]; } }
       [de, a] = [de + i0 / 60, de + i1 / 60]; trajet = P[i1].p.clone().sub(P[i0].p).setY(0);
       sens = Math.atan2(trajet.x, trajet.z) - (o.cap ?? 0);
     } else sens = devant(c.a(o.tour ?? o.face ?? de));
@@ -124,6 +162,23 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     X.forEach((x) => { x.p.sub(o0); tourner(x, -sens); });
     // Les os que la capture ne connaît pas (les doigts) gardent une main au repos.
     X.forEach((x) => { OS.forEach((n, i) => { if (!x.q[i]) x.q[i] = x.q[K[i]].clone().multiply(doigts[n]); }); });
+    if (o.cycle) {
+      // Une foulée vaut l'autre : on moyenne chaque pas avec le reflet du suivant. Personne ne boite, la tête reste au milieu.
+      const n = N - 1, R = X.map(refleter);
+      let [m, d] = [1e9, 0]; for (let k = Math.round(n * 0.4); k <= n * 0.6; k++) { let e = 0; for (let i = 0; i < n; i++) e += ecart(X[i], R[(i + k) % n]); if (e < m) { m = e; d = k; } }
+      const en = (L, f) => { const u = ((f % n) + n) % n, i = Math.floor(u); return meler(L[i], L[(i + 1) % n], u - i); };
+      // Les deux moitiés prennent la même durée.
+      const temps = (i) => (i <= n / 2 ? i * 2 * d / n : d + (i - n / 2) * 2 * (n - d) / n);
+      const Y = X.map((_, i) => en(X, temps(i)));
+      X = Y.map((y, i) => meler(y, refleter(en(Y, i + n / 2)), 0.5));
+      X[n] = { q: X[0].q.map((q) => q.clone()), p: X[0].p.clone() };
+    }
+    // Le même geste, plus ample : chaque membre s'écarte davantage de sa position moyenne.
+    for (const [os, k] of Object.entries(o.ampleur ?? {})) for (const n of [`${os}_l`, `${os}_r`]) {
+      const i = OS.indexOf(n), m = moyenne(X.map((x) => x.q[i])), inv = m.clone().invert();
+      for (const x of X) { const d = x.q[i].clone().multiply(inv); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const v = new Vector3(d.x, d.y, d.z), an = 2 * Math.atan2(v.length(), d.w); if (an > 1e-4) x.q[i].copy(new Quaternion().setFromAxisAngle(v.normalize(), an * k).multiply(m)); }
+    }
+    if (o.droit) redresser(X, { ...o.droit, debout: o.droit.t === undefined ? null : ((x) => tourner(x, -devant(x)))(c.a(o.droit.t)) });
     const meta = {};
     // --- Le sol ---
     const bas = X.map((x) => plusBas(x)), tri = [...bas].sort((x, y) => x - y), sol = tri[Math.floor(N * 0.06)];
