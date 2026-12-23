@@ -8,12 +8,14 @@ import { boite, guerir, plaie, saigner, type LoisPlaies, type Plaie } from '../u
  * Les lois sont celles des autres corps (métabolisme, effort, soif, chair) : les changer le change aussi.
  */
 export type LoisVie = Lois & { plaies: LoisPlaies };
-export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute';
+export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute' | 'feu' | 'air';
 export interface Ciel {
   /** Température de l'air (K), vent (m/s), pluie et soleil (0 à 1). */
   T: number; vent: number; pluie: number; soleil: number; g: number;
   /** Part du corps dans l'eau (0 à 1), et si la tête y est aussi. */
   trempe: number; tete: boolean;
+  /** Chaleur d'un feu reçue par la peau (W/m²), et part d'oxygène dans l'air (0,21 aujourd'hui). */
+  feu?: number; o2?: number;
 }
 /** Ce qu'il fait : vitesse (m/s), s'il nage, s'il dort. */
 export interface Fait { v: number; nage: boolean; dort: boolean; /** Ce qu'il porte (kg) : le bouger coûte autant que bouger sa propre masse. */ charge?: number }
@@ -45,6 +47,8 @@ export class Vivant {
   air = 1; mouille = 0;
   /** Ce qu'il fait contre le froid et contre le chaud (0 à 1). */
   frisson = 0; sueur = 0;
+  /** Ce que le feu a détruit de sa peau : 0 intacte, 1 mortel. Sa dernière brûlure, à cet instant (0 à 1). */
+  brulure = 0; cuit = 0;
   /** Frissonner épuise les muscles : au bout de quelques heures, ils s'arrêtent. */
   private use = 0;
   mort: Cause | null = null;
@@ -63,7 +67,7 @@ export class Vivant {
   /** Ce qu'il lui reste de force (0 à 1) : tout ce qui manque au corps s'ajoute. */
   get force(): number {
     const f = (1 - 0.6 * borne((this.soif - 0.02) / 0.08)) * (1 - 0.6 * borne(this.manque / this.reserve)) * (1 - 0.65 * borne((36 - this.T) / 5)) * (1 - 0.6 * borne((this.T - 38.8) / 2.5))
-      * (1 - 0.35 * borne((this.veille - 18) / 40)) * (1 - 0.7 * borne((0.92 - this.sang) / 0.25)) * (0.4 + 0.6 * boite(this.plaies));
+      * (1 - 0.35 * borne((this.veille - 18) / 40)) * (1 - 0.7 * borne((0.92 - this.sang) / 0.25)) * (0.4 + 0.6 * boite(this.plaies)) * (1 - 0.6 * this.brulure);
     return this.evanoui ? 0 : borne(f, 0.15, 1);
   }
   /** Combien sa vue s'éteint (0 à 1). */
@@ -88,7 +92,13 @@ export class Vivant {
   /** `corps` : secondes vécues par ses gestes ; `monde` : secondes de l'horloge du monde. */
   avancer(corps: number, monde: number, c: Ciel, o: Fait, l: LoisVie): void {
     if (this.mort) return;
-    this.air = c.tete ? this.air - (corps / APNEE) * (o.nage && o.v > 0.5 ? 1.6 : 1) : Math.min(1, this.air + corps / 6);
+    // Une brûlure est une dose : la chaleur au-delà de ce que le sang emporte, multipliée par le temps (dose thermique, (kW/m²)^4/3 · s ; mille tue).
+    const kW = (c.feu ?? 0) / 1000 * (1 - c.trempe) * (1 - 0.5 * this.mouille); this.cuit = borne((kW - 2) / 10);
+    if (kW > 2) this.brulure = Math.min(1, this.brulure + (kW ** (4 / 3) * corps) / 1000);
+    if (this.brulure >= 1) { this.mort = 'feu'; return; }
+    const o2 = c.o2 ?? 0.21;
+    if (!c.tete && o2 < 0.1) { this.air -= (corps / APNEE) * (1 - o2 / 0.1); if (this.air <= 0) { this.mort = 'air'; return; } }
+    else this.air = c.tete ? this.air - (corps / APNEE) * (o.nage && o.v > 0.5 ? 1.6 : 1) : Math.min(1, this.air + corps / 6);
     if (this.air <= 0) { this.mort = 'noyade'; return; }
     saigner(this, this.masse, corps, l.plaies);
     if (this.sang < 1 - l.plaies.fatal) { this.mort = 'sang'; return; }
@@ -103,12 +113,12 @@ export class Vivant {
     const effort = o.v * parMetre(m, c.g, l) * (1 + (o.charge ?? 0) / m) * (o.nage ? 4 : 1);
     // --- L'eau dans les vêtements : la pluie et le bain mouillent, l'air sec et chaud reprend ---
     if (c.trempe > 0) this.mouille = Math.max(this.mouille, c.trempe);
-    this.mouille = borne(this.mouille + dt * (c.pluie * 0.8 / HEURE - (c.pluie > 0.1 ? 0 : (0.25 + 0.03 * Math.max(0, air) + 0.1 * c.vent) / (2 * HEURE))));
+    this.mouille = borne(this.mouille + dt * (c.pluie * 0.8 / HEURE - (c.pluie > 0.1 ? 0 : (0.25 + (c.feu ?? 0) / 250 + 0.03 * Math.max(0, air) + 0.1 * c.vent) / (2 * HEURE))));
     // --- La chaleur : ce qu'il produit contre ce que l'air et l'eau emportent ---
     const surface = 0.1 * m ** (2 / 3);
     const dehors = 1 / (4 + 8.3 * Math.max(0.1, c.vent + 0.5 * o.v) ** 0.6), habit = this.laine * (1 - 0.75 * this.mouille);
     const perd = (peau: number): number => surface * (this.T - air) * ((1 - c.trempe) / (peau + habit + dehors) + c.trempe / (peau + 0.005));
-    const gagne = repos + 0.8 * effort + 45 * surface * c.soleil * (1 - c.trempe), masseChaude = 3500 * m;
+    const gagne = repos + 0.8 * effort + 45 * surface * c.soleil * (1 - c.trempe) + 0.3 * surface * Math.min(1500, c.feu ?? 0) * (1 - c.trempe), masseChaude = 3500 * m;
     const [mini, maxi] = [perd(PEAU.serree), perd(PEAU.ouverte)].sort((a, b) => a - b);
     // Il cherche à revenir à 37 °C en une demi-heure ; la peau suffit le plus souvent.
     const veut = gagne - ((CHALEUR.juste - this.T) * masseChaude) / (HEURE / 2);
@@ -128,21 +138,22 @@ export class Vivant {
     this.use = borne(this.use + dt * (this.frisson / (5 * HEURE) - (this.frisson > 0.05 ? 0 : 1 / (6 * HEURE))));
     this.T += (net * dt) / masseChaude;
     // --- L'eau, l'énergie, le sommeil, la chair ---
-    this.eau += (eauParJour(m, c.T, l) * dt) / JOUR + (sueur * dt) / 2.4e6;
+    // Une peau brûlée laisse fuir l'eau du corps.
+    this.eau += (eauParJour(m, c.T, l) * (1 + 5 * this.brulure) * dt) / JOUR + (sueur * dt) / 2.4e6;
     this.manque += (repos + effort + frisson) * dt;
     this.veille = Math.max(0, this.veille + (dt / HEURE) * (o.dort ? -2 : 1));
-    guerir(this, dt / JOUR);
+    guerir(this, dt / JOUR); this.brulure = Math.max(0, this.brulure - dt / (30 * JOUR));
     this.jambe = Math.max(0, this.jambe - dt / (40 * JOUR));
     this.mort = this.T < CHALEUR.froid ? 'froid' : this.T > CHALEUR.chaud ? 'chaud' : this.soif > SOIF.fatal ? 'soif' : this.manque > this.reserve ? 'faim' : null;
   }
 }
 
 /** Ce qu'il sent, du plus pressant au moins pressant : le narrateur le dit une fois, puis se tait. */
-export type Sensation = 'etouffe' | 'saigne' | 'gele' | 'brule' | 'jambe' | 'desseche' | 'froid' | 'chaud' | 'soif' | 'sommeil' | 'faim' | 'mouille';
+export type Sensation = 'cuit' | 'etouffe' | 'saigne' | 'gele' | 'brule' | 'jambe' | 'desseche' | 'froid' | 'chaud' | 'soif' | 'sommeil' | 'faim' | 'mouille';
 export function sensations(a: Vivant, l: LoisVie): Sensation[] {
   const r: Sensation[] = [];
   const si = (s: Sensation, v: boolean): void => { if (v) r.push(s); };
-  si('etouffe', a.air < 0.5); si('saigne', a.sang < 0.97 && a.plaies.some((p) => p.coule > 1e-5));
+  si('cuit', a.cuit > 0.03); si('etouffe', a.air < 0.5); si('saigne', a.sang < 0.97 && a.plaies.some((p) => p.coule > 1e-5));
   si('gele', a.T < 34); si('brule', a.T > 39.5); si('jambe', a.jambe > 0.2); si('desseche', a.soif > SOIF.tourne);
   si('froid', a.frisson > 0.15 && a.T >= 34); si('chaud', a.sueur > 0.45); si('soif', a.soif > SOIF.sent && a.soif <= SOIF.tourne);
   si('sommeil', a.veille > VEILLE.fatigue); si('faim', a.jeune(l) > 0.35); si('mouille', a.mouille > 0.7);
@@ -154,7 +165,7 @@ export interface Indices { vie: number; eau: number; faim: number; sommeil: numb
 export function indices(a: Vivant, l: LoisVie): Indices {
   const jours = a.reserve / Math.max(1, 1.6 * auRepos(a.masse, l) * JOUR);
   // Chaque façon de mourir a sa distance ; la vie est la plus courte. Une jambe cassée en retire un tiers.
-  const loin = Math.min(1 - (1 - a.sang) / l.plaies.fatal, (a.T - CHALEUR.froid) / (36 - CHALEUR.froid), (CHALEUR.chaud - a.T) / (CHALEUR.chaud - 38.8), 1 - (a.soif - SOIF.tourne) / (SOIF.fatal - SOIF.tourne), 1.15 - a.manque / a.reserve, a.air / 0.4);
+  const loin = Math.min(1 - a.brulure, 1 - (1 - a.sang) / l.plaies.fatal, (a.T - CHALEUR.froid) / (36 - CHALEUR.froid), (CHALEUR.chaud - a.T) / (CHALEUR.chaud - 38.8), 1 - (a.soif - SOIF.tourne) / (SOIF.fatal - SOIF.tourne), 1.15 - a.manque / a.reserve, a.air / 0.4);
   return {
     vie: a.mort ? 0 : borne(borne(loin) * (1 - 0.33 * a.jambe), 0.01),
     // On sent les premiers manques bien avant qu'ils tuent : le début de la jauge descend plus vite que la fin.

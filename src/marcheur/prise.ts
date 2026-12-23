@@ -7,7 +7,12 @@ import type { Coup } from './objets';
 export type Forme = 'marcheur' | 'humain';
 export type Posture = 'debout' | 'accroupi' | 'ventre' | 'assis' | 'couche';
 export type Milieu = 'sol' | 'air' | 'eau' | 'vol';
-export type Action = Coup | 'ramasser' | 'poser' | 'cueillir' | 'manger';
+export type Action = Coup | 'ramasser' | 'poser' | 'cueillir' | 'manger' | Ouvrage;
+/** Les gestes qui occupent les deux mains sur place : marcher les interrompt. */
+export type Ouvrage = 'tailler' | 'nouer' | 'frotter' | 'souffler' | 'nourrir';
+/** Tout ce qui n'est pas un coup. */
+export type Geste = Exclude<Action, Coup>;
+export const OUVRAGES: readonly Action[] = ['tailler', 'nouer', 'frotter', 'souffler', 'nourrir'];
 export interface Commandes {
   /** −1 à 1 : reculer ou avancer, aller à gauche ou à droite, par rapport au regard. */
   avant: number; droite: number;
@@ -49,9 +54,9 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, lancer: 1.35, tirer: 0.95, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8 };
+export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, abattre: 1.15, lancer: 1.35, tirer: 0.95, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8, tailler: 4.2, nouer: 4.6, frotter: 60, souffler: 4.4, nourrir: 2.6 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, lancer: 0.5, tirer: 0.01, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8 };
+const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, abattre: 0.4, lancer: 0.5, tirer: 0.01, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8, tailler: 0.82, nouer: 0.85, frotter: 0.99, souffler: 0.72, nourrir: 0.55 };
 /** Viser : le temps d'armer le bras ; pour l'arc, de prendre un trait, de l'encocher et de tendre (s). */
 export const ARMER = { lancer: 0.42, tirer: 1.7 } as const;
 /** Quand le bras est armé, le lancer en est là de son geste. */
@@ -173,6 +178,7 @@ export class Prise {
     const n = Math.min(1, Math.hypot(c.avant, c.droite));
     const bouge = n > 0.05;
     if (bouge && (this.posture === 'assis' || this.posture === 'couche')) this.posture = 'debout';
+    if (this.action && OUVRAGES.includes(this.action.nom) && this.action.t < 0.95 && ((bouge && this.action.t * DUREES[this.action.nom] > 0.5) || saute)) this.action = null;
     // Se protéger, c'est renoncer à viser.
     if (this.vise && (c.garde || this.milieu === 'eau')) this.vise = null;
     if (this.vise) {
@@ -228,13 +234,13 @@ export class Prise {
       // Marcher dans l'eau freine d'autant plus qu'elle est haute.
       const n = l.eau(this.x, this.z);
       if (n !== null && n > this.y) v *= 1 - 0.55 * Math.min(1, (n - this.y) / (FLOTTE * this.taille));
-      if (this.action && this.action.t < 0.8 && (this.action.nom === 'ramasser' || this.action.nom === 'poser' || this.action.nom === 'cueillir')) v = 0;
+      if (this.action && this.action.t < 0.8 && (/ramasser|poser|cueillir|abattre/.test(this.action.nom) || OUVRAGES.includes(this.action.nom))) v = 0;
     }
     const [cos, sin] = [Math.cos(c.lacet), Math.sin(c.lacet)];
     const k = bouge ? v / Math.max(1, Math.hypot(c.avant, c.droite)) : 0;
     const [wx, wz] = [(c.avant * cos + c.droite * sin) * k, (-c.avant * sin + c.droite * cos) * k];
     // --- Où il se tourne : vers où il va ; en reculant ou en agissant, il garde le regard devant lui ---
-    const agit = !!this.action && !/ramasser|cueillir|manger/.test(this.action.nom);
+    const agit = !!this.action && !/ramasser|cueillir|manger/.test(this.action.nom) && !OUVRAGES.includes(this.action.nom);
     const face = c.avant >= -0.05 && !this.garde && !this.vise && !agit;
     let vise = this.cap;
     if (bouge || this.garde || agit || this.vise) vise = !bouge || this.garde || this.vise || agit ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));

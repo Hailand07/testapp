@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CIEUX, type Presse } from '../style/feuille';
+import { FEU } from './lueur';
 import { legere } from './profondeur';
 import { FACETTE } from './verdure';
 
@@ -62,7 +63,7 @@ const PIXEL_OMBRE = /* glsl */ `
 const COMMUNS = ['soleil', 'force', 'horizon', 'air', 'visibilite', 'finesse', 'axiome'] as const;
 export class PresseDuMonde implements Presse {
   private readonly u: Record<string, THREE.IUniform> = {
-    ...Object.fromEntries(COMMUNS.map((n) => [n, { value: null }])), teinteSoleil: { value: null }, nuit: { value: 0 }, pres: { value: 0 },
+    ...Object.fromEntries(COMMUNS.map((n) => [n, { value: null }])), teinteSoleil: { value: null }, nuit: { value: 0 }, pres: { value: 0 }, ...FEU,
   };
   private readonly o = { versSoleil: { value: new THREE.Vector3(0, 1, 0) }, pente: { value: new THREE.Vector2() }, zero: { value: 0 }, echelle: { value: 1 }, noir: { value: 0.3 } };
   private readonly ombres: THREE.ShaderMaterial[] = [];

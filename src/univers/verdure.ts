@@ -1,4 +1,5 @@
 import { cleTouffe, hasard, placeDe, SEL_TOUFFE, TOUFFE, touffeLa, tourDe } from './paturage';
+import { FEU, LUEUR } from './lueur';
 import { legere } from './profondeur';
 import * as THREE from 'three';
 import { arbre, brin, sapin } from '../style/decor';
@@ -26,8 +27,8 @@ const PORTEE_HERBE = 15;
 const LOIN_HERBE = 62;
 
 /** Un arbre proche : sa place vers l'est et vers le nord (m), son bois et ses feuilles dans le repère de son pied (est, haut, sud). */
-export interface Arbre { cle: string; graine: number; conifere: boolean; large: number; e: number; n: number; h: number; bois: { a: P3; b: P3; r: number }[]; feuilles: { p: P3; r: number; h: number }[] }
-interface Plante { x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number; cle?: string }
+export interface Arbre { cle: string; /** Il a brûlé : plus de feuilles. */ noir?: boolean; graine: number; conifere: boolean; large: number; e: number; n: number; h: number; bois: { a: P3; b: P3; r: number }[]; feuilles: { p: P3; r: number; h: number }[] }
+interface Plante { noir?: boolean; x: number; y: number; z: number; cap: number; h: number; l: number; cone: number; parasol: number; phase: number; vie: number; hasard: number; r: number; v: number; b: number; ne: number; cle?: string }
 
 const lin = (c: number): [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
 const mix = (a: number[], b: number[], k: number) => a.map((x, i) => x + (b[i] - x) * k) as [number, number, number];
@@ -78,7 +79,8 @@ const SOMMET = /* glsl */ `
       // Aucune feuille n'est pliée deux fois pareil.
       float n = 0.82 + 0.36 * fract(sin(dot(modele.xyz, vec3(12.9, 78.2, 37.7)) + etre.w * 40.0) * 4375.5);
       q = vec3(modele.x * p.x * L * n, (p.y + (n - 1.0) * 0.18 * step(0.5, modele.z) * step(modele.z, 2.5)) * H, modele.y * p.x * L * n);
-    } else q = position * vec3(H, etre.y > 0.0 ? H : H * (1.0 - 0.9 * etre.x), H);
+    } else if (g < 2.5 && quoi.w < -0.5) q = vec3(0.0);
+    else q = position * vec3(H, etre.y > 0.0 ? H : H * (1.0 - 0.9 * (etre.x > 1.0 ? etre.x - 1.0 : etre.x)), H);
     float cc = cos(ou.w), ss = sin(ou.w);
     q = vec3(q.x * cc - q.z * ss, q.y, q.x * ss + q.z * cc);
     // Le vent plie ce qui est haut et mince.
@@ -90,6 +92,8 @@ const SOMMET = /* glsl */ `
     float nu = (1.0 - feuille) * (1.0 - quoi.z);
     vec3 vert = mix(teinte, vec3(${TEINTES.morte.map((x) => x.toFixed(4)).join(', ')}), nu * 0.85);
     fC = bois ? peint : vert * (0.82 + 0.36 * fract(peint.x * 7.13 + etre.w * 3.7));
+    // Brûlé : le bois est noir, l'herbe n'est plus qu'un chaume.
+    if (quoi.w < -0.5 || (etre.y <= 0.0 && etre.x > 1.0)) fC = vec3(0.012, 0.011, 0.0105) * (0.7 + 0.7 * fract(peint.x * 7.13 + etre.w));
     // Une plante réduite à rien ne laisse pas de poussière.
     if (t < 0.01) p = vec4(0.0, 0.0, 1e9, 1.0);
     gl_Position = projectionMatrix * p;
@@ -101,6 +105,7 @@ export const FACETTE = /* glsl */ `
   #include <logdepthbuf_pars_fragment>
   varying vec3 vP; varying vec3 vBar; varying vec3 vH; flat varying vec3 fC;
   uniform vec3 soleil; uniform float force; uniform vec3 teinteSoleil; uniform vec3 horizon; uniform float air; uniform float visibilite; uniform float finesse; uniform float axiome;
+  ${LUEUR}
   void main() {
     #include <logdepthbuf_fragment>
     vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
@@ -110,6 +115,7 @@ export const FACETTE = /* glsl */ `
     float l = max(dot(n, soleil), 0.0) + 0.22 * max(dot(-n, soleil), 0.0);
     vec3 ciel = vec3(0.8, 0.95, 1.25);
     vec3 vu = fC * (0.07 * ciel + (0.16 + 0.10 * dot(n, haut)) * jour * ciel + 1.12 * l * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinteSoleil);
+    vu += eclaire(fC, vP, n);
     // Les plis, tracés comme ceux du sol ; trop petits, ils s'effacent.
     vec3 w = fwidth(vBar);
     vec3 e = vBar / max(w, 1e-6);
@@ -192,7 +198,7 @@ class Peuple {
     for (let i = 0; i < this.n; i++) {
       const p = l[i];
       ou.set([p.x - c[0], p.y - c[1], p.z - c[2], p.cap], i * 4);
-      quoi.set([p.h, p.l, p.cone, p.parasol], i * 4);
+      quoi.set([p.h, p.l, p.cone, p.noir ? -1 : p.parasol], i * 4);
       etre.set([p.phase, p.vie, p.ne, p.hasard], i * 4);
       teinte.set([p.r, p.v, p.b], i * 3);
     }
@@ -239,7 +245,7 @@ export class Verdure {
     const uniforms = () => ({
       est: { value: new THREE.Vector3() }, haut: { value: new THREE.Vector3() }, sud: { value: new THREE.Vector3() }, oeil: { value: new THREE.Vector3() }, pied: { value: new THREE.Vector3() }, ecarte: { value: 0 }, grandit: { value: 1 },
       ans: { value: 0 }, temps: { value: 0 }, vent: { value: new THREE.Vector2() }, feuille: { value: 1 }, bord: { value: 0 },
-      soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 },
+      soleil: { value: null }, force: { value: 1 }, teinteSoleil: { value: null }, horizon: { value: null }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 1 }, axiome: { value: 0 }, ...FEU,
     });
     const matiere = () => new THREE.ShaderMaterial({ vertexShader: SOMMET, fragmentShader: FACETTE, uniforms: uniforms(), side: THREE.DoubleSide });
     this.m = matiere();
@@ -249,6 +255,7 @@ export class Verdure {
     this.complets = [arbre(1, false, tirage, 0.021), arbre(1, false, tirage, 0.021), arbre(1, true, tirage, 0.026), arbre(1, true, tirage, 0.026), sapin(tirage), sapin(tirage)].map((p) => {
       const H = Math.max(...p.points.map((q) => q[1])), un = (q: P3): P3 => [q[0] / H, q[1] / H, q[2] / H];
       this.corps.push({ bois: p.bois.map((b) => ({ a: un(b.a), b: un(b.b), r: b.r / H })), feuilles: p.feuilles.map((f) => ({ p: un(f.p), r: f.r / H, h: f.h / H })) });
+      this.plis.push(p);
       return new Peuple(complet(p), this.m, 260);
     });
     this.souples = new Peuple(souple(), legere(SOMMET, FACETTE, this.m.uniforms), 9000);
@@ -292,6 +299,7 @@ export class Verdure {
         this.travail = this.planter(u, r, [...cible], k0);
       }
     }
+    if (this.boisLu !== u.atteints.version) this.garnir(u);
     const g = this.faitH;
     const bougeH = loin(g.c) > 2;
     const cleH = `${lois}|${suivi(g, bougeH)}`;
@@ -315,7 +323,7 @@ export class Verdure {
     if (this.herbeLue !== u.paturage.version) {
       this.herbeLue = u.paturage.version;
       const base = u.paturage.base(this.lieuH);
-      this.herbes.couper((i) => 1 - u.paturage.reste(this.cles[i], base));
+      this.herbes.couper((i) => manque(u, this.cles[i], base));
       this.herbesLoin.couper(() => 1 - base);
     }
     for (const x of [this.herbes, this.herbesLoin]) x.objet.visible = x.n > 0 && D < D_HERBE;
@@ -329,6 +337,22 @@ export class Verdure {
   /** De quel modèle d'arbre complet est chaque plante proche, et de quoi ces modèles sont faits (hauteur 1). */
   private modeles: number[] = [];
   private corps: Pick<Pliage, 'bois' | 'feuilles'>[] = [];
+  private readonly plis: Pliage[] = [];
+  private pres: Plante[][] = []; private boisLu = 0;
+  /** Les arbres complets, sauf ceux qui sont tombés ; ceux qui ont brûlé sont noirs et nus. */
+  private garnir(u: Univers): void {
+    this.boisLu = u.atteints.version;
+    const l = this.pres.map((x) => x.filter((p) => u.atteints.de(p.cle ?? '', u.ansPlantes) !== 'coupe').map((p) => ({ ...p, noir: u.atteints.de(p.cle ?? '', u.ansPlantes) === 'brule' })));
+    this.proches = l.flat(); this.modeles = l.flatMap((x, i) => x.map(() => i));
+    l.forEach((x, i) => this.complets[i].remplir(x, this.centre));
+  }
+  /** Le même arbre, en une feuille que l'on peut coucher : ses plis à sa taille, tournés comme lui, et la couleur de ses feuilles. */
+  modele(cle: string, h: number): { plis: Pliage; feuille: number } | null {
+    const i = this.proches.findIndex((p) => p.cle === cle); if (i < 0) return null;
+    const p = this.proches[i], m = this.plis[this.modeles[i]], H = Math.max(...m.points.map((q) => q[1])), [c, s] = [Math.cos(p.cap), Math.sin(p.cap)], q = new Pliage();
+    q.points = m.points.map(([x, y, z]): P3 => [((x * c - z * s) * h) / H, (y * h) / H, ((x * s + z * c) * h) / H]); q.facettes = m.facettes;
+    return { plis: q, feuille: new THREE.Color(...mix([p.r, p.v, p.b], TEINTES.morte, 0.85 * (1 - (this.m.uniforms.feuille.value as number)) * (1 - p.cone))).getHex() };
+  }
   /** Altitude du sol au centre, quand on a planté. */
   private hauteur = 0;
   private hauteurH = 0;
@@ -375,7 +399,7 @@ export class Verdure {
       if (h < 0.3) return;
       const [cc, ss] = [Math.cos(p.cap), Math.sin(p.cap)], m = this.corps[this.modeles[i]];
       const la = ([a, b, c]: P3): P3 => [(a * cc - c * ss) * h, b * h, (a * ss + c * cc) * h];
-      r.push({ cle: p.cle ?? '', graine: p.hasard, conifere: p.cone > 0.5, large: 0.3 * h, e, n, h, bois: m.bois.map((b) => ({ a: la(b.a), b: la(b.b), r: b.r * h })), feuilles: m.feuilles.map((f) => ({ p: la(f.p), r: f.r * h, h: f.h * h })) });
+      r.push({ cle: p.cle ?? '', noir: p.noir, graine: p.hasard, conifere: p.cone > 0.5, large: 0.3 * h, e, n, h, bois: m.bois.map((b) => ({ a: la(b.a), b: la(b.b), r: b.r * h })), feuilles: (p.noir ? [] : m.feuilles).map((f) => ({ p: la(f.p), r: f.r * h, h: f.h * h })) });
     });
     return r;
   }
@@ -459,8 +483,7 @@ export class Verdure {
     }
     this.centre.splice(0, 3, ...c);
     this.hauteur = hc;
-    this.proches = pres.flat(); this.modeles = pres.flatMap((l, i) => l.map(() => i));
-    pres.forEach((l, i) => this.complets[i].remplir(l, c));
+    this.pres = pres; this.garnir(u);
     this.souples.remplir(reste, c);
   }
 
@@ -505,13 +528,15 @@ export class Verdure {
     this.hauteurH = hc;
     this.lieuH = lieuDe(c);
     const base = u.paturage.base(this.lieuH);
-    touffes[0].forEach((t, i) => { t.phase = 1 - u.paturage.reste(cles[i], base); });
+    touffes[0].forEach((t, i) => { t.phase = manque(u, cles[i], base); });
     for (const t of touffes[1]) t.phase = 1 - base;
     [this.cles, this.herbeLue] = [cles, u.paturage.version];
     this.herbes.remplir(touffes[0], c);
     this.herbesLoin.remplir(touffes[1], c);
   }
 }
+/** Ce qui manque à une touffe (0 à 1) ; au-delà de 1, elle a brûlé. */
+const manque = (u: Univers, cle: number, base: number): number => { const r = 1 - u.paturage.reste(cle, base); return u.paturage.brulees.has(cle) ? 1.001 + r : r; };
 const lieuDe = (c: V3) => ({ latitude: Math.asin(c[1] / (Math.hypot(...c) || 1)), longitude: Math.atan2(-c[2], c[0]) });
 /** On plante sur le sol tel qu'il sera à la fin de sa mue. */
 function auTerme(u: Univers, { latitude, longitude }: { latitude: number; longitude: number }, maille = PAS): number {

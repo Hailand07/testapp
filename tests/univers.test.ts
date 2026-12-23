@@ -100,7 +100,7 @@ describe('changer une loi change ce qui en découle', () => {
   it('la chaîne : σ touche la chaleur mais pas l’orbite ; la masse du Soleil touche les deux', () => {
     const r = creerRegistre();
     const s = r.touchees(['sigma']);
-    expect([...s].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'coloniesIci', 'courantIci', 'couvertTerre', 'criquetIci', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'gazellesIci', 'glace', 'ici', 'lionsIci', 'nuagesIci', 'oxygeneIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'poissonsIci', 'pousseIci', 'repousseIci', 'riviere', 'temperature', 'usureIci', 'vaguesIci', 'ventIci', 'voitIci']);
+    expect([...s].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'brulerIci', 'coloniesIci', 'courantIci', 'couvertTerre', 'criquetIci', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'gazellesIci', 'glace', 'ici', 'lionsIci', 'nuagesIci', 'oxygeneIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'poissonsIci', 'pousseIci', 'repousseIci', 'riviere', 'temperature', 'usureIci', 'vaguesIci', 'ventIci', 'voitIci']);
     const m = r.touchees(['m_soleil']);
     for (const x of ['annee', 'lumiere', 'temperature', 'glace', 'dureeJour']) expect(m.has(x)).toBe(true);
     expect(m.has('g')).toBe(false);

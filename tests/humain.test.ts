@@ -75,3 +75,15 @@ describe('les jauges', () => {
     const [b, c] = [homme(), homme()]; passer(b, 3, {}, { v: 1.4 }); passer(c, 3, {}, { v: 1.4, charge: 30 }); expect(c.manque).toBeGreaterThan(b.manque * 1.15);
   });
 });
+
+describe('le feu et l’air sur lui', () => {
+  const pres = (kW: number, s: number, c: Partial<Ciel> = {}) => { const a = homme(); for (let i = 0; i < s * 10 && !a.mort; i++) a.avancer(0.1, 6, { ...DOUX, feu: kW * 1000, ...c }, REPOS, l); return a; };
+  it('se chauffer ne brûle pas ; dix fois plus près, si', () => { expect(pres(1, 60).brulure).toBe(0); expect(pres(10, 8).brulure).toBeGreaterThan(0.1); });
+  it('dans les flammes, moins d’une demi-minute suffit', () => { expect(pres(35, 5).mort).toBeNull(); expect(pres(35, 30).mort).toBe('feu'); });
+  it('la brûlure enlève de la vie et de la force', () => { const a = pres(12, 12); expect(indices(a, l).vie).toBeLessThan(0.95); expect(sensations(a, l)[0]).toBe('cuit'); expect(a.force).toBeLessThan(homme().force); });
+  it('un feu réchauffe celui qui gèle, et le sèche', () => {
+    const [a, b] = [homme(), homme()]; a.mouille = b.mouille = 1; const froid = { T: 270, vent: 2 }; passer(a, 0.5, froid); passer(b, 0.5, { ...froid, feu: 600 });
+    expect(a.frisson).toBeGreaterThan(0.2); expect(b.frisson).toBeLessThan(a.frisson / 2); expect(b.mouille).toBeLessThan(a.mouille);
+  });
+  it('sans oxygène dans l’air, il étouffe ; à 15 %, non', () => { expect(pres(0, 400, { o2: 0.03 }).mort).toBe('air'); expect(pres(0, 400, { o2: 0.15 }).mort).toBeNull(); });
+});

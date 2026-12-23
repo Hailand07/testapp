@@ -1,5 +1,6 @@
 import { legere } from './profondeur';
 import * as THREE from 'three';
+import { FEU, LUEUR } from './lueur';
 import { HOULE_GLSL, uniformesHoule, Vagues } from './vagues';
 import type { V3 } from './astres';
 import { BANDES, T_GLACE } from './climat';
@@ -107,6 +108,7 @@ const FACETTE = /* glsl */ `
     if (p > 1000.0) return max(trait(h / 2000.0, finesse, 0.4), trait(h / 1000.0, finesse, 0.3) * smoothstep(4.6, 4.0, e)) * smoothstep(6.4, 5.7, e);
     return max(trait(h / p, finesse, 0.3), trait(h / (p * 0.2), finesse, 0.3) * smoothstep(0.6, 0.3, k));
   }
+  ${LUEUR}
   void main() {
     #include <logdepthbuf_fragment>
     vec3 haut = normalize(vH);
@@ -183,6 +185,7 @@ const FACETTE = /* glsl */ `
     float l = dot(mix(n, nEau, eau * (1.0 - axiome) * (1.0 - plonge)), soleil);
     float jour = smoothstep(-0.1, 0.12, dot(haut, soleil));
     vec3 vu = base * (0.07 * vec3(0.8, 0.95, 1.25) + 0.21 * jour * vec3(0.8, 0.95, 1.25) + 1.12 * max(l, 0.0) * smoothstep(-0.06, 0.1, dot(haut, soleil)) * force * teinte);
+    vu += eclaire(base, vP, n);
 
     // --- Les traits : plis, courbes de niveau, rivage ---
     vec2 g = vUv2;
@@ -280,7 +283,7 @@ export class Terrain {
         centre: { value: new THREE.Vector3() }, portee: { value: 1 }, naissance: { value: 0 }, mue: { value: 1 }, ...uniformesHoule(), cote: { value: 1 }, parCarte: { value: 0 },
         echelle: { value: 1 }, relief: { value: 1 }, mer: { value: 0 }, axiome: { value: 0 }, plonge: { value: 0 }, gamma: { value: 6.5 }, temperatures: { value: new Float32Array(BANDES) },
         carte: { value: null }, climat: { value: null }, vivant: { value: null }, photo: { value: 0.6 }, bois: { value: 0.25 }, nappes: { value: vide() }, lacs: { value: new Float32Array(64).fill(1e5) }, soleil: { value: new THREE.Vector3(1, 0, 0) }, force: { value: 1 }, teinte: { value: new THREE.Color(1, 0.95, 0.86) },
-        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 },
+        horizon: { value: new THREE.Color() }, air: { value: 0 }, visibilite: { value: 1 }, finesse: { value: 0.5 }, parPixel: { value: 1 }, ...FEU,
       },
     });
     this.deLoin = legere(SOMMET, FACETTE, this.matiere.uniforms);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { ARC, CORDE, coup, COUTEAU, enfonce, FLECHE, LANCE, PIERRE, visee, voler, type Matiere, type Objet } from '../marcheur/objets';
+import { ARC, BATON, CORDE, coup, COUTEAU, enfonce, FLECHE, LANCE, PIERRE, visee, voler, type Matiere, type Objet } from '../marcheur/objets';
 import type { Prise } from '../marcheur/prise';
-import { Arc, carquois, couteau, fleche, lance } from './armes';
+import { Arc, baton, carquois, couteau, fleche, hache, lance } from './armes';
+import { user } from '../marcheur/fabrique';
 import { Feuille, type Presse } from './feuille';
 import type { Gestes, Main } from './gestes';
 import type { Etre } from './marcheurs';
@@ -19,8 +20,9 @@ export interface Endroit {
   /** Un objet vient de heurter : le terrain tremble, un être s'effraie. */
   heurte(x: number, y: number, z: number, m: Matiere | 'corps', energie: number): void;
 }
-type Etat = 'libre' | 'main' | 'carquois' | 'plante';
-export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number }
+/** `sac` : rangé ; `absent` : pas encore fabriqué, ou usé. */
+type Etat = 'libre' | 'main' | 'carquois' | 'plante' | 'sac' | 'absent';
+export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number; /** Ce qu'il a déjà usé de sa vie (0 à 1). */ usure: number }
 
 const V = (p: P3) => new THREE.Vector3(...p), HAUT = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 /** L'orientation dont l'axe de l'objet va vers `x`, et son côté +y le plus possible vers `y`. */
@@ -40,17 +42,39 @@ export class Choses {
   /** Le trait que tient l'archer. */
   private trait: Chose | null = null;
   private corde = 0;
-  constructor(private ou: THREE.Object3D, pierres: { plis: Pliage; r: number; p: P3; souleve: number }[], places: { couteau: P3; lance: P3; arc: P3 }, traits = 8, private presse?: Presse) {
+  constructor(private ou: THREE.Object3D, pierres: { plis: Pliage; r: number; p: P3; souleve: number }[], places: { couteau: P3; lance: P3; arc: P3 }, traits = 8, private presse?: Presse, /** Sans armes : on ne trouve que des pierres, le reste se fabrique. */ nu = false) {
     for (const { plis, r, p, souleve } of pierres) this.ajouter({ ...PIERRE, masse: 2600 * 2.5 * r ** 3 }, plis, p, 0, r, souleve);
     this.ajouter(COUTEAU, couteau(), places.couteau, 0.7, 0.025); this.ajouter(LANCE, lance(), places.lance, 0.35, 0.03);
     this.fArc = this.ajouter(ARC, this.arc, places.arc, 2.2, 0.03).f;
     this.etui = this.ajouter(ARC, carquois(), [places.arc[0] + 0.5, places.arc[1], places.arc[2] + 0.25], 2.5, 0.06); this.liste.pop();
     for (let i = 0; i < traits; i++) this.ajouter(FLECHE, fleche(), places.arc, 0, 0.012).etat = 'carquois';
+    if (nu) for (const c of this.tout) if (c.r <= 0.04 || c === this.etui) c.etat = 'absent';
   }
   private ajouter(o: Objet, plis: Pliage, p: P3, cap: number, r: number, souleve = 0): Chose {
-    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou, presse: this.presse }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve };
+    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou, presse: this.presse }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve, usure: 0 };
     this.liste.push(c); return c;
   }
+  /** Un objet que l'on vient de fabriquer, dans la main. Un seul arc sert à la fois : le nouveau remplace l'ancien. */
+  fabriquer(o: Objet, p: Prise): Chose | null {
+    const la: P3 = [p.x, p.y + 1, p.z];
+    if (o.nom === FLECHE.nom) { for (let i = 0; i < 2; i++) { const t = this.liste.find((c) => c.o.nom === o.nom && c.etat === 'absent'); if (t) { t.o = o; t.usure = 0; t.etat = 'carquois'; } } return null; }
+    let c = this.liste.find((x) => x.etat === 'absent' && x.o.nom === o.nom) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
+    if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) this.etui.etat = 'libre'; }
+    else c = this.ajouter(o, { couteau, lance, hache, baton }[o.nom.split(' ')[1].replace('é', 'e').replace('â', 'a') as 'couteau'](), la, 0, 0.025);
+    this.prendre(c, p); return c;
+  }
+  /** Un bâton pris en main, tel quel. */
+  empoigner(p: Prise): void { this.fabriquer(BATON, p); }
+  ranger(): Chose | null { const c = this.tenu; if (!c || c.r > 0.04) return null; this.rengainer(); c.etat = 'sac'; this.tenu = null; return c; }
+  /** Ce que l'on tient vient de heurter : il s'use. Rend l'objet s'il casse. */
+  user(c: Chose | null, m: Matiere | 'corps', energie: number): Objet | null {
+    if (!c || (c.usure += user(c.o, m, energie)) < 1) return null;
+    c.etat = 'absent'; if (this.tenu === c) this.tenu = null; if (this.trait === c) this.trait = null;
+    return c.o;
+  }
+  /** Rien de tout cela n'est là pour lui. */
+  private cache(c: Chose): boolean { return c.etat === 'sac' || c.etat === 'absent' || (c === this.etui && !this.tenu?.o.ressort && this.liste.some((x) => x.o.ressort && (x.etat === 'sac' || x.etat === 'absent'))) || (c.etat === 'carquois' && this.cache(this.etui)); }
+  visible(c: Chose): boolean { return !this.cache(c); }
   get tout(): Chose[] { return [...this.liste, this.etui]; }
   get pierres(): Chose[] { return this.liste.filter((c) => c.r > 0.04); }
   /** Les traits qu'il lui reste dans le dos. */
@@ -123,10 +147,12 @@ export class Choses {
     const axe = pouce.clone().normalize(), long = c.o.longueur > 1 ? 1 : 0;
     if (long) axe.lerp(sens(1, 0.14, 0.05), 0.92).normalize();
     const a = p.action, k = a && a.nom === 'piquer' ? doux(Math.min(a.t / 0.16, (1 - a.t) / 0.25)) : 0;
+    // Une hache se tient par le bas du manche, et son tranchant va devant.
+    const abat = c.o.tranchant * c.o.masse > 0.45;
     // Pour piquer, les deux mains la tiennent : elle va de l'une à l'autre, et glisse vers l'avant.
     if (k > 0) { axe.lerp(G.clone().sub(D).normalize(), k).normalize(); c.p.addScaledVector(axe, 0.42 * k); }
     if (vise > 0) axe.lerp(sens(Math.cos(g.pointe), Math.sin(g.pointe), 0), vise).normalize();
-    c.q.copy(repere(axe, HAUT));
+    c.q.copy(repere(axe, abat ? sens(-1, 0.25, 0) : HAUT)); if (abat) c.p.addScaledVector(axe, 0.24);
   }
   private bander(c: Chose, g: Gestes, p: Prise, D: THREE.Vector3, G: THREE.Vector3, sens: (x: number, y: number, z: number) => THREE.Vector3, vise: number): void {
     const { avance } = g, tire = !!p.vise && p.vise.quoi === 'tirer';
@@ -153,6 +179,8 @@ export class Choses {
     this.etui.q.copy(repere(b.clone().sub(a), HAUT)); this.etui.p.copy(a.lerp(b, 0.45)).add(new THREE.Vector3(p.x, p.y, p.z));
   }
 
+  /** Ce que l'on fait quand un objet lancé se brise. */
+  casse: ((o: Objet) => void) | null = null;
   avancer(dt: number, l: Endroit, arrache = false): void {
     for (const c of [...this.liste, this.etui]) {
       if (c.etat === 'libre' && !(c === this.etui && this.tenu?.o.ressort)) {
@@ -181,7 +209,7 @@ export class Choses {
       const b: P3 = vite ? [p[0] + u[0] * avant, p[1] + u[1] * avant, p[2] + u[2] * avant] : [p[0], p[1] - (u[1] < 0 ? c.r * 0.72 : 0), p[2]];
       const m = l.touche(...b);
       if (m) {
-        if (s > 1.5) l.heurte(...b, m, 0.5 * c.o.masse * s * s);
+        if (s > 1.5) { const e = 0.5 * c.o.masse * s * s; l.heurte(...b, m, e); const o = this.user(c, m, e); if (o) { this.casse?.(o); return; } }
         const f = vite && m !== 'corps' ? enfonce(c.o, s, m) : 0;
         if (f > 0) { c.p.set(p[0] + u[0] * f, p[1] + u[1] * f, p[2] + u[2] * f); c.q.copy(repere(new THREE.Vector3(...u), HAUT)); c.v.set(0, 0, 0); c.etat = 'plante'; return; }
         const sol = l.sol(p[0], p[2]), dessus = b[1] < sol + 0.02 && p[1] > sol - 0.12;

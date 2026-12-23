@@ -1,0 +1,106 @@
+import { ARC, COUTEAU, FLECHE, HACHE, LANCE, type Objet } from './objets';
+import { MATIERES, type Sorte } from './sac';
+
+/**
+ * Fabriquer (VISION §7 bis, survie, étape 3). Aucun affichage ici, et aucune recette : on approche deux ou trois choses, leurs propriétés disent ce qui arrive.
+ * Ce qui est dur casse ce qui l'est autant ; ce qui tranche taille le bois ; ce qui est long, fin et souple se tord en lien ; un lien solide tient une pierre sur un manche.
+ */
+export interface Nature {
+  /** Dureté, de 0 (molle) à 1 (la pierre la plus dure). Le bois est vers 0,2. */
+  dur: number;
+  /** Ce qu'il tranche, de 0 à 1. */
+  tranche: number;
+  /** Longueur (m). */
+  long: number;
+  /** Il plie et revient (0 à 1). */
+  souple: number;
+  /** Ce que tient un lien fait de lui (N) ; 0 : on ne peut rien nouer avec. */
+  lie: number;
+  /** Déjà taillé en manche, droit et lisse. */
+  droit?: boolean;
+}
+export const NATURES: Record<Sorte, Nature> = {
+  bois: { dur: 0.2, tranche: 0, long: 1.1, souple: 0.15, lie: 0 },
+  vert: { dur: 0.16, tranche: 0, long: 1.5, souple: 0.9, lie: 0 },
+  buche: { dur: 0.22, tranche: 0, long: 0.5, souple: 0, lie: 0 },
+  baton: { dur: 0.2, tranche: 0, long: 1.4, souple: 0.15, lie: 0, droit: true },
+  pierre: { dur: 0.75, tranche: 0, long: 0.12, souple: 0, lie: 0 },
+  eclat: { dur: 0.75, tranche: 1, long: 0.09, souple: 0, lie: 0 },
+  taillant: { dur: 0.75, tranche: 0.8, long: 0.14, souple: 0, lie: 0 },
+  fibre: { dur: 0, tranche: 0, long: 0.5, souple: 1, lie: 25 },
+  corde: { dur: 0, tranche: 0, long: 1.6, souple: 1, lie: 600 },
+  fruit: { dur: 0.02, tranche: 0, long: 0.07, souple: 0, lie: 0 },
+};
+export type Outil = 'couteau' | 'lance' | 'hache' | 'arc' | 'fleche';
+export type Travail = 'tailler' | 'nouer' | 'frotter';
+export interface Resultat {
+  nom: string;
+  /** Ce que ça use, et ce que ça donne : des matières pour le sac, un objet, ou du feu. */
+  prend: Partial<Record<Sorte, number>>;
+  donne: Partial<Record<Sorte, number>>;
+  outil?: Outil; feu?: boolean;
+  /** Le geste des mains. */
+  geste: Travail;
+  pourquoi: string;
+}
+const bois = (n: Nature): boolean => n.dur > 0.1 && n.dur < 0.4 && n.long > 0.4;
+/** Un lien doit retenir la pierre quand elle frappe : trois cents newtons pour un kilo lancé à bout de bras, bien moins pour un petit éclat sur un trait léger. */
+const FORT = 300;
+
+/** Approcher ces choses : ce que cela donne ; `null` si rien ne se passe ; un texte s'il manque peu. Deux morceaux de la même matière : une seule sorte, `nombre` au moins 2. */
+export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number): Resultat | string | null {
+  const s = [...new Set(sortes)], N = (x: Sorte) => NATURES[x];
+  if (!s.length || s.some((x) => nombre(x) < 1)) return null;
+  if (s.length === 1) {
+    const [a] = s, n = N(a);
+    if (nombre(a) < 2) return null;
+    if (n.dur > 0.5 && !n.tranche) return { nom: 'tailler la pierre', prend: { [a]: 2 }, donne: { eclat: 2, taillant: 1 }, geste: 'tailler', pourquoi: 'Frappée au bord, la pierre se fend en lames. Ce qui reste est lourd, et tranche aussi.' };
+    if (n.lie > 0 && n.lie < FORT) return { nom: 'tordre une corde', prend: { [a]: 2 }, donne: { corde: 1 }, geste: 'nouer', pourquoi: 'Tordues ensemble, elles se serrent : chacune retient les autres.' };
+    if (bois(n) && n.souple < 0.5 && n.long > 0.9) return { nom: 'faire du feu', prend: { [a]: 2 }, donne: {}, feu: true, geste: 'frotter', pourquoi: 'Frotter chauffe. À trois cent quarante degrés, la poussière de bois rougit.' };
+    return null;
+  }
+  const lame = s.find((x) => N(x).tranche > 0.5), lien = s.filter((x) => N(x).lie > 0).sort((a, b) => N(b).lie - N(a).lie)[0];
+  const manche = s.find((x) => N(x).droit), brut = s.find((x) => bois(N(x)) && !N(x).droit && N(x).long > 0.9);
+  if (s.length !== [lame, lien, manche, brut].filter(Boolean).length) return null;
+  if (lame && brut && s.length === 2) return { nom: 'tailler un bâton', prend: { [brut]: 1 }, donne: { baton: 1 }, geste: 'tailler', pourquoi: 'La pierre est plus dure que le bois : elle le coupe.' };
+  if (lame && manche && !brut) {
+    if (!lien) return 'Il faut un lien pour que la pierre tienne sur le bois.';
+    const lourd = MATIERES[lame].masse > 0.3;
+    if (N(lien).lie >= FORT) return lourd
+      ? { nom: 'une hache', prend: { [lame]: 1, [manche]: 1, [lien]: 1 }, donne: {}, outil: 'hache', geste: 'nouer', pourquoi: 'Au bout d’un manche, une pierre lourde frappe bien plus fort.' }
+      : { nom: 'une lance', prend: { [lame]: 1, [manche]: 1, [lien]: 1 }, donne: {}, outil: 'lance', geste: 'nouer', pourquoi: 'La corde tient la lame au bout du bois : elle pique de loin.' };
+    if (lourd) return 'Des fibres seules lâcheraient : il faut une corde.';
+    return { nom: 'des flèches', prend: { [lame]: 1, [manche]: 1, [lien]: 1 }, donne: {}, outil: 'fleche', geste: 'nouer', pourquoi: 'Le bâton fendu fait des traits légers : un brin suffit à y tenir la pointe.' };
+  }
+  if (lame && lien && s.length === 2) {
+    if (N(lien).lie < FORT) return 'Des fibres seules lâcheraient : il faut une corde.';
+    return MATIERES[lame].masse > 0.3 ? 'Trop lourde pour la main : il lui faut un manche.' : { nom: 'un couteau', prend: { [lame]: 1, [lien]: 1 }, donne: {}, outil: 'couteau', geste: 'nouer', pourquoi: 'Enroulée de corde, la lame ne coupe plus que d’un côté.' };
+  }
+  const tige = brut ?? manche;
+  if (tige && lien && s.length === 2) {
+    if (N(tige).souple < 0.5) return 'Ce bois est mort : plié, il casserait. Il faut une branche verte.';
+    return N(lien).lie < FORT ? 'Des fibres seules lâcheraient : il faut une corde.' : { nom: 'un arc', prend: { [tige]: 1, [lien]: 1 }, donne: {}, outil: 'arc', geste: 'nouer', pourquoi: 'Le bois vert plie et revient : la corde rend d’un coup l’effort du bras.' };
+  }
+  return null;
+}
+/** Une pierre trop tendre s'émiette : un seul éclat, et rien de lourd qui tranche. */
+export const TENDRE = 0.4;
+export function tailles(q: number): Partial<Record<Sorte, number>> { return q < TENDRE ? { eclat: 1 } : { eclat: 2, taillant: 1 }; }
+
+const MODELES: Record<Outil, Objet> = { couteau: COUTEAU, lance: LANCE, hache: HACHE, arc: ARC, fleche: FLECHE };
+/** L'objet fait d'une pierre de cette dureté (0 à 1) : son tranchant et ce qu'il endure viennent d'elle. */
+export function outil(o: Outil, q: number): Objet {
+  const m = MODELES[o];
+  if (o === 'arc') return m;
+  const k = Math.min(1, Math.max(0, q));
+  return { ...m, tranchant: m.tranchant * (0.6 + 0.4 * k), pointe: m.pointe * (0.7 + 0.3 * k), tient: (m.tient ?? 40) * (0.25 + k) };
+}
+/** Ce qu'un choc use d'un objet (part de sa vie) : la pierre sur la pierre s'ébrèche, dans la chair presque pas. */
+export function user(o: Objet, contre: 'terre' | 'bois' | 'paille' | 'pierre' | 'corps', energie: number): number {
+  if (!o.tient) return 0;
+  return ({ terre: 1.2, bois: 1, paille: 0.1, pierre: 6, corps: 0.4 }[contre] * Math.min(2.5, energie / 60)) / o.tient;
+}
+/** Coups pour abattre un arbre de ce rayon (m) : le bois à trancher croît comme sa section. */
+export const coupsPour = (r: number, o: Objet): number => Math.ceil((3 + 350 * r * r) / Math.max(0.2, o.tranchant));
+/** Un arbre à terre : ses bûches (quatre kilos) et ses branches encore vertes. Au-delà de six, on laisse le reste au sol. */
+export const debiter = (r: number, h: number): { buche: number; vert: number } => ({ buche: Math.min(6, Math.floor((Math.PI * r * r * h * 0.5 * 600) / 4)), vert: Math.min(3, 1 + Math.floor(h / 5)) });

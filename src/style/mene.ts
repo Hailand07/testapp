@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { FLOTTE, Prise, type Action, type Commandes, type Lieu, type Posture } from '../marcheur/prise';
-import { allonge, depart, elan, FLECHE, hausse } from '../marcheur/objets';
+import { FLOTTE, OUVRAGES, Prise, type Action, type Commandes, type Geste, type Lieu, type Posture } from '../marcheur/prise';
+import { allonge, depart, elan, FLECHE, hausse, type Coup, type Objet } from '../marcheur/objets';
 import type { Choses, Endroit } from './choses';
 import { Feuille, PLANCHE, type Presse } from './feuille';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
@@ -90,7 +90,7 @@ export abstract class Mene {
   /** Il ne se commande plus : évanoui, ou mort. */
   protected get inerte(): boolean { return false; }
   /** Un geste qui n'est pas un coup vient d'avoir son effet. */
-  protected agi(_a: 'cueillir' | 'manger' | 'ramasser'): void { /* rien à prendre ici */ }
+  protected agi(_a: Geste): void { /* rien à prendre ici */ }
   /** Son sac s'ouvre : on y lit ce qu'il porte. */
   protected ouvrirSac(): void { /* pas de sac ici */ }
   /** Un choc secoue l'œil un instant (0 à 1). */
@@ -100,7 +100,7 @@ export abstract class Mene {
   /** Ce que rencontre l'œil : 0 rien, 1 une branche au-delà de laquelle on voit, 2 ce qui cache. */
   protected bouche(x: number, y: number, z: number): 0 | 1 | 2 { return this.lieu.sol(x, z) - this.prise.y > 500 && y < this.prise.y + 6 ? 1 : 0; }
   /** Ce que le lieu offre quand rien n'est à prendre : boire, par exemple. */
-  protected get offre(): { picto: Picto; nom: string; faire: () => void } | null { return null; }
+  protected get offre(): { picto: Picto; nom: string; /** Passe avant un objet à terre. */ avant?: boolean; faire: () => void } | null { return null; }
 
   // --- Changer d'état ---
   protected lacher(): void { this.touches.clear(); this.bref = false; this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
@@ -163,8 +163,10 @@ export abstract class Mene {
   /** Le bouton « agir » : prendre ce qui est à portée ; sinon, poser ce que l'on tient. */
   prendreOuPoser(): void {
     if (this.etat === 'esprit' || this.inerte) return;
-    if (this.choses.aPortee(this.prise)) this.prise.agir('ramasser');
-    else if (this.offre) this.offre.faire();
+    const { offre } = this;
+    if (offre?.avant) offre.faire();
+    else if (this.choses.aPortee(this.prise)) this.prise.agir('ramasser');
+    else if (offre) offre.faire();
     else if (this.choses.tenu) this.prise.agir('poser');
   }
   /** Le bouton d'attaque s'enfonce : ce qui se lance ou se tire se vise tout de suite ; le reste attend de voir si l'on tient l'appui. */
@@ -348,13 +350,13 @@ export abstract class Mene {
     const esprit = this.etat === 'esprit';
     const haut = this.flotte, { choses } = this, pres = esprit ? null : choses.aPortee(p), nom = choses.objet?.nom ?? '', { coup } = choses;
     const a = APPARENCES[this.apparence];
-    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, this.libere, this.inerte, this.offre?.nom]);
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, this.libere, this.inerte, this.sacVu, this.offre?.nom]);
     if (s === this.affiche) return;
     this.affiche = s;
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
     this.dire(esprit ? 'Hors du corps' : this.etat === 'humain' ? PERSONNES[this.personne].nom : a.titre,
       esprit ? "Ton regard est libre. Le Marcheur dort là où tu l'as laissé."
-      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
+      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', abattre: 'Un appui : il abat sa hache. Tiens l\'appui : il vise, puis lance.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
       : this.etat === 'humain' ? (p.essouffle ? 'À bout de souffle : plus moyen de courir.' : p.milieu === 'eau' ? "L'eau le porte : un humain y nage." : 'Un humain ordinaire : il s\'essouffle, nage, et saute bas.')
         : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
     /** Un bouton change de dessin quand il change d'effet. */
@@ -363,11 +365,11 @@ export abstract class Mene {
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
     dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
     dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
-    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
+    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
-    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : 'fleche';
+    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
     const { offre } = this;
-    if (!pres && offre) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
+    if (offre && (!pres || offre.avant)) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
@@ -409,20 +411,25 @@ export abstract class Mene {
     this.ecrire();
   }
 
+  /** Ce que la hache vise, s'il y a un tronc devant : un point de son bois. */
+  protected tronc(_loin: number): [number, number, number] | null { return null; }
+  /** Un objet vient de casser. */
+  protected brise(_o: Objet): void { /* on n'en dit rien ici */ }
   private effet(a: Action): void {
     const p = this.prise;
     if (a === 'ramasser') { const c = this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
     else if (a === 'poser') this.choses.lacher(p);
-    else if (a === 'cueillir' || a === 'manger') this.agi(a);
+    else if (a === 'cueillir' || a === 'manger' || OUVRAGES.includes(a)) this.agi(a as Geste);
     else if (a === 'lancer' || a === 'tirer') {
       const { angle, cap, v } = this.tir();
       this.choses.envoyer(new THREE.Vector3(Math.cos(cap) * Math.cos(angle), Math.sin(angle), -Math.sin(cap) * Math.cos(angle)).multiplyScalar(v));
     } else {
       // Un coup porte jusqu'où va ce que l'on tient.
-      const L = allonge(this.choses.objet, a) * p.taille, [ux, uz] = [Math.cos(p.cap), -Math.sin(p.cap)];
+      const L = allonge(this.choses.objet, a as Coup) * p.taille, [ux, uz] = [Math.cos(p.cap), -Math.sin(p.cap)];
+      const tronc = a === 'abattre' ? this.tronc(L) : null;
       for (let d = 0.35; d <= L; d += 0.08) {
-        const [x, y, z] = [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = this.endroit.touche(x, y, z);
-        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60); break; }
+        const [x, y, z] = tronc ?? [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = tronc ? 'bois' : this.endroit.touche(x, y, z);
+        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60); const o = this.choses.user(this.choses.tenu, m, 60); if (o) this.brise(o); break; }
       }
       this.coupPorte(ux, uz);
       // Le poing pousse les pierres qu'il rencontre.

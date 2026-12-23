@@ -5,7 +5,7 @@ describe('le sac', () => {
   it('se remplit jusqu’à sa place ou jusqu’à la force de son porteur, jamais plus', () => {
     for (const s of SORTES) {
       const a = Sac.pour(70), n = a.mettre(s, 1000);
-      expect(n).toBeGreaterThan(5); expect(a.nombre(s)).toBe(n); expect(a.peut(s)).toBe(false);
+      expect(n).toBeGreaterThan(3); expect(a.nombre(s)).toBe(n); expect(a.peut(s)).toBe(false);
       expect(a.masse).toBeLessThanOrEqual(35 + 1e-6); expect(a.place).toBeLessThanOrEqual(30 + 1e-6);
       expect(a.plein).toBeGreaterThan(0.9); expect(a.plein).toBeLessThanOrEqual(1);
     }

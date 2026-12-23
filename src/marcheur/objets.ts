@@ -17,18 +17,25 @@ export interface Objet {
   air: number;
   /** Il tient dans l'autre main, pour laisser la droite tirer. */
   gauche?: boolean;
+  /** Combien de coups dans du bois il endure ; absent : il ne casse pas. */
+  tient?: number;
 }
 export const PIERRE: Objet = { nom: 'une pierre', masse: 0.4, longueur: 0.13, pointe: 0, tranchant: 0, ressort: 0, air: 0.006 };
-export const COUTEAU: Objet = { nom: 'le couteau', masse: 0.25, longueur: 0.3, pointe: 0.9, tranchant: 1, ressort: 0, air: 0.01 };
-export const LANCE: Objet = { nom: 'la lance', masse: 0.9, longueur: 2.1, pointe: 1, tranchant: 0.4, ressort: 0, air: 0.004 };
+export const COUTEAU: Objet = { nom: 'le couteau', masse: 0.25, longueur: 0.3, pointe: 0.9, tranchant: 1, ressort: 0, air: 0.01, tient: 60 };
+export const LANCE: Objet = { nom: 'la lance', masse: 0.9, longueur: 2.1, pointe: 1, tranchant: 0.4, ressort: 0, air: 0.004, tient: 45 };
 export const ARC: Objet = { nom: 'l\'arc', masse: 0.7, longueur: 1.5, pointe: 0, tranchant: 0, ressort: 42, air: 0.03, gauche: true };
 export const FLECHE: Objet = { nom: 'une flèche', masse: 0.035, longueur: 0.86, pointe: 1, tranchant: 0.3, ressort: 0, air: 0.0045 };
 
-export type Coup = 'frapper' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
+export const HACHE: Objet = { nom: 'la hache', masse: 1.1, longueur: 0.75, pointe: 0, tranchant: 0.95, ressort: 0, air: 0.02, tient: 130 };
+export const BATON: Objet = { nom: 'le bâton', masse: 0.45, longueur: 1.4, pointe: 0.55, tranchant: 0, ressort: 0, air: 0.008, tient: 25 };
+
+export type Coup = 'frapper' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
 /** Ce que fait un appui bref. `traits` : ce que l'on a de fin et de pointu à propulser. */
 export function coup(o: Objet | null, traits = 0): Coup {
   if (!o) return 'frapper';
   if (o.ressort > 0) return traits > 0 ? 'tirer' : 'frapper';
+  // Un tranchant lourd, au bout d'un manche : il s'abat.
+  if (o.tranchant * o.masse > 0.45 && o.longueur > 0.5 && o.pointe < 0.5) return 'abattre';
   if (o.pointe > 0.5 || o.tranchant > 0.5) return o.longueur > 1.2 ? 'piquer' : 'poignarder';
   return o.longueur > 0.6 ? 'frapper' : 'lancer';
 }
@@ -70,4 +77,4 @@ export function enfonce(o: Objet, vitesse: number, m: Matiere): number {
   return e < 0.008 ? 0 : Math.min(e, o.longueur * 0.4);
 }
 /** Jusqu'où porte un coup (m), pour un adulte. */
-export const allonge = (o: Objet | null, c: Coup): number => (c === 'piquer' ? 1.05 + o!.longueur * 0.6 : c === 'poignarder' ? 0.8 + o!.longueur * 0.6 : 0.65);
+export const allonge = (o: Objet | null, c: Coup): number => (c === 'piquer' ? 1.05 + o!.longueur * 0.6 : c === 'poignarder' || c === 'abattre' ? 0.8 + o!.longueur * 0.6 : 0.65);

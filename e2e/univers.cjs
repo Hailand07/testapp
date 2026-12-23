@@ -190,13 +190,13 @@ async function sol(nav) {
 }
 
 /** Le Marcheur dans le Sahara, à dix heures : pas un arbre, donc des images rapides. */
-async function auDesert(page) {
-  await page.evaluate(() => {
+async function auDesert(page, la = 22.92, lo = 9.74) {
+  await page.evaluate(([la, lo]) => {
     const { u, vue, marcheur } = window.__univers;
-    vue.foyer = 'terre'; vue.D = 7; vue.lieu = { latitude: 0.4, longitude: 0.17 };
+    vue.foyer = 'terre'; vue.D = 7; vue.lieu = { latitude: la * Math.PI / 180, longitude: lo * Math.PI / 180 };
     marcheur.poser(vue.lieu);
     for (let i = 0; i < 300 && Math.abs(u.heureSolaire(vue.lieu) - 10) > 0.3; i++) u.avancer(600);
-  });
+  }, [la, lo]);
   await page.waitForFunction(() => { const { dessin } = window.__univers; const t = dessin.terrain; return dessin.marcheurVu && t.mesure.manque === 0 && t.partis.size === 0 && t.visibles.some((x) => x.n.l === 18); }, null, { timeout: 40000 });
 }
 
@@ -531,6 +531,80 @@ async function telephone(nav) {
 }
 
 /** La gazelle : la rejoindre, la mener, la laisser brouter, voir son cœur, et ce que dit l'œil des lois. */
+/** Fabriquer, abattre, faire du feu ; et ce que le feu fait de l'herbe, des bêtes et de lui. */
+async function feu(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x);
+  await auDesert(page, 7, 22);
+  await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s);
+  const sac = () => A(() => Object.fromEntries(window.__univers.corps.sac.contenu));
+  await A(() => { window.__univers.corps.devenir('homme4'); }); await passer(1.5);
+  /** Ouvre le sac, choisit, et touche le seul bouton qui assemble. */
+  const assembler = async (...l) => { await page.tap('#b-sac'); for (const x of l) await page.tap(`#v-sac [data-sorte=${x}]`); const nom = await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label').catch(() => null); await page.tap('#v-sac [data-user=assembler]'); await passer(6); return nom; };
+  await A(() => { const { sac: s } = window.__univers.corps; s.mettre('pierre', 2, 0.9); s.mettre('bois', 1); s.mettre('fibre', 2); });
+  await page.tap('#b-sac'); await page.tap('#v-sac [data-sorte=bois]'); await page.tap('#v-sac [data-sorte=fibre]');
+  verifier('deux choses qui ne vont pas ensemble : aucun bouton d’assemblage', await page.locator('#v-sac [data-user=assembler]').count() === 0 && (await page.textContent('#v-sac output')).length > 5);
+  await page.tap('#b-sac');
+  const noms = [await assembler('pierre'), await assembler('bois', 'eclat'), await assembler('fibre'), await assembler('baton', 'taillant', 'corde')];
+  verifier('deux pierres, une branche et des fibres deviennent une hache', noms.at(-1) === 'Une hache' && await A(() => window.__univers.corps.choses.objet?.nom === 'la hache') && (await sac()).eclat >= 1, JSON.stringify([noms, await sac()]));
+  verifier('le bouton de frappe devient celui de la hache', await page.getAttribute('#b-frapper', 'aria-label') === 'Abattre la hache');
+  const coupe = await A(() => {
+    const { corps: c } = window.__univers, q = c.prise, vrais = c.autourDeLui.arbres, X = q.x + 1, Z = q.z; let la = true;
+    c.autourDeLui.arbres = () => (la ? [{ cle: 'essai', graine: 0.4, conifere: false, large: 2, e: X - q.x, n: q.z - Z, h: 6, bois: [{ a: [0, 0, 0], b: [0, 4, 0], r: 0.12 }], feuilles: [] }] : []);
+    const { abattre } = c.autourDeLui; let dit = 0; c.autourDeLui.abattre = () => { la = false; dit++; };
+    q.cap = c.regard.lacet = 0; c.luArbres = -9; let n = 0;
+    for (; n < 40 && !dit; n++) { q.agir('abattre', 0); q.cap = 0; for (let i = 0; i < 40; i++) window.__univers.avancer(1 / 30); }
+    c.autourDeLui.arbres = vrais; c.autourDeLui.abattre = abattre; c.luArbres = -9;
+    for (let i = 0; i < 20; i++) window.__univers.avancer(1 / 30);
+    return { n, bois: c.recoltes.la.filter((x) => x.cle.startsWith('pose') && (x.sorte === 'buche' || x.sorte === 'vert')).length };
+  });
+  verifier('plusieurs coups, puis l’arbre tombe et laisse son bois', coupe.n > 2 && coupe.n < 40 && coupe.bois > 1, JSON.stringify(coupe));
+  // Allumer.
+  await page.tap('#b-sac'); await page.tap('#v-sac [data-user=ranger]');
+  verifier('la hache se range dans le sac', await A(() => !window.__univers.corps.choses.tenu) && await page.locator('#v-sac [data-outil]').count() === 1);
+  await page.tap('#b-sac'); await A(() => { const { corps: c } = window.__univers; c.recoltes.poses = []; c.luArbres = -9; c.sac.mettre('bois', 3); c.sac.mettre('fibre', 1); });
+  await page.tap('#b-sac'); await page.tap('#v-sac [data-sorte=bois]'); await page.screenshot({ path: path.join(dossier, 'univers-fabrique.png') }); await page.tap('#v-sac [data-user=assembler]');
+  await passer(2);
+  verifier('il frotte deux bois à genoux', await A(() => window.__univers.corps.prise.action?.nom === 'frotter' && window.__univers.corps.chauffe > 60));
+  for (let i = 0; i < 6 && !(await A(() => window.__univers.corps.feux.foyers.length)); i++) await passer(4);
+  verifier('le bois rougit, il souffle, le feu prend', await A(() => { const [f] = window.__univers.corps.feux.foyers; return !!f && f.T > 300; }));
+  await passer(1);
+  const bois = (await sac()).bois;
+  verifier('près du feu, la main propose de le nourrir', /Nourrir le feu/.test(await page.getAttribute('#b-prendre', 'aria-label') ?? ''), JSON.stringify([await page.getAttribute('#b-prendre', 'aria-label'), await sac(), await A(() => { const { corps: c } = window.__univers, [f] = c.feux.foyers; return [f.etat, f.bois, f.T, c.prise.milieu, Math.hypot(f.x - c.prise.x, f.z - c.prise.z), c.offre?.nom, c.choses.aPortee(c.prise)?.o.nom]; })]));
+  await page.tap('#b-prendre'); await passer(2.8);
+  verifier('la branche passe du sac au feu', ((await sac()).bois ?? 0) === bois - 1 && await A(() => window.__univers.corps.feux.foyers[0].morceaux.length >= 2));
+  verifier('sa chaleur le touche', await A(() => { const { corps: c } = window.__univers, { x, y, z } = c.prise; return c.feux.recu(x, y + 0.5, z) > 200; }));
+  await page.screenshot({ path: path.join(dossier, 'univers-feu.png') });
+  // L'herbe prend, une gazelle s'enfuit.
+  const course = await A(() => {
+    const { corps: c, gazelle: g, marcheur: m, u } = window.__univers, q = c.prise; c.vie.brulure = 0; c.feux.recu = () => 0;
+    g.naitre({ latitude: m.lieu.latitude + 40 / 6.371e6, longitude: m.lieu.longitude + 5e-6 });
+    for (let i = 0; i < 60; i++) window.__univers.avancer(1 / 30);
+    const la = { ...g.marche.lieu }, loin = () => Math.hypot(g.marche.lieu.latitude - la.latitude, g.marche.lieu.longitude - la.longitude) * 6.371e6;
+    for (let i = 0; i < 6; i++) c.feux.incendie.prendre(q.x + 3 * i - 7, q.z - 30, { T: 28, vent: 3, pluie: 0, o2: 0.21 });
+    let vite = 0; for (let i = 0; i < 300; i++) { window.__univers.avancer(1 / 30); vite = Math.max(vite, Math.hypot(...g.marche.v)); }
+    return { feux: c.feux.incendie.nombre, noires: u.paturage.brulees.size, loin: loin(), vite };
+  });
+  verifier('le feu court dans l’herbe sèche et la noircit', course.feux > 10 && course.noires > 3, JSON.stringify(course));
+  verifier('la gazelle fuit le feu', course.loin > 15 && course.vite > 4, JSON.stringify(course));
+  await page.screenshot({ path: path.join(dossier, 'univers-incendie.png') });
+  // Dans les flammes, il meurt.
+  await A(() => { const { corps: c } = window.__univers; delete c.feux.recu; c.feux.allumer(c.prise.x, c.prise.z, [{ masse: 0.6, eau: 0.05 }, { masse: 0.6, eau: 0.05 }]); });
+  await passer(1.2);
+  verifier('debout dans le feu, sa peau brûle et la vie baisse', await A(() => window.__univers.corps.vie.brulure > 0.03 && +document.getElementById('j-vie').getAttribute('aria-valuenow') < 97), await A(() => window.__univers.corps.vie?.brulure));
+  for (let i = 0; i < 12 && !(await A(() => window.__univers.corps.vie?.mort)); i++) await passer(1);
+  verifier('s’il y reste, le feu le tue', await A(() => window.__univers.corps.vie?.mort === 'feu'));
+  await passer(7);
+  // Changer la loi : sans assez d'oxygène, plus aucune flamme.
+  const eteint = await A(() => {
+    const { corps: c, u } = window.__univers, q = c.prise; const f = c.feux.allumer(q.x + 4, q.z, [{ masse: 0.6, eau: 0.05 }, { masse: 0.6, eau: 0.05 }]); f.avancer(200, { T: 20, vent: 0, pluie: 0, o2: 0.21 });
+    const avant = f.etat; u.registre.changer('oxygene', 12);
+    for (let i = 0; i < 90; i++) window.__univers.avancer(1 / 30);
+    f.avancer(60, { T: 20, vent: 0, pluie: 0, o2: c.ciel.o2 }); return [avant, f.etat, c.ciel.o2];
+  });
+  verifier('l’oxygène de l’air baissé à 12 %, la flamme s’éteint', eteint[0] === 'flamme' && eteint[1] !== 'flamme' && eteint[2] === 0.12, JSON.stringify(eteint));
+}
 async function gazelle(nav) {
   const { page, A } = await surTerre(nav, { viewport: { width: 640, height: 400 } });
   await A(() => {
@@ -818,7 +892,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, humain, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, humain, feu, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

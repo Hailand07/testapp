@@ -1,7 +1,8 @@
 import { colonies, jeunesse, poissonsNourris } from './peuples';
 import { loisPetits, oxygeneEau } from './petits';
 import { airIci, loisSens, porteeVue } from './sens';
-import { joursDeRepousse, Paturage } from './paturage';
+import { Atteints, debout, eauHerbe, joursDeRepousse, Paturage } from './paturage';
+import { nourritFlamme, vitesseDuFront } from './feu';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
@@ -15,7 +16,7 @@ import { COUVERT, lireCarte, latitudeDe, LP, HP, SAISONS, type Entree, type Plui
 import { boisees, nommer, vertA, type Reglage, type Vert } from './plantes';
 import { direction, HG, LG, R0, type Relief } from './relief';
 import type { Bilan, ReglageErosion } from './erosion';
-import { allureMarche, vitesseCourant } from './marche';
+import { allureMarche, VENT_AU_SOL, vitesseCourant } from './marche';
 
 /** Un point de la Terre (radians). */
 export interface Lieu {
@@ -64,6 +65,8 @@ export class Univers {
   ciel = 0;
   /** L'herbe broutée, et sa repousse. */
   readonly paturage = new Paturage();
+  /** Les arbres abattus ou brûlés. */
+  readonly atteints = new Atteints();
   /** Angle dont la Terre a tourné (rad). */
   angle = ANGLE_DEPART * DEG;
 
@@ -578,6 +581,8 @@ export class Univers {
       // Dix tonnes de proies portent environ 90 kg de chasseurs (Carbone et Gittleman, 2002) ; plus si la chair rend plus, moins si vivre coûte plus.
       criquetIci: this.temperatureIci(l) < 288 ? 'jamais, trop froid' : `${fr(jeunesse(this, l))} jours`,
       coloniesIci: !this.pluies ? '…' : `${fr(rond(colonies(this, l, vert)))} colonies par km²`,
+      flammeIci: texteFlamme(this.registre.valeur('oxygene') / 100),
+      brulerIci: !this.pluies ? '…' : !vert || vert.herbe < 0.05 ? 'pas d’herbe ici' : texteFront(vitesseDuFront(debout(vert.pousse) * vert.herbe * this.paturage.base(l), eauHerbe(this, l, vert), Math.hypot(...this.vent(l)) * VENT_AU_SOL, 0, { pluie: this.pleut(l), o2: this.registre.valeur('oxygene') / 100 })),
       oxygeneIci: `${fr(oxygeneEau(this.temperatureIci(l), loisPetits(this)), 1)} mg par litre`,
       poissonsIci: !this.pluies ? '…' : `${fr(rond(poissonsNourris(this, l)))} kg par hectare`,
       lionsIci: !this.pluies ? '…' : `${fr(rond(vert ? (100 * nourrit(vert.pousse * vert.herbe, GAZELLE.corps.masse, vie) * GAZELLE.corps.masse * 0.009 * (vie.viande! / 6) * (3.4 / vie.feu)) / 140 : 0))} pour 100 km²`,
@@ -634,6 +639,8 @@ export class Univers {
 /** Deux chiffres suffisent : le modèle n'en sait pas plus. */
 const rond = (x: number): number => (x < 10 ? Math.round(x) : +x.toPrecision(2));
 export const texteDebit = (q: number): string => (Number.isNaN(q) ? '…' : q < 1 ? 'aucune, ou à sec' : `${fr(rond(q))} m³/s`);
+const texteFlamme = (o2: number): string => { const k = nourritFlamme(o2); return k <= 0 ? 'jamais : l’air ne porte pas assez d’oxygène' : `${fr(rond(15 / (0.3 + 0.7 * Math.min(1.6, k))))} minutes`; };
+const texteFront = (v: number): string => (v <= 0.005 ? 'ne court pas : elle est trop humide, ou l’air trop pauvre' : `court à ${fr(v, 1)} m/s`);
 const texteApport = (x: number): string => (Math.abs(x) < 0.05 ? 'rien' : `${x > 0 ? '+' : '−'} ${fr(Math.abs(x), 1)}\u00a0°C`);
 function texteCourant(e: number, n: number): string {
   const v = Math.hypot(e, n) * 100;

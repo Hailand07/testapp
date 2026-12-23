@@ -13,6 +13,7 @@ import { ASTRES, DEG, JOUR } from './astres';
 import { Dessin } from './dessin';
 import type { Carnet } from './eaux';
 import { brancherGestes } from './gestes';
+import { eauHerbe } from './paturage';
 import { avance, Facettes, HUMAIN, IMMOBILE, Marche, milieuDe, tient, type Ordre } from './marche';
 import { altitudesClimat, cleClimat, Meteo, type Passage } from './meteo';
 import { ESPECES, entre, type Petit, type Sorte } from './petits';
@@ -577,6 +578,12 @@ function pourElle(bete: Animal): Autre | null {
   const [e, n] = [(dl - 2 * Math.PI * Math.round(dl / (2 * Math.PI))) * Math.cos(a.latitude) * R, (b.latitude - a.latitude) * R];
   return Math.hypot(e, n) < 3000 ? { e, n, v: [marcheur.v[0], marcheur.v[1]], taille: 1.7 } : null;
 }
+/** Les feux qu'une bête peut voir ou sentir d'où elle est. */
+function feuxPour(bete: Animal): Autre[] {
+  if (!corps?.feux.actif) return [];
+  const [e, n] = entre(marcheur.lieu, bete.marche.lieu, rayon());
+  return Math.hypot(e, n) < 200 ? corps.feux.pour(corps.prise.x + e, corps.prise.z - n) : [];
+}
 function choisirPres(ici: boolean): void {
   if (!ici) return void (pres = [gazelle]);
   const l = voisinage.betes.map((a) => ({ a, d: a === gazelle ? 0 : troupeau.loin(a, vue.lieu) })).filter((x) => x.d < PORTEE);
@@ -604,8 +611,8 @@ function vivreGazelle(dt: number, o: Ordre): void {
   const [air, sens] = [clan.betes.length && entier ? airIci(u, gazelle.marche.lieu) : null, loisSens(u)];
   if (air) clan.accorder(u);
   if (entier) for (const a of pres) {
-    const homme = pourElle(a);
-    const table = a instanceof Lion ? { ...clan.lire(u, a, temps, homme, pres, air!, sens), visee: null } : (voisinage.chez(a) ?? troupeau).lire(u, a, temps, air ? [...(homme ? [homme] : []), ...clan.pour(a, pres, u.registre.valeur('lionVite'))] : homme, pres).table;
+    const homme = pourElle(a), feux = feuxPour(a);
+    const table = a instanceof Lion ? { ...clan.lire(u, a, temps, feux[0] ?? homme, pres, air!, sens), visee: null } : (voisinage.chez(a) ?? troupeau).lire(u, a, temps, air || feux.length ? [...(homme ? [homme] : []), ...feux, ...clan.pour(a, pres, u.registre.valeur('lionVite'))] : homme, pres).table;
     const avant = a.marche.lieu;
     const petit = a.vie.age * 365.25 < SEVRAGE;
     // Tant qu'il tète, un petit ne broute pas : sa mère le nourrit.
@@ -627,7 +634,7 @@ function vivreGazelle(dt: number, o: Ordre): void {
   if ((!ici && !gazelle.mort) || fauve() || incarne === 'petit') return;
   const m = gazelle.marche;
   une('gazelle:broute', gazelle.occupation === 'broute', 'Elle broute.', 'La lumière gardée par l’herbe devient son énergie.');
-  une('gazelle:touffe', !!troupeau.suivis.get(gazelle)?.table.visee && u.paturage.nombre > 3, 'L’herbe raccourcit.', 'Ce qu’elle mange manque aux autres. La lumière et la pluie la referont.');
+  une('gazelle:touffe', !!troupeau.suivis.get(gazelle)?.table.visee && u.paturage.nombre - u.paturage.brulees.size > 3, 'L’herbe raccourcit.', 'Ce qu’elle mange manque aux autres. La lumière et la pluie la referont.');
   const p = gazelle.percu;
   une('gazelle:garde', gazelle.besoin === 'garde' && !!p, !p ? '' : p.elan ? 'Elle a vu un lion.' : p.par.includes('vue') ? 'Elle t’a vu.' : p.par.includes('ouie') ? 'Elle t’a entendu.' : 'Le vent lui a porté ton odeur.', p?.elan ? 'Elle se fige et le surveille : tant qu’il reste loin, elle court plus vite que lui.' : 'Elle se fige et te surveille. Arrête-toi : sa peur retombe.');
   une('troupeau:alerte', gazelle.besoin === 'peur' && !p, 'La peur se voit.', 'Une autre a fui, elle part aussi, sans savoir pourquoi.');
@@ -1086,7 +1093,17 @@ charger().then((h) => {
       return Math.hypot(e, n) < 60 && !Number.isNaN(a.marche.y) ? [{ e, n, y: a.marche.y, r: 0.35 * a.echelle, haut: 0.95 * a.echelle }] : [];
     }),
     dire: (titre, texte) => dire(titre, texte),
-    ciel: (l) => ({ T: u.temperatureIci(l), pluie: u.pluies ? u.pleut(l) : 0, salee: u.niveauEau(l) <= u.mer, lois: loisVie(u) }),
+    ciel: (l) => ({ T: u.temperatureIci(l), pluie: u.pluies ? u.pleut(l) : 0, salee: u.niveauEau(l) <= u.mer, lois: loisVie(u), o2: u.registre.valeur('oxygene') / 100 }),
+    prairie: (l) => {
+      const v = u.pluies ? u.vert(l) : null;
+      if (!v || u.niveauEau(l) > u.altitude(l)) return null;
+      const kg = u.paturage.autour(u, l, 1.1, v).reduce((s, t) => s + t.kilos, 0) / (Math.PI * 1.1 * 1.1), d = 3, a = (e: number, n: number) => u.altitude(avance(l, e, n, rayon())), eau = eauHerbe(u, l, v);
+      const x = dessin.verdure.arbres(l, u.ansPlantes, 0.8)[0];
+      return { kg, eau, pente: [(a(d, 0) - a(-d, 0)) / (2 * d), (a(0, -d) - a(0, d)) / (2 * d)], ...(x && !x.noir ? { arbre: { cle: x.cle, h: x.h, large: x.large, conifere: x.conifere, eau: 0.06 + 0.9 * eau } } : {}) };
+    },
+    bruler: (l, arbre) => { u.paturage.bruler(u, l, 1.1); if (arbre) u.atteints.noter(arbre, 'brule', u.ansPlantes); },
+    abattre: (cle) => u.atteints.noter(cle, 'coupe', u.ansPlantes),
+    modele: (cle, h) => dessin.verdure.modele(cle, h),
     quitter: () => { if (dedans()) sortir(); else retrouver('marcheur'); },
     lois: () => { oeil.ouvrir('sol', { ...marcheur.lieu }); appris.add('long'); sous.classList.remove('la'); },
     axiome: () => { vue.regarder(vue.regard > 0.5 ? 0 : 1); appris.add('regard'); },

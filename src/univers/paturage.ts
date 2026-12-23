@@ -57,6 +57,17 @@ export function elanDuMoment(u: Univers, l: Lieu, v: Vert): { chaud: number; eau
   };
 }
 
+/** Part d'eau dans l'herbe debout : gorgée à la saison des pluies, de la paille à la saison sèche. C'est elle qui décide si le feu court. */
+export function eauHerbe(u: Univers, l: Lieu, v: Vert): number { return u.pluies ? 0.05 + 0.42 * Math.min(1, v.eau * elanDuMoment(u, l, v).eau) : 0.5; }
+
+/** Ce qui est arrivé aux arbres : abattus ou brûlés. Trente ans plus tard, un autre a pris la place. */
+export class Atteints {
+  private readonly l = new Map<string, { quoi: 'coupe' | 'brule'; an: number }>();
+  version = 0;
+  de(cle: string, ans: number): 'coupe' | 'brule' | null { const x = this.l.get(cle); return x && Math.abs(ans - x.an) < 30 ? x.quoi : null; }
+  noter(cle: string, quoi: 'coupe' | 'brule', ans: number): void { this.l.set(cle, { quoi, an: ans }); this.version++; }
+}
+
 /** Une touffe à portée. */
 export interface Touffe { cle: number; lieu: Lieu; /** Part encore haute, au-dessus du ras (0 à 1), et ce qu'elle offre (kg). */ part: number; kilos: number; /** Vers l'est, vers le nord (m). */ e: number; n: number }
 /** Le pré que tond un troupeau. */
@@ -70,6 +81,14 @@ export class Paturage {
   private derive = 0;
   private tour: Iterator<[number, Entamee]> | null = null;
 
+  /** Les touffes que le feu a noircies : elles redeviennent vertes en repoussant. */
+  readonly brulees = new Set<number>();
+  /** Le feu passe : il ne laisse que le pied des touffes. */
+  bruler(u: Univers, l: Lieu, loin: number): void {
+    for (const t of this.autour(u, l, loin)) { this.brouter(u, t, 1e3); this.brulees.add(t.cle); }
+    this.version++;
+  }
+  noircie(u: Univers, l: Lieu): boolean { return this.brulees.size > 0 && this.autour(u, l, 1.6).some((t) => this.brulees.has(t.cle)); }
   get nombre(): number { return this.entamees.size; }
   /** Le pré que tond un troupeau : ses touffes ont toutes baissé ensemble, sauf celles qu'une bête vient d'entamer. */
   domaine: Pre | null = null;
@@ -117,7 +136,8 @@ export class Paturage {
     const r = repousse(e.reste, this.vite(u, e.lieu, v, dt), dt);
     this.derive += r - e.reste;
     e.reste = r;
-    if (r > this.base(e.lieu) - 0.01) { this.entamees.delete(cle); this.version++; }
+    if (r > 0.35) this.brulees.delete(cle);
+    if (r > this.base(e.lieu) - 0.01) { this.entamees.delete(cle); this.brulees.delete(cle); this.version++; }
   }
 
   /** Une bête prend `kilos` d'herbe sèche à cette touffe ; rend ce qu'elle a vraiment pris. */
@@ -141,7 +161,7 @@ export class Paturage {
   }
   /** Trop de touffes entamées : celles qui sont presque refaites comptent pour hautes. */
   private oublier(): void {
-    [...this.entamees].sort((a, b) => b[1].reste - a[1].reste).slice(0, MAX / 10).forEach(([c]) => this.entamees.delete(c));
+    [...this.entamees].sort((a, b) => b[1].reste - a[1].reste).slice(0, MAX / 10).forEach(([c]) => { this.entamees.delete(c); this.brulees.delete(c); });
     this.tour = null;
   }
 

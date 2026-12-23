@@ -10,9 +10,9 @@ import { LEVRES, PEAU } from './squelette';
  */
 const h = (i: number): number => { const s = Math.sin(i * 53.17 + 2.9) * 43758.5453; return s - Math.floor(s); };
 export const SANG = 0x4f0b0a;
-const [BLEME, BLEU, ROUGE, FRAIS] = [0xb9ada0, 0x5f6f8c, 0xa8402c, SANG].map((c) => new THREE.Color(c));
+const [BLEME, BLEU, ROUGE, FRAIS, CLOQUE] = [0xb9ada0, 0x5f6f8c, 0xa8402c, SANG, 0x9c2f1c].map((c) => new THREE.Color(c));
 /** Ce que l'on voit de lui, de 0 à 1 ; `sang` : combien chaque os en porte. */
-export interface Mine { pale: number; bleu: number; rouge: number; mouille: number; sang: Record<string, number> }
+export interface Mine { pale: number; bleu: number; rouge: number; mouille: number; /** Peau brûlée. */ cuit?: number; sang: Record<string, number> }
 
 /** Le sang coule d'un seul tenant : une tache a des bords, elle ne parsème pas. De 0 à 1, sans saut d'une facette à sa voisine. */
 const coulee = (x: number, y: number, z: number): number => 0.5 + 0.22 * Math.sin(31 * x + 9 * y + 1.3) + 0.17 * Math.sin(27 * z - 13 * y + 4.1) + 0.11 * Math.sin(47 * (x + z) + 6 * y);
@@ -27,13 +27,19 @@ export function peindre(f: Feuille, e: Etre, m: Mine): void {
         const k = genres[i] === LEVRES ? 1.6 : 1;
         c.lerp(BLEME, Math.min(0.7, 0.42 * m.pale * k)).lerp(BLEU, Math.min(0.75, 0.38 * m.bleu * k)).lerp(ROUGE, 0.25 * m.rouge);
       }
+      // La peau brûlée : rouge vif sur les bords, noire au milieu, par plaques.
+      if (m.cuit && genres[i] !== PEAU && genres[i] !== LEVRES) c.multiplyScalar(1 - 0.55 * Math.min(1, m.cuit * 1.5));
+      else if (m.cuit) {
+        const [X, Y, Z] = [0, 1, 2].map((k) => (repos[tris[i * 3] * 3 + k] + repos[tris[i * 3 + 1] * 3 + k] + repos[tris[i * 3 + 2] * 3 + k]) / 3), q = m.cuit * 1.15 - coulee(X * 0.7, Y * 0.7, Z * 0.7) + (Y < 0.9 ? 0.12 : 0);
+        if (q > 0.16) c.set(0x1c1512); else if (q > -0.04) c.lerp(CLOQUE, 0.75).multiplyScalar(0.85 + 0.3 * h(i + 3));
+      }
       for (const x of plaies) if (x.i === porteur[i]) {
         const [X, Y, Z] = [0, 1, 2].map((k) => (repos[tris[i * 3] * 3 + k] + repos[tris[i * 3 + 1] * 3 + k] + repos[tris[i * 3 + 2] * 3 + k]) / 3);
         if (coulee(X, Y, Z) < x.q) c.copy(FRAIS).multiplyScalar(0.85 + 0.3 * h(i + 7));
       }
       return;
     }
-    c.multiplyScalar(1 - 0.38 * m.mouille);
+    c.multiplyScalar(1 - 0.38 * m.mouille - 0.55 * Math.min(1, (m.cuit ?? 0) * 1.5));
     // Une étoffe boit le sang de ce qu'elle touche.
     const t = p.facettes[i], [x, y, z] = [0, 1, 2].map((k) => (p.points[t.a][k] + p.points[t.b][k] + p.points[t.c][k]) / 3);
     for (const w of plaies) if (Math.hypot(x - w.la[0], y - w.la[1], z - w.la[2]) < 0.07 + 0.2 * w.q * (0.4 + 1.2 * coulee(x, y, z))) c.copy(FRAIS).multiplyScalar(0.7 + 0.3 * h(i + 3));

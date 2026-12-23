@@ -2,18 +2,26 @@
  * Ce que l'on récolte et ce que l'on porte (VISION §7 bis, survie, étape 2). Aucun affichage ici.
  * Une matière est une suite de propriétés : sa masse, sa place, son énergie si elle se mange. Le sac n'a pas de cases : il a un volume, et un poids que l'on sent.
  */
-export type Sorte = 'bois' | 'pierre' | 'fibre' | 'fruit';
+export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
   masse: number; volume: number;
   /** Ce qu'il donne quand on le mange : énergie (J), eau (L). Absent : il ne se mange pas. */
   mange?: { energie: number; eau: number };
+  /** Il brûle, et porte cette part d'eau quand on le ramasse. */
+  brule?: { eau: number };
 }
 export const MATIERES: Record<Sorte, Matiere> = {
-  bois: { nom: 'une branche morte', pluriel: 'branches mortes', masse: 0.6, volume: 2.2 },
+  bois: { nom: 'une branche morte', pluriel: 'branches mortes', masse: 0.6, volume: 2.2, brule: { eau: 0 } },
+  vert: { nom: 'une branche verte', pluriel: 'branches vertes', masse: 0.8, volume: 2.4, brule: { eau: 0.45 } },
+  buche: { nom: 'une bûche', pluriel: 'bûches', masse: 4, volume: 7, brule: { eau: 0.3 } },
+  baton: { nom: 'un bâton taillé', pluriel: 'bâtons taillés', masse: 0.45, volume: 1.2, brule: { eau: 0 } },
   pierre: { nom: 'une pierre', pluriel: 'pierres', masse: 0.7, volume: 0.28 },
-  fibre: { nom: 'une poignée de fibres', pluriel: 'poignées de fibres', masse: 0.05, volume: 0.5 },
+  eclat: { nom: 'un éclat tranchant', pluriel: 'éclats tranchants', masse: 0.08, volume: 0.04 },
+  taillant: { nom: 'une pierre taillée', pluriel: 'pierres taillées', masse: 0.6, volume: 0.25 },
+  fibre: { nom: 'une poignée de fibres', pluriel: 'poignées de fibres', masse: 0.05, volume: 0.5, brule: { eau: 0 } },
+  corde: { nom: 'une corde', pluriel: 'cordes', masse: 0.1, volume: 0.4 },
   // Un fruit sauvage : petit, de l'eau et un peu de sucre (2,3 MJ par kilo).
   fruit: { nom: 'un fruit', pluriel: 'fruits', masse: 0.12, volume: 0.18, mange: { energie: 2.8e5, eau: 0.1 } },
 };
@@ -21,22 +29,40 @@ export const SORTES = Object.keys(MATIERES) as Sorte[];
 
 export class Sac {
   readonly contenu = new Map<Sorte, number>();
+  /** Les objets rangés : seule leur masse compte ici. */
+  readonly outils: { readonly nom: string; readonly masse: number }[] = [];
+  /** Dureté moyenne des pierres de chaque sorte (0 à 1). */
+  private readonly durs = new Map<Sorte, number>();
   /** `volume` : ce qu'il contient (L) ; `force` : ce que son porteur peut soulever (kg). */
   constructor(readonly volume: number, readonly force: number) {}
   /** Le sac d'un corps de cette masse (kg) : trente litres et la moitié de son poids pour un adulte. */
   static pour(masse: number): Sac { return new Sac((30 * masse) / 70, masse * 0.5); }
 
   private somme(f: (m: Matiere) => number): number { let s = 0; for (const [q, n] of this.contenu) s += n * f(MATIERES[q]); return s; }
-  get masse(): number { return this.somme((m) => m.masse); }
-  get place(): number { return this.somme((m) => m.volume); }
+  get masse(): number { return this.somme((m) => m.masse) + this.outils.reduce((s, o) => s + o.masse, 0); }
+  get place(): number { return this.somme((m) => m.volume) + this.outils.length; }
   /** Le plus gênant des deux : la place prise, ou le poids (0 à 1). */
   get plein(): number { return Math.min(1, Math.max(this.masse / this.force, this.place / this.volume)); }
   nombre(s: Sorte): number { return this.contenu.get(s) ?? 0; }
   get vide(): boolean { return this.contenu.size === 0; }
+  dur(s: Sorte): number { return this.durs.get(s) ?? 0.75; }
 
   peut(s: Sorte): boolean { const m = MATIERES[s]; return this.masse + m.masse <= this.force + 1e-9 && this.place + m.volume <= this.volume + 1e-9; }
   /** Rend combien y sont vraiment entrés. */
-  mettre(s: Sorte, n = 1): number { let k = 0; while (k < n && this.peut(s)) { this.contenu.set(s, this.nombre(s) + 1); k++; } return k; }
+  mettre(s: Sorte, n = 1, dur = 0.75): number {
+    let k = 0;
+    while (k < n && this.peut(s)) { const a = this.nombre(s); this.durs.set(s, (this.dur(s) * a + dur) / (a + 1)); this.contenu.set(s, a + 1); k++; }
+    return k;
+  }
+  /** Ranger un objet, s'il ne pèse pas trop. */
+  ranger(o: { nom: string; masse: number }): boolean { if (this.masse + o.masse > this.force || this.place + 1 > this.volume) return false; this.outils.push(o); return true; }
+  /** Échange ces matières contre d'autres : tout, ou rien si l'une manque. Rend ce qui n'a pas tenu. */
+  changer(prend: Partial<Record<Sorte, number>>, donne: Partial<Record<Sorte, number>>, dur = 0.75): Sorte[] | null {
+    const de = Object.entries(prend) as [Sorte, number][];
+    if (de.some(([s, n]) => this.nombre(s) < n)) return null;
+    for (const [s, n] of de) for (let i = 0; i < n; i++) this.sortir(s);
+    return (Object.entries(donne) as [Sorte, number][]).flatMap(([s, n]) => Array<Sorte>(n - this.mettre(s, n, dur)).fill(s));
+  }
   sortir(s: Sorte): boolean {
     const n = this.nombre(s);
     if (!n) return false;
@@ -44,11 +70,11 @@ export class Sac {
     return true;
   }
   /** Prend tout ce qui tient dans un autre sac. */
-  reprendre(o: Sac): void { for (const [s, n] of [...o.contenu]) { const k = this.mettre(s, n); if (k === n) o.contenu.delete(s); else o.contenu.set(s, n - k); } }
+  reprendre(o: Sac): void { for (const [s, n] of [...o.contenu]) { const k = this.mettre(s, n, o.dur(s)); if (k === n) o.contenu.delete(s); else o.contenu.set(s, n - k); } }
 }
 
 /** Ce que la terre offre au pied d'un arbre, ou entre les arbres. */
-export interface Trouvaille { cle: string; sorte: Sorte; /** Vers l'est, vers le sud (m). */ x: number; z: number; cap: number }
+export interface Trouvaille { cle: string; sorte: Sorte; /** Vers l'est, vers le sud (m). */ x: number; z: number; cap: number; /** Pour une pierre : sa dureté (0 à 1). */ dur?: number }
 const tire = (a: number, b: number): number => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 /**
  * Ce qui est tombé d'un arbre : un arbre perd ses branches en vieillissant, et porte des fruits s'il est feuillu, et adulte.
@@ -63,6 +89,6 @@ export function tombe(cle: string, graine: number, o: { h: number; large: number
   const branches = Math.floor(tire(graine, 1) * 2.6 * Math.min(1, o.h / 9) + 0.35);
   for (let i = 0; i < branches; i++) place(10 + i, 'bois');
   if (!o.conifere && o.h > 4.5 && tire(graine, 2) < 0.4) { const n = 2 + Math.floor(3 * tire(graine, 3)); for (let i = 0; i < n; i++) place(20 + i, 'fruit'); }
-  if (tire(graine, 4) < 0.22) place(30, 'pierre');
+  if (tire(graine, 4) < 0.3) { place(30, 'pierre'); r[r.length - 1].dur = 0.2 + 0.8 * tire(graine, 5); }
   return r;
 }

@@ -19,6 +19,8 @@ const CLIPS = {
   // Au ras du sol, et la main qui cueille.
   rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
+  // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
+  a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0],
 };
 const DOIGTS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 const OS = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
@@ -116,6 +118,9 @@ capture('garde', { droit: { buste: 6 }, cmu: '143_23', de: 0.95, a: 1.05 });
 capture('boite', { cmu: '77_19', cycle: [0.8, 2.2], boite: 1, miroir: 1 });
 capture('froid', { cmu: '79_68', de: 2.7, a: 7.9, boucle: 1, ips: 20, droit: { t: 0.3 } });
 capture('mange', { cmu: '79_15', de: 0.6, a: 6.4, ips: 20 });
+// Tailler la pierre : la main droite frappe et coupe contre la gauche (il tranche du pain). Nouer : les deux mains se croisent devant la poitrine.
+capture('taille', { cmu: '79_09', de: 0.4, a: 5, ips: 24 });
+capture('noue', { cmu: '80_02', de: 0.6, a: 6, ips: 24 });
 capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);

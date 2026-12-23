@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tombe, type Sac, type Sorte, type Trouvaille } from '../marcheur/sac';
-import { besace } from '../style/armes';
+import { baton, besace } from '../style/armes';
 import { Feuille, type Presse } from '../style/feuille';
 import type { Etre } from '../style/marcheurs';
 import { nuance, Pliage, type P3 } from '../style/pliage';
@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, fruit: 10, pierre: 5, fibre: 3 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -33,8 +33,36 @@ function gerbe(): Pliage {
   for (let k = 0; k < 7; k++) { const a = k * 0.9, d = 0.02 + 0.012 * (k % 3); p.membre([[-0.2, d * Math.cos(a), d * Math.sin(a)], [0.05, d * Math.cos(a), d * Math.sin(a)], [0.24, 3 * d * Math.cos(a), 3 * d * Math.sin(a)]], [[0.009, 0.004], [0.009, 0.004], [0.002, 0.002]], [0x9aa35a, 0xb3a866, 0x87954e][k % 3], 3, false); }
   return p;
 }
-const FAIRE: Record<Sorte, (q: number) => Pliage> = { bois: branche, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72), fibre: gerbe };
-const HAUTEUR: Record<Sorte, number> = { bois: 0.025, fruit: 0.034, pierre: 0.045, fibre: 0.03 };
+/** Une branche encore verte : souple, longue, avec ses feuilles. */
+function verte(q: number): Pliage {
+  const p = new Pliage(), bois = (_: number, k: number) => [0x6d7444, 0x5f673c, 0x7a804e][k % 3];
+  p.membre([[-0.7, 0, 0], [0, 0.05, 0.08], [0.7, 0.02, 0.02]], [[0.017, 0.017], [0.013, 0.013], [0.005, 0.005]], bois, 5);
+  for (let k = 0; k < 9; k++) { const x = -0.2 + 0.105 * k, s = k % 2 ? 1 : -1, l = 0.09 + 0.05 * h(q + k); p.pan([[x, 0.05, 0.05], [x + l * 0.6, 0.075, 0.05 + s * l * 0.45], [x + l * 1.5, 0.05, 0.05 + s * l], [x + l * 0.8, 0.045, 0.05 + s * l * 0.9]], nuance(0x66803f, 0.85 + 0.3 * h(q + k + 3))); }
+  return p;
+}
+function buche(q: number): Pliage {
+  const p = new Pliage(), n = 7, rang = (x: number, r: number): P3[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI + q; return [x, r * Math.sin(a), r * Math.cos(a)]; });
+  p.tendre([rang(-0.25, 0.07), rang(0.02, 0.074), rang(0.25, 0.066)], (i, k) => nuance(0x6b5138, 0.82 + 0.34 * h(i * 7 + k + q)), [false, false]);
+  for (const s of [-1, 1]) p.tendre([rang(0.25 * s, s > 0 ? 0.066 : 0.07), rang(0.252 * s, 0.03), [[0.254 * s, 0, 0]]], (i, k) => nuance(i ? 0xc79a63 : 0xdcb983, 0.92 + 0.14 * h(k + q)), [false, false]);
+  return p;
+}
+function lame(l: number, e: number, q: number): Pliage {
+  const p = new Pliage(), c = (i: number, k: number) => nuance([0x8f8b82, 0xa9a59a, 0x7c7870][(i + k + q) % 3], 0.95 + 0.12 * h(i + k + q));
+  p.tendre([[[-l, 0, 0]], [[-l * 0.45, e, 0], [-l * 0.4, 0, l * 0.5], [-l * 0.45, -e, 0], [-l * 0.5, 0, -l * 0.42]], [[l * 0.4, e * 0.7, 0], [l * 0.35, 0, l * 0.42], [l * 0.4, -e * 0.7, 0], [l * 0.45, 0, -l * 0.34]], [[l, 0, 0.1 * l]]], c);
+  return p;
+}
+/** Une corde lovée. */
+function rouleau(): Pliage {
+  const p = new Pliage();
+  for (let t = 0; t < 2; t++) { const A = Array.from({ length: 9 }, (_, i): P3 => { const a = (i / 8) * 2 * Math.PI, r = 0.1 - 0.018 * t; return [Math.cos(a) * r, 0.012 + 0.018 * t, Math.sin(a) * r]; }); p.membre(A, A.map(() => [0.01, 0.01] as [number, number]), (i, k) => [0xa89a62, 0x958850, 0xb8aa72][(i + k + t) % 3], 4, false); }
+  p.membre([[0.09, 0.02, 0.02], [0.17, 0.01, 0.09]], [[0.009, 0.009], [0.006, 0.006]], 0xa89a62, 4, false);
+  return p;
+}
+const FAIRE: Record<Sorte, (q: number) => Pliage> = {
+  bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
+  eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau,
+};
+const HAUTEUR: Record<Sorte, number> = { bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {
@@ -83,7 +111,7 @@ export class Recoltes {
   /** Ce que sa main atteint. */
   aPortee(x: number, z: number): Trouvaille | null { const t = this.la[0]; return t && Math.hypot(t.x - x, t.z - z) < 1.15 ? t : null; }
   prendre(t: Trouvaille, heure: number): void { this.la = this.la.filter((q) => q !== t); if (this.poses.includes(t)) this.poses = this.poses.filter((q) => q !== t); else this.pris.set(t.cle, heure); }
-  poser(sorte: Sorte, x: number, z: number): void { this.n++; this.poses.push({ cle: `pose/${this.n}`, sorte, x: x + 0.25 * (h(this.n) - 0.5), z: z + 0.25 * (h(this.n + 7) - 0.5), cap: 6.28 * h(this.n + 3) }); }
+  poser(sorte: Sorte, x: number, z: number, dur?: number): void { this.n++; this.poses.push({ cle: `pose/${this.n}`, sorte, x: x + 0.25 * (h(this.n) - 0.5), z: z + 0.25 * (h(this.n + 7) - 0.5), cap: 6.28 * h(this.n + 3), dur }); }
 
   // --- Le sac sur le dos ---
   /** `pose` : couché, il l'a posé à côté de lui ; `ecart` : une cape l'écarte du dos. */
@@ -107,6 +135,33 @@ export class Recoltes {
     this.bouchee ??= this.feuille(FAIRE.fruit(1));
     const g = this.bouchee.groupe, [a, b] = [e.ou('middle_01_l'), e.ou('middle_01_r')];
     g.visible = true; g.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2).applyQuaternion(corps.quaternion).add(corps.position); this.bouchee.bas.value = corps.position.y;
+  }
+  // --- Ce que ses mains travaillent ---
+  private readonly ouvrage = new Map<string, Feuille>();
+  /** `mains` : ce que tient la gauche, puis la droite ; `feu` : la hauteur du sol où il frotte deux bois. */
+  travailler(mains: readonly [Sorte | null, Sorte | null] | null, e: Etre, corps: THREE.Object3D, feu: { y: number } | null = null): void {
+    for (const f of this.ouvrage.values()) f.groupe.visible = false;
+    if (!mains) return;
+    const M = (['l', 'r'] as const).map((q) => new THREE.Vector3(...e.ou(`hand_${q}`, [q === 'l' ? 0.085 : -0.085, -0.045, 0.01])).applyQuaternion(corps.quaternion).add(corps.position));
+    mains.forEach((s, i) => {
+      if (!s) return;
+      const cle = `${i}/${s}`; let f = this.ouvrage.get(cle);
+      if (!f) this.ouvrage.set(cle, f = this.feuille(FAIRE[s](i + 1)));
+      const g = f.groupe, long = s === 'bois' || s === 'vert' || s === 'baton';
+      g.visible = true; f.bas.value = corps.position.y; g.position.copy(M[i]);
+      if (feu) {
+        // La main gauche tient l'un couché au sol ; la droite frotte l'autre dessus, et son va-et-vient l'emmène.
+        const a = new THREE.Vector3(1, 0, 0), devant = a.clone().applyQuaternion(corps.quaternion), touche = new THREE.Vector3(M[0].x, feu.y + 0.05, M[0].z).addScaledVector(devant, 0.2);
+        if (i) { const d = M[1].clone().sub(touche); d.y = Math.max(0.05, d.y); const l = d.length(); d.normalize(); g.position.copy(touche).addScaledVector(d, Math.max(0.42, l - 0.1)); g.quaternion.setFromUnitVectors(a, d); }
+        else { g.position.set(M[0].x, feu.y + 0.02, M[0].z).addScaledVector(devant, 0.12); g.quaternion.setFromUnitVectors(a, devant.setY(0).normalize()); }
+        return;
+      }
+      // Une branche passe d'une main vers le côté ; elle ne traverse pas le corps.
+      const axe = long ? new THREE.Vector3(i ? -0.25 : 0.55, 0.12, 0.8).applyQuaternion(corps.quaternion) : M[1 - i].clone().sub(M[i]);
+      if (axe.lengthSq() < 1e-6) axe.set(1, 0, 0);
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), axe.normalize());
+      if (long) g.position.addScaledVector(axe, 0.25);
+    });
   }
   // --- Ce que laisse un mort ---
   laisser(sac: Sac, x: number, y: number, z: number): void {

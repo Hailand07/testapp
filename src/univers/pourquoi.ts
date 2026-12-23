@@ -50,9 +50,10 @@ export function lireLieu(u: Univers, l: Lieu): Lecture | null {
   else if (manqueEau && vert.eau < 0.62) causes.push({ loi: vert.eau < SECHE ? 'photosynthese' : 'arbre', texte: `La plante ne trouve que ${fr(vert.eau * 100)} % de l’eau que l’air lui réclame${desert || nu ? ' : presque rien ne pousse' : ' : trop peu pour une forêt'}.` });
   else causes.push({ loi: 'arbre', texte: `${froid < jour ? `La belle saison n’a que ${deg(vert.ete)}` : 'La lumière est faible'} : ${gain}, trop peu pour ${vert.arbres > 0.12 ? 'que l’arbre tienne partout' : 'payer le bois d’un arbre'}.` });
 
-  // L'herbe a-t-elle été broutée ?
-  const b = u.paturage.etat(u, l);
-  if (b && b.reste < 0.88) {
+  // L'herbe a-t-elle été brûlée, ou broutée ?
+  const b = u.paturage.etat(u, l), noire = u.paturage.noircie(u, l);
+  if (noire) causes.push({ loi: 'combustion', texte: `Le feu est passé. L’herbe est redevenue chaleur, eau et gaz${b ? ` ; ses racines sont vivantes : ${b.jours < 3000 ? `haute dans ${fr(Math.max(2, rond(b.jours)))} jours` : 'elle attend de quoi repousser'}` : ''}.` });
+  else if (b && b.reste < 0.88) {
     const suite = b.jours < 3000 ? `À ce rythme, elle sera haute dans ${fr(Math.max(2, rond(b.jours)))} jours.` : b.eau <= 0.05 || b.chaud <= 0.05 ? `Elle attend ${b.chaud <= b.eau ? 'la chaleur' : 'la pluie'} pour repousser.` : 'Elle ne repousse presque pas.';
     causes.push({ loi: 'repousse', texte: `Broutée, il en reste ${fr(b.reste * 100)} %. ${suite}` });
   }

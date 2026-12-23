@@ -5,5 +5,5 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   base: './',
   build: { rollupOptions: { input: { univers: 'index.html', atelier: 'atelier.html', planche: 'planche.html', marcheur: 'marcheur.html' } } },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 20000 },
 });

@@ -23,6 +23,21 @@ export function lance(): Pliage {
   p.tendre([tour(0.86, 0.02, 0.4, 4), tour(0.93, 0.036, 0.3, 4), tour(1.01, 0.026, 0.28, 4), [[1.1, 0, 0]]], pierre);
   return p;
 }
+/** La hache : une pierre lourde en travers du manche, serrée de corde ; elle tranche vers −y. */
+export function hache(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.36, 0.014), tour(-0.1, 0.017), tour(0.16, 0.016), tour(0.33, 0.019)], bois);
+  const bloc = (y: number, l: number, e: number): P3[] => [[0.25 - l, y, e], [0.25 + l, y, e], [0.25 + l, y, -e], [0.25 - l, y, -e]];
+  p.tendre([bloc(0.07, 0.022, 0.018), bloc(0.02, 0.04, 0.032), bloc(-0.06, 0.05, 0.024), bloc(-0.13, 0.064, 0.003)], pierre);
+  for (const x of [0.2, 0.3]) p.tendre([tour(x - 0.012, 0.036, 1, 5, 0.4), tour(x + 0.012, 0.036, 1, 5, 0.4)], LIEN, [false, false]);
+  return p;
+}
+/** Un bâton écorcé, taillé en pointe. */
+export function baton(): Pliage {
+  const p = new Pliage();
+  p.tendre([tour(-0.68, 0.013), tour(-0.2, 0.017), tour(0.35, 0.015), tour(0.56, 0.013), [[0.7, 0, 0]]], (i, k) => (i > 2 ? 0xc9a878 : [0xa88a62, 0x9a7d57, 0xb4966d][(i + k) % 3]));
+  return p;
+}
 export function fleche(): Pliage {
   const p = new Pliage();
   p.tendre([tour(-0.37, 0.0055, 1, 3), tour(0.35, 0.0055, 1, 3)], bois);
