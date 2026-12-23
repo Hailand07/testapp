@@ -53,6 +53,9 @@
     .roue .rond:hover { border-color: #ffffff8c; }
     .roue .rond[data-fermer] { --t: 46px; left: -23px; top: -23px; transform: none; }
     .roue output { position: absolute; left: -70px; width: 140px; top: 27px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.15; pointer-events: none; }
+    #v-visages { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(5, auto); gap: 12px; padding: 18px; border-radius: 28px; background: #14161f9e; border: 1px solid var(--bord); }
+    #v-visages .rond { --t: min(104px, 15.5vw, 34vh); overflow: hidden; } #v-visages canvas { position: static; width: 100%; height: 100%; touch-action: auto; }
+    #v-visages .rond:hover, #v-visages .rond:focus-visible { border-color: #ffffffb3; }
     #v-aide { right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 58px); display: grid; grid-template-columns: auto auto; gap: 3px 16px; padding: 14px 18px; font-size: 15px; justify-content: start; border-radius: 14px; background: #14161fc9; max-height: calc(100vh - 84px); overflow-y: auto; }
     #v-aide b { font-weight: 700; } #v-aide p { grid-column: 1 / -1; margin: 6px 0 0; max-width: 330px; }
     #v-aide .doigt svg { width: 30px; height: 30px; display: block; }
@@ -62,6 +65,7 @@
     @media (pointer: coarse) { .souris { display: none !important; } }
     @media (pointer: fine) { .doigt, #droite, #gauche, #manche { display: none !important; } }
     @media (max-width: 700px) and (orientation: portrait) {
+      #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
       header.essai { right: max(12px, env(safe-area-inset-right)); max-width: none; } #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
       #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
       #b-prendre { right: 142px; bottom: 74px; }
@@ -91,9 +95,10 @@
       <button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button><output></output>
     </div>
     <div id="v-pouvoirs" class="volet roue" role="group" aria-label="Pouvoirs" hidden>
-      <button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Devenir un homme" data-personne="homme"></button><button type="button" class="rond" data-picto="enfant" title="Devenir un enfant" data-personne="enfant"></button><button type="button" class="rond" data-picto="femme" title="Devenir une femme" data-personne="femme"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button>
+      <button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Prendre forme humaine" id="b-visages"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button>
       <button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button><output></output>
     </div>
+    <div id="v-visages" class="volet" role="group" aria-label="Quel humain devenir" hidden><button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button></div>
     <div id="v-aide" class="volet">
       <b class="souris">Z Q S D</b><span class="souris">marcher, reculer</span><b class="souris">Maj</b><span class="souris">courir</span><b class="souris">Espace</b><span class="souris">sauter, encore : voler</span><b class="souris">C</b><span class="souris">s'accroupir, plonger</span><b class="souris">X, B</b><span class="souris">s'asseoir, se coucher</span><b class="souris">P</b><span class="souris">toutes les poses</span><b class="souris">E</b><span class="souris">ramasser, poser</span><b class="souris">F ou clic</b><span class="souris">frapper, lancer</span><b class="souris">A ou clic droit</b><span class="souris">se protéger</span><b class="souris">V</b><span class="souris">1re ou 3e personne</span><b class="souris">R</b><span class="souris">quitter le corps, y revenir</span><b class="souris">G, T</b><span class="souris">pesanteur, pouvoirs</span>
       <p class="souris">Glisse pour regarder. Un clic confie la souris au regard, Échap la rend.</p>

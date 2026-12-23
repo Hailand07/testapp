@@ -1,3 +1,4 @@
+import { CALME } from './tissu';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Prise } from '../marcheur/prise';
@@ -196,7 +197,8 @@ function avancer(dt: number): void {
     p.vx = VITESSE * etat.marche;
     g.avancer(dt, p, { dort, main: geste === 'pouvoir', porte: false, haut: e.haut });
     if (!f.groupe.visible) continue;
-    f.maj(e.plier(g.pose(p, temps + i * 3.7, { lacet: 0, leve: 0 }, e.haut), temps + i * 3.7, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(temps + i * 5)), temps, g.sommeil);
+    e.monde = { ...CALME, x: chemin };
+    f.maj(e.plier(g.pose(p, temps + i * 3.7, { lacet: 0, leve: 0 }, e.haut), temps + i * 3.7, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(temps + i * 5), true, g.oeil), temps, g.sommeil);
     f.eveil.value = 1 - g.sommeil;
   }
   // L'humaine : elle marche avec lui, regarde la main levée, et s'agenouille près du corps tombé, avec un temps de retard.
@@ -205,8 +207,9 @@ function avancer(dt: number): void {
   const { e, f, g, p } = temoin;
   p.vx = VITESSE * etat.marche; p.posture = approche > 0.5 ? 'accroupi' : 'debout';
   g.avancer(dt, p, { dort: false, main: false, porte: false, haut: e.haut });
+  e.monde = { ...CALME, x: chemin };
   const vise = Math.max(etat.pouvoir, vu.sommeil);
-  f.maj(e.plier(g.pose(p, temps + 20, { lacet: 0.8 * vise, leve: etat.pouvoir * 0.2 - vu.sommeil * 0.4 }, e.haut), temps, { pouvoir: 0, sommeil: 0 }, clin(temps)), temps, 0);
+  f.maj(e.plier(g.pose(p, temps + 20, { lacet: 0.8 * vise, leve: etat.pouvoir * 0.2 - vu.sommeil * 0.4 }, e.haut), temps, { pouvoir: 0, sommeil: 0 }, clin(temps), true, g.oeil), temps, 0);
   f.groupe.position.z = choix < 0 ? place(-1) : place(choix) + 1.05 - 0.1 * doux(approche);
   f.groupe.position.x = choix < 0 ? 0 : -0.75 * doux(approche);
   f.groupe.rotation.y = choix < 0 ? 0 : doux(approche) * 1.2;

@@ -12,6 +12,8 @@ export interface Facette {
   matiere?: Matiere;
   /** Nombre de traits de matière dessinés sur la facette. */
   traits?: number;
+  /** Les côtés à ne pas tracer, un bit chacun (1 : en face de a, 2 : de b, 4 : de c) : là, la feuille ne plie presque pas. */
+  lisse?: number;
 }
 export interface Teinte { c: number; m?: Matiere; n?: number }
 type Choix = number | ((anneau: number, cote: number) => number | Teinte);

@@ -1,13 +1,11 @@
-"""Plie les corps d'AXIOME à partir de MakeHuman (modèles sous CC0) et les attache au squelette des mouvements.
+"""Donne leur corps aux humains d'AXIOME, à partir de MakeHuman (modèles sous CC0), et les attache au squelette des mouvements.
 
-Usage : python outils/corps.py <makehuman/makehuman/data>   (avec les modules bpy et numpy ; lancer d'abord outils/mouvements.mjs)
-Écrit public/corps/corps.bin. Rien n'y est caché : chaque corps est une seule peau à facettes, habillée, avec ses os et ses poids.
+Usage : python outils/corps.py <makehuman/makehuman/data>   (avec le module numpy ; lancer d'abord outils/mouvements.mjs)
+Écrit public/corps/corps.bin. Un seul dessin de facettes (tete.py, dessin.py) sert à tous : seules changent la place des sommets, la coiffure et les os.
+Les vêtements ne sont pas ici : ce sont des tissus, taillés et portés dans src/style/tissu.ts. Le corps garde toujours son linge.
 """
 import json, os, struct, sys
 import numpy as np
-import bpy, bmesh
-from mathutils.bvhtree import BVHTree
-from mathutils import Matrix, Vector
 
 D = sys.argv[1].rstrip('/') + '/'
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -59,7 +57,10 @@ for c, C in (('l', 'L'), ('r', 'R')):
 FIN = {f'{nom}_03_{c}': f'finger{d + 1}-3.{C}' for c, C in (('l', 'L'), ('r', 'R')) for d, nom in enumerate(['thumb', 'index', 'middle', 'ring', 'pinky'])}
 
 def cible(V, f, w=1.0):
-    for l in open(D + 'targets/macrodetails/' + f + '.target'):
+    """Déplace la peau vers une forme de MakeHuman. Un trait de visage donné pour l'œil ou la joue gauche vaut aussi pour la droite."""
+    if '/l-' in f: cible(V, f.replace('/l-', '/r-'), w)
+    q = D + 'targets/macrodetails/' + f + '.target'
+    for l in open(q if os.path.exists(q) else D + 'targets/' + f + '.target'):
         p = l.split()
         if len(p) == 4 and p[0] != '#': V[int(p[0])] += w * np.array([float(x) for x in p[1:]])
 
@@ -71,55 +72,13 @@ def arc(a, c):
     K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
     return np.eye(3) + K + K @ K / (1 + k)
 def quat(M):
-    q = Matrix(M.tolist()).to_quaternion(); return q.x, q.y, q.z, q.w
+    """La rotation M en quaternion (x, y, z, w)."""
+    K = np.array([[M[0, 0] - M[1, 1] - M[2, 2], 0, 0, 0], [M[0, 1] + M[1, 0], M[1, 1] - M[0, 0] - M[2, 2], 0, 0], [M[0, 2] + M[2, 0], M[1, 2] + M[2, 1], M[2, 2] - M[0, 0] - M[1, 1], 0], [M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1], M[0, 0] + M[1, 1] + M[2, 2]]])
+    q = np.linalg.eigh(K)[1][:, -1]; return q if q[3] >= 0 else -q
 def repere(d, n_):
     d = unite(d); s = unite(np.cross(n_, d)); return np.stack([d, s, np.cross(d, s)], 1)
 def lisse(a, b_, x): t = np.clip((x - a) / (b_ - a), 0, 1); return t * t * (3 - 2 * t)
 
-def maillage(V, F):
-    m = bpy.data.meshes.new('m'); m.from_pydata([tuple(v) for v in V], [], [tuple(int(i) for i in f) for f in F]); m.validate(); m.update()
-    o = bpy.data.objects.new('m', m); bpy.context.collection.objects.link(o); bpy.context.view_layer.objects.active = o; return o
-def lire(o):
-    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m = e.to_mesh(); m.calc_loop_triangles()
-    V = np.array([v.co[:] for v in m.vertices]); F = np.array([t.vertices[:] for t in m.loop_triangles]); e.to_mesh_clear(); return V, F
-def menage(V, F, seul=False):
-    """Retire les sommets inutiles ; `seul` : ne garde que le plus grand morceau."""
-    if seul:
-        p = list(range(len(V)))
-        def r(i):
-            while p[i] != i: p[i] = p[p[i]]; i = p[i]
-            return i
-        for a, b_, c in F: p[r(a)] = r(b_); p[r(b_)] = r(c)
-        q = np.array([r(a) for a in F[:, 0]]); k = np.bincount(q).argmax(); F = F[q == k]
-    u, inv = np.unique(F, return_inverse=True); return V[u], inv.reshape(-1, 3)
-def reduire(V, F, combien, loupe=None):
-    """Garde les facettes qui comptent. `loupe` : la même peau, agrandie là où l'on veut plus de finesse."""
-    L = V if loupe is None else loupe
-    o = maillage(L, F)
-    m = o.modifiers.new('d', 'DECIMATE'); m.ratio = combien / len(F); m.use_collapse_triangulate = True
-    A, B = lire(o); bpy.data.objects.remove(o)
-    if loupe is None: return A, B
-    arbre = BVHTree.FromPolygons([Vector(v) for v in L], [tuple(f) for f in F])
-    R = np.zeros_like(A)
-    for i, x in enumerate(A):
-        q, _, k, _ = arbre.find_nearest(Vector(x)); t = F[k]; M = np.stack([L[t[1]] - L[t[0]], L[t[2]] - L[t[0]]], 1)
-        u, v = np.clip(np.linalg.lstsq(M, np.array(q) - L[t[0]], rcond=None)[0], 0, 1); R[i] = V[t[0]] * (1 - u - v) + V[t[1]] * u + V[t[2]] * v
-    return R, B
-def symetrie(V, F, pres):
-    """Une moitié, puis son reflet : le visage et le corps sont droits."""
-    V = V.copy(); V[np.abs(V[:, 0]) < pres, 0] = 0
-    o = maillage(V, F); m = o.modifiers.new('s', 'MIRROR'); m.use_axis[0] = True; m.use_bisect_axis[0] = True; m.use_mirror_merge = True; m.merge_threshold = pres / 4; m.bisect_threshold = 1e-5
-    r = lire(o); bpy.data.objects.remove(o); return r
-def couper(V, F, o, n_, garder=True):
-    """Coupe net selon un plan ; `garder` : on garde les deux côtés, sinon seulement celui d'où vient la normale."""
-    b = bmesh.new(); vs = [b.verts.new(v) for v in V]
-    for f in F: b.faces.new([vs[i] for i in f])
-    bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], dist=1e-4, plane_co=Vector(o), plane_no=Vector(n_), clear_outer=not garder)
-    bmesh.ops.triangulate(b, faces=b.faces[:]); b.verts.index_update()
-    r = np.array([v.co[:] for v in b.verts]), np.array([[v.index for v in f.verts] for f in b.faces]); b.free(); return r
-def tisser(V, F, taille):
-    o = maillage(V, F); m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = taille; m.adaptivity = 0
-    r = lire(o); bpy.data.objects.remove(o); return r
 def tri(F): return np.array([t for f in F for t in ([f[0], f[1], f[2]], [f[0], f[2], f[3]])] if len(F[0]) == 4 else F)
 def normales(V, F):
     k = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V)
@@ -127,171 +86,166 @@ def normales(V, F):
     return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
 def h(i): s = np.sin(i * 127.1 + 311.7) * 43758.5453; return s - np.floor(s)
 
-PEAU, LEVRES, BLANC, IRIS, SOURCIL, CHEVEUX, TISSU, BORD, CEINTURE, PARURE = range(10)
+ENFANT = {'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'neck_01', 'neck_01': 'head'}
+for c in 'lr':
+    ENFANT |= {f'clavicle_{c}': f'upperarm_{c}', f'upperarm_{c}': f'lowerarm_{c}', f'lowerarm_{c}': f'hand_{c}', f'hand_{c}': f'middle_01_{c}', f'thigh_{c}': f'calf_{c}', f'calf_{c}': f'foot_{c}', f'foot_{c}': f'ball_{c}'}
+    for d in ['thumb', 'index', 'middle', 'ring', 'pinky']: ENFANT |= {f'{d}_01_{c}': f'{d}_02_{c}', f'{d}_02_{c}': f'{d}_03_{c}'}
 
-def plier(nom, cibles, facettes, habit, coiffure, visage=True):
+
+import dessin
+from tete import BLANC, CHEVEUX, IRIS, PARURE, PUPILLE
+REFLET = 17
+PEAU_ = tri(G['body']); BASE = np.unique(PEAU_)
+def forme(cibles):
+    """La peau entière pour une personne, pieds au sol, en mètres."""
     V = V0.copy()
     for f, w in cibles: cible(V, f, w)
-    corps = np.unique(np.array(G['body']))
-    V[:, 1] -= V[corps, 1].min(); V *= 0.1
-    J = {k: V[i].mean(0) for k, i in rig['joints'].items()}
+    V[:, 1] -= V[BASE, 1].min(); return V * 0.1
+
+# --- Le dessin, posé une fois pour toutes sur le corps moyen ---
+MOYEN = forme([(f'{o}-{s}-young', 1 / 6) for o in ('african', 'asian', 'caucasian') for s in ('male', 'female')] + [(f'universal-{s}-young-averagemuscle-averageweight', 0.5) for s in ('male', 'female')])
+def joints(V): return {k: V[i].mean(0) for k, i in rig['joints'].items()}
+JM = joints(MOYEN); JUMEAU = dessin.jumeaux(V0 * 0.1, BASE)
+DESSIN = dessin.Dessin(MOYEN, G['body'], JUMEAU, lambda o, q='head': JM[rig['bones'][o][q]], normales(MOYEN, PEAU_))
+FACES = [(k, [f[0], f[j], f[j + 1]]) for k, f in zip(DESSIN.K, DESSIN.F) for j in range(1, len(f) - 1)]
+SOMMETS = sorted({i for _, f in FACES for i in f}); RANG = {v: i for i, v in enumerate(SOMMETS)}
+
+# --- Un œil : un vrai globe derrière les paupières. Pupille, iris, blanc, et un point de lumière qui ne tourne pas avec le regard ---
+YEUX = [(np.unique(np.array(G[g])), s) for g, s in (('helper-l-eye', 1), ('helper-r-eye', -1))]
+CERCLES = [(0.20, 6), (0.44, 8), (0.95, 10), (1.35, 10)]
+def globe(V, n):
+    e = V[YEUX[n][0]]; o = (e.max(0) + e.min(0)) / 2; r = (e.max(0) - e.min(0))[2] / 2; Q = []
+    for a, m in CERCLES: Q += [o + r * np.array([np.sin(a) * np.sin(2 * np.pi * (j + 0.5) / m), np.sin(a) * np.cos(2 * np.pi * (j + 0.5) / m), np.cos(a)]) for j in range(m)]
+    for x, y in ((0.13, 0.16), (0.28, 0.2), (0.17, 0.32)): d = unite(np.array([x, y, 1.0])); Q.append(o + r * 1.02 * d)
+    return Q, o, r
+def facettes_oeil():
+    T, P = [], np.cumsum([0] + [m for _, m in CERCLES])
+    for j in range(1, 5): T.append((PUPILLE, [0, j + 1, j]))
+    for c, k in ((0, IRIS), (1, BLANC), (2, BLANC)):
+        (n, m), i, j = (CERCLES[c][1], CERCLES[c + 1][1]), 0, 0
+        while i < n or j < m:
+            if j >= m or (i < n and (i + 1) / n <= (j + 1) / m): T.append((k, [P[c] + i % n, P[c] + (i + 1) % n, P[c + 1] + j % m])); i += 1
+            else: T.append((k, [P[c] + i % n, P[c + 1] + (j + 1) % m, P[c + 1] + j % m])); j += 1
+    return T + [(REFLET, [P[4], P[4] + 1, P[4] + 2])]
+NO = sum(m for _, m in CERCLES) + 3
+for n in (0, 1): FACES += [(k, [len(SOMMETS) + n * NO + i for i in f]) for k, f in facettes_oeil()]
+TRIS = np.array([[RANG.get(i, i) if q < len(FACES) - 2 * len(facettes_oeil()) else i for i in f] for q, (_, f) in enumerate(FACES)]); GENRES = np.array([k for k, _ in FACES])
+def quatre(W):
+    """Quatre os au plus par sommet."""
+    o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w = np.floor(w / w.sum(1, keepdims=True) * 255).astype(int); w[:, 0] += 255 - w.sum(1); return o, w
+def tenus(n, *os_): w = np.zeros((n, NB)); w[:, [I[o] for o, _ in os_]] = [p for _, p in os_]; return w
+POIDS = np.concatenate([W0[SOMMETS], tenus(2 * NO, ('head', 1))])
+# Les paupières : de combien chaque sommet bouge quand l'œil se ferme.
+clos = np.zeros_like(V0)
+for c in ('left', 'right'): cible(clos, f'expression/units/african/eye-{c}-closure')
+CLIN = [[RANG[i], *[round(float(x) * 0.1, 5) for x in clos[i]]] for i in SOMMETS if np.linalg.norm(clos[i]) > 0.004]
+POITRINE = {8498: [8502, 8504, 8507, 8509, 8511, 8530, 8532]}
+
+# --- Les cheveux : une matière à part, posée sur le crâne de chacun ---
+CRANE = [f for k, f in zip(DESSIN.K, DESSIN.F) if k == 0]
+# Où ils poussent se décide une seule fois, sur le corps moyen : la même lisière nette pour tous.
+HM = MOYEN[SOMMETS, 1].max(); TM = JM[rig['bones']['head']['head']]; BM = JM['oris01____tail']
+def au_dessus(x, y, z): return (y - TM[1]) / HM - np.interp((z - TM[2]) / HM, [-0.06, 0.0, 0.022, 0.042, 0.075], [-0.02, 0.012, 0.024, 0.047, 0.055])
+HAUT = {i: au_dessus(*MOYEN[i]) for f in CRANE for i in f if MOYEN[i, 1] > TM[1] - 0.06 * HM and abs(MOYEN[i, 0]) < 0.0475 * HM}
+TETE_ = np.array([f for k, f in FACES[:len(FACES) - 2 * len(facettes_oeil())] if MOYEN[f, 1].min() > TM[1] - 0.05 * HM and k != CHEVEUX])
+def touche(V, o, d):
+    """Le point de la tête le plus loin de `o` dans la direction `d`."""
+    A, B, C = V[TETE_[:, 0]], V[TETE_[:, 1]], V[TETE_[:, 2]]; e, f = B - A, C - A; p = np.cross(d, f); k = (e * p).sum(1); k = np.where(np.abs(k) < 1e-12, 1e-12, k)
+    t = o - A; u = (t * p).sum(1) / k; q = np.cross(t, e); v = (q @ d) / k; x = (f * q).sum(1) / k; ok = (u > -1e-3) & (v > -1e-3) & (u + v < 1.001) & (x > 0)
+    return o + d * x[ok].max() if ok.any() else None
+def chevelure(X, V, H, c):
+    """`X` : la peau. Rend des lots (points, poids, facettes, genres)."""
+    y0, z0 = c['tete'][1], c['tete'][2]; N = normales(V, PEAU_); lots = []
+    haut = {i: y * H for i, y in HAUT.items()}
+    def calotte(choix, ep, froisse, fin, pousse=(0, 0.25, -0.35)):
+        """Une couche de cheveux sur les facettes choisies ; `fin` : chaque facette est repliée en quatre."""
+        F = [[f[0], f[j], f[j + 1]] for f in CRANE if choix(f) for j in range(1, len(f) - 1)]
+        P, ou, T = [], {}, []
+        def pt(*l):
+            k = tuple(sorted(l))
+            if k not in ou: ou[k] = len(P); P.append((V[list(k)].mean(0), unite(N[list(k)].mean(0)), min(haut.get(i, 0) for i in k) if len(k) == 1 else np.mean([haut.get(i, 0) for i in k])))
+            return ou[k]
+        for a, b_, d in F:
+            if fin: x, y, z = pt(a, b_), pt(b_, d), pt(d, a); T += [[pt(a), x, z], [x, pt(b_), y], [z, y, pt(d)], [x, y, z]]
+            else: T.append([pt(a), pt(b_), pt(d)])
+        cotes = {}
+        for t in T:
+            for j in range(3): cotes.setdefault(frozenset((t[j], t[j - 1])), []).append(1)
+        bord = {i for k, l in cotes.items() if len(l) == 1 for i in k}
+        A = []
+        for i, (p, n, y) in enumerate(P):
+            e = 0.0016 * H if i in bord else (0.003 + ep * (0.35 + 0.65 * lisse(0, 0.03 * H, y))) * H
+            A.append(p + unite(n + np.array(pousse) * (i not in bord)) * e + (0 if i in bord else froisse * H) * (np.array([h(i), h(i + 50), h(i + 90)]) - 0.5))
+        lots.append((np.array(A), tenus(len(A), ('head', 1)), T, [CHEVEUX] * len(T)))
+    calotte(lambda f: all(haut.get(i, -1) > -0.006 * H for i in f), c['ep'], c.get('froisse', 0.004), c.get('fin', False), c.get('pousse', (0, 0.25, -0.35)))
+    if 'barbe' in c:
+        # La barbe suit la mâchoire d'une oreille à l'autre et descend sous le menton ; la moustache contourne la bouche.
+        o = joints(V)['oris01____tail']; ep = c['barbe'] * H; axe = np.array([0, 0, o[2] - 0.05 * H])
+        def nappe(L, m):
+            T = [t for i in range(len(L) // m - 1) for j in range(m - 1) for t in ((i * m + j, i * m + m + j, i * m + j + 1), (i * m + j + 1, i * m + m + j, i * m + m + j + 1))]
+            lots.append((np.array(L), tenus(len(L), ('head', 1)), T, [CHEVEUX] * len(T)))
+        L, m = [], 15; vu = {}
+        for i, (t, e) in enumerate([(0, 0.0), (0.12, 0.55), (0.55, 1), (0.85, 1), (1.12, 0.75), (1.02, 0.1)]):
+            for j in range(m):
+                a = (j / (m - 1) - 0.5) * 2 * 1.75; b_ = abs(a); d = np.array([np.sin(a), 0, np.cos(a)])
+                haut_, bas_ = np.interp(b_, [0, 0.3, 0.55, 0.9, 1.4, 1.75], [-0.0105, -0.0085, 0.004, 0.006, 0.014, 0.032]) * H, np.interp(b_, [0, 0.5, 1.1, 1.75], [-0.037, -0.034, -0.022, 0.004]) * H
+                y = o[1] + haut_ + (bas_ - haut_) * min(t, 0.85); q = touche(V, axe + [0, y, 0], d)
+                if q is None: q = vu[j]
+                vu[j] = q; e_ = ep * e * (1 + 0.25 * (j % 2) * (0 < e)) + 0.0012 * H * (i == 0)
+                L.append(q + d * e_ * (0.35 if i == 5 else 1) - d * (0.012 * H if i == 5 else 0) + [0, (bas_ - haut_) * max(0, t - 0.85) - ep * 0.6 * max(0, t - 0.5) * np.exp(-3 * a * a), 0])
+        nappe(L, m); L, m = [], 9
+        for i, e in enumerate((0, 1, 0.3)):
+            for j in range(m):
+                x = (j / (m - 1) - 0.5) * 2; y = np.interp(abs(x), [0, 0.5, 0.8, 1], [[0.0115, 0.0105, 0.004, -0.010], [0.0085, 0.0075, 0.0005, -0.011], [0.0065, 0.0055, -0.002, -0.012]][i]) * H
+                q = touche(V, np.array([x * 0.0215 * H, o[1] + y, o[2] - 0.05 * H]), np.array([0, 0, 1.0])); L.append(q + np.array([x * 0.3, 0, 1]) * (0.001 * H + 0.35 * ep * e))
+        nappe(L, m)
+    def meche(C, R, m, genre=lambda i: CHEVEUX, plat=1.0, poids=None):
+        """Un long pli qui suit les points `C`, de rayons `R`, à `m` côtés."""
+        A, w, T, g = [], [], [], []
+        for i, (p, r) in enumerate(zip(C, R)):
+            d = unite(C[min(i + 1, len(C) - 1)] - C[max(i - 1, 0)]); u = unite(np.cross(d, [0.05, 0.1, 1.0])); v = np.cross(d, u)
+            for j in range(m): an = 2 * np.pi * (j + 0.5 * (i % 2)) / m; A.append(p + r * (np.cos(an) * u + np.sin(an) * v * plat)); w.append(poids(i / (len(C) - 1)) if poids else tenus(1, ('head', 1))[0])
+        for i in range(len(C) - 1):
+            for j in range(m): a0, a1, b0, b1 = i * m + j, i * m + (j + 1) % m, i * m + m + j, i * m + m + (j + 1) % m; T += [(a0, a1, b0), (a1, b1, b0)]; g += [genre(i)] * 2
+        for s in (0, (len(C) - 1) * m):
+            for j in range(1, m - 1): T.append((s, s + j + 1, s + j) if s == 0 else (s, s + j, s + j + 1)); g.append(genre(0))
+        lots.append((np.array(A), np.array(w), T, g))
+    def chute(t): s = lisse(0.25, 1, t); return tenus(1, ('head', 1 - s), ('neck_01', s * 0.35), ('spine_03', s * 0.65))[0]
+    if 'tresses' in c:
+        n, long = c['tresses']
+        for q in range(n):
+            a = (q / (n - 1) - 0.5) * 3.7; b0 = np.array([np.sin(a) * 0.041 * H, y0 + 0.03 * H, z0 + 0.008 * H - np.cos(a) * 0.05 * H]); l = long * H * (1 - 0.18 * abs(a) / 1.85)
+            C = [b0 + np.array([b0[0] * 0.35 * t, -l * t, -0.012 * H * np.sin(np.pi * min(1, t * 1.1)) + 0.004 * H * t]) for t in np.linspace(0, 1, 7)]
+            meche(C, [0.0085 * H * (1.12 - 0.5 * t) * (1.15 if i % 2 else 0.88) for i, t in enumerate(np.linspace(0, 1, 7))], 4, lambda i: PARURE if i == 5 else CHEVEUX, 1, chute)
+    if 'chignon' in c:
+        r = c['chignon'] * H; o = np.array([0, y0 + 0.088 * H, z0 - 0.035 * H]); C = [o + r * np.array([0, 0.75, -0.66]) * k for k in (-0.8, -0.35, 0.25, 0.75, 1.0)]
+        meche(C, [r * k for k in (0.62, 0.98, 1.02, 0.68, 0.24)], 7)
+    if 'long' in c:
+        # Une nappe de cheveux lisses, pliée en longues bandes, qui tombe derrière les oreilles.
+        m = 9; L = []
+        for i, t in enumerate(np.linspace(0, 1, 6)):
+            for j in range(m):
+                a = (j / (m - 1) - 0.5) * 2.9; r = 1.06 + 0.10 * t + (0.05 if j % 2 else -0.02) * (0.3 + t)
+                L.append([np.sin(a) * 0.048 * H * r, y0 + (0.045 - (0.045 + c['long']) * t) * H - 0.006 * H * h(i * 9 + j) * (t > 0.9), z0 + 0.004 * H - np.cos(a) * (0.062 - 0.012 * lisse(0.3, 0.7, t)) * H * r])
+        T = [t for i in range(5) for j in range(m - 1) for t in ((i * m + j, i * m + j + 1, i * m + m + j), (i * m + j + 1, i * m + m + j + 1, i * m + m + j))]
+        lots.append((np.array(L), np.array([chute(i // m / 5) for i in range(len(L))]), T, [CHEVEUX] * len(T)))
+    return lots
+
+def naitre(nom, cibles, traits=(), coiffure=None):
+    V = forme(list(cibles) + list(traits) + [('mouth/mouth-angles-up', 0.45)])
+    # Une poitrine lisse, sans détail, pour tous.
+    for i, l in POITRINE.items():
+        for a, m in ((i, l), (JUMEAU[i], [JUMEAU[j] for j in l])): V[a] = V[m].mean(0) + 0.35 * (V[a] - V[m].mean(0))
+    J = joints(V); H = V[SOMMETS, 1].max()
     P = np.zeros((len(OS), 3))
     for o, m in TETE.items(): P[I[o]] = J[rig['bones'][m]['head']]
     # Le bassin se place par rapport aux hanches comme dans le squelette des mouvements.
     hanches = (P[I['thigh_l']] + P[I['thigh_r']]) / 2
     P[I['pelvis']] = hanches + (QP[I['pelvis']] - (QP[I['thigh_l']] + QP[I['thigh_r']]) / 2) * hanches[1] / QP[I['thigh_l']][1]
-    bouts = {o: J[rig['bones'][m]['tail']] for o, m in FIN.items()}
-
-    # --- Une peau fermée : yeux clos par leur globe, bouche scellée ; puis des facettes ---
-    F = tri(G['body']); yeux = tri(G['helper-l-eye'] + G['helper-r-eye'])
-    Vr, Fr = menage(*tisser(*menage(V, np.concatenate([F, yeux])), 0.0045 * V[corps, 1].max() / 1.8), seul=True)
-    H = V[corps, 1].max()
-    arbre = BVHTree.FromPolygons([Vector(v) for v in V], [tuple(f) for f in F])
-    def poids_de(X):
-        r = np.zeros((len(X), NB))
-        for i, x in enumerate(X):
-            q, _, k, _ = arbre.find_nearest(Vector(x)); t = F[k]
-            A, B, C = V[t]; M = np.stack([B - A, C - A], 1); uv = np.linalg.lstsq(M, np.array(q) - A, rcond=None)[0]
-            r[i] = np.clip([1 - uv.sum(), uv[0], uv[1]], 0, 1) @ W0[t]
-        return r / r.sum(1, keepdims=True)
-    tete_, poignet = P[I['head']], P[I['hand_l']]
-    # Le visage et les mains gardent plus de facettes que le reste.
-    loupe = Vr.copy()
-    for c, k, r0, r1 in [(tete_ - [0, 0.03 * H, 0], 2.1 if visage else 1.5, 0.0, 0.05), (P[I['hand_l']], 2.0, 0.0, 0.06), (P[I['hand_r']], 2.0, 0.0, 0.06), (P[I['foot_l']], 1.3, 0, 0.05), (P[I['foot_r']], 1.3, 0, 0.05)]:
-        axe = np.array([0, 1.0, 0]) if c[1] > 0.8 * H else np.array([0, -1.0, 0]) if c[1] < 0.2 * H else unite(P[I['middle_01_l' if c[0] > 0 else 'middle_01_r']] - c)
-        t = (Vr - c) @ axe; pres_ = np.linalg.norm(Vr - c, axis=1) < 0.2 * H
-        loupe += ((k - 1) * lisse(r0, r1 * H, t) * pres_)[:, None] * (Vr - c)
-    X, T = reduire(Vr, Fr, facettes, loupe)
-    X, T = menage(*symetrie(X, T, 0.0025 * H), seul=True)
-    W = poids_de(X)
-    genre = np.zeros(len(T), int)
-    lots = [(X, W, T, genre)]
-
-    if visage:
-        peau = BVHTree.FromPolygons([Vector(v) for v in X], [tuple(int(i) for i in t) for t in T])
-        def decalque(pts, tris, k, avance):
-            """Une forme dessinée de face, posée sur le visage."""
-            R = []
-            for x, y in pts:
-                q = peau.ray_cast(Vector((x, y, 1.0)), Vector((0, 0, -1)))[0]; R.append([x, y, (q[2] if q else tete_[2]) + avance])
-            R = np.array(R); w = np.zeros((len(R), NB)); w[:, I['head']] = 1; lots.append((R, w, np.array(tris), np.full(len(tris), k)))
-        e = V[np.unique(np.array(G['helper-l-eye']))]; oc = e.mean(0); r = (e[:, 0].max() - e[:, 0].min()) / 2
-        for s in (1, -1):
-            c = oc * [s, 1, 1]
-            am = [(-1.12, -0.08), (-0.45, 0.42), (0.35, 0.5), (1.2, 0.1), (0.5, -0.38), (-0.4, -0.4)]
-            sens = lambda L: L if s > 0 else [t[::-1] for t in L]
-            decalque([(c[0] + s * x * r, c[1] + y * r) for x, y in am], sens([(0, 5, 1), (1, 5, 4), (1, 4, 2), (2, 4, 3)]), BLANC, 0.0016 * H)
-            decalque([(c[0] + s * (0.05 + x) * r, c[1] + (0.04 + y) * r) for x, y in [(-0.5, 0), (0, 0.5), (0.5, 0), (0, -0.44)]], sens([(0, 3, 1), (1, 3, 2)]), IRIS, 0.0028 * H)
-            decalque([(c[0] + s * x * r, c[1] + y * r) for x, y in [(-1.25, 1.02), (-0.2, 1.42), (1.5, 0.95), (-0.15, 1.12), (-1.2, 0.72)]], sens([(0, 4, 1), (1, 4, 3), (1, 3, 2)]), SOURCIL, 0.0018 * H)
-        # Les lèvres : le point le plus en avant sous le nez donne leur hauteur.
-        bouche = J['oris01____tail'][1]
-        l = 0.0135 * H; e_ = 0.0052 * H
-        decalque([(-l, bouche), (-l * 0.28, bouche + e_), (0, bouche + e_ * 0.7), (l * 0.28, bouche + e_), (l, bouche), (0, bouche - e_ * 0.1)], [(0, 5, 1), (1, 5, 2), (2, 5, 3), (3, 5, 4)], LEVRES, 0.0022 * H)
-        decalque([(-l, bouche), (0, bouche - e_ * 0.1), (l, bouche), (l * 0.4, bouche - e_ * 1.35), (-l * 0.4, bouche - e_ * 1.35)], [(0, 4, 1), (1, 4, 3), (1, 3, 2)], LEVRES, 0.0020 * H)
-
-    # --- Coiffure : la peau du crâne, soulevée et froissée ---
-    N = normales(Vr, Fr)
-    if coiffure:
-        ep, bas_, devant, reste = coiffure['ep'] * H, coiffure['bas'] * H, coiffure['devant'] * H, coiffure['facettes']
-        y, z = Vr[:, 1] - tete_[1], Vr[:, 2] - tete_[2]
-        # La ligne des cheveux : haute sur le front, devant l'oreille, basse sur la nuque.
-        ligne = np.interp(z / H, [-0.06, 0.0, 0.022, 0.042, 0.075], [bas_ / H, 0.004 + bas_ / H * 0.5, 0.018, devant / H, devant / H + 0.004]) * H
-        dedans = lisse(0, 0.016 * H, y - ligne)
-        k = (y - ligne > -0.002 * H) & (Vr[:, 1] > tete_[1] - 0.05 * H) & (np.abs(Vr[:, 0]) < 0.09 * H)
-        f = Fr[k[Fr].all(1)]
-        U = Vr + N * (0.002 * H + ep * dedans)[:, None] + np.array([0, 0.25, -0.35]) * (ep * dedans)[:, None] * coiffure.get('arriere', 1)
-        A, B = menage(U, f, seul=True); A, B = reduire(A, B, reste)
-        w = np.zeros((len(A), NB)); w[:, I['head']] = 1
-        for i in range(len(A)): A[i] += 0.0035 * H * (np.array([h(i), h(i + 50), h(i + 90)]) - 0.5) * coiffure.get('froisse', 1)
-        lots.append((A, w, B, np.full(len(B), CHEVEUX)))
-        if 'tresses' in coiffure:
-            # Des tresses : de longs plis qui tombent sur la nuque et les épaules.
-            for q, (a, long, avant_) in enumerate(coiffure['tresses']):
-                bx, bz = np.sin(a) * 0.043 * H, -np.cos(a) * 0.05 * H + tete_[2] + 0.008 * H
-                R = []; ww = []; M = 6
-                for i in range(M):
-                    t = i / (M - 1); rr = 0.0088 * H * (1.12 - 0.55 * t) * (1.18 if i % 2 else 0.86)
-                    c = np.array([bx * (1 + 0.42 * t), tete_[1] + 0.028 * H - long * H * t, bz - 0.014 * H * np.sin(np.pi * min(1, t * 1.1)) + avant_ * H * t])
-                    for j in range(4): an = j * np.pi / 2 + 0.6; R.append(c + rr * np.array([np.cos(an), 0, np.sin(an)]))
-                    v = np.zeros(NB); s = lisse(0.25, 1, t); v[I['head']] = 1 - s; v[I['neck_01']] = s * 0.35; v[I['spine_03']] = s * 0.65; ww += [v] * 4
-                R.append(c - [0, 0.012 * H, 0]); ww.append(v); T_ = []
-                for i in range(M - 1):
-                    for j in range(4): a0, a1, b0, b1 = i * 4 + j, i * 4 + (j + 1) % 4, i * 4 + 4 + j, i * 4 + 4 + (j + 1) % 4; T_ += [(a0, a1, b0), (a1, b1, b0)]
-                T_ += [((M - 1) * 4 + j, (M - 1) * 4 + (j + 1) % 4, M * 4) for j in range(4)]
-                lots.append((np.array(R), np.array(ww), np.array(T_), [CHEVEUX if (i // 8) % 5 != 4 else PARURE for i in range(len(T_))]))
-
-    # --- Habits : la peau du tronc écartée, une jupe plissée, une ceinture ---
-    cache = np.zeros(len(X), bool)
-    if habit:
-        taille_ = habit['taille'] * H
-        wr = None
-        if 'haut' in habit:
-            a, b_ = habit['haut']  # le tissu couvre ce qui est sous la ligne a + b·x
-            def sous(Y): return a * H + b_ * Y[:, 0] - Y[:, 1]
-            manche = 0.098 * H * habit.get('emmanchure', 1); bas_h = habit.get('dessous'); pente = habit.get('pente', 0)
-            def couvre(Y, marge):
-                k = (sous(Y) > marge) & (Y[:, 1] > taille_ - 0.02 * H) & (np.abs(Y[:, 0]) < manche - marge)
-                return k if bas_h is None else k & (Y[:, 1] > bas_h * H + pente * Y[:, 0] + marge)
-            f = Fr[couvre(Vr, -0.03 * H)[Fr].all(1)]; ecart = 0.0085 * H
-            A, B = menage(Vr + N * ecart, f, seul=True); A, B = reduire(A, B, habit['facettes'])
-            # Des bords nets, et une bande cousue le long de l'encolure.
-            bande = 0.02 * H * np.hypot(1, b_)
-            A, B = couper(A, B, (0, a * H, 0), unite(np.array([-b_, 1, 0])), False); A, B = couper(A, B, (0, a * H - bande, 0), unite(np.array([-b_, 1, 0])))
-            for s_ in (1, -1): A, B = couper(A, B, (s_ * manche, 0, 0), (s_, 0, 0), False)
-            if bas_h is not None: A, B = couper(A, B, (0, bas_h * H, 0), unite(np.array([pente, -1, 0])), False); A, B = couper(A, B, (0, bas_h * H + bande, 0), unite(np.array([pente, -1, 0])))
-            A, B = menage(A, B, seul=True); w = poids_de(A); c = A[B].mean(1)
-            genre_ = np.where((sous(c) < bande) | ((c[:, 1] - bas_h * H - pente * c[:, 0] < bande) if bas_h is not None else False), BORD, TISSU)
-            cache |= couvre(X, 0.02 * H)
-            lots.append((A, w, B, genre_))
-        peau_ = BVHTree.FromPolygons([Vector(v) for v in Vr], [tuple(int(i) for i in f) for f in Fr])
-        jupe = tri(G['helper-skirt']); Aj = BVHTree.FromPolygons([Vector(v) for v in V], [tuple(f) for f in jupe])
-        axe = np.array([0, 0, (P[I['pelvis']][2] + P[I['spine_01']][2]) / 2]); ourlet = habit['ourlet'] * H
-        M, R_ = habit.get('plis', 26), 6
-        def tour(y, plus_, plisse):
-            L = []
-            for j in range(M):
-                an = (j + 0.5) / M * 2 * np.pi; d = Vector((np.sin(an), 0, np.cos(an)))
-                q = Aj.ray_cast(Vector((axe[0], y, axe[2])) + d * 1.0, -d)[0]
-                rr = (Vector((q[0], 0, q[2])) - Vector((axe[0], 0, axe[2]))).length if q else 0.09 * H
-                # Jamais sous la peau : on part de l'axe et l'on cherche le tronc.
-                qp = peau_.ray_cast(Vector((axe[0], y, axe[2])), d)[0]
-                rp = (Vector((qp[0], 0, qp[2])) - Vector((axe[0], 0, axe[2]))).length if qp else 0
-                if y > taille_ - 0.02 * H and rp: rr = rp
-                rr = min(rr, habit.get('ample', 0.115) * H * (1 + 0.25 * abs(np.sin(an))))
-                L.append([axe[0] + d[0] * (rr * (1 + (plisse if j % 2 else -plisse)) + plus_), y, axe[2] + d[2] * (rr * (1 + (plisse if j % 2 else -plisse)) + plus_)])
-            return L
-        S, ws, gs, T_ = [], [], [], []
-        for i in range(R_):
-            t = i / (R_ - 1); y = taille_ + (ourlet - taille_) * t
-            for x in tour(y, 0.007 * H + 0.004 * H * t, 0.055 * t * habit.get('plisse', 1)):
-                if i == R_ - 1: x[1] += 0.012 * H * (h(len(S)) - 0.5) * habit.get('dechire', 1)
-                S.append(x)
-                v = np.zeros(NB); s = lisse(0.02, 0.75, t) * 0.94; c = lisse(-0.055 * H, 0.055 * H, x[0])
-                v[I['spine_01']] = (1 - s) * (1 - t) * 0.6; v[I['pelvis']] = (1 - s) * (1 - (1 - t) * 0.6); v[I['thigh_l']] = s * c; v[I['thigh_r']] = s * (1 - c); ws.append(v)
-        for i in range(R_ - 1):
-            for j in range(M):
-                a0, a1, b0, b1 = i * M + j, i * M + (j + 1) % M, (i + 1) * M + j, (i + 1) * M + (j + 1) % M
-                T_ += [(a0, b0, a1), (a1, b0, b1)] if j % 2 else [(a0, b0, b1), (a0, b1, a1)]; gs += [BORD if i == R_ - 2 else TISSU] * 2
-        lots.append((np.array(S), np.array(ws), np.array(T_), gs))
-        S, ws, T_ = [], [], []
-        for i, (dy, pl) in enumerate([(0.012, 0.0095), (0.009, 0.0135), (-0.009, 0.0135), (-0.012, 0.0095)]):
-            for x in tour(taille_ + dy * H, pl * H, 0): S.append(x); v = np.zeros(NB); v[I['spine_01']] = 0.6; v[I['pelvis']] = 0.4; ws.append(v)
-        for i in range(3):
-            for j in range(M): a0, a1, b0, b1 = i * M + j, i * M + (j + 1) % M, (i + 1) * M + j, (i + 1) * M + (j + 1) % M; T_ += [(a0, b0, a1), (a1, b0, b1)]
-        lots.append((np.array(S), np.array(ws), np.array(T_), np.full(len(T_), CEINTURE)))
-        # Dessous, un linge : quelle que soit la pose, le corps reste vêtu.
-        c = X[T].mean(1); genre[(c[:, 1] < taille_ + 0.01 * H) & (c[:, 1] > P[I['thigh_l']][1] - 0.12 * H) & (np.abs(c[:, 0]) < 0.125 * H)] = BORD
-    # --- Parures : un collier et des bracelets de perles plates ---
-    def anneau(o, t, r, perles, k=PARURE):
-        a, b_ = P[I[o]], P[OS.index(ENFANT[o])]; c = a + (b_ - a) * t; d = unite(b_ - a); u = unite(np.cross(d, [0.3, 0.2, 1])); v = np.cross(d, u); R, T_ = [], []
-        for j in range(perles):
-            for q in (-1, 1): an = 2 * np.pi * j / perles; p = c + u * np.cos(an) * 0.075 + v * np.sin(an) * 0.075; q0 = arbre.ray_cast(Vector(p + d * q * r), Vector(unite(c + d * q * r - (p + d * q * r))))[0]; R.append(np.array(q0 if q0 else c) + unite(p - c) * 0.0045 * H)
-        for j in range(perles): a0, b0, a1, b1 = 2 * j, 2 * j + 1, 2 * ((j + 1) % perles), 2 * ((j + 1) % perles) + 1; T_ += [(a0, a1, b0), (a1, b1, b0)]
-        w = np.zeros((len(R), NB)); w[:, I[o]] = 1; lots.append((np.array(R), w, np.array(T_), np.full(len(T_), k)))
-    for o, t in (habit or {}).get('parures', []): anneau(o, t, 0.007 * H, 9)
-
-    lots[0] = (X, W, T[~cache[T].all(1)], genre[~cache[T].all(1)])
-
+    X, yeux = [V[SOMMETS]], []
+    for n in (0, 1): q, o, r = globe(V, n); X.append(np.array(q)); yeux.append([round(float(x), 5) for x in (*o, r)])
+    X = np.concatenate(X)
+    lots = chevelure(X, V, H, dict(coiffure, tete=P[I['head']])) if coiffure else []
     # --- Du squelette (bras en croix) au repos de MakeHuman (bras à demi baissés) : la peau n'est pliée qu'une fois, depuis sa forme naturelle ---
     De = [np.eye(3)] * len(OS)
     for i, o in enumerate(OS):
@@ -303,46 +257,50 @@ def plier(nom, cibles, facettes, habit, coiffure, visage=True):
                 c = o[-1]; f = lambda A: repere(A[I['middle_01_' + c]] - A[i], np.cross(A[I['index_01_' + c]] - A[i], A[I['pinky_01_' + c]] - A[i]))
                 De[i] = f(QP) @ f(P).T
             else: De[i] = arc(base @ (P[e] - P[i]), QP[e] - QP[i]) @ base
-        elif o in bouts: De[i] = De[p]
+        elif o in FIN: De[i] = De[p]
         elif o.startswith('ball'): De[i] = De[p]
         else: De[i] = base
-    S, Wt, Tt, Gt = [], [], [], []; k = 0
-    for A, w, B, g_ in lots: S.append(np.asarray(A, float)); Wt.append(w); Tt.append(np.asarray(B, int) + k); Gt.append(np.asarray(g_)); k += len(A)
-    S, Wt, Tt, Gt = np.concatenate(S), np.concatenate(Wt), np.concatenate(Tt), np.concatenate(Gt)
-    # Rien ne reste sans facette ; quatre os au plus par sommet.
-    u, inv = np.unique(Tt, return_inverse=True); S, Wt, Tt = S[u], Wt[u], inv.reshape(-1, 3)
-    o4 = np.argsort(-Wt, 1)[:, :4]; w4 = np.take_along_axis(Wt, o4, 1); w4 = w4 / w4.sum(1, keepdims=True)
-    w8 = np.floor(w4 * 255).astype(int); w8[:, 0] += 255 - w8.sum(1)
-    print(nom, 'haut', round(H, 3), 'sommets', len(S), 'facettes', len(Tt), np.bincount(Gt, minlength=10))
-    return dict(nom=nom, haut=round(float(H), 4), sommets=len(S), facettes=len(Tt), os=[[round(float(x), 5) for x in [*P[i], *quat(De[i])]] for i in range(len(OS))]), S, o4, w8, Tt, Gt
+    A, W, T, g = [], [], [], []; k = len(X)
+    for a, w, t, q in lots: A.append(a); W.append(w); T += [[i + k for i in f] for f in t]; g += q; k += len(a)
+    A, (o4, w8) = (np.concatenate(A), quatre(np.concatenate(W))) if lots else (np.zeros((0, 3)), (np.zeros((0, 4), int),) * 2)
+    print(f'{nom:9} haut {H:.3f}  facettes {len(TRIS)} + {len(T)} de cheveux')
+    d = dict(nom=nom, haut=round(float(H), 4), plus=len(A), facettes=len(T), yeux=yeux, os=[[round(float(x), 5) for x in [*P[i], *quat(De[i])]] for i in range(len(OS))])
+    return d, np.round(np.concatenate([X, A]) / 2 * 32767).astype('<i2'), o4, w8, np.array(T, int).reshape(-1, 3), np.array(g, int)
 
-ENFANT = {'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'neck_01', 'neck_01': 'head'}
-for c in 'lr':
-    ENFANT |= {f'clavicle_{c}': f'upperarm_{c}', f'upperarm_{c}': f'lowerarm_{c}', f'lowerarm_{c}': f'hand_{c}', f'hand_{c}': f'middle_01_{c}', f'thigh_{c}': f'calf_{c}', f'calf_{c}': f'foot_{c}', f'foot_{c}': f'ball_{c}'}
-    for d in ['thumb', 'index', 'middle', 'ring', 'pinky']: ENFANT |= {f'{d}_01_{c}': f'{d}_02_{c}', f'{d}_02_{c}': f'{d}_03_{c}'}
-
-U = 'universal-{}-{}-{}muscle-averageweight'
+U = 'universal-{}-{}-{}muscle-{}weight'
+def gens(sexe, age, origines, muscle=0.0, poids=0.0, ideal=0.5):
+    """`muscle` et `poids` vont de -1 à 1 ; les origines se mêlent librement."""
+    m, p = ('max' if muscle > 0 else 'min', abs(muscle)), ('max' if poids > 0 else 'min', abs(poids)); L = [(f'{o}-{sexe}-{age}', w) for o, w in origines.items()]
+    for a, x in (('average', 1 - m[1]), m):
+        for b_, y in (('average', 1 - p[1]), p):
+            if x * y > 0: L.append((U.format(sexe, age, a, b_), x * y))
+    return L + ([(f'proportions/{sexe}-{age}-averagemuscle-averageweight-idealproportions', ideal)] if ideal else [])
+A_, S_, C_ = 'african', 'asian', 'caucasian'
 CORPS = [
-    dict(nom='homme', cibles=[('african-male-young', 1), (U.format('male', 'young', 'average'), 0.55), (U.format('male', 'young', 'max'), 0.45), ('proportions/male-young-averagemuscle-averageweight-idealproportions', 0.5)], facettes=1500,
-         habit=dict(taille=0.575, ourlet=0.33, haut=(0.735, 0.95), dessous=0.60, pente=0.8, facettes=150, ample=0.112, plis=24, plisse=1.1, dechire=1.6, parures=[('upperarm_r', 0.45), ('lowerarm_l', 0.86)]),
-         coiffure=dict(ep=0.011, bas=-0.026, devant=0.054, facettes=170)),
-    dict(nom='femme', cibles=[('african-female-young', 1), (U.format('female', 'young', 'average'), 1), ('proportions/female-young-averagemuscle-averageweight-idealproportions', 0.5)], facettes=1450,
-         habit=dict(taille=0.60, ourlet=0.30, haut=(0.79, 0.42), facettes=230, ample=0.118, plis=26, plisse=0.9, dechire=0.6, parures=[('lowerarm_r', 0.86), ('lowerarm_l', 0.84), ('neck_01', 0.25)]),
-         coiffure=dict(ep=0.007, bas=-0.02, devant=0.056, facettes=150, froisse=0.5, tresses=[(a, l, 0.004) for a, l in [(-1.75, 0.125), (-1.3, 0.14), (-0.85, 0.15), (-0.42, 0.16), (0.0, 0.165), (0.42, 0.16), (0.85, 0.15), (1.3, 0.14), (1.75, 0.125)]])),
-    dict(nom='enfant', cibles=[('african-male-child', 0.5), ('african-female-child', 0.5), (U.format('male', 'child', 'average'), 0.5), (U.format('female', 'child', 'average'), 0.5)], facettes=1350,
-         habit=dict(taille=0.59, ourlet=0.33, haut=(0.80, -0.35), facettes=190, ample=0.12, plis=22, plisse=0.9, dechire=1.2, parures=[('lowerarm_r', 0.86)]),
-         coiffure=dict(ep=0.03, bas=-0.02, devant=0.064, facettes=210, froisse=2.2, arriere=0.5)),
-    dict(nom='marcheur', cibles=[('african-male-young', 0.34), ('african-female-young', 0.33), ('asian-male-young', 0.33), (U.format('male', 'young', 'average'), 0.72), (U.format('female', 'young', 'min'), 0.28), ('proportions/male-young-averagemuscle-averageweight-idealproportions', 1)], facettes=1500, habit=None, coiffure=None, visage=False),
+    dict(nom='homme', cibles=gens('male', 'young', {A_: 1}, 0.4), traits=[('head/head-oval', 0.5), ('nose/nose-scale-horiz-decr', 0.25), ('cheek/l-cheek-bones-incr', 0.4), ('chin/chin-width-incr', 0.3)], coiffure=dict(ep=0.012, fin=True)),
+    dict(nom='homme2', cibles=gens('male', 'young', {S_: 0.8, A_: 0.2}, 0.1, -0.2), traits=[('head/head-diamond', 0.4), ('eyes/l-eye-corner2-up', 0.4), ('nose/nose-scale-vert-incr', 0.25)], coiffure=dict(ep=0.016, fin=True, chignon=0.024, froisse=0.002)),
+    dict(nom='homme3', cibles=gens('male', 'old', {A_: 0.7, C_: 0.3}, -0.1, 0, 0), traits=[('nose/nose-hump-incr', 0.4), ('head/head-rectangular', 0.4), ('cheek/l-cheek-inner-decr', 0.4)], coiffure=dict(ep=0.005, barbe=0.014)),
+    dict(nom='homme4', cibles=gens('male', 'young', {C_: 0.75, S_: 0.25}, 0.2, 0.15), traits=[('nose/nose-hump-incr', 0.5), ('chin/chin-prominent-incr', 0.3), ('head/head-square', 0.35)], coiffure=dict(ep=0.024, fin=True, froisse=0.012, barbe=0.007)),
+    dict(nom='femme', cibles=gens('female', 'young', {A_: 1}), traits=[('head/head-oval', 0.5), ('nose/nose-scale-horiz-decr', 0.3), ('eyes/l-eye-scale-incr', 0.3), ('cheek/l-cheek-bones-incr', 0.4)], coiffure=dict(ep=0.008, froisse=0.001, tresses=(11, 0.17))),
+    dict(nom='femme2', cibles=gens('female', 'young', {A_: 0.75, C_: 0.25}, 0.3, 0.2), traits=[('head/head-round', 0.4), ('mouth/mouth-upperlip-volume-incr', 0.3), ('eyes/l-eye-corner2-up', 0.4)], coiffure=dict(ep=0.05, fin=True, froisse=0.013, pousse=(0, 0.3, -0.1))),
+    dict(nom='femme3', cibles=gens('female', 'young', {S_: 0.85, C_: 0.15}, 0, -0.2), traits=[('head/head-invertedtriangular', 0.35), ('eyes/l-eye-scale-incr', 0.2)], coiffure=dict(ep=0.012, froisse=0.001, long=0.17)),
+    dict(nom='femme4', cibles=gens('female', 'old', {A_: 0.4, S_: 0.2, C_: 0.4}, 0, 0.1, 0), traits=[('cheek/l-cheek-bones-incr', 0.5), ('nose/nose-point-down', 0.3)], coiffure=dict(ep=0.012, froisse=0.002, chignon=0.03)),
+    dict(nom='enfant', cibles=[(f, w / 2) for s in ('male', 'female') for f, w in gens(s, 'child', {A_: 1}, 0, 0, 0)], traits=[('eyes/l-eye-scale-incr', 0.3)], coiffure=dict(ep=0.026, fin=True, froisse=0.014, pousse=(0, 0.3, -0.1))),
+    dict(nom='marcheur', cibles=[(f, w / 2) for s in ('male', 'female') for f, w in gens(s, 'young', {A_: 0.34, S_: 0.33, C_: 0.33}, 0, -0.3, 1)], traits=[('head/head-oval', 0.6)]),
 ]
 if __name__ == '__main__':
     voulus = sys.argv[2].split(',') if len(sys.argv) > 2 else None
-    tete, blocs, k = [], [], 0
+    blocs, k = [], 0
+    def ranger(d, **l):
+        global k
+        for cle, a in l.items(): x = a.tobytes(); x += b'\0' * (-len(x) % 4); d[cle] = k; k += len(x); blocs.append(x)
+        return d
+    o4, w8 = quatre(POIDS)
+    commun = ranger(dict(sommets=len(POIDS), facettes=len(TRIS), clin=CLIN, oeil=[len(SOMMETS), NO, NO - 3]), o=o4.astype('u1'), w=w8.astype('u1'), t=TRIS.astype('<u2'), g=GENRES.astype('u1'))
+    G_ = []
     for c in CORPS:
         if voulus and c['nom'] not in voulus: continue
-        d, S, o4, w8, T, Gt = plier(**c)
-        for cle, a in (('p', S.astype('<f4')), ('o', o4.astype('u1')), ('w', w8.astype('u1')), ('t', T.astype('<u2')), ('g', Gt.astype('u1'))):
-            x = a.tobytes(); x += b'\0' * (-len(x) % 4); d[cle] = k; k += len(x); blocs.append(x)
-        tete.append(d)
-    j = json.dumps(tete, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
+        d, X, o4, w8, T, g = naitre(**c); G_.append(ranger(d, p=X, o=o4.astype('u1'), w=w8.astype('u1'), t=T.astype('<u2'), g=g.astype('u1')))
+    j = json.dumps(dict(commun=commun, gens=G_), separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
     open(ICI + '/../public/corps/corps.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(blocs))
     print(round((k + len(j)) / 1024), 'Ko')

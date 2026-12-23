@@ -1,4 +1,5 @@
-import { BLANC, CEINTURE, CHEVEUX, IRIS, LEVRES, PARURE, PEAU, SOURCIL, TISSU, BORD, type Corps, type Humanite, type Pose } from './squelette';
+import { BLANC, BORD, BOUCHE, CAPE, CEINTURE, CHEVEUX, CIL, CREUX, GALON, IRIS, LEVRES, LINGE_BAS, LINGE_HAUT, NARINE, PARURE, PEAU, PUPILLE, REFLET, SOURCIL, TISSU, type Corps, type Humanite, type Pose } from './squelette';
+import { CALME, Etoffe, type Habit, type Monde } from './tissu';
 import { croix, entre, moins, nuance, Pliage, plus, souffle, unite, type P3 } from './pliage';
 
 /**
@@ -17,10 +18,14 @@ const h = (i: number): number => { const s = Math.sin(i * 91.7 + 13.1) * 43758.5
 /** La normale d'une facette : elle ne sert qu'à l'écarter. */
 export const normale = (a: P3, b: P3, c: P3): P3 => unite(croix(moins(b, a), moins(c, a)));
 
+/** Une couleur entre deux. */
+const fondre = (a: number, b: number, k: number): number => [16, 8, 0].reduce((r, s) => r | (Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s), 0);
 /** Les couleurs d'une personne, matière par matière. */
-export interface Teintes { peau: number; cheveux: number; habit: number; bord: number }
+export interface Teintes { peau: number; cheveux: number; habit: number; bord: number; iris?: number; cape?: number; /** Le linge toujours porté sous les habits : un bandeau de poitrine, ou une chemise entière. */ dessous?: 'bandeau' | 'chemise' }
 export const couleurDe = (t: Teintes) => (genre: number): number => ({
-  [PEAU]: t.peau, [LEVRES]: nuance(t.peau, 0.62), [BLANC]: 0xd9cfbf, [IRIS]: 0x1b1310, [SOURCIL]: t.cheveux, [CHEVEUX]: t.cheveux, [TISSU]: t.habit, [BORD]: t.bord, [CEINTURE]: nuance(t.bord, 0.7), [PARURE]: 0xe4d3a8,
+  [PEAU]: t.peau, [LEVRES]: fondre(nuance(t.peau, 0.8), 0x7d3230, 0.42), [BLANC]: 0xe2dacb, [IRIS]: t.iris ?? 0x3a2314, [PUPILLE]: 0x0b0806, [REFLET]: 0xffffff,
+  [SOURCIL]: fondre(t.cheveux, t.peau, 0.3), [CIL]: fondre(t.peau, 0x140c08, 0.6), [NARINE]: nuance(t.peau, 0.3), [BOUCHE]: fondre(nuance(t.peau, 0.35), 0x3a1412, 0.5), [CREUX]: nuance(t.peau, 0.84),
+  [LINGE_BAS]: nuance(t.bord, 0.8), [LINGE_HAUT]: t.dessous ? nuance(t.bord, 0.8) : t.peau, [CHEVEUX]: t.cheveux, [TISSU]: t.habit, [BORD]: t.bord, [CEINTURE]: nuance(t.bord, 0.7), [PARURE]: 0xe4d3a8, [CAPE]: t.cape ?? t.bord, [GALON]: nuance(t.cape ?? t.bord, 0.62),
 }[genre] ?? t.peau);
 
 /** Ce que l'on ajoute à un corps (manteau, ramure, anneaux) : des points au repos, bras en croix, chacun tenu par quelques os. */
@@ -34,27 +39,42 @@ export class Etre {
   readonly pliage: Pliage;
   rendus: Rendu[] | null = null;
   private k: number;
+  /** Combien de points avant les étoffes. */
+  private nus: number;
   /** De combien le corps a été remonté pour poser sur le sol. */
   private monte = 0;
-  constructor(readonly corps: Corps, readonly haut: number, couleur: (genre: number, i: number) => number, private o: { greffe?: Greffe; animer?: (g: Greffe, t: number, e: Etat) => void; garde?: (i: number) => boolean } = {}) {
+  /** Les étoffes qu'il porte ; leurs points suivent ceux du corps. */
+  private etoffes: Etoffe[];
+  /** Où il est et ce qui l'entoure : l'étoffe y prend son élan, le vent, l'eau. */
+  monde: Monde = CALME;
+  private avant: number | null = null;
+  constructor(readonly corps: Corps, readonly haut: number, couleur: (genre: number, i: number) => number, private o: { greffe?: Greffe; animer?: (g: Greffe, t: number, e: Etat) => void; garde?: (i: number) => boolean; habits?: Habit[] } = {}) {
     this.k = haut / corps.haut;
     this.pliage = corps.patron((i) => couleur(corps.genres[i], i), o.greffe, o.garde);
+    this.etoffes = [];
+    for (const x of o.habits ?? []) this.etoffes.push(new Etoffe(x, corps, this.k, [...this.etoffes]));
+    const p = this.pliage;
+    for (const e of this.etoffes) { const n = p.points.length; p.points.push(...e.points); for (const f of e.facettes) p.facettes.push({ a: f.a + n, b: f.b + n, c: f.c + n, couleur: couleur(f.genre, -1), lisse: f.lisse }); }
+    this.nus = p.points.length - this.etoffes.reduce((s, e) => s + e.points.length, 0);
   }
   /** Rien ne passe sous le sol quand `sol` est vrai : le corps s'y pose. */
-  plier(pose: Pose, t: number, e: Etat, yeux = 1, sol = true): Pliage {
+  plier(pose: Pose, t: number, e: Etat, yeux = 1, sol = true, regard: [number, number] = [0, 0]): Pliage {
     const { corps: c, pliage: p, o, k } = this;
-    c.prendre(pose); c.yeux = yeux;
+    c.prendre(pose); c.yeux = yeux; c.regard = regard;
     if (o.greffe) o.animer?.(o.greffe, t, e);
     c.sommets(p, k, o.greffe && { points: o.greffe.points, os: o.greffe.tenus });
     this.monte = 0;
     if (sol) {
       let bas = 0;
-      const n = p.points.length - (o.greffe?.points.length ?? 0);
+      const n = this.nus - (o.greffe?.points.length ?? 0);
       for (let i = 0; i < n; i++) if (p.points[i][1] < bas) bas = p.points[i][1];
       this.monte = -bas;
-      if (bas < 0) for (const q of p.points) q[1] = Math.max(0.004, q[1] - bas);
-      else if (o.greffe) for (let i = n; i < p.points.length; i++) if (p.points[i][1] < 0.004) p.points[i][1] = 0.004;
+      if (bas < 0) for (let i = 0; i < this.nus; i++) p.points[i][1] = Math.max(0.004, p.points[i][1] - bas);
+      else if (o.greffe) for (let i = n; i < this.nus; i++) if (p.points[i][1] < 0.004) p.points[i][1] = 0.004;
     }
+    // Les points des étoffes sont ceux du pliage : elles les déplacent elles-mêmes.
+    const dt = this.avant === null ? 9 : t - this.avant; this.avant = t;
+    for (const x of this.etoffes) x.avancer(dt, this.monte, this.monde);
     return p;
   }
   /** Un point du corps, à sa taille : la paume droite, l'œil… */
@@ -66,9 +86,10 @@ export class Etre {
 
 const milieu = (p: Pliage, i: number): P3 => { const f = p.facettes[i]; return [0, 1, 2].map((k) => (p.points[f.a][k] + p.points[f.b][k] + p.points[f.c][k]) / 3) as P3; };
 /** Le corps debout sert de patron : chaque facette garde son numéro d'une pose à l'autre. */
-const patron = (e: Etre, f: (c: P3, i: number) => Rendu): void => {
+const patron = (e: Etre, f: (c: P3, i: number, grand: number) => Rendu): void => {
   const p = e.plier(e.corps.mv.lire('repos', 0, e.corps.mv.pose()), 0, { pouvoir: 0, sommeil: 0 });
-  e.rendus = p.facettes.map((_, i) => f(milieu(p, i), i));
+  // `grand` : 1 pour une facette ordinaire, bien moins pour celles d'un visage ; elles s'écartent à leur mesure.
+  e.rendus = p.facettes.map(({ a, b, c }, i) => f(milieu(p, i), i, Math.min(1.2, Math.sqrt(Math.hypot(...croix(moins(p.points[b], p.points[a]), moins(p.points[c], p.points[a])))) / 0.05)));
 };
 
 /** Un manteau, et au-dessus des épaules un cristal que des anneaux entourent. */
@@ -76,29 +97,8 @@ function astrolabe(c: Corps): { greffe: Greffe; animer: (g: Greffe, t: number, e
   const g = new Greffe();
   const s = c.haut / 1.73;
   const os = (n: string) => c.mv.os.indexOf(n);
-  const n = 15, T = c.repos('spine_03');
-  // Le manteau : une feuille plissée, ouverte devant ; elle suit le dos, puis les jambes.
-  const rang = (y: number, l: number, r: number, plis: number): P3[] => Array.from({ length: n }, (_, j) => {
-    const a = ((j / (n - 1)) * 1.24 + 0.38) * Math.PI;
-    const k = 1 + (j % 2 ? -plis : plis);
-    return [Math.sin(a) * l * k * s, y * s, T[2] + (Math.cos(a) * r * k + 0.02) * s];
-  });
-  const R = [rang(1.5, 0.085, 0.085, 0), rang(1.455, 0.2, 0.125, 0.03), rang(1.33, 0.27, 0.18, 0.04), rang(0.95, 0.31, 0.185, 0.09), rang(0.52, 0.36, 0.2, 0.13), rang(0.05, 0.42, 0.24, 0.18)];
-  const id = R.map((r) => r.map((q) => g.point(q)));
-  for (let i = 0; i < id.length - 1; i++) for (let j = 0; j < n - 1; j++) {
-    const k = nuance(0xe9e2d2, [1, 0.93][j % 2]);
-    g.tri(id[i][j], id[i + 1][j], id[i][j + 1], k); g.tri(id[i][j + 1], id[i + 1][j], id[i + 1][j + 1], k);
-  }
-  g.tenir(([x, y]) => {
-    const b = Math.min(1, Math.max(0, (1.05 - y / s) / 0.6)) * 0.62;
-    const l = Math.min(1, Math.max(0, 0.5 + x / (0.3 * s)));
-    const haut = Math.min(1, Math.max(0, (y / s - 0.9) / 0.35));
-    return [[os('spine_03'), haut * (1 - b)], [os('pelvis'), (1 - haut) * (1 - b)], [os('thigh_l'), b * l], [os('thigh_r'), b * (1 - l)]].filter(([, w]) => w > 0) as [number, number][];
-  });
-  const repos = g.points.map((q) => [...q] as P3);
   const H = c.repos('head');
   const O: P3 = [H[0], H[1] + 0.07 * s, H[2] + 0.02 * s];
-  const cristal = g.points.length;
   const eq = Array.from({ length: 5 }, () => g.point([0, 0, 0]));
   const [bas, haut] = [g.point([0, 0, 0]), g.point([0, 0, 0])];
   eq.forEach((a, j) => { const b = eq[(j + 1) % 5]; g.tri(bas, a, b, nuance(0xf6f1e4, 0.86)); g.tri(a, haut, b, 0xf6f1e4); });
@@ -111,7 +111,6 @@ function astrolabe(c: Corps): { greffe: Greffe; animer: (g: Greffe, t: number, e
   const poser = (i: number, x: number, y: number, z: number) => { const p = g.points[i]; p[0] = O[0] + x * s; p[1] = O[1] + y * s; p[2] = O[2] + z * s; };
   return { greffe: g, animer: (_, t, e) => {
     const dort = e.sommeil;
-    for (let i = 0; i < cristal; i++) { const y = repos[i][1] / s; g.points[i][2] = repos[i][2] + 0.014 * Math.sin(t * 1.6 + (i % n) * 0.9 + y * 3) * (1 - dort) * (1.5 - y) * s; }
     const v = t * 0.5 * (1 - dort), m = 0.012 * souffle(t * 0.8) * (1 - dort);
     eq.forEach((a, j) => poser(a, Math.cos(v + j * 1.2566) * 0.078, 0.02 + m, Math.sin(v + j * 1.2566) * 0.078));
     poser(bas, 0, -0.1 + m, 0); poser(haut, 0, 0.15 + m, 0);
@@ -170,22 +169,22 @@ export const APPARENCES: Apparence[] = [
     return e;
   } },
   { nom: 'inacheve', titre: "L'Inachevé", phrase: "Une moitié d'homme, une moitié de traits : la matière d'un côté, les lois de l'autre.", faire: (m) => {
-    const e = new Etre(m.corps.homme, 1.92, couleurDe(HOMME));
+    const e = new Etre(m.corps.homme, 1.92, couleurDe(HOMME), { habits: ['pagne', 'drape'] });
     // La frontière passe en biais ; ses facettes se détachent avant de disparaître.
-    patron(e, (c, i) => {
-      const d = -c[2] + (c[1] - 1.15) * 0.14 + (h(i) - 0.5) * 0.045;
-      return d > 0.012 ? { genre: TRAITS, retrait: 0, pousse: 0 } : d > -0.03 ? { genre: PEINTE, retrait: 0.22, pousse: 0.012 + 0.03 * h(i + 5) } : plein;
+    patron(e, (c, i, grand) => {
+      const d = -c[2] + (c[1] - 1.15) * 0.14 + (h(i) - 0.5) * 0.045 * grand;
+      return d > 0.012 ? { genre: TRAITS, retrait: 0, pousse: 0 } : d > -0.03 * grand ? { genre: PEINTE, retrait: 0.2, pousse: (0.012 + 0.03 * h(i + 5)) * grand } : plein;
     });
     return e;
   } },
   { nom: 'eclats', titre: 'Les Éclats', phrase: "Des morceaux de papier blanc que rien n'attache. Ils respirent, et s'éparpillent quand il dort.", faire: (m) => {
     const e = new Etre(m.corps.marcheur, 2.02, () => 0xf3efe6);
-    patron(e, (c, i) => ({ genre: PEINTE, retrait: 0.13 + 0.12 * h(i), pousse: 0.008 + 0.045 * h(i + 9) ** 3 + (c[1] > 1.45 && c[0] < 0 ? 0.05 * h(i + 3) ** 2 : 0) }));
+    patron(e, (c, i, grand) => ({ genre: PEINTE, retrait: 0.07 + 0.09 * h(i), pousse: grand * (0.006 + 0.04 * h(i + 9) ** 4 + (c[1] > 1.45 && c[0] < 0 ? 0.05 * h(i + 3) ** 2 : 0)) }));
     return e;
   } },
   { nom: 'astrolabe', titre: "L'Astrolabe", phrase: "Pas de visage : un cristal et des anneaux qui tournent comme des astres. Ils s'ouvrent quand il agit.", faire: (m) => {
     const c = m.corps.marcheur, tete = c.mv.os.indexOf('head');
-    const e = new Etre(c, 2, () => 0x2c2d33, { ...astrolabe(c), garde: (i) => c.porteur[i] !== tete });
+    const e = new Etre(c, 2, (q) => (q === CAPE ? 0xe9e2d2 : q === GALON ? 0xc8a45c : 0x2c2d33), { ...astrolabe(c), garde: (i) => c.porteur[i] !== tete, habits: ['manteau'] });
     patron(e, () => plein);
     return e;
   } },
@@ -204,12 +203,23 @@ export const APPARENCES: Apparence[] = [
   } },
 ];
 
-export type Personne = 'homme' | 'femme' | 'enfant';
-export const PERSONNES: Record<Personne, { nom: string; haut: number; teintes: Teintes }> = {
-  homme: { nom: 'Homme', haut: 1.8, teintes: HOMME },
-  femme: { nom: 'Femme', haut: 1.68, teintes: { peau: 0x84523a, cheveux: 0x241a16, habit: 0xb98243, bord: 0x7c3f27 } },
-  enfant: { nom: 'Enfant', haut: 1.24, teintes: { peau: 0x7f4e34, cheveux: 0x2a1f19, habit: 0xa3763f, bord: 0x5f4a2c } },
+/** Des personnes, chacune son visage, son teint et sa taille. `forme` : ce qu'elle est, pour sa manière de bouger et de se vêtir. */
+export type Forme = 'homme' | 'femme' | 'enfant';
+export type Personne = Forme | 'homme2' | 'homme3' | 'homme4' | 'femme2' | 'femme3' | 'femme4';
+export const PERSONNES: Record<Personne, { forme: Forme; nom: string; haut: number; teintes: Teintes; habits: Habit[] }> = {
+  homme: { forme: 'homme', nom: 'Homme au drapé', haut: 1.8, habits: ['pagne', 'drape'], teintes: HOMME },
+  homme2: { forme: 'homme', nom: 'Homme à la cape', haut: 1.72, habits: ['pagne', 'cape'], teintes: { peau: 0xb98258, cheveux: 0x17120f, habit: 0x5d6b62, bord: 0x37423f, cape: 0x8d8168, iris: 0x2e1b10 } },
+  homme3: { forme: 'homme', nom: 'Vieil homme', haut: 1.73, habits: ['tunique', 'cape'], teintes: { peau: 0x6b422c, cheveux: 0xb9b2a6, habit: 0x8c4a32, bord: 0x57301f, cape: 0x4d5a63 } },
+  homme4: { forme: 'homme', nom: 'Homme barbu', haut: 1.77, habits: ['tunique'], teintes: { peau: 0xc69270, cheveux: 0x4a2f1e, habit: 0x7a7f55, bord: 0x4c4c33, iris: 0x5a6b52 } },
+  femme: { forme: 'femme', nom: 'Femme aux tresses', haut: 1.68, habits: ['robe'], teintes: { peau: 0x84523a, cheveux: 0x241a16, habit: 0xb98243, bord: 0x7c3f27, dessous: 'bandeau' } },
+  femme2: { forme: 'femme', nom: 'Femme au drapé', haut: 1.7, habits: ['pagne', 'corsage', 'drape'], teintes: { peau: 0x97633f, cheveux: 0x2c1c14, habit: 0x3f6a6b, bord: 0x28484c, dessous: 'bandeau' } },
+  femme3: { forme: 'femme', nom: 'Femme aux cheveux longs', haut: 1.61, habits: ['robe', 'cape'], teintes: { peau: 0xcf9f77, cheveux: 0x14100e, habit: 0xa5573f, bord: 0x6b3227, cape: 0x3e5a55, iris: 0x2c1a10, dessous: 'bandeau' } },
+  femme4: { forme: 'femme', nom: 'Vieille femme', haut: 1.6, habits: ['robe'], teintes: { peau: 0xa3714f, cheveux: 0xc9c2b6, habit: 0x6d5a78, bord: 0x44384d, dessous: 'bandeau' } },
+  enfant: { forme: 'enfant', nom: 'Enfant', haut: 1.24, habits: ['tunique'], teintes: { peau: 0x7f4e34, cheveux: 0x2a1f19, habit: 0xa3763f, bord: 0x5f4a2c, dessous: 'chemise' } },
 };
-export const personne = (m: Humanite, p: Personne, teintes = PERSONNES[p].teintes, haut = PERSONNES[p].haut): Etre => new Etre(m.corps[p], haut, couleurDe(teintes));
+export const personne = (m: Humanite, p: Personne, teintes = PERSONNES[p].teintes, haut = PERSONNES[p].haut, habits = PERSONNES[p].habits): Etre => {
+  const c = m.corps[p], k = couleurDe(teintes), buste = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map((o) => c.mv.os.indexOf(o));
+  return new Etre(c, haut, (g, i) => k(g === PEAU && teintes.dessous === 'chemise' && buste.includes(c.porteur[i]) ? LINGE_HAUT : g), { habits });
+};
 /** Taille de référence d'un adulte (m) : `Prise.taille` vaut 1 pour elle. */
 export const ADULTE = 1.73;

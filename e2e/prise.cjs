@@ -12,7 +12,7 @@ async function ouvrir(nav, options) {
   page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
   await page.goto(`http://localhost:${PORT}/marcheur.html`);
   await page.waitForFunction(() => window.__planche);
-  const muets = await page.evaluate(() => [...document.querySelectorAll('.rond')].filter((b) => !b.querySelector('svg') || !b.getAttribute('aria-label') || b.textContent.trim()).map((b) => b.id || b.title));
+  const muets = await page.evaluate(() => [...document.querySelectorAll('.rond:not([data-personne])')].filter((b) => !b.querySelector('svg') || !b.getAttribute('aria-label') || b.textContent.trim()).map((b) => b.id || b.title));
   if (muets.length) erreurs.push(`boutons sans dessin ou sans nom : ${muets}`);
   // Le temps n'avance qu'à la demande : le résultat ne dépend pas de la vitesse de la machine.
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
@@ -58,8 +58,9 @@ async function clavier(nav) {
   verifier('X : il s’assied par terre, sans disparaître dans le sol', await lire("p.posture === 'assis' && e.yeux[1] > 0.5 && e.yeux[1] < 1"));
   await page.keyboard.press('p'); await page.click('[data-geste=salue]'); await passer(2);
   verifier('P : la roue des poses ; il salue, un témoin répond', await lire("p.posture === 'debout' && e.gestes.libre === 'salue' && e.temoins.some((w) => w.g.libre === 'salue')") && await page.isHidden('#v-posture'));
-  await page.click('#b-pouvoirs'); await page.click('[data-personne=femme]'); await passer(1.5);
-  verifier('devenir humain : plus de pouvoirs', await page.isHidden('#b-pouvoirs') && await page.isHidden('#b-quitter') && await page.textContent('#e-titre') === 'Femme');
+  await page.click('#b-pouvoirs'); await page.click('#b-visages'); await page.waitForFunction(() => document.querySelectorAll('#v-visages canvas').length === 9);
+  verifier('neuf humains, chacun son portrait', await page.evaluate(() => new Set([...document.querySelectorAll('#v-visages canvas')].map((c) => c.toDataURL())).size) === 9); await page.click('[data-personne=femme]'); await passer(1.5);
+  verifier('devenir humain : plus de pouvoirs', await page.isHidden('#b-pouvoirs') && await page.isHidden('#b-quitter') && await page.textContent('#e-titre') === 'Femme aux tresses');
   await tenir(' ', 0.2); await passer(0.05); await tenir(' ', 0.1); await passer(1);
   verifier('un humain ne vole pas', await lire("p.milieu") === 'sol');
   await page.click('#b-redevenir'); await passer(1);
@@ -85,8 +86,11 @@ async function doigts(nav) {
     verifier(`${nom} : lâché, il s’arrête`, await lire('p.vitesse') < 0.05);
     const cachent = await page.evaluate(() => { const b = [...document.querySelectorAll('.essai button')].filter((x) => x.offsetParent && !x.closest('.volet')).map((x) => x.getBoundingClientRect()); return b.some((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.height < 44) || b.some((r, i) => b.some((s, j) => j > i && r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom)); });
     verifier(`${nom} : boutons entiers, assez grands, jamais l’un sur l’autre`, !cachent);
-    const roue = async (b) => { await page.tap(b); const ok = await page.evaluate(() => { const r = [...document.querySelectorAll('.roue:not([hidden]) .rond')].map((x) => x.getBoundingClientRect()); return r.length > 5 && r.every((q, i) => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44 && r.every((s, j) => j <= i || Math.hypot(q.x + q.width / 2 - s.x - s.width / 2, q.y + q.height / 2 - s.y - s.height / 2) >= (q.width + s.width) / 2)); }); await page.tap('.roue:not([hidden]) [data-fermer]'); return ok; };
+    const roue = async (b) => { await page.tap(b); const ok = await page.evaluate(() => { const r = [...document.querySelectorAll('.roue:not([hidden]) .rond')].map((x) => x.getBoundingClientRect()); return r.length > 3 && r.every((q, i) => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44 && r.every((s, j) => j <= i || Math.hypot(q.x + q.width / 2 - s.x - s.width / 2, q.y + q.height / 2 - s.y - s.height / 2) >= (q.width + s.width) / 2)); }); await page.tap('.roue:not([hidden]) [data-fermer]'); return ok; };
     verifier(`${nom} : les roues tiennent dans l’écran`, await roue('#b-poses') && await roue('#b-pouvoirs'));
+    await page.tap('#b-pouvoirs'); await page.tap('#b-visages'); await page.waitForFunction(() => document.querySelectorAll('#v-visages canvas').length === 9);
+    verifier(`${nom} : les neuf visages tiennent dans l’écran, chacun son nom`, await page.evaluate(() => { const B = [...document.querySelectorAll('#v-visages button')], r = B.map((b) => b.getBoundingClientRect()); return new Set(B.map((b) => b.getAttribute('aria-label'))).size === 10 && r.every((q, i) => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44 && r.every((o, j) => j <= i || Math.hypot(o.x + o.width / 2 - q.x - q.width / 2, o.y + o.height / 2 - q.y - q.height / 2) > (o.width + q.width) / 2 - 1)); }));
+    await page.tap('#v-visages [data-fermer]');
     await page.tap('#b-courir'); const r0 = await lire('p.x'); await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 30, 1]); await passer(1); await toucher('touchEnd');
     verifier(`${nom} : le bouton Courir`, Math.abs(await lire('p.x') - r0) + Math.abs(await lire('p.vz')) > 2); await page.tap('#b-courir'); await passer(1);
     await page.tap('#b-sauter'); await passer(1.5); await page.tap('#b-poses'); await page.tap('[data-assise=assis]'); await passer(2);

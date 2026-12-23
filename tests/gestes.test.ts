@@ -49,7 +49,9 @@ describe('les corps et leurs mouvements', () => {
       for (let i = 0; i < n; i++) { c.prendre(m.mv.lire('repos', i / n, m.mv.pose())); for (const o of ['head', 'thigh_l', 'thigh_r', 'neck_01', 'upperarm_l', 'upperarm_r', 'hand_l', 'hand_r', 'foot_l', 'foot_r']) { const q = c.joint(o), s = (S[o] ??= [0, 0, 0]); q.forEach((v, k) => { s[k] += v / n / c.haut; }); } }
       // x : devant ; y : haut ; z : côté. En parts de sa taille. L'aplomb se prend aux hanches : l'os du bassin commence au sacrum, derrière.
       const hanche = S.thigh_l.map((v, k) => (v + S.thigh_r[k]) / 2);
-      expect(Math.abs(S.head[0] - hanche[0]), `${c.nom} : tête au-dessus des hanches`).toBeLessThan(0.035);
+      expect(Math.abs(S.head[0] - hanche[0]), `${c.nom} : tête au-dessus des hanches`).toBeLessThan(0.045);
+      // Chacun a son cou : ce qui compte, c'est qu'il ne penche pas plus que son propre corps bien droit.
+      expect(Math.abs(S.head[0] - hanche[0] - (c.repos('head')[2] - c.repos('thigh_l')[2]) / c.haut), `${c.nom} : voûté`).toBeLessThan(0.012);
       expect(Math.abs(S.head[2] - hanche[2]), `${c.nom} : penché de côté`).toBeLessThan(0.012);
       for (const [a, b] of [['upperarm_l', 'upperarm_r'], ['hand_l', 'hand_r']]) expect(Math.abs(S[a][1] - S[b][1]), `${c.nom} : ${a}`).toBeLessThan(0.012);
       for (const o of ['upperarm_l', 'upperarm_r']) {
@@ -112,4 +114,12 @@ describe('les corps et leurs mouvements', () => {
   });
   it('bouger met fin à un geste libre', () => { const a = acteur('homme'); a.g.faire('danse'); a.durer(0.5); expect(a.g.libre).toBe('danse'); a.durer(0.5, { avant: 1 }); expect(a.g.libre).toBeNull(); });
   it('chaque bouton a son dessin', () => { const d = pictos(m); for (const n of NOMS_PICTOS) { expect(d(n)).toMatch(/^<svg/); expect(d(n)).not.toContain('NaN'); } });
+  it('les yeux arrivent les premiers, la tête suit, puis ils reviennent au milieu', () => {
+    const c = m.corps.femme, p = new Prise('humain', 1), g = new Gestes(m.mv, c, true); let debut = 0;
+    for (let i = 0; i < 180; i++) {
+      g.avancer(DT, p, { dort: false, main: false, porte: false, haut: c.haut }); g.pose(p, i * DT, { lacet: i > 60 ? 0.8 : 0, leve: 0 }, c.haut);
+      if (i === 65) debut = g.oeil[0];
+    }
+    expect(debut).toBeGreaterThan(0.25); expect(Math.abs(g.oeil[0])).toBeLessThan(0.15);
+  });
 });

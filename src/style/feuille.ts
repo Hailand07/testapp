@@ -114,6 +114,8 @@ export class Feuille {
       lot.forEach((i, o) => {
         k.set(teinte(i) ?? p.facettes[i].couleur).multiplyScalar(0.95 + 0.1 * h(i));
         bar.set(BAR, o * 9);
+        const doux = p.facettes[i].lisse ?? 0;
+        for (let j = 0; j < 3; j++) if (doux & (1 << j)) for (let s = 0; s < 3; s++) bar[o * 9 + s * 3 + j] = 1;
         for (let j = 0; j < 3; j++) { peint.set([k.r, k.g, k.b], o * 9 + j * 3); genre[o * 3 + j] = rendus?.[i].genre ?? PEINTE; }
       });
       g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));

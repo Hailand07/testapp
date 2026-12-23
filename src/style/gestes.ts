@@ -236,10 +236,16 @@ export class Gestes {
     const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4);
     const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);
+    // Les yeux arrivent les premiers, la tête suit ; puis ils sautent d'un détail à l'autre, sans jamais se figer.
+    const n = Math.floor(t * 0.9 + 0.6 * Math.sin(t * 0.37)), saut = (k: number) => { const s = Math.sin(n * 12.9898 + k) * 43758.5453; return s - Math.floor(s) - 0.5; };
+    const v = borne(dt * 26, 0, 1), but = [borne(ecart(p.cap, regard.lacet) * libre - l, -0.5, 0.5) + saut(1) * 0.16 * libre, borne(hausse * libre - h, -0.3, 0.3) + saut(5) * 0.07 * libre];
+    this.oeil = [this.oeil[0] + (but[0] - this.oeil[0]) * v, this.oeil[1] + (but[1] - this.oeil[1]) * v];
     return r;
   }
   private eau = 0;
   private tVu = 0;
+  /** Où vont les yeux par rapport au visage : vers sa gauche, vers le haut (rad). */
+  oeil: [number, number] = [0, 0];
 
   /** Tout le corps s'incline autour de ses pieds : en avant, et vers sa gauche ou sa droite. */
   private pencher(p: Pose, avant: number, cote: number): void {
