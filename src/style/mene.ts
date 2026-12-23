@@ -243,10 +243,11 @@ export abstract class Mene {
     }
     addEventListener('keydown', (e) => {
       if (!this.actif || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.occupe) { if (e.code === 'Escape') this.fermer(); return; }
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
-          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); },
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(),
           KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
@@ -312,7 +313,7 @@ export abstract class Mene {
     T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
     T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.reculer(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   }
-  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
+  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac', 'v-table']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
   private vite = false;
   /** L'œil s'écarte ou s'approche du corps, sans jamais le quitter. */
   private reculer(k: number): void { this.recul = Math.min(9, Math.max(1.8, this.recul * k)); }
@@ -416,6 +417,12 @@ export abstract class Mene {
   protected tronc(_loin: number): [number, number, number] | null { return null; }
   /** La bête que son coup atteint, s'il y en a une devant : un point de son corps. */
   protected proie(_loin: number): [number, number, number] | null { return null; }
+  /** Une page de travail est ouverte par-dessus : le clavier ne mène plus le corps. */
+  protected get occupe(): boolean { return false; }
+  /** La table de dessin. */
+  protected dessiner(): void { /* le terrain d'essai n'en a pas */ }
+  /** Ce qui soulève ses pieds du sol : un siège plus haut que ses genoux (m). */
+  protected get souleve(): number { return 0; }
   /** Partir ailleurs, d'un pouvoir. */
   protected ailleurs(): void { /* le terrain d'essai n'a pas d'ailleurs */ }
   /** Un objet vient de casser. */
@@ -480,7 +487,7 @@ export abstract class Mene {
     this.yeux = e.ou('head', [0, 0.075, 0.1]);
     f.eveil.value = 1 - g.sommeil;
     f.groupe.quaternion.setFromAxisAngle(HAUT, p.cap); this.coucher(f.groupe, 1 - Math.min(1, Math.max(g.part.bouge, g.leve)));
-    f.groupe.position.set(p.x, p.y, p.z);
+    f.groupe.position.set(p.x, p.y + this.souleve, p.z);
     const eau = this.lieu.eau(p.x, p.z);
     f.bas.value = Math.min(p.y, Math.max(this.fond(p.x, p.z), eau ?? -1e4));
     this.choses.porter(e, g, p); this.choses.dos(e, p);

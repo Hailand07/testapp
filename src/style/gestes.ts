@@ -10,7 +10,7 @@ import type { Corps, Mouvements, Pose } from './squelette';
 /** Ce que l'on fait pour le plaisir ou pour parler aux autres. Bouger y met fin. */
 export type Libre = 'salue' | 'applaudit' | 'danse' | 'bras_croises' | 'refuse' | 'perplexe';
 /** Manière de s'asseoir ou de s'agenouiller. */
-export type Assise = 'assis' | 'tailleur' | 'prie';
+export type Assise = 'assis' | 'tailleur' | 'prie' | 'siege';
 /** Ce qui pèse dans la pose, et sa raideur : combien vite cela vient et s'en va (1/s). */
 const RAIDEURS = { bouge: 18, course: 9, vif: 9, arriere: 9, bas: 5.5, assis: 4, couche: 4, leve: 6, sens: 6, saut: 13, chute: 7, nage: 6, crawl: 6, vol: 6, file: 5, garde: 13, main: 9, porte: 9, vise: 8, libre: 7, plie: 14, sol: 9, ventre: 6, boite: 5, froid: 3, touche: 16 };
 type Part = keyof typeof RAIDEURS;
@@ -71,6 +71,10 @@ export class Gestes {
   private dernier: Libre = 'salue';
   private tLibre = 0;
   private genou = 0;
+  /** Sur un siège : de 0 (debout devant) à 1 (assis), et s'il se relève. */
+  chaise = 0; private monte = 0;
+  /** Quand son appui se dérobe, sa dernière pose se fond dans la suivante. */
+  private memo: Pose | null = null; private fige = 0;
   /** Où il en est entre couché (0) et debout (1), et s'il descend. */
   /** De 0 (allongé, au sol) à 1 (sur ses pieds) : la fin du lever. */
   leve = 1;
@@ -113,7 +117,7 @@ export class Gestes {
   /** Où en est le geste de viser ou de lâcher (0 à 1). */
   get avance(): number { return this.fVise; }
   /** Il est encore par terre ou en train de se relever : ses jambes ne peuvent pas le porter ailleurs. */
-  get retenu(): boolean { return this.leve < 0.9 || (this.plat > 0.12 && !(this.ventre && this.plat > 0.97)) || (this.genou > 0.45 && this.assise === 'prie'); }
+  get retenu(): boolean { return this.leve < 0.9 || (this.plat > 0.12 && !(this.ventre && this.plat > 0.97)) || (this.genou > 0.45 && this.assise === 'prie') || this.chaise > 0.25; }
 
   private ventre = false;
   /** Il vient de recevoir un coup : le buste l'encaisse. */
@@ -146,7 +150,7 @@ export class Gestes {
       sol: 0, ventre: 0, boite: marche && posture === 'debout' && u < uP ? borne(this.boiterie * 1.15) : 0, froid: this.serre && marche && posture === 'debout' && v < 0.1 && !p.action && !o.porte ? 1 : 0, touche: this.tTouche < clips.touche.duree - 0.12 ? 1 : 0,
     };
     // --- Couché, assis, debout : on descend et on se relève par le vrai chemin ---
-    const vise = o.dort && (sol || p.milieu === 'eau') ? 0 : posture === 'couche' ? 0 : posture === 'assis' && this.assise !== 'prie' ? ASSIS : 1;
+    const vise = o.dort && (sol || p.milieu === 'eau') ? 0 : posture === 'couche' ? 0 : posture === 'assis' && this.assise !== 'prie' && this.assise !== 'siege' ? ASSIS : 1;
     if (Math.abs(vise - this.leve) > 1e-6 && !(this.genou > 0.3 && vise < this.leve)) {
       this.descend = vise < this.leve;
       const c = this.descend ? clips.descend : clips.releve, m = c.assis!;
@@ -169,7 +173,9 @@ export class Gestes {
     this.sommeil = o.dort || posture === 'couche' || (this.sommeil > 0 && this.leve < ASSIS) ? borne(1 - this.leve / ASSIS) : 0;
     const agenouille = !o.dort && posture === 'assis' && this.assise === 'prie' && this.leve > 0.9;
     this.genou = borne(this.genou + (agenouille ? dt : -dt * 1.4) / 1.5);
-    but.assis = !o.dort && posture === 'assis' && (this.assise === 'prie' ? this.genou > 0.75 : Math.abs(this.leve - ASSIS) < 0.02) ? 1 : 0;
+    const surSiege = !o.dort && posture === 'assis' && this.assise === 'siege';
+    this.chaise = borne(this.chaise + (surSiege ? dt / clips.siege_entre.duree : -dt * (o.presse ? 1.3 : 1) / clips.siege_sort.duree)); this.monte = borne(this.monte + (surSiege ? -dt : dt) / 0.25); this.fige = Math.max(0, this.fige - dt / 0.35);
+    but.assis = !o.dort && posture === 'assis' && (this.assise === 'siege' ? this.chaise > 0.98 : this.assise === 'prie' ? this.genou > 0.75 : Math.abs(this.leve - ASSIS) < 0.02) ? 1 : 0;
     but.couche = vise === 0 && this.leve < 0.01 ? 1 : 0;
     but.leve = this.leve < (this.descend ? 0.999 : 0.95) ? 1 : 0;
     // --- Sauter : plier, pousser, planer, amortir ---
@@ -228,6 +234,11 @@ export class Gestes {
     return this.lire(n, d + (a - d) * (this.saute ? borne((this.v0 - p.vy) / (2 * this.v0), 0, 0.97) : 0.6), r);
   }
 
+  /** Assis sur un siège, son bassin est derrière ses pieds (m). */
+  recul(haut: number): number { return -this.lire('siege', 0).b[2] * this.corps.bassin * (haut / this.corps.haut); }
+  /** Le siège cède sous lui : il se retrouve assis par terre. */
+  choir(): void { this.memo ??= this.mv.pose(); this.memo.copier(this.r); this.fige = 1; this.chaise = 0; this.leve = ASSIS; this.assise = 'assis'; this.descend = true; this.tTouche = 0; }
+
   pose(p: Prise, t: number, regard: { lacet: number; leve: number }, haut: number): Pose {
     const { part: w, r, a, mv } = this;
     const { clips } = mv;
@@ -259,6 +270,10 @@ export class Gestes {
       if (w.sens > 0) { this.passage('descend', this.b); if (w.sens < 1) a.vers(this.b, w.sens); else a.copier(this.b); }
       r.vers(a, w.leve);
     }
+    if (this.chaise > 0) {
+      const f = this.chaise; if (this.monte < 1) this.lire('siege_entre', f, a); if (this.monte > 0) { this.lire('siege_sort', 1 - f); if (this.monte < 1) a.vers(this.b, doux(this.monte)); else a.copier(this.b); }
+      r.vers(a, doux(f * 5));
+    }
     if (w.assis) { const q = this.assise === 'assis' ? this.calme('assis', t, this.b) : this.lire(this.assise, this.air); if (this.assise === 'tailleur') q.b[2] += clips.descend.recul ?? 0; r.vers(q, w.assis); }
     if (w.couche) r.vers(this.lire('couche', 1), w.couche);
     // On voit qu'il respire : la poitrine se soulève, la tête reste où elle est. Debout, il oscille d'un rien sur ses pieds.
@@ -268,6 +283,7 @@ export class Gestes {
       this.tourner(r, 'spine_02', [1, 0, 0], -s); this.tourner(r, 'neck_01', [1, 0, 0], s);
       if (debout > 0) this.pencher(r, 0.0035 * debout * Math.sin(t * 0.83 + 0.6 * Math.sin(t * 0.31)), 0.003 * debout * Math.sin(t * 0.57 + 1));
     }
+    if (this.fige > 0 && this.memo) r.vers(this.memo, doux(this.fige));
     if (w.saut) {
       this.bond('saut', p, a);
       if (this.lance) a.vers(this.bond('saut_course', p, this.b), this.lance);

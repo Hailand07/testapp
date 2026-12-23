@@ -84,6 +84,8 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
     const [p, q] = [...doigts.values()];
     return { d: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   };
+  /** Le dernier doigt posé. */
+  let appui = 0;
   const oublierToucher = () => {
     if (attente) clearTimeout(attente.id);
     attente = null;
@@ -106,19 +108,14 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
     if (doigts.size === 1) {
       depart = { x: e.clientX, y: e.clientY };
       bouge = faitLong = deuxDoigts = false;
-      const debut = performance.now();
-      const appuyer = () => {
-        // L'image a pris du retard : un glissé attend peut-être son tour, on le laisse passer d'abord.
-        if (performance.now() - debut > LONG + 50 && !relance) {
-          relance = true;
-          long = window.setTimeout(appuyer, 90);
-          return;
-        }
+      const ce = ++appui;
+      // Une image qui traîne retient un glissé déjà commencé : deux images passent d'abord, il a le temps d'être lu.
+      const appuyer = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (ce !== appui || bouge || deuxDoigts || !doigts.size) return;
         faitLong = true;
         oublierToucher();
         r.appuiLong(depart.x, depart.y);
-      };
-      let relance = false;
+      }));
       long = window.setTimeout(appuyer, LONG);
     } else {
       deuxDoigts = true;
@@ -177,6 +174,7 @@ export function brancherGestes(zone: HTMLElement, r: Reactions): Touches {
 
   const lever = (e: PointerEvent, annule: boolean) => {
     if (!doigts.delete(e.pointerId)) return;
+    appui++;
     clearTimeout(long);
     paire = null;
     if (mene === e.pointerId) return lacherMain();

@@ -779,6 +779,85 @@ async function ailleurs(nav) {
 }
 
 /** L'établi se bâtit pièce par pièce, et permet ce que les mains seules ne permettent pas ; l'inventaire montre et propose. */
+async function formes(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label'), dit = () => page.textContent('#sous');
+  // --- La table : le Marcheur l'ouvre où il veut ---
+  await page.tap('#b-pouvoirs'); await page.tap('#b-table'); await passer(0.8); await shot('table');
+  const T = await A(() => { const r = (s) => document.querySelector(`#v-table ${s}`).getBoundingClientRect(), b = [...document.querySelectorAll('#v-table button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return { petit: Math.min(...b.map((x) => x.height)), dehors: b.filter((x) => x.right > innerWidth || x.bottom > innerHeight || x.left < 0 || x.top < 0).length, outils: r('.outils').bottom <= innerHeight, vues: r('.vues').right <= r('.fiche').left + 1, large: document.documentElement.scrollWidth <= innerWidth }; });
+  verifier('téléphone : outils, feuille et fiche tiennent dans l’écran', T.petit >= 43 && !T.dehors && T.outils && T.vues && T.large, JSON.stringify(T));
+  verifier('l’assistant compte les pièces et dit ce qu’elle porte', /bâtons/.test(await page.textContent('#v-table .dit')) && /Porte jusqu’à \d+ kg/.test(await page.textContent('#v-table .dit output')), await page.textContent('#v-table .dit'));
+  // Dessiner au doigt : une feuille blanche, un cadre de face, ses traverses, un plancher.
+  await page.tap('#v-table [data-modeles]'); await passer(0.2); await shot('table-exemples'); await page.tap('#v-table [data-modele=vide]'); await passer(0.6);
+  const ou = (p) => A((q) => { const t = window.__univers.corps.table, [x, y] = t.point(q); return [x, y]; }, p), pieces = () => A(() => window.__univers.corps.table.dessin.pieces.length);
+  const cdp = await page.context().newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const trait = async (a, b) => { const [x, y] = await ou(a), [X, Y] = await ou(b); await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) await touch('touchMove', x + ((X - x) * i) / 5, y + ((Y - y) * i) / 5); await touch('touchEnd'); await passer(0.1); };
+  const appui = async (a) => { const [x, y] = await ou(a); await touch('touchStart', x, y); await touch('touchEnd'); await passer(0.1); };
+  await trait([-0.2, 0, 0.2], [-0.2, 0.45, 0.2]); verifier('un trait de face fait les deux côtés', await pieces() === 2, await pieces());
+  await trait([0.2, 0, 0.2], [0.2, 0.45, 0.2]); await trait([-0.2, 0.45, 0.2], [0.2, 0.45, 0.2]); for (const x of [-0.2, 0.2]) await appui([x, 0.45, 0.2]);
+  verifier('un appui sur un point relie les deux côtés', await pieces() === 8, await pieces());
+  await page.tap('#v-table [data-outil=planche]'); await trait([-0.2, 0.45, 0.2], [0.2, 0.45, 0.2]); await passer(0.8);
+  verifier('le plancher va d’un côté à l’autre', await A(() => window.__univers.corps.table.dessin.pieces.some((p) => p.c !== undefined))); await shot('table-dessin');
+  await page.tap('#v-table [data-vue=volume]'); await passer(0.8); await shot('table-volume');
+  await page.tap('#v-table [data-annuler]'); verifier('annuler revient d’un pas', await pieces() === 8); await passer(0.4);
+  await page.tap('#v-table [data-vue=face]'); await passer(0.8); await page.tap('#v-table [data-outil=gomme]'); await appui([0.2, 0.2, 0.2]); verifier('la gomme ôte la pièce et sa jumelle', await pieces() === 6, await pieces());
+  // Le pont, et ce qui arrive sans ses diagonales.
+  await page.tap('#v-table [data-modeles]'); await page.tap('#v-table [data-modele="1"]'); await passer(1); await shot('table-pont');
+  const pont = await page.textContent('#v-table .dit output'); await page.tap('#v-table [data-essayer]'); await passer(2); await shot('essai'); for (let i = 0; i < 30 && !(await A(() => window.__univers.corps.table.essai?.t.tombe)); i++) await passer(0.5); await passer(0.35); await shot('essai-chute'); await passer(9);
+  const [dite, vraie] = [+/(\d+)/.exec(pont)[1], +(/sous (\d+)/.exec(await page.textContent('#v-table .dit output')) ?? [])[1]];
+  verifier('à l’essai, il cède près de ce que l’assistant avait dit', vraie > dite * 0.75 && vraie < dite * 1.35, `${pont} / ${vraie}`);
+  // --- Le Marcheur pose tout d'un coup ---
+  await page.tap('#v-table [data-poser]'); await passer(0.8); verifier('le plan est devant lui, en traits', await A(() => !!window.__univers.corps.structures.fantome?.f) && await nom() === 'Bâtir ici', await nom()); await shot('plan-au-sol');
+  await page.tap('#b-prendre'); await passer(2.5); await shot('pont');
+  const S = () => A(() => window.__univers.corps.structures.la.map((f) => ({ debout: f.t.barres.filter((b) => !b.libre).length, tombe: f.t.tombe, fini: f.fini })));
+  verifier('il est là, et tient', (await S())[0].fini && !(await S())[0].tombe, JSON.stringify(await S()));
+  // Le traverser.
+  const passe = await A(() => { const c = window.__univers.corps, [f] = c.structures.la, q = c.prise, [u, v] = [Math.cos(f.cap), -Math.sin(f.cap)]; q.x = f.x - u * 2.2; q.z = f.z - v * 2.2; q.y = c.place3.sol(q.x, q.z); q.vx = q.vz = 0; q.cap = c.regard.lacet = f.cap; c.touches.add('KeyW'); let haut = 0, n = 0; for (let i = 0; i < 150; i++) { window.__univers.avancer(1 / 30); const d = (q.x - f.x) * u + (q.z - f.z) * v; if (Math.abs(d) < 1.2) { n++; haut += q.y - f.y; } if (d > 0 && !c.vuPont) c.vuPont = 1; if (d > 1.9) break; } c.touches.delete('KeyW'); return { haut: haut / n, d: (q.x - f.x) * u + (q.z - f.z) * v, tombe: f.t.tombe }; });
+  verifier('on marche dessus, d’un bout à l’autre', passe.haut > 0.3 && passe.haut < 0.36 && passe.d > 1.5 && !passe.tombe, JSON.stringify(passe));
+  await A(() => { const c = window.__univers.corps, [f] = c.structures.la, q = c.prise; q.x = f.x; q.z = f.z; q.y = f.y + 0.34; q.vx = q.vz = 0; q.milieu = 'sol'; c.regard.lacet = f.cap - 0.9; }); await passer(1.2); await shot('sur-le-pont');
+  // On lui ôte ses diagonales : la charge passe aux voisines, et tout se couche.
+  const chute = await A(() => { const c = window.__univers.corps, [f] = c.structures.la, N = f.d.noeuds, q = c.prise; for (let i = f.t.barres.length - 1; i >= 0; i--) { const s = f.t.barres[i].s, [a, b] = [N[s[0]], N[s[s.length - 1]]]; if (Math.abs(a[1] - b[1]) > 0.5 && a[0] !== b[0]) f.t.barres.splice(i, 1); } f.t.reprendre(); const y0 = q.y; let t = 0; while (!f.t.tombe && t < 8) { window.__univers.avancer(1 / 30); t += 1 / 30; } return { t, tombe: f.t.tombe, y0 }; });
+  verifier('sans diagonales, il s’effondre sous lui', chute.tombe, JSON.stringify(chute)); await passer(0.3); await shot('effondrement'); await passer(4); await shot('decombres');
+  const fin = await A(() => { const [f] = window.__univers.corps.structures.la, c = window.__univers.corps; return { calme: f.t.calme, repos: f.t.repos, sous: Math.min(...f.t.barres.filter((b) => b.libre).flatMap((b) => b.s).map((i) => { const [x, z] = c.structures.monde(f, f.t.noeuds[i].p[0], f.t.noeuds[i].p[2]); return f.y + f.t.noeuds[i].p[1] - c.fond(x, z); })), pieds: c.prise.y - f.y, sol: c.fond(c.prise.x, c.prise.z) - f.y }; });
+  verifier('tout finit par terre, et le sol l’arrête', fin.calme && fin.sous > -0.12 && fin.pieds < 0.3, JSON.stringify(fin));
+  // --- Un enfant se hisse sur un siège d'adulte, et en redescend ---
+  await A(() => { const c = window.__univers.corps, q = c.prise; q.x += 9; q.y = c.fond(q.x, q.z); c.dessiner(); }); await page.tap('#v-table [data-modeles]'); await page.tap('#v-table [data-modele="0"]'); await passer(0.3); await page.tap('#v-table [data-poser]'); await passer(0.4); await A(() => window.__univers.corps.devenir('enfant')); await passer(0.4); await A(() => { const c = window.__univers.corps; c.structures.poser(true, 9.81); });
+  await passer(1.6); await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1), q = c.prise; q.x = f.x + 0.6 * Math.sin(f.cap); q.z = f.z + 0.6 * Math.cos(f.cap); q.y = c.fond(q.x, q.z); c.siege()?.faire(); }); await passer(2.8); await shot('enfant-assis');
+  const petit = await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1), { e, f: g } = c.etre(c.personne), v = g.groupe.position.clone().set(...e.ou('pelvis')).applyQuaternion(g.groupe.quaternion).add(g.groupe.position); return { haut: v.y - f.y, loin: Math.hypot(v.x - f.x, v.z - f.z), assis: c.gestes.assise }; });
+  verifier('un enfant s’y hisse, assis sur le siège', petit.assis === 'siege' && petit.haut > 0.48 && petit.haut < 0.64 && petit.loin < 0.16, JSON.stringify(petit));
+  await A(() => { window.__univers.corps.prise.posture = 'debout'; }); await passer(2.2); const pied = await A(() => { const { prise: q, fond } = window.__univers.corps; return q.y - window.__univers.corps.fond(q.x, q.z); }); verifier('et redescend devant, sur le sol', Math.abs(pied) < 0.03, pied);
+}
+async function tabouret(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label'), dit = () => page.textContent('#sous');
+  // --- L'humain : à l'établi, pièce par pièce ---
+  await A(() => { const c = window.__univers.corps, q = c.prise; q.x += 9; q.y = c.fond(q.x, q.z); c.devenir('homme4'); }); await passer(1.5);
+  await A(() => window.__univers.corps.dessiner()); verifier('sans établi, un humain ne dessine pas', await A(() => document.querySelector('#v-table').hidden));
+  const mettre = (o) => A((q) => { const { sac } = window.__univers.corps; for (const [s, n] of Object.entries(q)) sac.mettre(s, n, 0.9); }, o);
+  await mettre({ baton: 4, corde: 2, buche: 3 }); await page.tap('#b-sac'); for (const x of ['buche', 'baton', 'corde']) await page.tap(`#v-sac [data-sorte=${x}]`); await page.tap('#v-sac [data-user=assembler]'); await passer(17);
+  await page.tap('#b-prendre'); await page.tap('#v-sac [data-genre=table]'); await passer(0.4); await page.tap('#v-table [data-modeles]'); await page.tap('#v-table [data-modele="0"]'); await passer(0.7); await shot('table-humain');
+  const tient = () => A(() => { const b = [...document.querySelectorAll('#v-table button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()), z = window.__univers.corps.table.zone; return { petit: Math.min(...b.map((x) => x.height)), dehors: b.filter((x) => x.right > innerWidth + 1 || x.bottom > innerHeight + 1 || x.left < -1 || x.top < -1).length, zone: Math.min(z.l, z.h) }; });
+  for (const [n, width, height] of [['debout', 390, 844], ['ordinateur', 1366, 768]]) { await page.setViewportSize({ width, height }); await passer(0.2); await page.tap('#v-table [data-cadrer]'); await passer(0.8); await shot(`table-${n}`); const r = await tient(); verifier(`${n} : la table tient dans l’écran`, !r.dehors && r.petit >= 43 && r.zone > 180, JSON.stringify(r)); }
+  await page.setViewportSize({ width: 750, height: 342 }); await passer(0.4);
+  const faut = await A(() => { const { sac } = window.__univers.corps; return [...document.querySelectorAll('#v-table li')].map((l) => [l.textContent, 'manque' in l.dataset]).concat([[sac.nombre('baton'), 0]]); }); verifier('la fiche dit ce qui lui manque', faut.slice(0, -1).every(([, m]) => m), JSON.stringify(faut));
+  await page.tap('#v-table [data-poser]'); await A(() => { const c = window.__univers.corps; c.regard.lacet += 2.4; }); await passer(0.7); await mettre({ baton: 3, corde: 4 }); await page.tap('#b-prendre'); await passer(4); await A(() => { const { regard: r, prise: p } = window.__univers.corps; r.lacet = p.cap + 1.9; r.leve = -0.45; }); await passer(0.6); await shot('montage'); await passer(12);
+  verifier('il monte ce qu’il a, puis on sait ce qui manque', /^Il manque/.test(await nom()) && await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1); return f.mis.size > 2 && !f.fini && c.sac.nombre('baton') === 0; }), await nom()); await shot('etais');
+  await mettre({ baton: 6, planche: 3, corde: 4 }); await passer(0.3); verifier('revenu avec le reste, il continue', /^Continuer/.test(await nom()), await nom()); await page.tap('#b-prendre'); await passer(18); await shot('tabouret');
+  verifier('le tabouret est fini, et tient seul', await A(() => { const f = window.__univers.corps.structures.la.at(-1); return f.fini && !f.t.tombe && f.t.debout; }));
+  await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1), q = c.prise; c.sac.contenu.clear(); q.x = f.x + 0.6 * Math.sin(f.cap); q.z = f.z + 0.6 * Math.cos(f.cap); q.y = c.fond(q.x, q.z); c.regard.lacet = f.cap - 1.2; }); await passer(0.6);
+  verifier('sa main propose de s’asseoir', await nom() === 'S’asseoir', await nom()); await page.tap('#b-prendre'); await passer(0.8); await shot('s-assoit'); await passer(2); await A(() => { const c = window.__univers.corps; c.regard.lacet = c.prise.cap + 2.2; }); await passer(0.7); await shot('assis');
+  const pose = await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1), { e } = c.etre(c.personne), { f: corps } = c.etre(c.personne), b = e.ou('pelvis'), v = corps.groupe.position.clone().set(...b).applyQuaternion(corps.groupe.quaternion), x = c.prise.x + v.x, z = c.prise.z + v.z; return { loin: Math.hypot(x - f.x, z - f.z), haut: c.prise.y + c.souleve + b[1] - f.y, tient: !f.t.tombe }; });
+  verifier('assis dessus, son bassin est sur le siège', pose.loin < 0.16 && pose.haut > 0.5 && pose.haut < 0.66 && pose.tient, JSON.stringify(pose));
+  // Un pied coupé.
+  await A(() => { const f = window.__univers.corps.structures.la.at(-1); for (let i = 0; i < 2; i++) f.t.frapper([f.d.noeuds[i * 2][0], 0.07, f.d.noeuds[i * 2][2]], 1.5); }); await passer(0.5); await shot('chute'); await passer(3); await shot('par-terre');
+  verifier('pieds coupés, il finit par terre avec lui', await A(() => { const c = window.__univers.corps, f = c.structures.la.at(-1); return f.t.tombe && c.gestes.assise === 'assis' && !c.vie.mort; }));
+  await A(() => { const c = window.__univers.corps; c.prise.posture = 'debout'; }); await passer(3); const n = await nom(); verifier('ses morceaux se ramassent', /^Prendre/.test(n ?? ''), n);
+  await page.tap('#b-prendre'); await passer(2.2); verifier('et vont dans le sac', await A(() => [...window.__univers.corps.sac.contenu.values()].reduce((a, b) => a + b, 0) === 1));
+}
 async function etabli(nav) {
   const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
   const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
@@ -1043,7 +1122,7 @@ async function petits(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, formes, tabouret, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

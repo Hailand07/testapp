@@ -21,6 +21,8 @@ const CLIPS = {
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0],
+  // Sur un siège : s'asseoir, y rester, se relever.
+  siege_entre: ['sitting-enter', 24, 0], siege: ['sitting-idle', 12, 1], siege_sort: ['sitting-exit', 24, 0],
 };
 const DOIGTS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 const OS = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];

@@ -15,6 +15,8 @@
 #droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
 #droite .rond { position: absolute; }
 #b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-coucher { --t: 52px; right: 72px; bottom: 142px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
+/* Un plan devant soi : le poser, ou le laisser. */
+#b-laisser { --t: 52px; right: 138px; bottom: 78px; } #commandes:has(#b-laisser:not([hidden])) :is(#b-ramper, #b-frapper, #b-garde) { visibility: hidden; }
 #manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
 #manche i { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #f6f1e6b8, #f6f1e67a); }
 #manche.fond { border-color: #ffffffb3; }
@@ -45,7 +47,7 @@
   #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
   #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 156px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
   #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
-  #b-prendre { right: 142px; bottom: 74px; } #b-ramper { right: 10px; bottom: 150px; }
+  #b-prendre { right: 142px; bottom: 74px; } #b-ramper { right: 10px; bottom: 150px; } #b-laisser { right: 142px; bottom: 138px; }
 }
 @media (max-height: 500px) { #v-aide { grid-template-columns: auto auto auto auto; font-size: 14px; padding: 10px 14px; gap: 1px 10px; } #v-aide .doigt svg { width: 26px; height: 26px; } #v-aide p.doigt { display: none; } #v-aide .lumieres { margin-top: 5px; } }
 /* L'état du corps : une barre de vie, puis un rond par besoin. */
