@@ -20,6 +20,7 @@ export function poserCommandes(ou: HTMLElement, o: { pouvoirs: string; touches?:
   </div>
   <div id="v-sac" class="tiroir" role="group" aria-label="Le sac" hidden></div>
   <div id="v-table" class="tiroir" role="dialog" aria-label="La table de dessin" hidden></div>
+  <div id="v-maison" class="tiroir" role="dialog" aria-label="La table de l’architecte" hidden></div>
   <div id="rapides" role="group" aria-label="À portée de main" hidden></div>
   <div id="v-visages" class="tiroir" role="group" aria-label="Quel humain devenir" hidden><button type="button" class="rond" data-picto="fermer" title="Fermer" data-fermer></button></div>
   <div id="v-aide" class="tiroir">

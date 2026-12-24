@@ -91,6 +91,9 @@ export class Chantiers {
 
   // --- Creuser, verser ---
   fouille(x: number, z: number, l: Lieu): { f: Fouille; X: number; Z: number } { return this.ouvrir(x, z, l); }
+  /** De la terre ou des pierres déjà remuées, à portée de brouette (kg). */
+  puiser(x: number, z: number, r: number, kg: number, bon: (m: NomTerre) => boolean, essai = false): number { let s = 0; for (const c of this.la) if (s < kg - 0.01 && Math.hypot(x - c.X, z - c.Z) < PORTEE) s += c.f.puiser(x - c.X, z - c.Z, r, kg - s, bon, essai); return s; }
+  reserve(x: number, z: number, r: number, bon: (m: NomTerre) => boolean): number { let s = 0; for (const c of this.la) if (Math.hypot(x - c.X, z - c.Z) < PORTEE) s += c.f.reserve(x - c.X, z - c.Z, r, bon); return s; }
   /** Des mottes sautent du coup. */
   eclats(x: number, y: number, z: number, m: NomTerre, n: number, vers: [number, number] = [0, 0]): void {
     for (let k = 0; k < n; k++) { if (this.mottes.length >= Chantiers.MOTTES) this.mottes.shift(); const q = Math.random(), a = q * 40; this.mottes.push({ p: [x, y, z], v: [Math.cos(a) * 1.1 + vers[0] * (1 + q), 1.2 + 2 * Math.random(), Math.sin(a) * 1.1 + vers[1] * (1 + q)], t: 0, r: 0.018 + 0.05 * q * q, c: COULEURS[ORDRE.indexOf(m)].clone().multiplyScalar(0.8 + 0.4 * Math.random()), q: a }); }

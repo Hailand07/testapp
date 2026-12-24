@@ -778,6 +778,73 @@ async function ailleurs(nav) {
   verifier('humain, aucun pouvoir : on ne se déplace plus ainsi', await attendre(page, () => window.__univers.corps.etat === 'humain') && !(await page.locator('#b-pouvoirs').isVisible()));
 }
 
+/** La table de l'architecte, au doigt : le plan, la 3D, les étages, et l'essai au vent. */
+async function architecte(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), fiche = () => page.textContent('#v-maison .dit');
+  await page.tap('#b-pouvoirs'); await page.tap('#b-maison'); await passer(0.8); await shot('architecte');
+  const T = await A(() => { const r = (s) => document.querySelector(`#v-maison ${s}`).getBoundingClientRect(), b = [...document.querySelectorAll('#v-maison button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return { petit: Math.min(...b.map((x) => x.height)), dehors: b.filter((x) => x.right > innerWidth || x.bottom > innerHeight || x.left < 0 || x.top < 0).length, outils: r('.outils').right <= r('.vues').left + 1, vues: r('.vues').right <= r('.fiche').left + 1, large: innerWidth >= document.documentElement.scrollWidth }; });
+  verifier('téléphone : outils, plan et fiche tiennent dans l’écran', T.petit >= 43 && !T.dehors && T.outils && T.vues && T.large, JSON.stringify(T));
+  verifier('l’assistant compte la matière et dit le vent qu’elle supporte', /de brique/.test(await fiche()) && /km\/h/.test(await fiche()), await fiche());
+  // Dessiner au doigt.
+  await page.tap('#v-maison [data-volet=modeles]'); await passer(0.2); await shot('architecte-exemples'); await page.tap('#v-maison [data-modele=vide]'); await passer(0.8);
+  const ou = (p) => A(([x, z]) => { const t = window.__univers.corps.architecte; return t.point([x, 0, z], t.axes()).slice(0, 2); }, p), plan = () => A(() => window.__univers.corps.architecte.dessin);
+  const cdp = await page.context().newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const trait = async (a, b) => { const [x, y] = await ou(a), [X, Y] = await ou(b); await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) await touch('touchMove', x + ((X - x) * i) / 5, y + ((Y - y) * i) / 5); await touch('touchEnd'); await passer(0.1); }, appui = async (a) => { const [x, y] = await ou(a); await touch('touchStart', x, y); await touch('touchEnd'); await passer(0.1); };
+  await trait([-1.5, -1], [1.5, 1]); let P = await plan(); verifier('un trait fait une pièce de quatre murs, à la mesure du doigt', P.murs.length === 4 && P.murs.every((m) => [2, 3].includes(Math.round(Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) * 100) / 100)), JSON.stringify(P.murs.map((m) => [m.a, m.b])));
+  await page.tap('#v-maison [data-cadrer]'); await passer(1); await page.tap('#v-maison [data-outil=porte]'); await appui([0, 1]); await page.tap('#v-maison [data-outil=fenetre]'); await appui([1.5, 0]); await page.tap('#v-maison [data-outil=toit]'); await appui([0, 0]); await passer(0.6); P = await plan();
+  verifier('une porte, une fenêtre et un toit se posent d’un appui', P.baies.map((b) => b.quoi).join() === 'porte,fenetre' && P.couverts[0]?.quoi === 'pente', JSON.stringify([P.baies, P.couverts])); await shot('architecte-dessin');
+  await page.tap('#v-maison [data-volet=reglages]'); await passer(0.2); await shot('architecte-reglages'); await page.tap('#v-maison [data-matiere=bois]'); P = await plan(); verifier('la matière change tous les murs de l’étage', P.murs.every((m) => m.m === 'bois' && m.e === 0.15)); await page.tap('#v-maison [data-volet=reglages]');
+  await page.tap('#v-maison [data-etage="1"]'); await appui([0, 0]); P = await plan(); verifier('à l’étage, les murs continuent et le toit monte', P.murs.length === 8 && P.couverts.some((c) => c.n === 0 && c.quoi === 'plancher') && P.couverts.some((c) => c.n === 1 && c.quoi === 'pente'), JSON.stringify(P.couverts));
+  await page.tap('#v-maison [data-vue=volume]'); await passer(1); await shot('architecte-volume'); await page.tap('#v-maison [data-annuler]'); P = await plan(); verifier('annuler revient d’un pas', P.murs.length === 4);
+  // Essayer : une pièce de six mètres, sans toit : ses murs sont trop longs pour leur épaisseur.
+  await page.tap('#v-maison [data-volet=modeles]'); await page.tap('#v-maison [data-modele=vide]'); await passer(0.8); await page.tap('#v-maison [data-vue=plan]'); await passer(0.8); await page.tap('#v-maison [data-outil=piece]'); await A(() => { const t = window.__univers.corps.architecte; t.k = 34; t.vise = null; }); await trait([-3, -1], [3, 1]);
+  await page.tap('#v-maison [data-volet=reglages]'); await passer(0.1); await page.tap('#v-maison [data-matiere=pierre]'); for (let i = 0; i < 4; i++) await page.tap('#v-maison [data-epais="-1"]'); await page.tap('#v-maison [data-volet=reglages]'); await passer(0.6);
+  const prevu = +(/(\d+) km\/h/.exec(await page.textContent('#v-maison .dit output')) ?? [])[1]; await page.tap('#v-maison [data-essayer]'); await passer(1); for (let i = 0; i < 40 && !(await A(() => window.__univers.corps.architecte.essai?.b.tombe)); i++) await passer(0.25); const vrai = await A(() => window.__univers.corps.architecte.essai?.max * 3.6); await passer(0.5); await shot('architecte-essai');
+  verifier('à l’essai, des murs trop longs cèdent au vent annoncé', vrai > prevu * 0.8 && vrai < prevu * 1.3, `${prevu} / ${vrai}`); await passer(7);
+}
+/** Le Marcheur pose un bâtiment d'un coup, l'habite, puis lui ôte ses appuis. */
+async function batir(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label'), dit = () => page.textContent('#sous');
+  await A(() => window.__univers.corps.architecturer()); await passer(0.3); await page.tap('#v-maison [data-volet=modeles]'); await page.tap('#v-maison [data-modele="2"]'); await passer(1); await page.tap('#v-maison [data-poser]'); await passer(0.8); verifier('le plan est devant lui, en traits', await nom() === 'Bâtir ici', await nom()); await shot('maison-plan'); await page.tap('#b-prendre'); await passer(2.6); await shot('maison');
+  const E = () => A(() => { const [e] = window.__univers.corps.edifices.la; return e && { fini: e.fini, tombe: e.b.tombe, pans: e.b.la.pan.reduce((a, b) => a + b, 0), corps: e.b.corps.length, calme: e.b.calme }; });
+  verifier('elle est là, et tient', (await E())?.fini && !(await E()).tombe, `${JSON.stringify(await E())} ${await dit()}`);
+  const aller = (a, b, l, y = 0.5) => A(([a, b, l, y]) => { const c = window.__univers.corps, [e] = c.edifices.la, q = c.prise, [x, z] = c.edifices.monde(e, a, b); q.x = x; q.z = z; q.y = Math.max(c.fond(x, z), c.edifices.dessus(x, z, e.y + y) ?? -1e9); q.vx = q.vz = q.vy = 0; q.milieu = 'sol'; q.cap = c.regard.lacet = e.cap + l; }, [a, b, l, y]);
+  const marcher = (s) => A((s) => { const c = window.__univers.corps, [e] = c.edifices.la; c.touches.add('KeyW'); for (let i = 0; i < s * 30; i++) window.__univers.avancer(1 / 30); c.touches.delete('KeyW'); const [a, b] = c.edifices.dedans(e, c.prise.x, c.prise.z); return { a, b, y: c.prise.y - e.y }; }, s);
+  await aller(-1, 4.2, Math.PI / 2); let ici = await marcher(2.2); verifier('il entre par la porte', ici.b < 2 && Math.abs(ici.y) < 0.05, JSON.stringify(ici)); await passer(0.8); await shot('dedans'); verifier('dedans, il est à l’abri', await A(() => window.__univers.corps.abri > 0.7), await A(() => window.__univers.corps.abri));
+  await aller(0.5, 4.2, Math.PI / 2); ici = await marcher(2.2); verifier('mais pas à travers le mur', ici.b > 2.6, JSON.stringify(ici));
+  await aller(-2.05, -1.75, 0); ici = await marcher(3.2); verifier('l’escalier mène à l’étage', ici.y > 2.3, JSON.stringify(ici)); await passer(0.6); await shot('etage');
+  // Le pic descelle le mur ; le bas parti, le haut suit.
+  await aller(0, 4, Math.PI / 2); const coup = await A(() => { const c = window.__univers.corps, [e] = c.edifices.la; const [x, z] = c.edifices.monde(e, -0.2, 2.5); let n = 0; while (!e.b.tombe && n < 40) { c.cogner(x, e.y + 0.8, z, 60 * 30 * 3); n++; } return n; }); verifier('au pic, un mur de pierre se descelle en plusieurs coups', coup > 2 && coup < 40, coup);
+  await A(() => { const c = window.__univers.corps, [e] = c.edifices.la; for (const p of e.b.pans) if (p.n === 0 && p.rang < 2 && p.z > 2) c.edifices.frapper(...(([x, z]) => [x, e.y + (p.y0 + p.y1) / 2, z])(c.edifices.monde(e, p.x, p.z)), 1e7); }); await passer(0.7); await shot('maison-chute'); await passer(6); await shot('maison-ruine');
+  const R = await E(), bas = await A(() => { const [e] = window.__univers.corps.edifices.la; return Math.min(...e.b.corps.map((c) => c.p[1] - e.b.t.sol(c.p[0], c.p[2]))); }); verifier('sans son mur, ce qu’il portait s’effondre, et le sol l’arrête', R.corps > 15 && R.calme && bas > -0.05, `${JSON.stringify(R)} ${bas}`);
+  // Une autre, à côté : on creuse sous son mur, il descend, et elle s'ouvre.
+  const sape = await A(() => { const c = window.__univers.corps, E = c.edifices, [e] = E.la, q = c.prise, [x, z] = E.monde(e, 0, 16); q.x = x; q.z = z; q.y = c.fond(x, z); q.vx = q.vz = 0; for (let i = 0; i < 30; i++) window.__univers.avancer(1 / 30); E.montrer(JSON.parse(JSON.stringify(e.plan))); for (let i = 0; i < 5; i++) window.__univers.avancer(1 / 30); c.offre.faire(); for (let i = 0; i < 90; i++) window.__univers.avancer(1 / 30); const o = E.la[1]; if (!o) return null; const avant = o.b.tombe, p = o.b.pieds.filter((k) => k.z > 2); for (const k of p) for (const d of [-0.35, 0, 0.35]) { const [X, Z] = E.monde(o, k.x, k.z + d); for (let n = 0; n < 7; n++) c.ouvrir(X, c.fond(X, Z), Z, 2e4, 0.35); } const trou = Math.min(...p.map((k) => c.fond(...E.monde(o, k.x, k.z)) - o.y)); for (let i = 0; i < 240; i++) window.__univers.avancer(1 / 30); return { avant, trou, tombe: o.b.tombe, corps: o.b.corps.length, calme: o.b.calme }; });
+  verifier('creuser sous un mur le fait tomber', sape && !sape.avant && sape.trou < -0.4 && sape.tombe && sape.corps > 5, JSON.stringify(sape)); await shot('maison-sape');
+}
+/** Un humain bâtit : la matière vient de son sac, de son coffre et de la terre qu'il a sortie. */
+async function chantier(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label'), dit = () => page.textContent('#sous');
+  await A(() => window.__univers.corps.devenir('homme4')); await passer(2); await A(() => window.__univers.corps.architecturer()); await passer(0.2); verifier('sans établi, un humain ne trace rien', /établi/.test(await dit()), await dit());
+  const PLAN = { nom: 'un abri', H: 2.5, large: 0.3, fond: 0.2, murs: [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]].map(([a, b]) => ({ a, b, n: 0, m: 'terre', e: 0.3 })), baies: [{ x: 0, z: 1, n: 0, quoi: 'porte', linteau: true }], couverts: [{ x0: -1, x1: 1, z0: -1, z1: 1, n: 0, quoi: 'terrasse', entrait: true }], escaliers: [] };
+  await A((d) => { const c = window.__univers.corps; c.edifices.montrer(d); }, PLAN); await passer(0.6); await page.tap('#b-prendre'); await passer(0.5); const demande = await dit(); verifier('le chantier dit ce qu’il lui faut', /de terre/.test(demande) && /de pierre/.test(demande) && !(await A(() => window.__univers.corps.edifices.la[0].fini)), demande);
+  const kg = () => A(() => { const c = window.__univers.corps, [e] = c.edifices.la; return { reste: Object.values(c.edifices.manque(e)).reduce((a, b) => a + b, 0), masse: e.b.masse, stock: Object.values(e.stock).reduce((a, b) => a + b, 0), tas: c.puiser(c.prise.x, c.prise.z, 'terre', 1e9, false, true), pose: e.b.la.pan.reduce((a, b) => a + b, 0) }; });
+  // Un tas de terre à côté, du bois et des pierres dans un coffre.
+  await A(() => { const c = window.__univers.corps, q = c.prise, X = q.x - 3, Z = q.z + 1; c.verser(X, Z, { m: 'limon', V: 9 }); const o = c.ateliers.ouvrir('coffre', q.x - 1.5, q.z - 1.5, 0); for (const [s, n] of o.c.plan.besoin) o.c.mis.set(s, n); { c.ateliers.achever(o); o.coffre.contenu.set('pierre', 4000); o.coffre.contenu.set('buche', 60); o.coffre.contenu.set('planche', 200); } window.__o = o.c.fini; }); await passer(2);
+  const k0 = await kg(); verifier('la terre remuée à côté compte', k0.tas > 5000 && await A(() => window.__o), JSON.stringify(k0)); verifier('il peut commencer', /^Continuer/.test(await nom()), await nom());
+  await page.tap('#b-prendre'); await passer(6); await shot('chantier-debut'); const k1 = await kg(); verifier('il pose, assise par assise', k1.reste < k0.reste - 100 && k1.reste > 0, JSON.stringify(k1));
+  for (let i = 0; i < 14 && !(await A(() => window.__univers.corps.edifices.la[0].fini)); i++) { await A(() => { const c = window.__univers.corps; for (let i = 0; i < 300; i++) { if (!c.prise.action) c.offre?.faire(); window.__univers.avancer(1 / 30); } c.vie.manque = 0; }); if (i === 5) await shot('chantier'); }
+  const k2 = await kg(); verifier('l’abri est fini, et tient seul', await A(() => { const [e] = window.__univers.corps.edifices.la; return e.fini && !e.b.tombe; }), `${JSON.stringify(k2)} ${await dit()}`); verifier('la terre du mur vient du tas', k0.tas - k2.tas > 4000, `${k0.tas} → ${k2.tas}`); await passer(2); await shot('abri');
+}
+
 /** L'établi se bâtit pièce par pièce, et permet ce que les mains seules ne permettent pas ; l'inventaire montre et propose. */
 async function formes(nav) {
   const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
@@ -1272,7 +1339,7 @@ async function mineur(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, four, cuivre, forge, filon, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, architecte, batir, chantier, explorer, sol, marche, ailleurs, humain, feu, etabli, four, cuivre, forge, filon, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

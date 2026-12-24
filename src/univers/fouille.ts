@@ -127,6 +127,17 @@ export class Fouille {
     return r;
   }
 
+  /** Ce qu'il y a de terre remuée autour d'ici (kg). */
+  reserve(x: number, z: number, r: number, bon: (m: NomTerre) => boolean): number { let s = 0; for (const c of this.colonnes.values()) { const a = c.l[c.l.length - 1]; if (c.touchee && a?.t === REMUE && bon(ORDRE[a.m]) && Math.hypot(c.x - x, c.z - z) < r) s += ((a.h - a.b) * AIRE * T[a.m].rho) / T[a.m].foison; } return s; }
+  /** Prend jusqu'à `kg` de terre remuée autour d'ici, du dessus des tas. Rend ce qu'on a pris (kg). */
+  puiser(x: number, z: number, r: number, kg: number, bon: (m: NomTerre) => boolean, essai = false): number {
+    let pris = 0; for (const c of this.colonnes.values()) {
+      if (pris >= kg - 1e-6) break; if (!c.touchee || Math.hypot(c.x - x, c.z - z) > r) continue; const a = c.l[c.l.length - 1]; if (!a || a.t !== REMUE || !bon(ORDRE[a.m]) || a.h - a.b < 0.02) continue; const d = (AIRE * T[a.m].rho) / T[a.m].foison, e = Math.min(a.h - a.b, 0.12, (kg - pris) / d); pris += e * d; if (essai) return pris;
+      a.h -= e; if (a.h - a.b < 1e-3) c.l.pop(); this.marquer(c);
+    }
+    return pris;
+  }
+
   // --- Le temps ---
   avancer(dt: number): void {
     dt = Math.min(dt, 0.1);

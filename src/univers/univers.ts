@@ -1,3 +1,4 @@
+import { assise, type Assise } from '../marcheur/assise';
 import { colonies, jeunesse, poissonsNourris } from './peuples';
 import { loisPetits, oxygeneEau } from './petits';
 import { airIci, loisSens, porteeVue } from './sens';
@@ -8,7 +9,7 @@ import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
 import { filonsPres, type Filon } from './filons';
 import { tenue } from './four';
-import { coupe, Interieur, paroi, rocheIci, TERRES, type Endroit } from './sousSol';
+import { coupe, Interieur, nappe, paroi, rocheIci, TERRES, type Endroit } from './sousSol';
 import { Climat, demiJour, equilibre, T_GLACE } from './climat';
 import { moins, norme, scal, Systeme } from './gravitation';
 import { creerRegistre, L_SOLEIL } from './lois';
@@ -367,6 +368,8 @@ export class Univers {
   /** La carte mondiale des roches, une fois lue. */
   roches: Uint8Array | null = null;
   /** Ce qui fait le sol d'ici : la roche de la carte, et ce que le climat et la pente en ont fait. */
+  /** Ce que le sol porte sous un mur ordinaire : semelle de 60 cm, à 40 cm de profondeur. */
+  porteIci(l: Lieu): Assise { const e = this.endroitSol(l); return assise(coupe(e), nappe(e), 0.6, 0.4, 5e4, this.g, this.registre.valeur('colle') / 100); }
   endroitSol(l: Lieu): Endroit {
     const p = this.pluies, h = this.altitude(l), v = this.vert(l, h), eau = this.niveauEau(l);
     return { code: rocheIci(this.roches, l.latitude, l.longitude), pluie: p ? lireCarte(p.annee, l.latitude, l.longitude) : 700, soif: p ? lireCarte(p.soif, l.latitude, l.longitude) : 800, T: this.temperatureIci(l), pente: Math.tan(this.pente(l)), vert: v ? Math.min(1, v.herbe + v.arbres) : 0, plage: h < eau + 2.5 && h >= eau };
@@ -579,6 +582,7 @@ export class Univers {
       g: `${fr(this.g, 2)} m/s²`,
       allure: this.g > 4 * 9.81 ? 'cloué au sol' : `${fr(allureMarche(this.g) * 3.6, 1)} km/h`,
       penteTenue: `${fr(Math.atan(this.registre.valeur(h < eau && this.gelee(l) ? 'muGlace' : 'mu')) / DEG)}°`,
+      porteIci: (() => { const a = this.porteIci(l), t = a.portance / 9810; return `${t < 200 ? `${fr(t, 0)} t par m²` : 'plus de 200 t par m²'} (${TERRES[a.m].nom.toLowerCase()})`; })(),
       paroiIci: (() => { const c = coupe(this.endroitSol(l)), q = c.find((x) => x.jusqua > 1) ?? c[c.length - 1], t = TERRES[q.m], h = paroi(t, this.g, this.registre.valeur('colle') / 100); return `${h < 100 ? `${fr(h, h < 10 ? 1 : 0)} m` : 'plus de 100 m'} (${t.nom.toLowerCase()})`; })(),
       auCentre: `${fr(this.interieur.a(1e9).P / 1e9)} milliards de pascals`,
       penteIci: `${fr(this.pente(l) / DEG)}°`,

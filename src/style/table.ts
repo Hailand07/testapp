@@ -100,7 +100,7 @@ export class Table {
     const f = this.ou.querySelector('.fiche')!.getBoundingClientRect(), v = this.ou.querySelector('.vues')!.getBoundingClientRect(), o = this.ou.querySelector('.outils')!.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), haut = L < H && f.top > H * 0.4;
     // La fiche est à droite, ou en bas quand l'écran est debout.
     this.zone = haut ? { x: o.right, y: 56, l: L - o.right - 8, h: v.top - 62 } : { x: o.right, y: 8, l: f.left - o.right, h: v.top - 12 };
-    if (L !== this.L || H !== this.H) { [this.L, this.H] = [L, H]; this.toile.width = Math.round(L * dpr); this.toile.height = Math.round(H * dpr); this.sale = true; }
+    if (L !== this.L || H !== this.H) { [this.L, this.H] = [L, H]; this.toile.width = Math.round(L * dpr); this.toile.height = Math.round(H * dpr); this.sale = true; this.cadrer(true); }
   }
   private cadrer(vite = false): void {
     const [r, h] = this.axes(this.va, this.ve), m = boite(this.d), P: P3[] = []; for (const x of [m[0][0], m[1][0]]) for (const y of [0, m[1][1]]) for (const z of [m[0][2], m[1][2]]) P.push([x, y, z]);
