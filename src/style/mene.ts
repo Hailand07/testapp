@@ -768,6 +768,8 @@ export abstract class Mene {
         // De la terre : l'œil ne passe pas au travers.
         if (b === 3) break;
         // Son corps est déjà dans les feuilles : elles ne comptent qu'une fois qu'on en est sorti.
+        // Ni se glisser à côté d'un tronc qui le cacherait.
+        if (dehors && k > 0.6 && this.bouche(vise.x - 0.65 * cote.x, vise.y, vise.z - 0.65 * cote.z) === 2) break;
         if (b === 2) { if (dehors || k > 1.4) break; } else { dehors = true; if (b === 0) r = q; }
       }
       this.loin = this.fondu < 0.05 ? r : vers(this.loin, r, dt, r < this.loin ? 16 : 3.2);

@@ -235,7 +235,7 @@ async function marche(nav) {
   for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 120);
   await page.waitForTimeout(400);
   const v = await vue();
-  verifier('dans son corps, la molette éloigne seulement l’œil', v.recul > 8 && v.recul <= 9 && v.dedans === 1 && v.foyer === 'terre' && v.D < 60, JSON.stringify(v));
+  verifier('dans son corps, la molette éloigne seulement l’œil', v.recul > 6 && v.recul <= 7 && v.dedans === 1 && v.foyer === 'terre' && v.D < 60, JSON.stringify(v));
   // On quitte son corps : la même molette mène jusqu'au système solaire.
   await page.click('#b-quitter');
   verifier('quitter son corps : il s’endort, le regard se détache', await attendre(page, () => window.__univers.vue.dedans === 0 && window.__univers.corps.gestes.sommeil > 0.9));
@@ -474,8 +474,9 @@ async function doigt(nav) {
   await doigts('touchEnd', []);
   verifier('iPhone : on lève le pouce, il s’arrête', await attendre(page, () => window.__univers.marcheur.etat === 'debout'));
   const loin = async () => {
-    await doigts('touchStart', [[330, 120], [420, 200]]);
-    for (let i = 1; i <= 6; i++) await doigts('touchMove', [[330 + 6 * i, 120 + 5 * i], [420 - 6 * i, 200 - 5 * i]]);
+    // À droite, loin des boutons : à gauche, un doigt mène.
+    await doigts('touchStart', [[360, 60], [500, 100]]);
+    for (let i = 1; i <= 6; i++) await doigts('touchMove', [[360 + 8 * i, 60 + 2 * i], [500 - 8 * i, 100 - 2 * i]]);
     await doigts('touchEnd', []);
     await page.waitForTimeout(300);
     return page.evaluate(() => { const { vue, corps } = window.__univers; return [vue.D, corps.recul, vue.dedans]; });
