@@ -1,7 +1,11 @@
 import * as THREE from 'three';
-import { FLOTTE, OUVRAGES, Prise, type Action, type Commandes, type Geste, type Lieu, type Posture } from '../marcheur/prise';
-import { POING, allonge, depart, elan, FLECHE, hausse, type Coup, type Objet } from '../marcheur/objets';
-import type { Choses, Endroit } from './choses';
+import { EN_JOUE, FLOTTE, OUVRAGES, Prise, type Action, type Commandes, type Geste, type Lieu, type Posture } from '../marcheur/prise';
+import { POING, allonge, depart, elan, FLECHE, hausse, type Coup, type Matiere, type Objet } from '../marcheur/objets';
+import { armeAFeu, balle, CHARGE, fatigue, gerbe, NOMS_ARMES, recul, vitesse, type NomArme } from '../marcheur/tir';
+import { Tirs } from '../marcheur/tirs';
+import { recu, son } from '../univers/explosion';
+import { Fracas } from './fracas';
+import type { Chose, Choses, Endroit } from './choses';
 import { Feuille, PLANCHE, type Presse } from './feuille';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
 import { ADULTE, APPARENCES, personne, PERSONNES, type Etre, type Personne } from './marcheurs';
@@ -19,6 +23,7 @@ import type { Monde } from './tissu';
 const $ = (id: string) => document.getElementById(id)!;
 export const vers = (a: number, b: number, dt: number, v: number) => a + (b - a) * (1 - Math.exp(-dt * v));
 const HAUT = new THREE.Vector3(0, 1, 0);
+const CALME = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export type Etat = 'marcheur' | 'esprit' | 'humain';
 
 /** Ce que le corps rencontre, et ce que ses gestes font autour de lui : le terrain d'essai et le monde répondent chacun à leur façon. */
@@ -47,6 +52,12 @@ export abstract class Mene {
   protected abstract readonly endroit: Endroit;
   /** Depuis combien de temps le bouton d'attaque est tenu ; −1 : il ne l'est pas. */
   private presse = -1;
+  // --- L'arme à feu : la détente est tenue, un coup est demandé, et le temps avant le prochain (s) ---
+  private detente = false; private veut = false; private repos = 0; private tires = 0;
+  readonly tirs = new Tirs();
+  readonly fracas: Fracas;
+  /** Les explosions dont le bruit n'est pas encore arrivé (s, puis force). */
+  private ondes: { t: number; force: number }[] = [];
   private serre = 0;
   private touches = new Set<string>();
   private manche = { id: -1, x: 0, y: 0, dx: 0, dy: 0, t: 0 };
@@ -66,7 +77,7 @@ export abstract class Mene {
 
   constructor(protected humanite: Humanite, protected toile: HTMLCanvasElement, private presseDe: Presse = PLANCHE) {
     this.picto = pictos(humanite);
-    this.gestes = new Gestes(humanite.mv, humanite.corps.marcheur);
+    this.gestes = new Gestes(humanite.mv, humanite.corps.marcheur); this.fracas = new Fracas(this.groupe);
   }
 
   // --- Ce que chaque lieu décide ---
@@ -106,7 +117,7 @@ export abstract class Mene {
   protected get offre(): { picto: Picto; nom: string; /** Passe avant un objet à terre. */ avant?: boolean; faire: () => void } | null { return null; }
 
   // --- Changer d'état ---
-  protected lacher(): void { this.touches.clear(); this.bref = false; this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.prise.renoncer(); this.rendreManche(); }
+  protected lacher(): void { this.touches.clear(); this.bref = false; this.tenus = { sauter: false, descendre: false, garde: false }; this.vue.id = -1; this.pince = null; this.presse = -1; this.detente = this.veut = false; this.prise.renoncer(); this.rendreManche(); }
   protected get nomCorps(): string { return this.prise.forme === 'humain' ? this.personne : APPARENCES[this.apparence].nom; }
   /** Une mue : l'ancien corps se replie facette par facette, le nouveau se déplie à la même place. */
   protected muer(avant: string): void {
@@ -173,15 +184,89 @@ export abstract class Mene {
     else if (this.choses.tenu) this.prise.agir('poser');
   }
   /** Le bouton d'attaque s'enfonce : ce qui se lance ou se tire se vise tout de suite ; le reste attend de voir si l'on tient l'appui. */
-  appuyer(): void {
+  appuyer(doigt = false): void {
     if (this.etat === 'esprit' || this.inerte || this.presse >= 0) return;
     const { coup } = this.choses;
+    // Une arme à feu : à la souris, le coup part tout de suite ; au doigt, tenir vise et lâcher tire.
+    if (coup === 'feu') { this.detente = true; this.veut = !doigt || !!this.choses.objet!.tir!.rafale; return; }
     if (coup === 'lancer' || coup === 'tirer') this.prise.viser(coup); else this.presse = 0;
   }
   relever(): void {
+    if (this.detente) { this.detente = false; if (!this.choses.objet?.tir?.rafale && this.auDoigt) this.veut = true; this.auDoigt = false; return; }
     if (this.presse >= 0) { this.presse = -1; if (!this.enchaine) this.prise.agir(this.choses.coup); this.enchaine = false; } else this.prise.lacher();
   }
-  private enchaine = false;
+  private enchaine = false; private auDoigt = false;
+  /** Il vise avec une arme à feu : le bouton qui protège, avec elle, met en joue. */
+  private get epaule(): boolean { return this.choses.coup === 'feu' && (this.tenus.garde || this.touches.has('KeyQ')); }
+  private tenirArme(dt: number): void {
+    this.repos = Math.max(0, this.repos - dt);
+    const c = this.choses.tenu, t = c?.o.tir, p = this.prise;
+    if (!c || !t || this.etat === 'esprit' || this.inerte || p.milieu === 'eau') { this.detente = this.veut = false; if (p.vise?.quoi === 'feu') p.renoncer(); return; }
+    this.gestes.longue = c.o.longueur > 0.5; this.gestes.appui = 0.38 * c.o.longueur;
+    const joue = this.epaule || this.detente || this.veut;
+    if (joue && !p.vise) p.viser('feu');
+    if (!joue && p.vise?.quoi === 'feu') { p.vise = null; p.joue = EN_JOUE; }
+    if (p.vise?.quoi === 'feu' && p.vise.pret >= 1 && this.repos <= 0 && (this.veut || (t.rafale && this.detente))) this.tirer(c);
+  }
+  /** Le coup part : autant d'élan vers l'arrière que vers l'avant, et le canon s'use de ce qu'il a contenu. */
+  private tirer(c: Chose): void {
+    const t = c.o.tir!, p = this.prise; this.veut = false;
+    if (!c.coups) { this.detente = false; this.recharger(); return; }
+    const { angle, cap, v } = this.tir(), de = this.choses.bouche, d: P3 = [Math.cos(cap) * Math.cos(angle), Math.sin(angle), -Math.sin(cap) * Math.cos(angle)];
+    c.coups--; this.repos = t.cadence; this.tires++; p.joue = EN_JOUE;
+    c.usure += fatigue(t);
+    if (c.usure >= 1) { this.choses.perdre(); this.detente = false; p.renoncer(); const l = 0.6 * c.o.longueur; this.eclater(de.x - d[0] * l, de.y - d[1] * l, de.z - d[2] * l, t.energie * 12); this.fendu(c.o); return; }
+    // La bouche touche presque un mur : la balle part d'un peu plus en arrière, sans quoi elle naîtrait dedans.
+    const dans = this.endroit.touche(de.x, de.y, de.z) !== null, o: P3 = dans ? [de.x - d[0] * c.o.longueur, de.y - d[1] * c.o.longueur, de.z - d[2] * c.o.longueur] : [de.x, de.y, de.z];
+    const plomb = balle(t); for (const g of gerbe(t, angle, cap, this.tires)) this.tirs.partir(plomb, o, [g[0] * v, g[1] * v, g[2] * v]);
+    this.fracas.coup([de.x, de.y, de.z], d, Math.cbrt(t.energie / 500));
+    const r = recul(c.o, 70 * p.taille ** 3) * (this.etat === 'marcheur' ? 0.4 : 1);
+    this.gestes.reculer(Math.min(1, 0.25 + 5 * r)); this.regard.leve = Math.min(1.45, this.regard.leve + 0.22 * r); this.regard.lacet += 0.12 * r * Math.sin(this.tires * 2.7);
+    p.vx -= d[0] * r; p.vz -= d[2] * r; this.detonner(t.energie);
+  }
+  /** Remettre des coups dans l'arme. */
+  recharger(): void {
+    const c = this.choses.tenu, t = c?.o.tir, p = this.prise; if (!c || !t || (c.coups ?? 0) >= t.coups || p.action || this.etat === 'esprit' || this.inerte) return;
+    if (this.munitions(0) <= 0) { this.sansBalle(); return; }
+    p.renoncer(); p.agir('recharger');
+  }
+  /** Combien de coups on peut encore y mettre ; `prend` : on les prend vraiment. Le Marcheur n'en manque jamais. */
+  protected munitions(prend: number): number { return prend || 1; }
+  protected sansBalle(): void { /* ici, on n'en manque pas */ }
+  protected fendu(_o: Objet): void { this.dire('Le canon a éclaté.', 'Son métal ne supportait pas cette énergie.'); }
+  /** Un coup de feu s'entend de loin. */
+  protected detonner(_energie: number): void { /* personne ne l'entend */ }
+  /** Une balle arrive. */
+  protected impact(x: number, y: number, z: number, m: Matiere | 'corps', energie: number, o: Objet, vers: P3): void {
+    for (const q of this.choses.charges(x, y, z, 0.3)) q.meche = 0;
+    if (m !== 'corps') this.fracas.eclat([x, y, z], vers, m, Math.min(1, energie / 2500));
+    this.endroit.heurte(x, y, z, m, energie, o);
+  }
+  /** Une explosion : ce qu'elle fait partout pareil. Chaque lieu y ajoute ce qu'il contient. */
+  eclater(x: number, y: number, z: number, energie: number): void {
+    const p = this.prise, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z);
+    this.fracas.explosion([x, y, z], energie);
+    this.choses.souffler(x, y, z, (l) => recu(energie, l));
+    for (const c of this.choses.charges(x, y, z, 1.4 * Math.cbrt(energie / 4e6) * 2)) c.meche = Math.min(c.meche ?? 9, 0.06 + 0.03 * Math.hypot(c.p.x - x, c.p.z - z));
+    // On la voit d'abord ; le choc arrive avec le son.
+    this.ondes.push({ t: d / son(288), force: Math.min(1, (2.6 * Math.cbrt(energie / 4e6)) / (1 + 0.25 * d)) });
+    this.ecrire();
+  }
+  /** Ses pouvoirs : une arme naît dans sa main, une autre à chaque appel ; une charge à lancer. */
+  naitreArme(): void {
+    if (this.etat !== 'marcheur') return;
+    const n = NOMS_ARMES.findIndex((q) => this.choses.objet?.tir && this.choses.objet.nom === armeAFeu(q, 'acier').nom), q: NomArme = NOMS_ARMES[(n + 1) % NOMS_ARMES.length], o = armeAFeu(q, 'acier');
+    this.prise.renoncer(); if (n >= 0) this.choses.perdre(); else this.vider(); this.choses.fabriquer(o, this.prise); this.ecrire();
+    this.annoncer(`${o.nom[0].toUpperCase()}${o.nom.slice(1)}.`, n < NOMS_ARMES.length - 1 ? 'Encore ce pouvoir : une autre arme.' : 'Encore ce pouvoir : on revient au pistolet.');
+  }
+  naitreCharge(): void {
+    if (this.etat !== 'marcheur') return;
+    this.prise.renoncer(); this.vider(); this.choses.fabriquer({ ...CHARGE }, this.prise); this.ecrire();
+    this.annoncer('Une charge d’orage.', 'Tiens l’appui pour viser, lâche pour la lancer. Sa mèche brûle deux secondes et demie.');
+  }
+  /** Libère la main. */
+  protected vider(): void { if (this.choses.tenu) this.choses.lacher(this.prise); }
+  protected annoncer(titre: string, texte: string): void { this.dire(titre, texte); }
   private tenirAppui(dt: number): void {
     if (this.presse < 0) return;
     this.presse += dt;
@@ -198,7 +283,8 @@ export abstract class Mene {
   protected ecouter(): void {
     const auto = (f: () => void) => (e: Event) => { e.preventDefault(); f(); (e.currentTarget as HTMLElement).blur(); };
     const clic = (id: string, f: () => void) => { $(id).onclick = auto(f); };
-    clic('b-vue', () => this.changerVue()); clic('b-prendre', () => this.prendreOuPoser());
+    clic('b-vue', () => this.changerVue()); clic('b-prendre', () => this.prendreOuPoser()); clic('b-recharger', () => this.recharger());
+    for (const [id, f] of [['b-fusil', () => this.naitreArme()], ['b-bombe', () => this.naitreCharge()]] as const) if (document.getElementById(id)) clic(id, () => { this.fermer(); f(); });
     clic('b-quitter', () => this.quitter()); clic('b-main', () => { this.pesanteur(); this.fermer(); }); clic('b-redevenir', () => this.redevenir());
     clic('b-rang', () => { this.fermer(); this.autreApparence(); });
     const volet = (b: string, v: string) => clic(b, () => { const x = $(v).hidden; this.fermer(); $(v).hidden = !x; $(b).setAttribute('aria-expanded', String(x)); });
@@ -222,6 +308,8 @@ export abstract class Mene {
     document.querySelectorAll<HTMLElement>('[data-picto]').forEach((b) => { b.insertAdjacentHTML('afterbegin', this.picto(b.dataset.picto as Picto)); if (b.title) b.setAttribute('aria-label', b.title); });
     document.querySelectorAll<HTMLElement>('.roue').forEach((v) => {
       const l = [...v.querySelectorAll<HTMLElement>('button:not([data-fermer]):not([hidden])')], dit = v.querySelector<HTMLElement>('output')!;
+      // Plus il y a de pouvoirs, plus la roue est large : ses ronds ne se touchent jamais.
+      v.style.setProperty('--R', `${Math.max(108, (l.length * 62) / (2 * Math.PI))}px`);
       l.forEach((b, i) => { b.style.setProperty('--a', `${(i / l.length) * 360 - 90}deg`); b.onpointerenter = b.onfocus = () => { dit.textContent = b.getAttribute('aria-label'); }; b.onpointerleave = b.onblur = () => { dit.textContent = ''; }; });
     });
     for (const [id, k] of [['b-sauter', 'sauter'], ['b-garde', 'garde']] as const) {
@@ -240,10 +328,10 @@ export abstract class Mene {
     // Attaquer : le pouce qui tient l'appui vise aussi, en glissant.
     {
       const b = $('b-frapper'); let [x, y] = [0, 0];
-      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); [x, y] = [e.clientX, e.clientY]; this.appuyer(); };
+      b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); [x, y] = [e.clientX, e.clientY]; this.appuyer(this.auDoigt = e.pointerType !== 'mouse'); };
       b.onpointermove = (e) => { if (!b.hasPointerCapture(e.pointerId)) return; this.tourner(e.clientX - x, e.clientY - y, this.prise.vise ? 0.0036 : 0.0065); [x, y] = [e.clientX, e.clientY]; };
       b.onpointerup = () => this.relever();
-      b.onpointercancel = () => { this.presse = -1; this.prise.renoncer(); };
+      b.onpointercancel = () => { this.presse = -1; this.detente = this.veut = false; this.prise.renoncer(); };
       b.oncontextmenu = (e) => e.preventDefault();
     }
     addEventListener('keydown', (e) => {
@@ -252,7 +340,7 @@ export abstract class Mene {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
-          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(), KeyU: () => this.architecturer(), KeyH: () => this.armer(),
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyY: () => this.recharger(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(), KeyU: () => this.architecturer(), KeyH: () => this.armer(),
           KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
@@ -346,7 +434,7 @@ export abstract class Mene {
     const n = Math.hypot(this.manche.dx, this.manche.dy);
     return {
       avant: Math.max(-1, Math.min(1, k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.manche.dy)), droite: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.manche.dx)),
-      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !!k('KeyQ') || this.tenus.garde,
+      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
     };
   }
 
@@ -357,13 +445,13 @@ export abstract class Mene {
     const esprit = this.etat === 'esprit';
     const haut = this.flotte, { choses } = this, pres = esprit ? null : choses.aPortee(p), nom = choses.objet?.nom ?? '', { coup } = choses;
     const a = APPARENCES[this.apparence];
-    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, this.libere, this.inerte, this.sacVu, this.offre?.nom]);
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, p.joue > 0, choses.tenu?.coups, this.libere, this.inerte, this.sacVu, this.offre?.nom]);
     if (s === this.affiche) return;
     this.affiche = s;
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
     this.dire(esprit ? 'Hors du corps' : this.etat === 'humain' ? PERSONNES[this.personne].nom : a.titre,
       esprit ? "Ton regard est libre. Le Marcheur dort là où tu l'as laissé."
-      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', creuser: 'Tiens l\'appui : il creuse là où tu regardes.', abattre: 'Un appui : il abat sa hache. Tiens l\'appui : il vise, puis lance.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.' }[coup])
+      : nom && !haut ? (p.vise ? 'Glisse pour viser, lâche pour envoyer.' : { frapper: choses.objet!.ressort ? 'Plus de flèches : ramasse celles que tu as tirées.' : 'Un appui : il frappe.', poignarder: 'Un appui : il poignarde. Tiens l\'appui : il vise, puis lance.', piquer: 'Un appui : il pique. Tiens l\'appui : il vise, puis lance.', lancer: 'Tiens l\'appui pour viser, lâche pour lancer.', creuser: 'Tiens l\'appui : il creuse là où tu regardes.', abattre: 'Un appui : il abat sa hache. Tiens l\'appui : il vise, puis lance.', tirer: 'Tiens l\'appui : il tend l\'arc. Lâche : la flèche part.', feu: choses.tenu?.coups ? 'Tiens l\'appui pour viser ; il tire en rafale, ou quand tu lâches.' : 'Plus de coups : recharge.' }[coup])
       : this.etat === 'humain' ? (p.essouffle ? 'À bout de souffle : plus moyen de courir.' : p.milieu === 'eau' ? "L'eau le porte : un humain y nage." : 'Un humain ordinaire : il s\'essouffle, nage, et saute bas.')
         : p.milieu === 'vol' ? 'Il vole. Deux appuis rapides sur Sauter : il retombe.' : this.legere ? 'La pesanteur de la Lune, partout.' : p.milieu === 'air' ? 'Encore Sauter : il vole.' : 'Tout lui est permis : voler, marcher sur l\'eau, changer la pesanteur.');
     /** Un bouton change de dessin quand il change d'effet. */
@@ -372,12 +460,16 @@ export abstract class Mene {
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
     dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
     dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
-    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], creuser: ['pioche', 'Creuser'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
+    const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], creuser: ['pioche', 'Creuser'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'], feu: ['feu', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else if (coup === 'abattre' && choses.objet?.forme) dessin('b-frapper', this.pictoDe(choses.objet), 'Abattre', 'F'); else dessin('b-frapper', d, t, 'F');
-    const quoi = pres?.o.nom ?? '', objet = pres?.o.forme ? this.pictoDe(pres.o) : quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
+    const quoi = pres?.o.nom ?? '', objet = pres?.o.forme || pres?.o.tir || pres?.o.charge ? this.pictoDe(pres.o) : quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
     const { offre } = this;
     if (offre && (!pres || offre.avant)) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
-    dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
+    const arme = choses.objet?.tir, reste = arme ? (choses.tenu!.coups ?? 0) / arme.coups : 1;
+    // Ce qui reste dans l'arme : un arc autour du bouton, jamais un chiffre.
+    $('b-frapper').classList.toggle('charge', !!arme); $('b-frapper').style.setProperty('--reste', String(reste));
+    dessin('b-recharger', 'recharge', 'Recharger', 'Y'); voir('b-recharger', !!arme && reste < 1 && !esprit && !this.inerte);
+    dessin('b-garde', arme ? 'vise' : 'garde', arme ? 'Mettre en joue' : 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
     dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'tailleur', 'Poses et gestes', 'P');
@@ -386,7 +478,7 @@ export abstract class Mene {
     voir('b-ramper', !haut && !this.inerte); voir('b-coucher', !haut && !this.inerte && p.posture !== 'debout' && p.posture !== 'couche'); voir('b-sac', this.sacVu);
     for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit && !this.inerte);
     voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain' && this.libere); voir('b-quitter', this.etat !== 'humain');
-    voir('viseur', (this.premiere || !!p.vise) && !esprit);
+    voir('viseur', (this.premiere || !!p.vise || p.joue > 0) && !esprit);
   }
 
   // --- Le temps qui passe ---
@@ -404,8 +496,8 @@ export abstract class Mene {
     const ordre: Commandes = dort || reveil ? { avant: 0, droite: 0, lacet: p.cap, courir: false, sauter: false, descendre: this.inerte && p.milieu === 'eau', garde: false } : this.mener(c);
     // Bouger réveille d'abord : il se relève, puis il marche.
     if (reveil && (c.avant || c.droite || c.sauter) && (p.posture === 'couche' || (p.posture === 'assis' && p.action?.nom !== 'manger'))) p.posture = 'debout';
-    this.tenirAppui(dt);
-    if (p.vise) this.gestes.pointe = this.tir().angle;
+    this.tenirAppui(dt); this.tenirArme(dt);
+    if (p.vise || p.joue > 0) this.gestes.pointe = this.tir().angle;
     // De petits pas de calcul : une image lente ne change pas la hauteur d'un saut.
     const n = Math.max(1, Math.ceil(dt / 0.0085));
     for (let i = 0; i < n; i++) { const f = p.avancer(dt / n, ordre, this.lieu); if (f) this.effet(f); }
@@ -413,6 +505,9 @@ export abstract class Mene {
     this.gestes.avancer(dt, p, { dort, main: this.main > 0, porte: this.choses.main, haut: this.etre(this.nomCorps).e.haut, presse: !!(c.avant || c.droite) });
     this.corpsMene(dt);
     this.choses.avancer(dt, this.endroit, this.main > 1.1 && this.legere);
+    if (this.tirs.la.length) this.tirs.avancer(dt, { g: this.lieu.g, eau: this.lieu.eau, touche: this.endroit.touche, impact: (...q) => this.impact(...q) });
+    this.fracas.avancer(dt, this.vent(p.x, p.z));
+    for (let i = this.ondes.length - 1; i >= 0; i--) if ((this.ondes[i].t -= dt) <= 0) { if (!CALME) this.heurtee = Math.max(this.heurtee, this.ondes[i].force); this.ondes.splice(i, 1); }
     this.vivre(dt);
     this.regarder(dt);
     this.ecrire();
@@ -429,7 +524,7 @@ export abstract class Mene {
   /** La table de dessin. */
   protected architecturer(): void { /* ni de bâtiments */ }
   /** Une arme dessinée se montre selon ce qu'elle est. */
-  protected pictoDe(o: Objet): Picto { const f = o.forme; return !f ? 'couteau' : f.sorte === 'arc' ? 'arc' : o.geste === 'creuser' ? 'pioche' : o.geste === 'piquer' ? 'epieu' : o.geste === 'poignarder' ? 'couteau' : !o.tranchant ? 'masse' : f.manche < 0.45 ? 'armurerie' : 'hache'; }
+  protected pictoDe(o: Objet): Picto { if (o.tir) return o.longueur < 0.5 ? 'pistolet' : o.tir.rafale ? 'mitraillette' : o.tir.plombs > 1 ? 'tromblon' : 'fusil'; if (o.charge) return 'charge'; const f = o.forme; return !f ? 'couteau' : f.sorte === 'arc' ? 'arc' : o.geste === 'creuser' ? 'pioche' : o.geste === 'piquer' ? 'epieu' : o.geste === 'poignarder' ? 'couteau' : !o.tranchant ? 'masse' : f.manche < 0.45 ? 'armurerie' : 'hache'; }
   protected armer(): void { /* ni d'armes */ }
   protected dessiner(): void { /* le terrain d'essai n'en a pas */ }
   /** Ce qui soulève ses pieds du sol : un siège plus haut que ses genoux (m). */
@@ -442,6 +537,7 @@ export abstract class Mene {
     const p = this.prise;
     if (a === 'ramasser') { const c = this.voulu ? null : this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
     else if (a === 'poser') this.choses.lacher(p);
+    else if (a === 'recharger') { const c = this.choses.tenu; if (c?.o.tir) { const n = c.o.tir.coups - (c.coups ?? 0); c.coups = (c.coups ?? 0) + (n > 0 ? this.munitions(n) : 0); } }
     else if (a === 'cueillir' || a === 'manger' || OUVRAGES.includes(a)) this.agi(a as Geste);
     else if (a === 'lancer' || a === 'tirer') {
       const { angle, cap, v } = this.tir();
@@ -465,8 +561,10 @@ export abstract class Mene {
     const d = this.devant(), but = this.place.clone(), { x, y, z } = this.prise;
     let k = Math.max(0, d.x * (x - but.x) + d.y * (y + 1.4 - but.y) + d.z * (z - but.z)) + 0.8;
     const o = but.clone();
-    for (; k < 90; k += 0.12) { but.copy(o).addScaledVector(d, k); if (this.endroit.touche(but.x, but.y, but.z)) break; }
-    const de = this.choses.bout, arme = this.choses.objet, loin = Math.hypot(but.x - de.x, but.z - de.z);
+    // Une balle va loin : le pas s'allonge avec la distance.
+    const feu = this.choses.objet?.tir; for (const L = feu ? 320 : 90; k < L; k += feu ? 0.12 + 0.004 * k : 0.12) { but.copy(o).addScaledVector(d, k); if (this.endroit.touche(but.x, but.y, but.z)) break; }
+    const de = feu ? this.choses.bouche : this.choses.bout, arme = this.choses.objet, loin = Math.hypot(but.x - de.x, but.z - de.z);
+    if (feu) { const v = vitesse(feu); return { angle: hausse(loin, but.y - de.y, v, this.lieu.g).angle, cap: Math.atan2(-(but.z - de.z), but.x - de.x), v }; }
     const force = this.etat === 'marcheur' ? 2.4 : 1;
     const plein = !arme ? 0 : arme.ressort ? depart(arme, FLECHE, Math.max(this.choses.tension, Math.min(1, this.prise.taille) * 0.9)) : elan(arme, this.prise.taille, force);
     return { angle: hausse(loin, but.y - de.y, plein, this.lieu.g).angle, cap: Math.atan2(-(but.z - de.z), but.x - de.x), v: arme?.ressort ? depart(arme, FLECHE, this.choses.tension) : plein };

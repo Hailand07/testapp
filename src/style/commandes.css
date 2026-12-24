@@ -14,7 +14,9 @@
 /* À droite, l'arc du pouce : sauter dans le coin, le reste autour. */
 #droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
 #droite .rond { position: absolute; }
-#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-coucher { --t: 52px; right: 72px; bottom: 142px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; }
+#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-coucher { --t: 52px; right: 72px; bottom: 142px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; } #b-recharger { --t: 46px; right: 10px; bottom: 152px; }
+/* Ce qui reste dans l'arme : un arc qui se vide. */
+#b-frapper.charge::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none; background: conic-gradient(#f6f1e6cc calc(var(--reste, 1) * 360deg), #f6f1e61f 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2px)); }
 /* Un plan devant soi : le poser, ou le laisser. */
 #b-laisser { --t: 52px; right: 138px; bottom: 78px; } #commandes:has(#b-laisser:not([hidden])) :is(#b-ramper, #b-frapper, #b-garde) { visibility: hidden; }
 #manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
@@ -24,8 +26,8 @@
 #gauche .rond { --t: 52px; }
 .tiroir { position: fixed; z-index: 3; }
 .roue { left: 50%; top: 50%; width: 0; height: 0; }
-.roue::before { content: ""; position: absolute; width: 292px; height: 292px; margin: -146px; border-radius: 50%; background: radial-gradient(circle, #14161f59, #14161f9e); border: 1px solid var(--bord); }
-.roue .rond { --t: 58px; position: absolute; left: -29px; top: -29px; transform: rotate(var(--a)) translate(108px) rotate(calc(-1 * var(--a))); }
+.roue::before { content: ""; position: absolute; width: calc(2 * var(--R, 108px) + 76px); height: calc(2 * var(--R, 108px) + 76px); margin: calc(-1 * var(--R, 108px) - 38px); border-radius: 50%; background: radial-gradient(circle, #14161f59, #14161f9e); border: 1px solid var(--bord); }
+.roue .rond { --t: 58px; position: absolute; left: -29px; top: -29px; transform: rotate(var(--a)) translate(var(--R, 108px)) rotate(calc(-1 * var(--a))); }
 .roue .rond:hover { border-color: #ffffff8c; }
 .roue .rond[data-fermer] { --t: 46px; left: -23px; top: -23px; transform: none; }
 .roue output { position: absolute; left: -70px; width: 140px; top: 27px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.15; pointer-events: none; }
@@ -112,7 +114,7 @@ body:has(#v-sac:not([hidden])) #sous { z-index: 5; left: auto; right: max(16px, 
 #rapides { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 8px; } #rapides .rond { --t: 46px; position: relative; } #rapides .rond img { width: 74%; height: 74%; pointer-events: none; } #rapides .rond[aria-pressed=true] { background: #14161fc4; border-color: #ffffffb3; }
 #rapides small { position: absolute; right: 0; bottom: -2px; font-size: 13px; font-weight: 700; color: var(--clair); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 /* Peu de hauteur : l'action principale garde son nom, les autres leur dessin. */
-@media (max-height: 500px) { #v-sac .faire { flex-wrap: nowrap; } #v-sac .faire button[data-fait] { flex: 1; min-width: 0; line-height: 1.15; text-align: left; } #v-sac .faire:has(> :nth-child(3)) button[data-fait] { justify-content: center; padding: 0 9px; } #v-sac .faire:has(> :nth-child(3)) button[data-fait] span { display: none; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) { padding: 0 10px; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) span { display: none; } #v-sac .fiche { padding: 11px 14px; } }
+@media (max-height: 500px) { #v-sac .faire { flex-wrap: nowrap; } #v-sac .faire button[data-fait] { flex: 1; min-width: 0; line-height: 1.15; text-align: left; } #v-sac .faire:has(> :nth-child(3)) button[data-fait] { justify-content: center; padding: 0 9px; min-width: 44px; } #v-sac .faire:has(> :nth-child(3)) button[data-fait] span { display: none; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) { padding: 0 10px; } #v-sac .faire:has(:nth-child(2)) button:not([data-fait]) span { display: none; } #v-sac .fiche { padding: 11px 14px; } #v-sac .faire:has(> :nth-child(4)) { gap: 5px; } #v-sac .faire:has(> :nth-child(4)) button:is([data-fait], :not([data-fait])) { flex: 1; min-width: 0; padding: 0; justify-content: center; } }
 @media (min-width: 1000px) and (min-height: 600px) { #v-sac .grille { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; } #v-sac .idees button { width: 68px; height: 68px; } #v-sac .bas .case { width: 60px; } #v-sac .fiche { padding: 20px 24px; } #v-sac h2 { font-size: 22px; } #v-sac p { font-size: 15px; } }
 @media (max-width: 700px) and (orientation: portrait) {
   #v-sac { grid-template: 24vh minmax(0, 1fr) minmax(0, 1fr) auto / auto minmax(0, 1fr); } #v-sac[data-ample] { grid-template-rows: 24vh minmax(0, 2fr) minmax(0, 1fr) auto; } #v-sac .vue { grid-area: 1 / 2; } #v-sac .fiche { grid-area: 2 / 2; } #v-sac .grille { grid-area: 3 / 2; } #v-sac .bas { grid-area: 4 / 2; } #v-sac .genres { grid-area: 1 / 1 / 5 / 2; } #v-sac .vue canvas { width: min(100%, 24vh); }

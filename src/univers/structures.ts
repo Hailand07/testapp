@@ -158,6 +158,13 @@ export class Structures {
     return r;
   }
   frapper(x: number, y: number, z: number, force: number): boolean { for (const f of this.la) { const [a, b] = this.dedans(f, x, z); if (f.t.frapper([a, y - f.y, b], force)) { f.touchee = true; return true; } } return false; }
+  /** Le souffle d'une explosion passe sur chaque barre. `recu` : ce qui arrive en ce point (J/m²). */
+  souffler(recu: (x: number, y: number, z: number) => number): void {
+    for (const f of this.la) for (const b of [...f.t.barres]) {
+      if (b.libre) continue; const [i, j] = [b.s[0], b.s[b.s.length - 1]], [A, B] = [f.t.ou(i), f.t.ou(j)], m: P3 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], q = recu(...this.point(f, m)) / 6000;
+      if (q > 0.05 && f.t.frapper(m, q)) f.touchee = true;
+    }
+  }
   /** Celle que ses mains atteignent et qui attend encore des pièces. */
   aFinir(x: number, z: number): Forme | null { let [r, w]: [Forme | null, number] = [null, 1.3]; for (const f of this.la) if (!f.fini) { const m = boite(f.d), [a, b] = this.dedans(f, x, z), d = Math.hypot(Math.max(0, m[0][0] - a, a - m[1][0]), Math.max(0, m[0][2] - b, b - m[1][2])); if (d < w) { w = d; r = f; } } return r; }
   /** Un morceau tombé à ses pieds, que l'on peut ramasser. */

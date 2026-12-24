@@ -8,7 +8,7 @@ import { boite, guerir, plaie, saigner, type LoisPlaies, type Plaie } from '../u
  * Les lois sont celles des autres corps (métabolisme, effort, soif, chair) : les changer le change aussi.
  */
 export type LoisVie = Lois & { plaies: LoisPlaies };
-export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute' | 'feu' | 'air' | 'lion';
+export type Cause = 'froid' | 'chaud' | 'soif' | 'faim' | 'sang' | 'noyade' | 'chute' | 'feu' | 'air' | 'lion' | 'souffle';
 export interface Ciel {
   /** Température de l'air (K), vent (m/s), pluie et soleil (0 à 1). */
   T: number; vent: number; pluie: number; soleil: number; g: number;

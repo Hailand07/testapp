@@ -158,6 +158,16 @@ describe('au repos', () => {
   });
 });
 describe('ce que font les mains', () => {
+  it('l’arme à feu épaulée, l’autre main est dessous, pour tous les corps', () => {
+    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const pointe of [0, 0.35, -0.4]) for (const [longue, appui] of [[true, 0.4], [true, 0.28], [false, 0]] as const) {
+      const c = m.corps[nom], p = new Prise('humain', c.haut / 1.73), g = new Gestes(m.mv, c), k = nom === 'enfant' ? 0.75 : 1;
+      p.viser('feu'); g.pointe = pointe; g.longue = longue; g.appui = appui * k;
+      for (let i = 0; i < 60; i++) { p.avancer(DT, IMMOBILE, plat); g.avancer(DT, p, { dort: false, main: false, porte: 'droite', haut: c.haut }); c.prendre(g.pose(p, i * DT, { lacet: 0, leve: pointe }, c.haut)); }
+      const D = c.pres('hand_r', [-0.085, -0.045, 0.01]), G = c.pres('hand_l', [0.085, -0.045, 0.01]), a = longue ? appui * k : 0.035, u = longue ? 0.012 : -0.035;
+      const but = [D[0] + Math.cos(pointe) * a - Math.sin(pointe) * u, D[1] + Math.sin(pointe) * a + Math.cos(pointe) * u, D[2] - (longue ? 0 : 0.04)];
+      expect(Math.hypot(G[0] - but[0], G[1] - but[1], G[2] - but[2]), `${nom} ${pointe} ${appui}`).toBeLessThan(0.05); expect(D[0]).toBeGreaterThan(longue ? 0 : 0.3 * k);
+    }
+  });
   it('à pleine corde, la flèche est dans l’axe de la visée, pour tous les corps', () => {
     for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const pointe of [0, 0.35]) {
       const c = m.corps[nom], p = new Prise('humain', c.haut / 1.73), g = new Gestes(m.mv, c);

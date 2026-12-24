@@ -25,7 +25,7 @@ export interface Endroit {
 export interface Porteur { readonly repere: THREE.Matrix4 | null; readonly la: boolean; readonly mort: boolean }
 /** `sac` : rangé ; `absent` : pas encore fabriqué, ou usé. */
 type Etat = 'libre' | 'main' | 'carquois' | 'plante' | 'dans' | 'sac' | 'absent';
-export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number; /** Ce qu'il a déjà usé de sa vie (0 à 1). */ usure: number; /** Le corps où il est planté, et sa place en lui. */ dans?: { porteur: Porteur; m: THREE.Matrix4 } | null }
+export interface Chose { o: Objet; f: Feuille; p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; etat: Etat; repos: boolean; cap: number; r: number; souleve: number; /** Ce qu'il a déjà usé de sa vie (0 à 1). */ usure: number; /** Coups qui restent dans le chargeur. */ coups?: number; /** Temps avant qu'elle éclate (s) ; absent : elle dort. */ meche?: number; /** Le corps où il est planté, et sa place en lui. */ dans?: { porteur: Porteur; m: THREE.Matrix4 } | null }
 
 const V = (p: P3) => new THREE.Vector3(...p), HAUT = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 /** L'orientation dont l'axe de l'objet va vers `x`, et son côté +y le plus possible vers `y`. */
@@ -54,7 +54,7 @@ export class Choses {
     if (nu) for (const c of this.tout) if (c.r <= 0.04 || c === this.etui) c.etat = 'absent';
   }
   private ajouter(o: Objet, plis: Pliage, p: P3, cap: number, r: number, souleve = 0): Chose {
-    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou, presse: this.presse }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve, usure: 0 };
+    const c: Chose = { o, f: new Feuille(plis, null, { ou: this.ou, presse: this.presse }), p: V(p), v: new THREE.Vector3(), q: new THREE.Quaternion().setFromAxisAngle(HAUT, cap), etat: 'libre', repos: false, cap, r, souleve, usure: 0, coups: o.tir?.coups };
     this.liste.push(c); return c;
   }
   /** Un objet que l'on vient de fabriquer, dans la main. Un seul arc sert à la fois : le nouveau remplace l'ancien. */
@@ -62,7 +62,7 @@ export class Choses {
     const la: P3 = [p.x, p.y + 1, p.z], meme = (x: Chose) => x.o.nom === o.nom && JSON.stringify(x.o.forme) === JSON.stringify(o.forme);
     if (o.nom === FLECHE.nom) { for (let i = 0; i < 2; i++) { const t = this.liste.find((c) => c.o.nom === o.nom && c.etat === 'absent'); if (t) { t.o = o; t.usure = 0; t.etat = 'carquois'; } } return null; }
     let c = this.liste.find((x) => x.etat === 'absent' && meme(x)) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
-    if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) { this.etui.etat = 'libre'; this.arc.regler(o.forme?.sorte === 'arc' ? o.forme : undefined); this.fArc.maj(this.arc, 0, 0); } }
+    if (c) { c.o = o; c.f.groupe.visible = true; c.usure = 0; c.coups = o.tir?.coups; c.meche = undefined; if (c === this.tenu) this.tenu = null; if (o.ressort) { this.etui.etat = 'libre'; this.arc.regler(o.forme?.sorte === 'arc' ? o.forme : undefined); this.fArc.maj(this.arc, 0, 0); } }
     else c = this.ajouter(o, plierObjet(o), la, 0, 0.025);
     this.prendre(c, p); return c;
   }
@@ -127,6 +127,7 @@ export class Choses {
     if (!c) return;
     if (c === this.tenu) this.tenu = null; else this.trait = null;
     c.etat = 'libre'; c.repos = false; c.v.copy(v);
+    if (c.o.charge) c.meche = c.o.charge.meche;
     if (c.o.pointe > 0.3) c.q.copy(repere(v, HAUT));
   }
   /** D'où part le trait ou la pierre, en ce moment. */
@@ -154,7 +155,10 @@ export class Choses {
     const f = c.o.forme?.sorte === 'fer' ? c.o.forme : null, pic = c.o.pointe > 0.5 && c.o.masse > 1.2, abat = f ? c.o.geste === 'abattre' || c.o.geste === 'creuser' : pic || c.o.tranchant * c.o.masse > 0.45;
     // Pour piquer, les deux mains la tiennent : elle va de l'une à l'autre, et glisse vers l'avant.
     if (k > 0) { axe.lerp(G.clone().sub(D).normalize(), k).normalize(); c.p.addScaledVector(axe, 0.42 * k); }
-    if (vise > 0) axe.lerp(sens(Math.cos(g.pointe), Math.sin(g.pointe), 0), vise).normalize();
+    const feu = !!c.o.tir;
+    // Une arme à feu se porte le canon vers le bas ; le coup la relève et la ramène.
+    if (feu && !vise) axe.lerp(sens(0.86, -0.5, 0.1), 0.9).normalize();
+    if (vise > 0) { const h = g.pointe + (feu ? 0.12 * g.secousse : 0); axe.lerp(sens(Math.cos(h), Math.sin(h), 0), vise).normalize(); if (feu) c.p.addScaledVector(axe, -0.06 * g.secousse); }
     c.q.copy(repere(axe, abat ? sens(-1, 0.25, 0) : HAUT)); if (abat && !(f && f.manche < 0.35)) c.p.addScaledVector(axe, 0.24);
   }
   private bander(c: Chose, g: Gestes, p: Prise, D: THREE.Vector3, G: THREE.Vector3, sens: (x: number, y: number, z: number) => THREE.Vector3, vise: number): void {
@@ -183,9 +187,26 @@ export class Choses {
     this.etui.q.copy(repere(b.clone().sub(a), HAUT)); this.etui.p.copy(a.lerp(b, 0.45)).add(new THREE.Vector3(p.x, p.y, p.z));
   }
 
+  /** Ce que l'on fait quand une charge éclate : la mèche a fini, ou le feu d'une autre l'a prise. */
+  eclate: ((x: number, y: number, z: number, energie: number) => void) | null = null;
+  /** Le bout du canon de ce qu'il tient. */
+  get bouche(): THREE.Vector3 { const c = this.tenu; return c ? X.clone().applyQuaternion(c.q).multiplyScalar(c.o.longueur * 0.68).add(new THREE.Vector3(0, 0.07, 0).applyQuaternion(c.q)).add(c.p) : new THREE.Vector3(); }
+  /** Les charges posées ou lancées autour d'un point : (x, y, z, rayon). */
+  charges(x: number, y: number, z: number, r: number): Chose[] { return this.liste.filter((c) => c.o.charge && (c.etat === 'libre' || c.etat === 'plante') && Math.hypot(c.p.x - x, c.p.y - y, c.p.z - z) < r); }
+  /** Le souffle emporte ce qui est posé là : d'autant plus loin que c'est léger. `recu` : ce qui arrive à cette distance (J/m²). */
+  souffler(x: number, y: number, z: number, recu: (d: number) => number): void {
+    for (const c of this.liste) {
+      if (c.etat !== 'libre' && c.etat !== 'plante') continue;
+      const w = new THREE.Vector3(c.p.x - x, c.p.y - y + 0.35, c.p.z - z), d = w.length(), v = Math.min(16, (0.0016 * recu(d)) / (c.o.masse + 0.3));
+      if (v > 0.6) { c.etat = 'libre'; c.repos = false; c.v.addScaledVector(w.normalize(), v); }
+    }
+  }
+  /** Elle n'est plus : elle a éclaté dans sa main. */
+  perdre(): void { const c = this.tenu; if (c) { c.etat = 'absent'; c.f.groupe.visible = false; this.tenu = null; } }
   /** Ce que l'on fait quand un objet lancé se brise. */
   casse: ((o: Objet) => void) | null = null;
   avancer(dt: number, l: Endroit, arrache = false): void {
+    for (const c of this.liste) if (c.meche !== undefined && c.etat !== 'absent' && (c.meche -= dt) <= 0) { c.meche = undefined; c.etat = 'absent'; c.f.groupe.visible = false; if (this.tenu === c) this.tenu = null; this.eclate?.(c.p.x, c.p.y, c.p.z, c.o.charge!.energie); }
     for (const c of [...this.liste, this.etui]) {
       if (c.etat === 'dans') {
         const M = c.dans!.porteur.repere;

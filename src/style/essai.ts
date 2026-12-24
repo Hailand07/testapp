@@ -141,6 +141,7 @@ export class Essai extends Mene {
       const r = 0.055 + 0.035 * h(q + 70), a = q * 2.1, d = 0.6 + q * 0.32;
       return { plis: pierre(r, q), r, p: pose(1.4 + Math.cos(a) * d, Math.sin(a) * d, r * 0.75), souleve: h(q + 40) };
     }), { couteau: pose(1.2, 1.5), lance: pose(2.6, 1.9), arc: pose(0.2, 2.4) });
+    this.choses.eclate = (x, y, z, e) => this.eclater(x, y, z, e);
     this.paille = new Feuille(cible(CIBLE.r), null, { ou: this.groupe });
     this.paille.groupe.position.set(CIBLE.x, facette(CIBLE.x, CIBLE.z), CIBLE.z); this.paille.bas.value = facette(CIBLE.x, CIBLE.z);
     this.temoins = TEMOINS.map((w, i) => {
@@ -172,6 +173,9 @@ export class Essai extends Mene {
   protected get voisin(): boolean { return this.etat !== 'esprit' && this.temoins.some((w) => Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 7); }
   protected saluer(): void { for (const w of this.temoins) if (Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 14 && w.peur < 0.2) w.salut = 1.1 + 0.6 * w.i; }
   protected coupPorte(): void { for (const w of this.temoins) if (Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 5) w.peur = 1; }
+  /** Le bruit fait reculer ceux qui le voient. */
+  protected detonner(): void { for (const w of this.temoins) if (Math.hypot(w.x - this.prise.x, w.z - this.prise.z) < 40) w.peur = 1; }
+  eclater(x: number, y: number, z: number, energie: number): void { super.eclater(x, y, z, energie); this.detonner(); this.tremble = this.secousse = 3; }
   protected dire(titre: string, phrase: string): void { $('e-titre').textContent = titre; $('e-phrase').textContent = phrase; }
   /** Un vent léger, qui passe en vagues. */
   protected vent(x: number, z: number): P3 { const v = 0.9 + 0.9 * Math.sin(this.t * 0.6 - x * 0.15) * Math.sin(this.t * 0.23 + z * 0.1); return [v * 0.8, 0, v * 0.6]; }
@@ -193,6 +197,7 @@ export class Essai extends Mene {
     lieu.g = vers(lieu.g, this.legere ? 9.81 / 6 : 9.81, dt, 2.5);
     this.tremble = Math.max(0, this.tremble - dt * 1.8); this.paille.groupe.rotation.z = -0.05 * this.tremble * Math.sin(this.t * 22);
     for (const w of this.temoins) this.temoigner(w, dt);
+    this.fracas.montrer(dt, [this.prise.x, this.prise.y, this.prise.z], this.tirs.la, { jour: 1 - U.nuit.value, axiome: U.axiome.value, finesse: devicePixelRatio > 1.5 ? 1.5 : 1 });
     this.secousse = Math.max(0, this.secousse - dt * 1.4);
     this.feuillage.groupe.rotation.z = 0.02 * this.secousse * Math.sin(this.t * 26);
     this.surface.points.forEach((q, i) => { q[1] = EAU + 0.028 * Math.sin(this.t * 1.5 + i * 2.1) + 0.014 * Math.sin(this.t * 0.9 + i * 5.7); });

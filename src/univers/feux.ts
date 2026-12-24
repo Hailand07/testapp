@@ -36,7 +36,7 @@ export const CENDRE = 0.03;
 export class Feux {
   /** Les fours et les forges allumés, et l'étincelle sous le marteau (m ; `force` retombe). */
   brasiers: Brasier[] = []; readonly choc = { x: 0, y: 0, z: 0, force: 0, chaud: 0 };
-  readonly foyers: Foyer[] = [];
+  readonly foyers: Foyer[] = []; /** L'éclair d'un coup de feu ou d'une explosion. */ eclair: { x: number; y: number; z: number; force: number } | null = null;
   readonly incendie: Incendie;
   private readonly flammes: Flammes;
   private readonly bois = new Map<Foyer, { f: Feuille; cle: string }>();
@@ -154,6 +154,7 @@ export class Feux {
       brille(b.x, b.y + 0.3, b.z, 0.35 + 1.9 * R);
     });
     // Le métal rouge sous le marteau, et ce que chaque coup en arrache.
+    if (this.eclair && this.eclair.force > 0.05) brille(this.eclair.x, this.eclair.y, this.eclair.z, this.eclair.force);
     const c = this.choc;
     if (c.chaud > 0) { for (let i = 0; i < 3; i++) taches.mettre(c.x + 0.03 * (i - 1), c.y + 0.012 + 0.006 * i, c.z, i, 1, 0.055, h(i), 4); brille(c.x, c.y + 0.15, c.z, 0.7); }
     if (c.force > 0.02) for (let i = 0; i < 12; i++) papiers.mettre(c.x + 0.05 * Math.cos(i * 2.4), c.y, c.z + 0.05 * Math.sin(i * 2.4), i, 0.3 + 0.4 * c.force, 0.009, h(i + 60), 3);

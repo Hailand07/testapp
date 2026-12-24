@@ -5,6 +5,7 @@
  */
 import type { P3 } from '../style/pliage';
 import type { Dessin } from './arme';
+import type { Charge, Tir } from './tir';
 
 export type Metal = 'cuivre' | 'bronze' | 'fer' | 'acier';
 export interface Objet {
@@ -27,6 +28,8 @@ export interface Objet {
   tient?: number;
   /** Dessiné à l'armurerie : son contour, le geste que demandent ses propriétés, et l'énergie de son coup (J, soixante pour les autres). */
   forme?: Dessin; geste?: Coup; frappe?: number; /** Quelle part de son tranchant entre dans le bois. */ fend?: number;
+  /** Il tire : ce que vaut chacun de ses coups. Il explose : ce qu'il rend d'un coup. */
+  tir?: Tir; charge?: Charge;
 }
 /** Une main fermée, ou un pied : ce qui frappe quand on ne tient rien. */
 export const POING: Objet = { nom: 'le poing', masse: 0.5, longueur: 0.1, pointe: 0, tranchant: 0, ressort: 0, air: 0.02 };
@@ -42,10 +45,11 @@ export const BATON: Objet = { nom: 'le bâton', masse: 0.45, longueur: 1.4, poin
 /** Une pierre brute, lourde, serrée au bout d'un manche : tout l'élan finit sur une pointe. */
 export const PIOCHE: Objet = { nom: 'la pioche', masse: 1.5, longueur: 0.85, pointe: 0.8, tranchant: 0.1, ressort: 0, air: 0.02, large: 0.03, tient: 260 };
 
-export type Coup = 'frapper' | 'creuser' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer';
+export type Coup = 'frapper' | 'creuser' | 'abattre' | 'poignarder' | 'piquer' | 'lancer' | 'tirer' | 'feu';
 /** Ce que fait un appui bref. `traits` : ce que l'on a de fin et de pointu à propulser. */
 export function coup(o: Objet | null, traits = 0): Coup {
   if (!o) return 'frapper';
+  if (o.tir) return 'feu';
   if (o.geste) return o.geste;
   if (o.ressort > 0) return traits > 0 ? 'tirer' : 'frapper';
   // Une pointe lourde, au bout d'un manche : elle ouvre le sol.
@@ -57,7 +61,7 @@ export function coup(o: Objet | null, traits = 0): Coup {
 }
 /** Ce que fait un appui tenu : on vise. Tout ce qui se tient se lance ; rien en main, rien à viser. */
 export function visee(o: Objet | null, traits = 0): 'lancer' | 'tirer' | null {
-  if (!o) return null;
+  if (!o || o.tir) return null;
   return o.ressort > 0 ? (traits > 0 ? 'tirer' : null) : 'lancer';
 }
 

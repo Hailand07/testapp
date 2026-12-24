@@ -5,12 +5,12 @@ import { estRoche, type Lit, type NomTerre } from './sousSol';
  * Aucun n'est là par hasard : une eau très chaude, sous un ancien volcan, dissout le cuivre et le laisse dans les fissures ; l'étain et l'or restent au bord des granites ; le fer s'est déposé dans des mers sans oxygène ; la houille est une forêt de marais enfouie.
  * La roche vient de la vraie carte mondiale (`sousSol.ts`) ; la place exacte de chaque filon est calculée : ce ne sont pas de vraies mines.
  */
-export type Minerai = 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz';
-export const MINERAIS: readonly Minerai[] = ['malachite', 'cassiterite', 'hematite', 'houille', 'quartz'];
+export type Minerai = 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz' | 'orage';
+export const MINERAIS: readonly Minerai[] = ['malachite', 'cassiterite', 'hematite', 'houille', 'quartz', 'orage'];
 /** Ce que chaque roche peut porter, et avec quelle chance dans une parcelle. */
 const PORTE: Record<number, [Minerai, number][]> = {
-  2: [['malachite', 0.34], ['hematite', 0.12]], 3: [['houille', 0.3], ['hematite', 0.16]], 4: [['malachite', 0.24], ['hematite', 0.26]], 5: [['houille', 0.3], ['malachite', 0.1]], 6: [['malachite', 0.16], ['hematite', 0.18]],
-  7: [['malachite', 0.36], ['quartz', 0.1]], 8: [['hematite', 0.34], ['quartz', 0.08], ['malachite', 0.1]], 9: [['cassiterite', 0.28], ['quartz', 0.12], ['malachite', 0.12]], 10: [['malachite', 0.38], ['quartz', 0.1]], 12: [['malachite', 0.26]], 13: [['cassiterite', 0.24], ['malachite', 0.12], ['quartz', 0.1]],
+  2: [['malachite', 0.34], ['hematite', 0.12], ['orage', 0.1]], 3: [['houille', 0.3], ['hematite', 0.16]], 4: [['malachite', 0.24], ['hematite', 0.26]], 5: [['houille', 0.3], ['malachite', 0.1]], 6: [['malachite', 0.16], ['hematite', 0.18]],
+  7: [['malachite', 0.36], ['quartz', 0.1], ['orage', 0.1]], 8: [['hematite', 0.34], ['quartz', 0.08], ['malachite', 0.1]], 9: [['cassiterite', 0.28], ['quartz', 0.12], ['malachite', 0.12]], 10: [['malachite', 0.38], ['quartz', 0.1], ['orage', 0.1]], 12: [['malachite', 0.26], ['orage', 0.12]], 13: [['cassiterite', 0.24], ['malachite', 0.12], ['quartz', 0.1]],
 };
 export const CAUSES: Record<Minerai, string> = {
   malachite: 'Un ancien volcan chauffait l’eau de ces roches. Elle a dissous leur cuivre, et l’a laissé dans les fissures.',
@@ -18,6 +18,8 @@ export const CAUSES: Record<Minerai, string> = {
   hematite: 'Ce fer rouillé vient de mers très anciennes, avant que l’air ait son oxygène.',
   houille: 'Une forêt de marais, enfouie sans air. Des millions d’années l’ont changée en charbon.',
   quartz: 'De l’eau très chaude est montée par cette fente. En refroidissant, elle a laissé du quartz, et un peu d’or.',
+  // Cette pierre n'existe pas : c'est la seule matière inventée d'AXIOME.
+  orage: 'La foudre frappe ces vieux volcans depuis toujours. Cette pierre, qui n’existe qu’ici, en a gardé l’énergie.',
 };
 export interface Filon {
   cle: string; m: Minerai;

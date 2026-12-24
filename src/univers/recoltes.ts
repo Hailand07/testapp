@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4, malachite: 7, cassiterite: 7, hematite: 7, houille: 7, quartz: 6, charbon: 5, crue: 4, brique: 6, potcru: 3, pot: 3, plein: 3, cuivre: 3, etain: 3, bronze: 3, loupe: 2, fer: 3, or: 2, soufflet: 1, cendre: 3, verre: 3, acier: 3, mer: 3, sel: 3 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4, malachite: 7, cassiterite: 7, hematite: 7, houille: 7, quartz: 6, charbon: 5, crue: 4, brique: 6, potcru: 3, pot: 3, plein: 3, cuivre: 3, etain: 3, bronze: 3, loupe: 2, fer: 3, or: 2, soufflet: 1, cendre: 3, verre: 3, acier: 3, mer: 3, sel: 3, orage: 5, balle: 4 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -115,6 +115,7 @@ const FAIRE: Record<Sorte, (q: number) => Pliage> = {
   malachite: (q) => minerai(q, 0x7c776c, 0x2f9a70, 0.6), cassiterite: (q) => minerai(q, 0xa59c90, 0x211d1b, 0.6, 0.088), hematite: (q) => minerai(q, 0x5a3a31, 0x9a3323, 0.65, 0.09), houille: (q) => minerai(q, 0x131418, 0x2b2d34, 0.5, 0.08), quartz: (q) => minerai(q, 0xe4ded0, 0xdba92f, 0.28, 0.085),
   charbon, crue: (q) => brique(q, 0xa8755a), brique: (q) => brique(q, 0xb04a2c), potcru: (q) => pot(q, 0xa8755a), pot: (q) => pot(q, 0xb5532f), plein: (q) => pot(q, 0xb5532f, 0x4f8fb0), mer: (q) => pot(q, 0xb5532f, 0x3f9a92),
   cendre: (q) => poignee(q, 0xb9b4ac, 0x8b8781), sel: (q) => poignee(q, 0xf3efe6, 0xd9dde0), acier: () => lingot(TEINTES.acier),
+  orage: (q) => minerai(q, 0x39407e, 0x93a6ff, 0.35, 0.08), balle: () => { const p = new Pliage(), r = (y: number, k: number): P3[] => Array.from({ length: 6 }, (_, i) => [k * Math.cos(i * 1.047), y, k * Math.sin(i * 1.047)]); p.tendre([r(-0.03, 0.013), r(0.012, 0.013), r(0.014, 0.01), [[0, 0.04, 0]]], (i, k) => nuance(i > 1 ? TEINTES.cuivre : TEINTES.or, 0.86 + 0.3 * h(k + i * 3))); return p; },
   verre: (q) => { const p = boulette(0.06, q, 0x9cc7bd, 0.62); p.facettes.forEach((f, i) => { f.couleur = nuance(h(i * 5 + q) < 0.3 ? 0xdff2ec : 0x86b8ae, 0.86 + 0.3 * h(i + q)); }); return p; },
   cuivre: () => lingot(TEINTES.cuivre), etain: () => lingot(TEINTES.etain, 0.6), bronze: () => lingot(TEINTES.bronze), fer: () => lingot(TEINTES.fer), loupe: (q) => minerai(q, TEINTES.loupe, 0x8a4a2a, 0.3, 0.07), or: (q) => boulette(0.018, q, TEINTES.or, 0.6), soufflet: () => soufflet(),
   terre: (q) => boulette(0.11, q, 0x7a5433, 0.75), sable: (q) => boulette(0.13, q, 0xc9a566, 0.45), argile: (q) => boulette(0.095, q, 0x9a5b3c, 0.85),
@@ -123,7 +124,7 @@ const FAIRE: Record<Sorte, (q: number) => Pliage> = {
 };
 /** Cette matière, pliée : la même dans le monde, dans ses mains et dans l'inventaire. */
 export const plier = (s: Sorte, q = 1): Pliage => FAIRE[s](q);
-const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026, malachite: 0.055, cassiterite: 0.05, hematite: 0.052, houille: 0.045, quartz: 0.05, charbon: 0.02, crue: 0.045, brique: 0.045, potcru: 0.1, pot: 0.1, plein: 0.1, cuivre: 0.016, etain: 0.01, bronze: 0.016, loupe: 0.04, fer: 0.016, or: 0.01, soufflet: 0.03, cendre: 0.012, verre: 0.03, acier: 0.016, mer: 0.1, sel: 0.012 };
+const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026, malachite: 0.055, cassiterite: 0.05, hematite: 0.052, houille: 0.045, quartz: 0.05, charbon: 0.02, crue: 0.045, brique: 0.045, potcru: 0.1, pot: 0.1, plein: 0.1, cuivre: 0.016, etain: 0.01, bronze: 0.016, loupe: 0.04, fer: 0.016, or: 0.01, soufflet: 0.03, cendre: 0.012, verre: 0.03, acier: 0.016, mer: 0.1, sel: 0.012, orage: 0.05, balle: 0.012 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {

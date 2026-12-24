@@ -1,4 +1,4 @@
-import { APPEL, ARME, ecart, FLOTTE, type Prise, DUREES } from '../marcheur/prise';
+import { APPEL, ARME, ecart, FLOTTE, type Prise, type Visee, DUREES } from '../marcheur/prise';
 import { doux } from './pliage';
 import type { Corps, Mouvements, Pose } from './squelette';
 
@@ -51,6 +51,8 @@ export function appui(t: number): [number, number, number] {
 const ARC = { plein: 0.475, lache: 0.79 } as const;
 /** À pleine corde, la personne filmée tire un peu vers sa gauche et vers le bas (rad) : on la remet dans l'axe. */
 const AXE = { lacet: -0.02, leve: 0.08 } as const;
+/** Une arme à feu se tient comme l'archer tient son arc : à mi-corde, une main à la joue et l'autre loin devant ; juste avant, les deux mains ensemble devant soi. */
+const FEU = { longue: 0.42, courte: 0.35 } as const;
 /** La part utile de ces coups, et comment elle s'enchaîne : [début, fin]. */
 const COUPS = { poignarder: ['poignarde', 0.05, 0.31], piquer: ['pique', 0.08, 0.6] } as const;
 export type Main = 'droite' | 'gauche' | null;
@@ -65,7 +67,12 @@ export class Gestes {
   frisson = 0; lourd = 0;
   /** Où vont ses bras quand il vise : vers le haut (rad). */
   pointe = 0;
-  private tenant: 'droite' | 'gauche' = 'droite'; private quoi: 'lancer' | 'tirer' = 'lancer'; private fVise = 0;
+  private tenant: 'droite' | 'gauche' = 'droite'; private quoi: Visee = 'lancer'; private fVise = 0;
+  /** L'arme à feu qu'il tient est longue : il l'épaule. Le coup qu'elle vient de donner (0 à 1). */
+  longue = true; /** Où l'autre main la soutient, devant la paume droite (m) ; 0 : elle enveloppe la première. */ appui = 0.4; private coup = 0;
+  reculer(k: number): void { this.coup = Math.min(1, this.coup + k); }
+  /** De combien l'arme se relève et rentre, à cet instant (0 à 1). */
+  get secousse(): number { return this.coup; }
   assise: Assise = 'assis';
   libre: Libre | null = null;
   private dernier: Libre = 'salue';
@@ -146,7 +153,7 @@ export class Gestes {
       bas: marche && posture === 'accroupi' ? 1 : 0, assis: 0, couche: 0, leve: 0, sens: this.descend ? 1 : 0, saut: 0, chute: p.milieu === 'air' ? borne((-p.vy - 6.5) / 4) : 0,
       nage: p.milieu === 'eau' ? borne(u / 0.5, 0.001) : 0, crawl: borne((u - 1.2) / 0.4),
       vol: p.milieu === 'vol' ? 1 : 0, file: borne((v - 1) / 7),
-      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0, vise: p.vise || (p.action && (p.action.nom === 'lancer' || p.action.nom === 'tirer') && p.action.t < 0.72) ? 1 : 0, libre: this.libre ? 1 : 0, plie: 0,
+      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0, vise: p.vise || (p.action && (p.action.nom === 'lancer' || p.action.nom === 'tirer') && p.action.t < 0.72) || (p.joue > 0 && p.action?.nom !== 'recharger') ? 1 : 0, libre: this.libre ? 1 : 0, plie: 0,
       sol: 0, ventre: 0, boite: marche && posture === 'debout' && u < uP ? borne(this.boiterie * 1.15) : 0, froid: this.serre && marche && posture === 'debout' && v < 0.1 && !p.action && !o.porte ? 1 : 0, touche: this.tTouche < clips.touche.duree - 0.12 ? 1 : 0,
     };
     // --- Couché, assis, debout : on descend et on se relève par le vrai chemin ---
@@ -190,7 +197,9 @@ export class Gestes {
     but.plie = this.tSol < 0.22 ? borne((this.fort - 0.45) * 1.1) * (1 - 0.6 * w.bouge) : 0;
     // --- Le reste ---
     if (o.porte) this.tenant = o.porte;
-    const tir = p.vise?.quoi ?? (p.action?.nom === 'lancer' || p.action?.nom === 'tirer' ? p.action.nom : null);
+    this.coup *= Math.exp(-dt * 11); const feu = p.vise?.quoi === 'feu' || p.joue > 0;
+    if (feu) { this.quoi = 'feu'; this.fVise = this.longue ? FEU.longue : FEU.courte; }
+    const tir = feu ? null : p.vise?.quoi ?? (p.action?.nom === 'lancer' || p.action?.nom === 'tirer' ? p.action.nom : null);
     if (tir) { this.quoi = tir; this.fVise = p.vise ? p.vise.pret * (tir === 'tirer' ? ARC.plein : ARME) : tir === 'tirer' ? ARC.lache + (1 - ARC.lache) * p.action!.t : p.action!.t; }
     const las = p.forme === 'humain' ? Math.max(1 - p.souffle, 0.5 * (1 - p.force)) : 0;
     this.air += (SOUFFLE.calme + (SOUFFLE.court - SOUFFLE.calme) * las) * dt; this.ampleur = 1 + 2.2 * las;
@@ -322,9 +331,13 @@ export class Gestes {
     }
     if (w.vise > 0) {
       const arc = this.quoi === 'tirer', k = w.vise;
-      this.lire(arc ? 'arc' : 'lance', this.fVise);
-      this.b.vers(this.lire('poing', 0, this.q), 1, arc ? this.doigts : this.doigtsD);
-      if (arc) {
+      const feu = this.quoi === 'feu';
+      this.lire(arc || feu ? 'arc' : 'lance', this.fVise);
+      this.b.vers(this.lire('poing', 0, this.q), 1, arc || feu ? this.doigts : this.doigtsD);
+      if (feu) {
+        for (const o of ['spine_01', 'spine_02', 'spine_03']) this.tourner(this.b, o, [1, 0, 0], -(this.pointe + (this.longue ? 0 : 0.22) + 0.09 * this.coup) / 3);
+        this.tourner(this.b, 'neck_01', [1, 0, 0], this.longue ? 0.04 : 0.16); this.soutenir();
+      } else if (arc) {
         const plein = doux((this.fVise - 0.28) / 0.13) * doux((1.02 - this.fVise) / 0.15);
         this.tourner(this.b, 'pelvis', [0, 1, 0], AXE.lacet * plein);
         for (const o of ['spine_01', 'spine_02', 'spine_03']) this.tourner(this.b, o, [1, 0, 0], -(this.pointe + AXE.leve) * plein / 3);
@@ -332,9 +345,9 @@ export class Gestes {
       } else this.tourner(this.b, 'spine_02', [1, 0, 0], -this.pointe * 0.5);
       r.vers(this.b, k * debout); if (debout < 1) r.vers(this.b, k, this.buste);
     }
-    if (p.action && p.action.nom !== 'lancer' && p.action.nom !== 'tirer') {
+    if (p.action && p.action.nom !== 'lancer' && p.action.nom !== 'tirer' && p.action.nom !== 'feu') {
       const { nom, t: f } = p.action;
-      const estoc = nom === 'poignarder' || nom === 'piquer', plein = nom === 'manger' ? 0 : nom === 'frapper' || estoc ? debout : 1, sol = nom === 'frotter' || nom === 'souffler' || nom === 'depecer' || nom === 'monter' || nom === 'pomper';
+      const estoc = nom === 'poignarder' || nom === 'piquer', plein = nom === 'manger' ? 0 : nom === 'frapper' || nom === 'recharger' || estoc ? debout : 1, sol = nom === 'frotter' || nom === 'souffler' || nom === 'depecer' || nom === 'monter' || nom === 'pomper';
       const s = f * DUREES[nom], k = sol ? doux(Math.min(s / 0.25, (DUREES[nom] - s) / 0.4)) : doux(Math.min(f / (nom === 'frapper' ? 0.24 : nom === 'manger' ? 0.08 : 0.2), (1 - f) / (nom === 'manger' ? 0.1 : 0.32)));
       if (estoc) { const [n, a, b] = COUPS[nom]; this.lire(n, a + (b - a) * f); } else {
         // À genoux : il descend une fois, puis ses mains vont et viennent ; pour souffler, il se penche jusqu'au sol et se relève.
@@ -342,7 +355,7 @@ export class Gestes {
         if (nom === 'frotter' || nom === 'depecer' || nom === 'monter' || nom === 'pomper') this.lire('a_genoux', s < 1.35 ? (0.24 * s) / 1.35 : r2);
         else if (nom === 'souffler') this.lire('a_genoux', s < 0.9 ? 0.6 + (0.25 * s) / 0.9 : s < DUREES.souffler - 1.4 ? 0.85 + 0.012 * Math.sin(s * 2.2) : 0.85 + (0.15 * (s - DUREES.souffler + 1.4)) / 1.4);
         else if (nom === 'forger') this.lire('bat', (s / 0.96) % 1);
-        else this.lire(nom === 'frapper' ? this.poing : ({ cueillir: 'cueille', manger: 'mange', tailler: 'taille', nouer: 'noue', petrir: 'petrit', nourrir: 'nourrit', abattre: 'abat', creuser: 'pioche' } as Partial<Record<typeof nom, string>>)[nom] ?? 'ramasse', f);
+        else this.lire(nom === 'frapper' ? this.poing : ({ cueillir: 'cueille', manger: 'mange', tailler: 'taille', nouer: 'noue', recharger: 'noue', petrir: 'petrit', nourrir: 'nourrit', abattre: 'abat', creuser: 'pioche' } as Partial<Record<typeof nom, string>>)[nom] ?? 'ramasse', f);
       }
       if (nom === 'frapper') this.b.vers(this.lire('poing', 0, this.q), 1, this.doigts);
       if (w.porte || estoc) nom !== 'manger' && this.b.vers(this.lire('poing', 0, this.q), estoc ? 1 : w.porte, this.tenant === 'gauche' ? this.doigtsG : this.doigtsD);
@@ -393,6 +406,19 @@ export class Gestes {
     const P: Q4 = k < 0 ? [0, 0, 0, 1] : this.monde(p, k);
     const q = fois(fois([-P[0], -P[1], -P[2], P[3]], fois(R, P)), [p.q[i * 4], p.q[i * 4 + 1], p.q[i * 4 + 2], p.q[i * 4 + 3]]);
     p.q.set(q, i * 4);
+  }
+  /** La main gauche vient sous l'arme : le coude puis l'épaule tournent du peu qu'il faut, comme un bras que l'on tend vers un objet. */
+  private soutenir(): void {
+    const { b, corps: c } = this, h = this.pointe + 0.12 * this.coup, long = this.longue;
+    c.prendre(b); const D = c.pres('hand_r', [-0.085, -0.045, 0.01]), l = long ? this.appui : 0.035, u = long ? 0.012 : -0.035;
+    const but = [D[0] + Math.cos(h) * l - Math.sin(h) * u, D[1] + Math.sin(h) * l + Math.cos(h) * u, D[2] - (long ? 0 : 0.04)];
+    for (let n = 0; n < 8; n++) for (const os of ['lowerarm_l', 'upperarm_l']) {
+      c.prendre(b); const J = c.pres(os, [0, 0, 0]), P = c.pres('hand_l', [0.085, -0.045, 0.01]);
+      // Du repère plié (devant, haut, droite) à celui des os (gauche, haut, devant).
+      const v = [J[2] - P[2], P[1] - J[1], P[0] - J[0]], w = [J[2] - but[2], but[1] - J[1], but[0] - J[0]];
+      const x = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]], s = Math.hypot(...x); if (s < 1e-6) continue;
+      this.tourner(b, os, [x[0] / s, x[1] / s, x[2] / s], Math.atan2(s, v[0] * w[0] + v[1] * w[1] + v[2] * w[2]));
+    }
   }
   private viser(p: Pose, lacet: number, leve: number): void {
     const [c, s] = [Math.cos(lacet), Math.sin(lacet)];

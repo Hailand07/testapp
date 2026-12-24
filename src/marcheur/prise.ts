@@ -7,7 +7,7 @@ import type { Coup } from './objets';
 export type Forme = 'marcheur' | 'humain';
 export type Posture = 'debout' | 'accroupi' | 'ventre' | 'assis' | 'couche';
 export type Milieu = 'sol' | 'air' | 'eau' | 'vol';
-export type Action = Coup | 'ramasser' | 'poser' | 'cueillir' | 'manger' | Ouvrage;
+export type Action = Coup | 'ramasser' | 'poser' | 'cueillir' | 'manger' | 'recharger' | Ouvrage;
 /** Les gestes qui occupent les deux mains sur place : marcher les interrompt. */
 export type Ouvrage = 'tailler' | 'nouer' | 'frotter' | 'souffler' | 'nourrir' | 'depecer' | 'monter' | 'petrir' | 'forger' | 'pomper';
 /** Tout ce qui n'est pas un coup. */
@@ -56,15 +56,18 @@ export const MARCHE = 0.36;
 export const FLOTTE = 1.25;
 /** Course : le souffle dure 25 s, revient en 15 s. */
 const SOUFFLE = { perte: 1 / 25, retour: 1 / 15, repart: 0.3 } as const;
-export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, abattre: 1.15, creuser: 1.15, lancer: 1.35, tirer: 0.95, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8, tailler: 4.2, nouer: 4.6, frotter: 60, monter: 60, souffler: 4.4, nourrir: 2.6, depecer: 5, petrir: 5.2, forger: 10, pomper: 60 };
+export const DUREES: Record<Action, number> = { frapper: 0.72, poignarder: 0.66, piquer: 1.05, abattre: 1.15, creuser: 1.15, lancer: 1.35, tirer: 0.95, feu: 0.1, recharger: 2.4, ramasser: 1.8, poser: 1.8, cueillir: 2.3, manger: 5.8, tailler: 4.2, nouer: 4.6, frotter: 60, monter: 60, souffler: 4.4, nourrir: 2.6, depecer: 5, petrir: 5.2, forger: 10, pomper: 60 };
 /** Instant de l'action où elle a son effet (fraction de sa durée). */
-const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, abattre: 0.4, creuser: 0.78, lancer: 0.5, tirer: 0.01, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8, tailler: 0.82, nouer: 0.85, frotter: 0.99, monter: 0.99, souffler: 0.72, nourrir: 0.55, depecer: 0.86, petrir: 0.86, forger: 0.92, pomper: 0.99 };
-/** Viser : le temps d'armer le bras ; pour l'arc, de prendre un trait, de l'encocher et de tendre (s). */
-export const ARMER = { lancer: 0.42, tirer: 1.7 } as const;
+const EFFET: Record<Action, number> = { frapper: 0.43, poignarder: 0.6, piquer: 0.48, abattre: 0.4, creuser: 0.78, lancer: 0.5, tirer: 0.01, feu: 0.01, recharger: 0.86, ramasser: 0.5, poser: 0.5, cueillir: 0.5, manger: 0.8, tailler: 0.82, nouer: 0.85, frotter: 0.99, monter: 0.99, souffler: 0.72, nourrir: 0.55, depecer: 0.86, petrir: 0.86, forger: 0.92, pomper: 0.99 };
+/** Viser : le temps d'armer le bras ; pour l'arc, de prendre un trait, de l'encocher et de tendre ; pour une arme à feu, de la lever (s). */
+export const ARMER = { lancer: 0.42, tirer: 1.7, feu: 0.24 } as const;
+export type Visee = keyof typeof ARMER;
+/** Le coup parti, il garde l'arme levée encore un instant (s). */
+export const EN_JOUE = 1.1;
 /** Quand le bras est armé, le lancer en est là de son geste. */
 export const ARME = 0.22;
 /** Ce que l'on peut lâcher au plus tôt : un arc à moitié tendu. */
-const MINI = { lancer: 1, tirer: 0.9 } as const;
+const MINI = { lancer: 1, tirer: 0.9, feu: 1 } as const;
 
 const vers = (a: number, b: number, dt: number, v: number): number => a + (b - a) * (1 - Math.exp(-dt * v));
 /** Écart entre deux directions, entre −π et π. */
@@ -103,7 +106,10 @@ export class Prise {
   /** Vitesse à laquelle il se tourne (rad/s), positive vers sa gauche. */
   tour = 0;
   /** Il vise : ce qu'il fera en lâchant, et combien il est prêt (0 à 1). */
-  vise: { quoi: 'lancer' | 'tirer'; pret: number; lache: boolean } | null = null;
+  vise: { quoi: Visee; pret: number; lache: boolean } | null = null;
+  /** Il garde l'arme à feu levée : temps qui reste (s). */
+  joue = 0;
+  private get enJoue(): boolean { return !!this.vise || this.joue > 0; }
   /** Il s'est baissé de lui-même sous une voûte : il se relèvera dès qu'il aura la place. */
   private baisse = false;
   private envol = false;
@@ -128,16 +134,16 @@ export class Prise {
     this.action = { nom, t: 0, fait: false }; this.vise = null;
     return true;
   }
-  viser(quoi: 'lancer' | 'tirer'): boolean {
+  viser(quoi: Visee): boolean {
     if (this.action || this.vise || this.milieu === 'eau') return false;
     if (this.posture !== 'debout' && this.posture !== 'accroupi') this.posture = 'debout';
-    this.vise = { quoi, pret: 0, lache: false };
+    this.vise = { quoi, pret: quoi === 'feu' && this.joue > 0 ? 1 : 0, lache: false };
     return true;
   }
   /** Lâcher : le geste part dès que le bras est prêt. */
   lacher(): void { if (this.vise) this.vise.lache = true; }
   /** Baisser son arme sans rien envoyer. */
-  renoncer(): void { this.vise = null; }
+  renoncer(): void { this.vise = null; this.joue = 0; }
   /** Prendre une autre forme : on garde sa place, on perd ou on retrouve ses facultés. */
   changer(forme: Forme, taille: number): void {
     this.forme = forme; this.taille = taille; this.souffle = 1; this.essouffle = false; this.force = 1; this.jambe = this.choc = this.charge = 0;
@@ -184,12 +190,13 @@ export class Prise {
     if (bouge && (this.posture === 'assis' || this.posture === 'couche')) this.posture = 'debout';
     if (this.action && OUVRAGES.includes(this.action.nom) && this.action.t < 0.95 && ((bouge && this.action.t * DUREES[this.action.nom] > 0.5) || saute)) this.action = null;
     // Se protéger, c'est renoncer à viser.
+    if (c.garde || this.milieu === 'eau' || (c.courir && !this.vise)) this.joue = 0; this.joue = Math.max(0, this.joue - dt);
     if (this.vise && (c.garde || this.milieu === 'eau')) this.vise = null;
     if (this.vise) {
       const w = this.vise;
       w.pret = Math.min(1, w.pret + dt / ARMER[w.quoi]);
       if (w.lache && w.pret >= MINI[w.quoi]) {
-        this.vise = null; this.action = { nom: w.quoi, t: w.quoi === 'lancer' ? ARME : 0, fait: false };
+        this.vise = null; this.action = { nom: w.quoi, t: w.quoi === 'lancer' ? ARME : 0, fait: false }; if (w.quoi === 'feu') this.joue = EN_JOUE;
       }
     }
     this.garde = c.garde && !this.action && this.posture !== 'ventre';
@@ -217,7 +224,7 @@ export class Prise {
 
     // --- À quelle vitesse ---
     const ampleur = Math.sqrt(this.taille);
-    const veutCourir = c.courir && bouge && c.avant >= -0.05 && this.posture === 'debout' && this.charge < 0.33 && !this.garde && !this.vise && this.jambe < 0.3 && this.force > 0.35;
+    const veutCourir = c.courir && bouge && c.avant >= -0.05 && this.posture === 'debout' && this.charge < 0.33 && !this.garde && !this.enJoue && this.jambe < 0.3 && this.force > 0.35;
     if (this.forme === 'humain') {
       if (this.souffle <= 0) this.essouffle = true;
       if (this.souffle > SOUFFLE.repart) this.essouffle = false;
@@ -233,7 +240,7 @@ export class Prise {
     if (this.forme === 'humain') v *= (0.35 + 0.65 * this.force) * (this.milieu === 'eau' ? 1 : 1 - (this.posture === 'ventre' ? 0.2 : 0.7) * this.jambe) * (1 - 0.8 * Math.min(0.8, this.charge));
     if (this.gene) v *= 0.45;
     if (c.avant < -0.05) v *= 0.6;
-    if (this.garde || this.vise) v *= 0.6;
+    if (this.garde || this.enJoue) v *= 0.6;
     if (this.milieu === 'sol') {
       // Marcher dans l'eau freine d'autant plus qu'elle est haute.
       const n = l.eau(this.x, this.z);
@@ -244,10 +251,10 @@ export class Prise {
     const k = bouge ? v / Math.max(1, Math.hypot(c.avant, c.droite)) : 0;
     const [wx, wz] = [(c.avant * cos + c.droite * sin) * k, (-c.avant * sin + c.droite * cos) * k];
     // --- Où il se tourne : vers où il va ; en reculant ou en agissant, il garde le regard devant lui ---
-    const agit = !!this.action && !/ramasser|cueillir|manger/.test(this.action.nom) && !OUVRAGES.includes(this.action.nom);
-    const face = c.avant >= -0.05 && !this.garde && !this.vise && !agit;
+    const agit = !!this.action && !/ramasser|cueillir|manger|recharger/.test(this.action.nom) && !OUVRAGES.includes(this.action.nom);
+    const face = c.avant >= -0.05 && !this.garde && !this.enJoue && !agit;
     let vise = this.cap;
-    if (bouge || this.garde || agit || this.vise) vise = !bouge || this.garde || this.vise || agit ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
+    if (bouge || this.garde || agit || this.enJoue) vise = !bouge || this.garde || this.enJoue || agit ? c.lacet : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
     const e = ecart(this.cap, vise), court = this.vitesse > 2.2;
     const max = this.milieu === 'sol' ? (court ? VIRAGE.course : VIRAGE.marche) : 5;
     this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * 7)), dt, 14);

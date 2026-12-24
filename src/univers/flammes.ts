@@ -49,6 +49,13 @@ const SOMMET = /* glsl */ `
       p += vec3(sin(forme.z * 90.0 + vie * 9.0) * 0.22 * (0.3 + vie), vie * H, cos(forme.z * 70.0 + vie * 7.0) * 0.22 * (0.3 + vie));
       p.xz += vent * vie * H * 0.25;
       fC = mix(vec3(1.0, 0.62, 0.16), vec3(0.8, 0.12, 0.02), vie);
+    } else if (g > 4.5) {
+      // Un éclat d'explosion : blanc, puis jaune, puis rouge ; refroidi, c'est un papier de fumée.
+      q *= vec3(1.0, 0.5 + 0.45 * fract(forme.z * 29.0), 0.75 + 0.4 * fract(forme.z * 41.0)) * forme.y;
+      q = vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z); q = vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
+      vec3 noir = mix(vec3(0.012, 0.012, 0.014), vec3(0.19, 0.175, 0.165), jour) * (0.7 + 0.6 * fract(pli.y * 5.3 + forme.z));
+      vec3 feu = mix(vec3(0.75, 0.07, 0.012), vec3(1.0, 0.42, 0.06), smoothstep(0.1, 0.5, forme.x)); feu = mix(feu, vec3(1.0, 0.9, 0.62), smoothstep(0.55, 0.95, forme.x));
+      fC = mix(noir, feu * (0.8 + 0.4 * fract(pli.y * 7.7 + forme.z)), smoothstep(0.0, 0.12, forme.x));
     } else {
       // La braise : elle rougit par vagues.
       q = vec3(q.x * c - q.z * s, 0.0, q.x * s + q.z * c) * forme.y; q.y = 0.05 * (0.5 - pli.y);

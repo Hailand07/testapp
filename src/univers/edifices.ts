@@ -138,6 +138,13 @@ export class Edifices {
   }
   /** Un coup dans un mur : rend sa matière s'il l'a touché. */
   frapper(x: number, y: number, z: number, energie: number): Vrac | null { for (const e of this.la) if (this.sur(e, x, z, 0.6)) { const [a, b] = this.dedans(e, x, z), p = e.b.frapper(a, y - e.y, b, energie); if (p) return p.m; } return null; }
+  /** Le souffle d'une explosion pousse chaque pan de tout son long. `recu` : ce qui arrive en ce point (J/m²). */
+  souffler(recu: (x: number, y: number, z: number) => number): void {
+    for (const e of this.la) for (const p of e.b.pans) {
+      const [x, z] = this.monde(e, p.x, p.z), y = (p.y0 + p.y1) / 2, q = 6 * recu(x, y + e.y, z) * (p.s1 - p.s0) * (p.y1 - p.y0);
+      if (q > 500) e.b.frapper(p.x, y, p.z, q);
+    }
+  }
   /** Un gravat ou un bois tombé à ses pieds. */
   debris(x: number, z: number): { e: Edifice; c: Corps; sorte: Sorte } | null {
     let [r, w]: [ReturnType<Edifices['debris']>, number] = [null, 1]; for (const e of this.la) { if (!e.b.corps.length || !this.sur(e, x, z, 5)) continue; const [a, b] = this.dedans(e, x, z); for (const c of e.b.corps) { if (!c.pose) continue; let d = Math.hypot(c.p[0] - a, c.p[2] - b); if (c.quoi === 'poutre') d -= Math.min(1.2, e.b.poutres[c.id].L / 3); if (d < w) { w = d; r = { e, c, sorte: c.quoi === 'pan' ? VRAC[e.b.pans[c.id].m][0] : c.quoi === 'poutre' ? (c.masse > e.b.poutres[c.id].bois + e.b.poutres[c.id].planche ? 'terre' : c.masse > e.b.poutres[c.id].bois ? 'planche' : 'buche') : 'buche' }; } } } return r;

@@ -82,6 +82,7 @@ export const TERRES = {
   malachite: roche('Minerai de cuivre', 'de minerai de cuivre', 3000, 3, 2e6, 0.4, 0x2f8f6b),
   cassiterite: roche('Minerai d’étain', 'de minerai d’étain', 3200, 3.4, 2e6, 0.45, 0x2b2622),
   hematite: roche('Minerai de fer', 'de minerai de fer', 3600, 3.6, 2.5e6, 0.45, 0x8a2f22),
+  orage: roche('Pierre d’orage', 'de pierre d’orage', 2400, 3, 1.5e6, 0.4, 0x4a55a4),
   houille: roche('Houille', 'de houille', 1350, 1.6, 8e5, 0.2, 0x17181b),
   quartz: roche('Quartz doré', 'de quartz doré', 2650, 4, 3e6, 0.45, 0xd9cfa8),
 } satisfies Record<string, Terre>;

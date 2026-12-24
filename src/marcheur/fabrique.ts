@@ -1,8 +1,9 @@
 import type { Dessin } from './arme';
 import { PLANS, type Batisse } from './atelier';
-import { modeler, outilMetal, type Forgeable } from './metal';
+import { estMetal, modeler, outilMetal, type Forgeable } from './metal';
 import { ARC, COUTEAU, FLECHE, HACHE, LANCE, PIOCHE, type Metal, type Objet } from './objets';
 import { MATIERES, type Sorte } from './sac';
+import { ARMES, armeAFeu, CHARGE, type NomArme } from './tir';
 
 /**
  * Fabriquer (VISION §7 bis, survie, étape 3). Aucun affichage ici, et aucune recette : on approche deux ou trois choses, leurs propriétés disent ce qui arrive.
@@ -54,10 +55,11 @@ export const NATURES: Record<Sorte, Nature> = {
   cuivre: { dur: 0.45, tranche: 0, long: 0.09, souple: 0, lie: 0 }, etain: { dur: 0.09, tranche: 0, long: 0.04, souple: 0, lie: 0 }, bronze: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, loupe: { dur: 0.5, tranche: 0, long: 0.13, souple: 0, lie: 0 }, fer: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, or: { dur: 0.09, tranche: 0, long: 0.01, souple: 0, lie: 0 },
   soufflet: { dur: 0.05, tranche: 0, long: 0.6, souple: 0.4, lie: 0 },
   cendre: { dur: 0.01, tranche: 0, long: 0.05, souple: 0, lie: 0 }, sel: { dur: 0.1, tranche: 0, long: 0.03, souple: 0, lie: 0 }, mer: { dur: 0.42, tranche: 0, long: 0.2, souple: 0, lie: 0 }, acier: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 },
+  orage: { dur: 0.42, tranche: 0, long: 0.1, souple: 0, lie: 0 }, balle: { dur: 0.45, tranche: 0, long: 0.03, souple: 0, lie: 0 },
   // Il raie presque tout, mais ne supporte aucun choc.
   verre: { dur: 0.48, tranche: 0, long: 0.12, souple: 0, lie: 0 },
 };
-export type Outil = 'couteau' | 'pioche' | 'lance' | 'hache' | 'arc' | 'fleche';
+export type Outil = 'couteau' | 'pioche' | 'lance' | 'hache' | 'arc' | 'fleche' | 'charge' | NomArme;
 export type Travail = 'tailler' | 'nouer' | 'frotter' | 'petrir' | 'forger';
 export interface Resultat {
   nom: string;
@@ -112,6 +114,12 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
   if (s.length === 2 && s.includes('planche') && s.includes('polie')) return bati('armurerie');
   if (s.includes('brique') && s.includes('soufflet')) return s.every((x) => PLANS.forge.besoin.some(([q]) => q === x)) ? bati('forge') : null;
   if (s.length === 3 && s.includes('peau') && s.includes('planche') && s.includes('corde')) return ou.etabli ? { nom: 'un soufflet', prend: { peau: 1, planche: 1, corde: 1 }, donne: { soufflet: 1 }, geste: 'nouer', mains: ['planche', 'peau'], pourquoi: 'La peau s’ouvre et se ferme entre deux planches : elle pousse dix fois plus d’air que ta bouche.' } : 'Il faut un établi pour serrer la peau sur le bois.';
+  // La pierre d'orage : inventée, connue par sa seule énergie. Serrée dans du métal, ou en paquet dans un lien.
+  if (s.length === 2 && s.includes('orage')) {
+    const b = s.find((x) => x !== 'orage')!;
+    if (estMetal(b)) return { nom: 'des balles', prend: { orage: 1, [b]: 1 }, donne: { balle: 24 }, geste: 'tailler', mains: ['orage', 'pierre'], pourquoi: 'Un grain d’orage derrière un grain de métal : frappé, l’un pousse l’autre.' };
+    if (N(b).lie > 0) return N(b).lie < FORT ? 'Des fibres seules lâcheraient : il faut une corde.' : nombre('orage') < 3 ? 'Il faut trois pierres d’orage.' : { nom: 'une charge d’orage', prend: { orage: 3, [b]: 1 }, donne: {}, outil: 'charge', geste: 'nouer', mains: ['orage', b], pourquoi: 'Tout son orage sort d’un coup. Lance-la, et ne reste pas là.' };
+  }
   const lame = s.find((x) => N(x).tranche > 0.5), lien = s.filter((x) => N(x).lie > 0).sort((a, b) => N(b).lie - N(a).lie)[0];
   const manche = s.find((x) => N(x).droit), brut = s.find((x) => bois(N(x)) && !N(x).droit && N(x).long > 0.9);
   const nappe = s.find((x) => N(x).lie === 0 && N(x).souple > 0.8 && N(x).long > 0.6 && !bois(N(x)));
@@ -151,11 +159,13 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
 export const TENDRE = 0.4;
 export function tailles(q: number): Partial<Record<Sorte, number>> { return q < TENDRE ? { eclat: 1 } : { eclat: 2, taillant: 1 }; }
 
-const MODELES: Record<Outil, Objet> = { couteau: COUTEAU, lance: LANCE, hache: HACHE, pioche: PIOCHE, arc: ARC, fleche: FLECHE };
+const MODELES: Record<Exclude<Outil, NomArme>, Objet> = { charge: CHARGE, couteau: COUTEAU, lance: LANCE, hache: HACHE, pioche: PIOCHE, arc: ARC, fleche: FLECHE };
 /** L'objet fait d'une pierre de cette dureté (0 à 1) : son tranchant et ce qu'il endure viennent d'elle. */
 export function outil(o: Outil, q: number, { cale = false, polie = false, metal }: { cale?: boolean; polie?: boolean; metal?: Metal | 'loupe' } = {}): Objet {
+  if (o in ARMES) return armeAFeu(o as NomArme, metal && metal !== 'loupe' ? metal : 'fer');
   if (metal && metal !== 'loupe') return outilMetal(o as Forgeable, metal);
-  const m = MODELES[o];
+  const m = MODELES[o as Exclude<Outil, NomArme>];
+  if (o === 'charge') return m;
   if (o === 'arc') return cale ? { ...m, ressort: m.ressort * 1.2 } : m;
   const k = Math.min(1, Math.max(0, q));
   return { ...m, tranchant: Math.min(1, m.tranchant * (0.6 + 0.4 * k) * (polie ? 1.1 : 1)), pointe: m.pointe * (0.7 + 0.3 * k), tient: (m.tient ?? 40) * (0.25 + k) * (cale ? 1.5 : 1) * (polie ? 1.6 : 1) };

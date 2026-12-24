@@ -3,6 +3,7 @@ import { ARC, BATON, COUTEAU, FLECHE, HACHE, LANCE, PIERRE, PIOCHE, type Objet }
 import { METAUX } from './metal';
 import { juger, jugerArc } from './arme';
 import { MATIERES, type Sorte } from './sac';
+import { fatigue } from './tir';
 
 /** La fiche d'une chose : à quoi elle sert, et ses propriétés en jauges. Les jauges viennent des mêmes nombres que les lois, jamais d'un texte. Aucun affichage ici. */
 export interface Jauge { nom: string; /** De 0 à 1. */ v: number; dit?: string }
@@ -19,7 +20,7 @@ const SERT: Record<Sorte, string> = {
   malachite: 'Verte : du cuivre et de l’oxygène. Le charbon le lui prend, à 1 085 degrés.', cassiterite: 'Noire et lourde. Elle cache de l’étain, qui durcit le cuivre.', hematite: 'De la rouille devenue roche. Il en sort du fer, à qui sait chauffer.', houille: 'Une forêt d’il y a trois cents millions d’années. Elle brûle longtemps.', quartz: 'Un peu d’or y brille. Fondu, il s’en sépare.',
   charbon: 'Du bois sans eau ni gaz : il brûle bien plus chaud, et prend l’oxygène des minerais.', crue: 'Au four, doucement : trop vite, elle éclate.', brique: 'Elle ne craint ni le feu ni la pluie. Huit, et un soufflet, font une forge.', potcru: 'Il attend le feu.', pot: 'Remplis-le à une rivière.', plein: 'Deux litres d’eau, à emporter.',
   cuivre: 'Il se bat et se plie. Fondu avec un peu d’étain, il durcit.', etain: 'Mou, seul. Un grain pour deux lingots de cuivre, et c’est du bronze.', bronze: 'Plus dur que ce qui le compose.', loupe: 'Une éponge de fer et de scories. Il faut la battre rouge.', fer: 'Le plus dur de tes métaux.', or: 'Il ne rouille jamais. Trop mou pour un outil.', soufflet: 'Il pousse l’air sous le feu : plus d’air, plus chaud.',
-  cendre: 'Ce que le bois avait pris au sol. Elle aide le sable à fondre, et son eau défait les acides.', verre: 'Du sable fondu, figé avant d’avoir pu se ranger. Avec des planches, il fait un laboratoire.', acier: 'Du fer resté longtemps dans le charbon rouge. Trempé, il devient très dur.', mer: 'Trop salée pour toi. Au laboratoire, l’eau se sépare du sel.', sel: 'Il était dissous dans la mer.',
+  cendre: 'Ce que le bois avait pris au sol. Elle aide le sable à fondre, et son eau défait les acides.', verre: 'Du sable fondu, figé avant d’avoir pu se ranger. Avec des planches, il fait un laboratoire.', acier: 'Du fer resté longtemps dans le charbon rouge. Trempé, il devient très dur.', mer: 'Trop salée pour toi. Au laboratoire, l’eau se sépare du sel.', sel: 'Il était dissous dans la mer.', orage: 'Elle garde l’énergie de la foudre, et n’existe qu’ici. Avec du métal : des balles. Trois dans une corde : une charge.', balle: 'Elle attend une arme à feu.',
 };
 const maj = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function fiche(s: Sorte): Fiche {
@@ -46,6 +47,11 @@ export function ficheObjet(o: Objet, usure: number): Fiche {
     if (o.forme.sorte === 'arc') { const b = jugerArc(o.forme); return { titre, texte: `Une flèche en part à ${fr(b.vitesse, 0)} m/s. ${b.dit}`, jauges: [{ nom: 'Puissance', v: borne(b.energie / 110), dit: `${fr(b.energie, 0)} J` }, { nom: 'Effort', v: borne(b.force / 400), dit: `${fr(b.force / 9.81, 0)} kg` }, { nom: 'Portée', v: borne(b.portee / 250), dit: `${fr(b.portee, 0)} m` }, lourd] }; }
     const b = juger(o.forme); return { titre, texte: `${b.entre > 0.005 ? `D’un coup, elle entre de ${fr(b.entre * 100, 0)} cm.` : 'Rien n’entre, tout s’écrase.'} ${METAUX[o.forme.m].dit}`, jauges: [etat, { nom: 'Coup', v: borne(b.energie / 105), dit: `${fr(b.energie, 0)} J` }, ...(b.tranchant ? [{ nom: 'Tranchant', v: borne(b.tranchant) }] : []), { nom: 'Longueur', v: borne(o.longueur / 2.2), dit: `${fr(o.longueur, 2)} m` }, lourd] };
   }
+  if (o.tir) {
+    const t = o.tir, vie = 1 / fatigue(t);
+    return { titre: maj(o.nom.replace(/^(le |la )/, '')), texte: vie < 400 ? 'Son métal est mou pour cette énergie : le canon éclatera.' : t.rafale ? 'L’appui tenu enchaîne les coups.' : t.plombs > 1 ? 'Une gerbe : terrible de près, perdue de loin.' : t.ecart < 0.003 ? 'Une balle, très loin, très droit.' : 'Court et vif.', jauges: [{ nom: 'État', v: borne(1 - usure) }, { nom: 'Puissance', v: borne(t.energie / 3000) }, { nom: 'Précision', v: borne(1 - Math.sqrt(t.ecart / 0.05)) }, { nom: 'Cadence', v: borne(0.1 / t.cadence) }, { nom: 'Chargeur', v: borne(t.coups / 30), dit: `${t.coups} coups` }, { nom: 'Poids', v: borne(o.masse / 4), dit: poids(o.masse) }] };
+  }
+  if (o.charge) return { titre: 'Charge d’orage', texte: 'Lancée, elle éclate après deux secondes et demie. À moins de dix mètres, elle blesse.', jauges: [{ nom: 'Puissance', v: 1 }, { nom: 'Poids', v: borne(o.masse / 4), dit: poids(o.masse) }] };
   const jauges: Jauge[] = [];
   if (o.tient) jauges.push({ nom: 'État', v: borne(1 - usure) }, { nom: 'Résistance', v: borne(Math.sqrt(o.tient / 2900)) });
   if (o.ressort) jauges.push({ nom: 'Puissance', v: borne(o.ressort / 60) });

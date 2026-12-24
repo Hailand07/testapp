@@ -112,6 +112,47 @@ export function plierArme(d: Arme, la = prise(d)): Pliage {
   if (court) { p.tendre([tour(m0 - 0.012, d.r * 0.9), tour(m0 - 0.006, d.r * 1.45), tour(m0 + 0.006, d.r * 1.2)], (i, q) => nuance(c, 0.78 + 0.14 * h(i + q))); for (const x of [0.28, 0.5, 0.72]) p.tendre([tour(m0 + x * d.manche - 0.006, d.r * 1.12, 1, 5, 0.4), tour(m0 + x * d.manche + 0.006, d.r * 1.12, 1, 5, 0.4)], LIEN, [false, false]); }
   return p;
 }
+// --- Les armes à feu et les charges : la paume est à l'origine, le canon va vers +x, au-dessus d'elle ---
+const pave = (x: number, y0: number, y1: number, e: number): P3[] => [[x, y0, e], [x, y1, e * 0.8], [x, y1, -e * 0.8], [x, y0, -e]];
+const canon = (p: Pliage, x0: number, x1: number, y: number, r: number, bout = 1): void => { const t = (x: number, k: number): P3[] => tour(x, r * k, 1, 6).map(([a, b, c]) => [a, b + y, c]); p.tendre([t(x0, 1.15), t(x0 + (x1 - x0) * 0.3, 1), t(x1 - 0.02, 0.92 * bout), t(x1, 1.1 * bout), t(x1, 0.55 * bout)], pierre, [true, false]); const c = t(x1 - 0.01, 0.55 * bout); p.pan(c.slice(0, 4), 0x141416); p.pan([c[0], c[3], c[4], c[5]], 0x141416); };
+/** Une poignée en bois qui descend sous la paume, et le pontet. */
+const poignee = (p: Pliage): void => { p.tendre([[[-0.045, 0.045, 0.014], [0.03, 0.045, 0.014], [0.03, 0.045, -0.014], [-0.045, 0.045, -0.014]], [[-0.05, 0, 0.018], [0.018, 0, 0.018], [0.018, 0, -0.018], [-0.05, 0, -0.018]], [[-0.075, -0.075, 0.016], [-0.018, -0.082, 0.016], [-0.018, -0.082, -0.016], [-0.075, -0.075, -0.016]]], bois); p.membre([[0.03, 0.035, 0], [0.04, 0.004, 0], [0.075, 0.004, 0], [0.085, 0.035, 0]], [[0.004, 0.004], [0.004, 0.004], [0.004, 0.004], [0.004, 0.004]], PIERRE[1], 4, false); };
+export function pistolet(): Pliage {
+  const p = new Pliage(); poignee(p); canon(p, -0.02, 0.204, 0.066, 0.013);
+  p.tendre([pave(-0.06, 0.05, 0.075, 0.012), pave(-0.04, 0.036, 0.086, 0.017), pave(0.1, 0.036, 0.086, 0.016), pave(0.13, 0.045, 0.078, 0.012)], pierre);
+  p.pan([[0.19, 0.08, 0], [0.2, 0.093, 0], [0.204, 0.08, 0]], PIERRE[1]); p.pan([[-0.05, 0.08, 0], [-0.075, 0.105, 0], [-0.035, 0.086, 0]], PIERRE[1]); return p;
+}
+/** La crosse, de la paume à l'épaule. */
+const crosse = (p: Pliage, x: number): void => p.tendre([pave(x, -0.075, 0.04, 0.019), pave(x * 0.55, -0.03, 0.05, 0.018), pave(-0.03, 0.02, 0.07, 0.016), pave(0.05, 0.028, 0.074, 0.018)], bois);
+export function fusil(): Pliage {
+  const p = new Pliage(); crosse(p, -0.35); poignee(p); canon(p, 0.12, 0.748, 0.072, 0.0115);
+  p.tendre([pave(-0.02, 0.045, 0.09, 0.015), pave(0.02, 0.036, 0.1, 0.02), pave(0.18, 0.036, 0.098, 0.019), pave(0.21, 0.05, 0.088, 0.014)], pierre);
+  p.tendre([pave(0.16, 0.022, 0.064, 0.02), pave(0.4, 0.028, 0.066, 0.019), pave(0.6, 0.04, 0.066, 0.013)], bois);
+  // Le levier que l'on tire entre deux coups, et le guidon.
+  p.membre([[0.07, 0.08, 0.018], [0.065, 0.07, 0.05]], [[0.005, 0.005], [0.008, 0.008]], PIERRE[2], 4, false); p.pan([[0.7, 0.082, 0], [0.72, 0.105, 0], [0.735, 0.082, 0]], PIERRE[1]);
+  for (const x of [0.32, 0.56]) p.tendre([tour(x, 0.026, 1, 5).map(([a, b, c]): P3 => [a, b + 0.056, c * 0.85]), tour(x + 0.018, 0.026, 1, 5).map(([a, b, c]): P3 => [a, b + 0.056, c * 0.85])], LIEN, [false, false]); return p;
+}
+export function mitraillette(): Pliage {
+  const p = new Pliage(); crosse(p, -0.24); poignee(p); canon(p, 0.2, 0.51, 0.07, 0.013, 1.2);
+  p.tendre([pave(-0.04, 0.04, 0.092, 0.016), pave(0, 0.034, 0.1, 0.021), pave(0.24, 0.034, 0.1, 0.021), pave(0.28, 0.05, 0.09, 0.016)], pierre);
+  // Le chargeur, courbe, devant la main ; une garde de bois sous le canon.
+  p.tendre([[[0.1, 0.04, 0.012], [0.15, 0.04, 0.012], [0.15, 0.04, -0.012], [0.1, 0.04, -0.012]], [[0.108, -0.05, 0.012], [0.156, -0.045, 0.012], [0.156, -0.045, -0.012], [0.108, -0.05, -0.012]], [[0.13, -0.135, 0.012], [0.176, -0.122, 0.012], [0.176, -0.122, -0.012], [0.13, -0.135, -0.012]]], LIEN);
+  p.tendre([pave(0.24, 0.03, 0.062, 0.018), pave(0.39, 0.036, 0.062, 0.016)], bois); return p;
+}
+export function tromblon(): Pliage {
+  const p = new Pliage(), t = (x: number, r: number): P3[] => tour(x, r, 1, 7).map(([a, b, c]) => [a, b + 0.07, c]); crosse(p, -0.31); poignee(p);
+  // Le canon s'ouvre au bout comme une trompette.
+  p.tendre([t(0.05, 0.024), t(0.35, 0.02), t(0.52, 0.023), t(0.6, 0.032), t(0.646, 0.05), t(0.64, 0.04), t(0.5, 0.012)], (i, k) => (i > 4 ? 0x1b1a1c : pierre(i, k)));
+  p.tendre([pave(0.02, 0.018, 0.066, 0.022), pave(0.3, 0.026, 0.062, 0.02), pave(0.5, 0.036, 0.062, 0.014)], bois);
+  p.membre([[-0.01, 0.085, 0], [-0.04, 0.13, 0], [0.005, 0.135, 0]], [[0.008, 0.008], [0.007, 0.007], [0.006, 0.01]], PIERRE[1], 4, false); return p;
+}
+export const ORAGE = [0x39407e, 0x4a55a4, 0x2c3264, 0x93a6ff] as const;
+/** Trois pierres d'orage serrées dans une corde, et une mèche. Cette matière n'existe pas. */
+export function charge(): Pliage {
+  const p = new Pliage(), t = (x: number, r: number, k: number): P3[] => tour(x, r, 1, 6, k); p.tendre([[[-0.08, 0, 0]], t(-0.055, 0.045, 0), t(0, 0.062, 0.5), t(0.05, 0.043, 0.9), [[0.075, 0, 0]]], (i, k) => ORAGE[(i * 3 + k * 5) % 4]);
+  for (const x of [-0.03, 0.026]) p.tendre([tour(x - 0.008, 0.062, 1, 6, 0.3), tour(x + 0.008, 0.062, 1, 6, 0.3)], LIEN, [false, false]);
+  p.membre([[0.06, 0, 0], [0.1, 0.015, 0.01], [0.12, 0.045, 0]], [[0.005, 0.005], [0.004, 0.004], [0.003, 0.003]], 0xd9c79a, 4, false); return p;
+}
 /** N'importe quel objet que l'on tient, d'après son nom : pour le montrer seul. */
 const METAL: Record<Metal, number> = { cuivre: 0xc4703f, bronze: 0xb08a3e, fer: 0x7d858e, acier: 0x9aa6b2 };
 export function plierObjet(o: Pick<Objet, 'nom' | 'matiere' | 'forme'>): Pliage {
@@ -120,7 +161,7 @@ export function plierObjet(o: Pick<Objet, 'nom' | 'matiere' | 'forme'>): Pliage 
   // Du métal à la place de la pierre, et plus de corde : le manche entre dans la tête.
   const c = METAL[o.matiere], k0 = PIERRE.map((x) => new Set([x])); for (const f of p.facettes) { const i = k0.findIndex((s) => s.has(f.couleur)); if (i >= 0) f.couleur = nuance(c, [1.02, 0.84, 1.18][i]); else if (f.couleur === LIEN && o.nom.split(' ')[1] !== 'couteau') f.couleur = nuance(c, 0.7); } return p;
 }
-function plierNu(o: { nom: string }): Pliage { return ({ couteau, lance, hache, pioche, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
+function plierNu(o: { nom: string }): Pliage { return ({ couteau, lance, hache, pioche, 'bâton': baton, 'flèche': fleche, pistolet, fusil, mitraillette, tromblon, charge } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
 /** Une botte de paille ronde sur trois pieds : la cible. Elle regarde vers −x. */
 export function cible(r = 0.6): Pliage {
   const p = new Pliage(), n = 12, rond = (x: number, R: number): P3[] => Array.from({ length: n }, (_, k) => [x, 1.15 + R * Math.sin((k / n) * 2 * Math.PI), R * Math.cos((k / n) * 2 * Math.PI)]);

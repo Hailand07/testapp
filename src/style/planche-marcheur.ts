@@ -13,7 +13,7 @@ import { charger } from './squelette';
 /** La planche du Marcheur, en deux lieux : le rang des cinq apparences, à côté d'un humain ordinaire, et le terrain où l'on prend le corps en main. */
 const $ = (id: string) => document.getElementById(id)!;
 poserCommandes($('commandes'), {
-  pouvoirs: `<button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Prendre forme humaine" id="b-visages"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button>`,
+  pouvoirs: `<button id="b-main" type="button" class="rond"></button><button type="button" class="rond" data-picto="homme" title="Prendre forme humaine" id="b-visages"></button><button type="button" class="rond" data-picto="apparence" title="Changer d'apparence" id="b-rang"></button><button type="button" class="rond" data-picto="fusil" title="Une arme à feu" id="b-fusil"></button><button type="button" class="rond" data-picto="charge" title="Une charge d’orage" id="b-bombe"></button>`,
   aide: `<div class="lumieres"><button type="button" class="rond" data-picto="soleil" title="Jour" data-lum="jour"></button><button type="button" class="rond" data-picto="lune" title="Nuit" data-lum="nuit"></button><button type="button" class="rond" data-picto="axiome" title="Axiome" data-lum="axiome"></button></div>`,
 });
 const humanite = await charger().catch((e: unknown) => { $('e-phrase').textContent = "Les corps n'ont pas pu être chargés. Vérifie la connexion, puis recharge la page."; throw e; });

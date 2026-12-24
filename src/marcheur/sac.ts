@@ -4,7 +4,7 @@
  */
 export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie' | 'terre' | 'sable' | 'argile'
   | 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz' | 'charbon' | 'crue' | 'brique' | 'potcru' | 'pot' | 'plein' | 'cuivre' | 'etain' | 'bronze' | 'loupe' | 'fer' | 'or' | 'soufflet'
-  | 'cendre' | 'verre' | 'acier' | 'mer' | 'sel';
+  | 'cendre' | 'verre' | 'acier' | 'mer' | 'sel' | 'orage' | 'balle';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
@@ -61,6 +61,9 @@ export const MATIERES: Record<Sorte, Matiere> = {
   verre: { nom: 'un morceau de verre', pluriel: 'morceaux de verre', masse: 0.8, volume: 0.35 },
   acier: { nom: 'un lingot d’acier', pluriel: 'lingots d’acier', masse: 0.5, volume: 0.07 },
   mer: { nom: 'un pot d’eau de mer', pluriel: 'pots d’eau de mer', masse: 3.6, volume: 3 },
+  // Inventée : elle rend l'énergie de la foudre, et l'on n'en sait rien d'autre.
+  orage: { nom: 'une pierre d’orage', pluriel: 'pierres d’orage', masse: 0.6, volume: 0.25 },
+  balle: { nom: 'une balle', pluriel: 'balles', masse: 0.02, volume: 0.006 },
   sel: { nom: 'une poignée de sel', pluriel: 'poignées de sel', masse: 0.03, volume: 0.03 },
 };
 export const SORTES = Object.keys(MATIERES) as Sorte[];
