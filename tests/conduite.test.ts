@@ -32,7 +32,23 @@ describe('la nouvelle conduite', () => {
     }
   });
   it('à reculons vers l’avant, d’un coup : il repart en moins d’une seconde', () => {
-    const a = acteur(); a.durer(2, { avant: -1, courir: true }); expect(a.p.allure).toBeLessThan(-2); a.durer(0.8, { avant: 1, courir: true }); expect(a.p.allure).toBeGreaterThan(4);
+    const a = acteur(); a.durer(2, { avant: -1, courir: true }); expect(a.p.allure).toBeLessThan(-1.2); a.durer(0.8, { avant: 1, courir: true }); expect(a.p.allure).toBeGreaterThan(4);
+  });
+  it('aucun pas n’est joué en accéléré : à reculons, de côté et baissé, la cadence reste celle de la personne filmée', () => {
+    const cadence = (n: string) => 1 / clips[n].duree;
+    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const [o, vif, bas] of [[{ avant: -1 }, 'course_b', false], [{ avant: -1, courir: true }, 'course_b', false], [{ droite: 1 }, 'course_d', false], [{ avant: 1 }, 'bas_vite', true], [{ avant: 1, courir: true }, 'bas_vite', true], [{ avant: -1 }, 'bas_b', true], [{ avant: -1, courir: true }, 'bas_b', true], [{ droite: 1, courir: true }, 'bas_d', true]] as const) {
+      const a = acteur(nom); if (bas) a.p.prendre('accroupi'); a.durer(2, o); const c = a.p.cycle; a.durer(2, o);
+      // Un corps plus petit fait des pas plus rapides, comme la racine de sa taille.
+      expect(Math.abs(a.p.cycle - c) / 2 * Math.sqrt(a.p.taille), `${nom} ${JSON.stringify(o)} ${bas}`).toBeLessThan(cadence(vif) * 1.15);
+    }
+  });
+  it('baissé, demander la course presse un peu le pas et ne le relève pas ; à reculons aussi', () => {
+    for (const bas of [true, false]) { const a = acteur(); if (bas) a.p.prendre('accroupi'); const o = { avant: bas ? 1 : -1 }; a.durer(2, o); const v = a.p.vitesse; a.durer(2, { ...o, courir: true }); expect(a.p.posture).toBe(bas ? 'accroupi' : 'debout'); expect(a.p.vitesse).toBeGreaterThan(v * 1.2); expect(a.p.vitesse).toBeLessThan(v * 1.6); }
+  });
+  it('en courant, chaque main passe devant la poitrine puis derrière le dos, à l’inverse du pied du même côté', () => {
+    const a = acteur(); a.durer(3, { avant: 1, courir: true }); const L = a.durer(1.3, { avant: 1, courir: true });
+    for (const c of ['l', 'r']) { const d = L.map((r) => r[`hand_${c}`][0] - r.pelvis[0]), p = L.map((r) => r[`foot_${c}`][0] - r.pelvis[0]), m = (x: number[]) => x.reduce((s, v) => s + v, 0) / x.length, [u, v] = [m(d), m(p)];
+      expect(Math.max(...d)).toBeGreaterThan(0.35); expect(Math.min(...d)).toBeLessThan(0.05); expect(d.reduce((s, x, i) => s + (x - u) * (p[i] - v), 0)).toBeLessThan(0); }
   });
   it('immobile, la tête suit d’abord ; au-delà, les pieds se retournent du bon côté ; en marchant, il suit tout de suite', () => {
     const a = acteur(); a.durer(1, { lacet: 0.7 }); expect(a.p.cap).toBe(0);

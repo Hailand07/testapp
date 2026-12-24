@@ -453,13 +453,20 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 **Méthode** ✅ : chaque morceau se montre d'abord dans un **artefact** (une page à essayer), se corrige là, puis entre dans le monde une fois validé.
 
 ### Partie 1 : le corps à main libre
-- **Deuxième essai construit, à valider** (2026-12-24) : `personnage.html`, montré en artefact. Dans le monde, la conduite n'a pas changé : elle attend la validation (`prise.neuf`). Restent pour cette partie : l'entrée dans le monde, le retrait des poses assise et couchée, le lit.
+- **Troisième essai construit, à valider** (2026-12-24) : `personnage.html`, montré en artefact. Dans le monde, la conduite n'a pas changé : elle attend la validation (`prise.neuf`). Restent pour cette partie : l'entrée dans le monde, le retrait des poses assise et couchée, le lit.
 - ✅ Retour du fondateur sur le premier essai : la marche, la course, le départ et le ralentissement lui plaisent, on les garde. **Reculer est indispensable.** À revoir : baissé, à plat ventre, l'élan vers la course, le manche, les deux vues, l'accord entre la vue et le corps.
 - **Le corps fait face au regard** et va dans toutes les directions (devant, de côté, en arrière), au pas et en courant ; immobile, la tête suit d'abord, puis les pieds se retournent.
 - **Regarder autour** : un bouton tenu et glissé (Alt au clavier) tourne l'œil sans tourner le corps, jusque derrière lui ; relâché, la vue revient devant. La tête suit autant qu'un cou le permet.
 - **Le manche** : dans le cercle, on marche toujours ; passé le bord, on court aussitôt. Zéro à 4 m/s en moins d'une demi-seconde.
 - **Baissé** et de côté, à reculons : captures de vraies personnes (100STYLE). À plat ventre et en rampant : jambes ramenées, corps au ras du sol.
 - **Les vues** : de derrière, l'œil tient à la hauteur des épaules, prend du champ dans la course, se rapproche baissé, ne passe jamais sous la taille ; par ses yeux, image stable, léger balancement du pas, on voit sa poitrine et ses mains.
+- ✅ Retours du fondateur sur le deuxième essai, appliqués dans le troisième :
+  - **Reculer est lent**, même en demandant la course (1,35 m/s au plus) ; de côté et baissé aussi, chaque pas garde la cadence de la personne filmée, jamais en accéléré.
+  - **Baissé, passer le bord du manche presse un peu le pas** ; on ne se relève que si on le demande.
+  - **La distance de l'œil est celle que le joueur a choisie** : la course l'éloigne un peu, l'arrêt la rend. En jouant, aucun doigt posé par hasard ne la change ; deux doigts à droite, à l'arrêt, ou la molette, la règlent et elle est gardée.
+  - **Par ses yeux, on ne voit ni sa tête ni l'intérieur de son corps** : la tête n'est pas dessinée, le col est fermé, et le corps s'efface le temps que l'œil le traverse ; l'ombre reste entière.
+  - **En course, les bras équilibrent les jambes** : la main passe devant la poitrine, puis derrière.
+  - **L'œil libre** : 120 pixels font le demi-tour, sans butée, au même rapport d'un bout à l'autre.
 - ✅ Le manche est trop sensible : zone morte, marche lente puis rapide selon la poussée ; la course se demande vraiment (passer le bord, ou son bouton).
 - ✅ Mouvements, vue et prise en main à reprendre en profondeur ; squelette et apparence peuvent changer s'il le faut.
 - ✅ **La position assise est retirée**, comme le bouton « se coucher sur le dos ».
@@ -736,3 +743,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Le fondateur demande, avant l'étape 7, de refaire les mouvements, la vue, la prise en main et les armes** (§7 quinquies). Position assise et coucher sur le dos retirés, lit façon Minecraft, armes en pièces démontables ; travail montré d'abord en artefacts. Rien n'est encore construit.
 - 2026-12-24 — **Partie 1 du §7 quinquies construite en artefact : le personnage** (à valider). `personnage.html` : jouer sur un parcours, ou regarder chaque mouvement au ralenti. Trouvé en regardant les images : le saut lancé emportait le corps deux mètres devant lui-même ; un pas dessiné à la main n'avance pas régulièrement et glisse (relu au rythme du pied qui porte). Tests : `tests/conduite.test.ts`, `e2e/personnage.cjs`.
 - 2026-12-24 — **Le personnage, deuxième essai** (à valider), d'après les retours du fondateur : reculer et aller de côté face au regard, œil libre, nouvelle posture baissée, jambes ramenées à plat ventre, élan plus vif, manche à bord franc, deux vues refaites. Source ajoutée : 100STYLE (CC BY 4.0). Trouvé en regardant les images : en levant les yeux, l'œil passait sous la tunique (il ne descend plus sous la taille) ; par ses yeux, en se penchant, on voyait l'intérieur de sa poitrine (l'œil s'avance) ; en rampant, une jambe restait en l'air.
+- 2026-12-24 — **Le personnage, troisième essai** (à valider). Le recul en course jouait la capture 1,8 fois trop vite : les allures suivent maintenant la cadence filmée, et un test le vérifie. Les deux pouces posés ensemble étaient pris pour un pincement et éloignaient l'œil pour de bon.

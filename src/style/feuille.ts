@@ -106,12 +106,14 @@ export class Feuille {
   readonly bas = { value: 0 };
   /** 1 : entière ; 0 : chaque facette s'est repliée sur elle-même. */
   entier = 1;
-  constructor(p: Pliage, private rendus: Rendu[] | null, o: { teinte?: (i: number) => number | null; sol?: number; ou?: THREE.Object3D; alpha?: number; presse?: Presse } = {}) {
+  constructor(p: Pliage, private rendus: Rendu[] | null, o: { teinte?: (i: number) => number | null; sol?: number; ou?: THREE.Object3D; alpha?: number; presse?: Presse; /** Les facettes de la tête, que l'on sait cacher. */ tete?: boolean[] } = {}) {
     const { teinte = () => null, sol = 0, presse = PLANCHE } = o;
     // Les facettes réduites à leurs traits sont dessinées à part, après les pleines.
     const de = (traits: boolean) => p.facettes.map((_, i) => i).filter((i) => ((rendus?.[i].genre ?? PEINTE) > CIEL) === traits);
     for (const [lot, traits] of [[de(false), false], [de(true), true]] as const) {
       if (!lot.length) continue;
+      // La tête en dernier : pour la cacher, on s'arrête avant elle.
+      const { tete } = o, corps = tete ? lot.filter((i) => !tete[i]).length : lot.length; if (tete) lot.sort((a, b) => +tete[a] - +tete[b]);
       const g = new THREE.BufferGeometry();
       const pos = new THREE.BufferAttribute(new Float32Array(lot.length * 9), 3);
       const [bar, peint, genre] = [new Float32Array(lot.length * 9), new Float32Array(lot.length * 9), new Float32Array(lot.length * 3)];
@@ -125,13 +127,32 @@ export class Feuille {
       });
       g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));
       this.pos.push(pos); this.lots.push(lot); this.peints.push({ a: g.getAttribute('peint') as THREE.BufferAttribute, de: peint.slice() });
-      const m = new THREE.Mesh(g, presse.matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha));
+      // Le corps et son ombre partagent les mêmes points, mais l'ombre garde toujours sa tête.
+      let vu = g; if (tete) { vu = new THREE.BufferGeometry(); for (const n in g.attributes) vu.setAttribute(n, g.getAttribute(n)); }
+      const m = new THREE.Mesh(vu, presse.matiere(sol, this.eveil, traits || o.alpha !== undefined, o.alpha)); this.vus.push({ m, corps: corps * 3 });
       m.frustumCulled = false; m.renderOrder = traits ? 3 : 1;
       this.groupe.add(m);
       if (!sol && !traits) { const s = new THREE.Mesh(g, presse.ombre(this.bas)); s.frustumCulled = false; s.renderOrder = 2; this.groupe.add(s); }
     }
+    if (o.tete) this.boucher(p, o.tete, presse);
     this.maj(p, 0, 0);
     o.ou?.add(this.groupe);
+  }
+  private vus: { m: THREE.Mesh; corps: number }[] = [];
+  /** Entier, sans la tête (par ses propres yeux), ou rien que son ombre. */
+  montrer(v: 'entier' | 'sans tete' | 'ombre'): void {
+    for (const { m, corps } of this.vus) { m.visible = v !== 'ombre'; m.geometry.setDrawRange(0, v === 'sans tete' ? corps : Infinity); }
+    if (this.col) this.col.m.visible = v === 'sans tete';
+  }
+  /** Là où la tête manque, le col est fermé : on ne voit jamais l'intérieur du corps. */
+  private col: { m: THREE.Mesh; bords: [number, number][]; a: THREE.BufferAttribute } | null = null;
+  private boucher(p: Pliage, tete: boolean[], presse: Presse): void {
+    const cote = new Map<string, [number, number, number]>(), bords: [number, number][] = []; let peau = 0;
+    p.facettes.forEach((f, i) => { for (const [a, b] of [[f.a, f.b], [f.b, f.c], [f.c, f.a]]) { const k = a < b ? `${a},${b}` : `${b},${a}`, c = cote.get(k); if (!c) cote.set(k, [a, b, i]); else if (tete[i] !== tete[c[2]]) { bords.push([a, b]); peau = tete[i] ? c[2] : i; } } });
+    if (!bords.length) return;
+    const g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(new Float32Array(bords.length * 9), 3), k = new THREE.Color(p.facettes[peau].couleur), n = bords.length * 3;
+    g.setAttribute('position', a); g.setAttribute('bar', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('peint', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [k.r, k.g, k.b][i % 3]), 3)); g.setAttribute('genre', new THREE.BufferAttribute(new Float32Array(n).fill(Math.min(CIEL, this.rendus?.[peau].genre ?? PEINTE)), 1));
+    const m = new THREE.Mesh(g, presse.matiere(0, this.eveil)); m.frustumCulled = false; m.renderOrder = 1; m.visible = false; this.groupe.add(m); this.col = { m, bords, a };
   }
   /** Repeint les facettes : `f` change la couleur d'origine de la facette `i`. */
   repeindre(f: (i: number, c: THREE.Color) => void): void {
@@ -143,6 +164,10 @@ export class Feuille {
     });
   }
   maj(p: Pliage, t: number, dispersion: number): void {
+    if (this.col?.m.visible) {
+      const { bords, a } = this.col, c = [0, 0, 0], X = a.array as Float32Array; for (const [i] of bords) for (let s = 0; s < 3; s++) c[s] += p.points[i][s] / bords.length;
+      bords.forEach(([i, j], o) => { X.set(p.points[i], o * 9); X.set(p.points[j], o * 9 + 3); X.set(c, o * 9 + 6); }); a.needsUpdate = true;
+    }
     this.lots.forEach((lot, q) => {
       const X = this.pos[q].array as Float32Array;
       lot.forEach((i, o) => {

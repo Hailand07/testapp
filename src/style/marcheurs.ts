@@ -48,6 +48,8 @@ export class Etre {
   /** Où il est et ce qui l'entoure : l'étoffe y prend son élan, le vent, l'eau. */
   monde: Monde = CALME;
   private avant: number | null = null;
+  /** Pour chaque facette : fait-elle partie de la tête ? Par ses propres yeux, on ne la voit pas. */
+  readonly tete: boolean[];
   constructor(readonly corps: Corps, readonly haut: number, couleur: (genre: number, i: number) => number, private o: { greffe?: Greffe; animer?: (g: Greffe, t: number, e: Etat) => void; garde?: (i: number) => boolean; habits?: Habit[] } = {}) {
     this.k = haut / corps.haut;
     this.pliage = corps.patron((i) => couleur(corps.genres[i], i), o.greffe, o.garde);
@@ -56,6 +58,8 @@ export class Etre {
     const p = this.pliage;
     for (const e of this.etoffes) { const n = p.points.length; p.points.push(...e.points); for (const f of e.facettes) p.facettes.push({ a: f.a + n, b: f.b + n, c: f.c + n, couleur: couleur(f.genre, -1), lisse: f.lisse }); }
     this.nus = p.points.length - this.etoffes.reduce((s, e) => s + e.points.length, 0);
+    const n = corps.p.length / 3, H = corps.mv.os.map((o) => o === 'head' || o === 'neck_01'), haute = p.points.map((_, i) => (i >= this.nus ? 0 : (i < n ? corps.tenu(i) : o.greffe?.tenus[i - n] ?? []).reduce((s, [k, w]) => s + (H[k] ? w : 0), 0)) > 0.5);
+    this.tete = p.facettes.map((f) => haute[f.a] && haute[f.b] && haute[f.c]);
   }
   /** Rien ne passe sous le sol quand `sol` est vrai : le corps s'y pose. */
   plier(pose: Pose, t: number, e: Etat, yeux = 1, sol = true, regard: [number, number] = [0, 0]): Pliage {

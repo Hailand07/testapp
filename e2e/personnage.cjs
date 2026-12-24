@@ -27,7 +27,16 @@ async function clavier(nav) {
   verifier('d’un coup il fonce, en regardant derrière', await lire('p.allure') > 3.5 && await lire(tourne(c)) < 0.08 && Math.abs(await lire('e.regard.lacet') - c) > 1.6);
   await page.mouse.up(); await page.keyboard.up('Alt'); await passer(1); verifier('Alt lâché : la vue revient devant', Math.abs(await lire('Math.sin((e.regard.lacet - p.cap) / 2)')) < 0.03);
   await page.keyboard.up('Shift'); await page.keyboard.up('w'); await passer(2.5);
-  const c2 = await lire('p.cap'); await page.keyboard.down('d'); await passer(1.2); verifier('D : de côté, face au regard', await lire('p.vitesse') > 1 && await lire(tourne(c2)) < 0.05); await page.keyboard.up('d'); await passer(1);
+  const c2 = await lire('p.cap'); await page.keyboard.down('d'); await passer(1.2); verifier('D : de côté, face au regard', await lire('p.vitesse') > 0.9 && await lire(tourne(c2)) < 0.05); await page.keyboard.up('d'); await passer(1);
+  await page.keyboard.down('c'); await passer(0.1); await page.keyboard.up('c'); await page.keyboard.down('w'); await passer(1.5); const b0 = await lire('p.vitesse'); await page.keyboard.down('Shift'); await passer(1.5);
+  verifier('baissé, Maj presse le pas sans le relever', await lire('p.posture') === 'accroupi' && await lire('p.vitesse') > b0 * 1.15, (await lire('p.vitesse')).toFixed(2)); await page.keyboard.up('Shift'); await page.keyboard.up('w'); await page.keyboard.down('c'); await passer(0.1); await page.keyboard.up('c'); await passer(2);
+  // La distance choisie : la course éloigne un peu l'œil, l'arrêt le ramène.
+  const loin = 'Math.hypot(e.place.x - p.x, e.place.z - p.z)', pose = await lire(loin); await page.keyboard.down('w'); await page.keyboard.down('Shift'); await passer(2.5); const lance = await lire(loin); await page.keyboard.up('Shift'); await page.keyboard.up('w'); await passer(3);
+  verifier('lancé, l’œil recule ; arrêté, il revient à la distance choisie', lance > pose + 0.3 && Math.abs(await lire(loin) - pose) < 0.03, `${pose.toFixed(2)}, ${lance.toFixed(2)}, ${(await lire(loin)).toFixed(2)}`);
+  // D'une vue à l'autre : l'œil ne voit jamais l'intérieur de son corps, ni sa propre tête.
+  const vu = '(() => { const f = e.etre(e.nomCorps).f, q = f.vus[0]; return !q.m.visible ? "ombre" : q.m.geometry.drawRange.count === Infinity ? "entier" : "sans tete"; })()'; let propre = true;
+  for (const v of [1, 0]) { await page.keyboard.press('v'); for (let i = 0; i < 30; i++) { await passer(0.02); if (await lire(loin) < 0.4) propre &&= await lire(vu) !== 'entier'; } verifier(v ? 'par ses yeux, son corps n’a pas de tête' : 'de derrière, il est entier', await lire(vu) === (v ? 'sans tete' : 'entier')); }
+  verifier('entre les deux vues, rien ne se traverse', propre);
   await page.keyboard.press('v'); await passer(1); const d = await lire('p.cap'); await page.keyboard.down('s'); await passer(1); await page.keyboard.up('s');
   verifier('par ses yeux, S recule sans se retourner', await lire('p.allure') < 0 && Math.cos(await lire('p.cap') - d) > 0.99);
 }
@@ -46,8 +55,11 @@ async function doigt(nav, nom, appareil) {
   const o = await page.locator('#b-regard').boundingBox(), [ox, oy] = [o.x + o.width / 2, o.y + o.height / 2], l0 = await lire('e.regard.lacet');
   await t('touchStart', [[x, y + 55], [ox, oy, 3]]); for (let i = 1; i < 6; i++) await t('touchMove', [[x, y + 55], [ox - i * 24, oy, 3]]); await passer(0.4);
   verifier(`${nom} : l’œil tenu regarde autour, le corps garde sa route`, Math.abs(await lire('e.regard.lacet') - l0) > 0.8 && Math.abs(await lire('p.cap') - cap) < 0.05 && await lire('p.allure') < -0.7);
+  const demi = Math.abs(await lire('e.regard.lacet') - l0); verifier(`${nom} : un glissé de 120 pixels regarde droit derrière`, demi > 2.7 && demi < 3.6, demi.toFixed(2));
   await t('touchEnd', [[ox - 120, oy, 3]]); await passer(1); verifier(`${nom} : l’œil lâché, la vue revient`, Math.abs(await lire('e.regard.lacet') - l0) < 0.05);
   await t('touchEnd', []); await passer(3);
+  // Les deux pouces posés ensemble, puis un doigt de trop : la distance ne bouge pas.
+  const r0 = await lire('e.recul'); { const { width: L, height: H } = page.viewportSize(), A = [x, y - 20], B = [L * 0.6, H * 0.5, 2], C = [L * 0.75, H * 0.4, 4]; await t('touchStart', [A, B]); await t('touchStart', [A, B, C]); await t('touchMove', [[x, y - 60], [L * 0.7, H * 0.5, 2], [L * 0.62, H * 0.3, 4]]); await passer(0.5); verifier(`${nom} : en jouant, aucun doigt ne change la distance`, await lire('e.recul') === r0 && await lire('p.vitesse') > 0.5); await t('touchEnd', [A, B, C]); await passer(3); }
   const { width: L, height: H } = page.viewportSize(); const avant = await lire('e.regard.lacet');
   await t('touchStart', [[L * 0.6, H * 0.45, 2]]); for (let i = 1; i < 6; i++) await t('touchMove', [[L * 0.6 + i * 14, H * 0.45, 2]]); await t('touchEnd', []); await passer(0.6);
   verifier(`${nom} : un doigt à droite tourne la vue`, Math.abs(await lire('e.regard.lacet') - avant) > 0.1);

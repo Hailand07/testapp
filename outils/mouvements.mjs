@@ -106,14 +106,15 @@ capture('repos', { droit: { tout: 1 }, cmu: '77_02', de: 0.5, a: 7, boucle: 1, i
 // Marcher et trottiner viennent de la même personne ; la course, d'un vrai sprint, un peu ouvert.
 capture('marche', { cmu: '16_31', cycle: [0.9, 1.3], droit: { buste: 2 } });
 capture('marche_f', { cmu: '12_01', cycle: [0.9, 1.35], droit: { buste: 1 } });
-capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1, droit: { buste: 6 } });
-capture('course', { cmu: '78_12', cycle: [0.42, 0.75], mini: 4, course: 1, ips: 40, droit: { buste: 12, tete: 2 }, ampleur: { thigh: 1.15, calf: 1.05, upperarm: 1.1 } });
+// Les bras équilibrent les jambes : ils passent devant le corps à chaque pas, au lieu de rester derrière.
+capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1, droit: { buste: 6 }, bras: [1.7, 14] });
+capture('course', { cmu: '78_12', cycle: [0.42, 0.75], mini: 4, course: 1, ips: 40, droit: { buste: 12, tete: 2 }, ampleur: { thigh: 1.15, calf: 1.05 }, bras: [1.05, 24] });
 capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI, droit: { buste: 1 } });
 capture('marche_accroupi', { cmu: '136_09', de: 3, a: 9.3, cycle: [0.9, 1.6] });
 // Face à ce qu'il regarde, dans toutes les directions : reculer et aller de côté, au pas et en courant (100STYLE). La gauche est la droite vue dans un miroir.
 const G = -Math.PI / 2;
 capture('pas_b', { cmu: 'Neutral_BW', de: 23.5, a: 26.4, cycle: [0.85, 1.5], cap: Math.PI, sens: 1, droit: { buste: 1 }, ampleur: { thigh: 1.25, calf: 1.1 } });
-capture('course_b', { cmu: 'Neutral_BR', de: 10.6, a: 12.6, cycle: [0.45, 0.95], cap: Math.PI, sens: 1, course: 1, droit: { buste: 5 }, ampleur: { thigh: 1.35, calf: 1.15 } });
+capture('course_b', { cmu: 'Neutral_BR', de: 10.6, a: 12.6, cycle: [0.45, 0.95], cap: Math.PI, sens: 1, course: 1, droit: { buste: 5 }, ampleur: { thigh: 1.35, calf: 1.15 }, bras: [1.4, 4] });
 for (const [c, miroir] of [['d', 0], ['g', 1]]) {
   capture(`pas_${c}`, { cmu: 'Neutral_SW', de: 24.3, a: 27.8, cycle: [0.8, 1.6], cap: G, sens: 1, cote: 1, miroir, droit: { buste: 1 } });
   capture(`course_${c}`, { cmu: 'Neutral_SR', de: 39, a: 41.4, cycle: [0.45, 0.95], cap: G, sens: 1, cote: 1, course: 1, miroir, droit: { buste: 3 } });

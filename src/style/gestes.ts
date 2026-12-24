@@ -169,7 +169,7 @@ export class Gestes {
       bouge: marche ? borne(u / (posture === 'ventre' ? 0.3 : recule ? 0.5 : posture === 'accroupi' ? 0.55 : uM * 0.9)) ** 0.65 : 0,
       // Nouvelle conduite : le pas vif reste un pas ; on ne trotte qu'en allant vraiment courir.
       course: p.neuf ? borne((u - 1.95) / 0.75) : borne((u - uM * 1.12) / (uP * 0.86 - uM * 1.12)), vif: borne((u - uP) / (uC - uP)), arriere: recule && posture !== 'ventre' ? 1 : 0, cote: deCote ? 1 : 0, gauche: this.flanc,
-      presse: posture === 'accroupi' ? borne((u - 0.95) / 0.8) : recule ? borne((u - 1.35) / 0.6) : borne((u - 0.75) / 0.45),
+      presse: posture === 'accroupi' ? borne((u - 0.95) / 0.8) : recule ? borne((u - 0.98) / 0.42) : borne((u - 0.75) / 0.45),
       bas: marche && posture === 'accroupi' ? 1 : 0, assis: 0, couche: 0, leve: 0, sens: this.descend ? 1 : 0, saut: 0, chute: p.milieu === 'air' ? borne((-p.vy - 6.5) / 4) : 0,
       nage: p.milieu === 'eau' ? borne(u / 0.5, 0.001) : 0, crawl: borne((u - 1.2) / 0.4),
       vol: p.milieu === 'vol' ? 1 : 0, file: borne((v - 1) / 7),

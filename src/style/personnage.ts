@@ -95,6 +95,8 @@ class Salle extends Mene {
     this.surMode();
   }
   choisir(i: number): void { this.quoi = i; this.tM = 0; const p = this.prise; p.posture = 'debout'; p.pivot = p.arret = null; if (this.angle === null) this.angle = -0.7; }
+  surPince: (recul: number) => void = () => undefined;
+  protected surRecul(): void { if (this.mode === 'jouer') this.surPince(this.recul); }
   posture(p: Posture): void { if (p !== 'assis' && p !== 'couche') super.posture(p); }
   protected get retard(): boolean { return this.mode === 'jouer'; }
   protected autreApparence(): void { /* une seule ici */ }
@@ -208,6 +210,8 @@ const appliquer = (): void => {
   const [a, b, c] = champs; Object.assign(salle.reglages, { regard: +a.value, cote: salle.mode === 'jouer' && !debout ? +c.value : 0 }); salle.recul = salle.mode === 'jouer' ? +b.value * (debout ? 1.5 : 1) : 5.2;
   try { localStorage.setItem(CLE, JSON.stringify(Object.fromEntries(champs.map((x) => [x.id, x.type === 'checkbox' ? x.checked : +x.value])))); } catch { /* tant pis */ }
 };
+// Rapprocher ou éloigner l'œil avec deux doigts ou la molette, c'est régler la distance : elle reste.
+salle.surPince = (r) => { champs[1].value = String(r / (innerHeight > innerWidth ? 1.5 : 1)); appliquer(); };
 champs.forEach((c) => { c.oninput = appliquer; }); salle.surMode = appliquer; addEventListener('resize', appliquer); appliquer();
 $('r-temps').oninput = () => { salle.vitesse = +($('r-temps') as HTMLInputElement).value / 100; $('o-temps').textContent = `Vitesse ${Math.round(salle.vitesse * 100)} %`; };
 marquer(); $('aide').hidden = false;

@@ -48,9 +48,9 @@ export const SAUT = { humain: 0.4, marcheur: 1.1 } as const;
 export const APPEL = { arret: 0.3, course: 0.12 } as const;
 /** Un corps a du poids : ce que ses jambes peuvent lui donner ou lui reprendre (m/s²), et la vitesse à laquelle il se tourne (rad/s). */
 const ELAN = { part: 3.2, court: 7.5, freine: 4.5, freineCourse: 9 } as const;
-/** La nouvelle conduite (VISION §7 quinquies) : le corps fait face au regard et va dans toutes les directions. Vitesses vers l'avant, de côté, en arrière (m/s). */
+/** La nouvelle conduite (VISION §7 quinquies) : le corps fait face au regard et va dans toutes les directions. Vitesses vers l'avant, de côté, en arrière (m/s). À reculons, personne ne voit où il met les pieds : on presse à peine le pas. Baissé, demander la course presse le pas sans le relever. */
 export const CONDUITE = {
-  marche: [1.7, 1.25, 1.15], course: [6, 3.4, 2.4], accroupi: [2.2, 1.6, 1.45], rampe: [0.75, 0.5, 0.5],
+  marche: [1.7, 1, 0.9], course: [6, 3.4, 1.35], accroupi: [1.45, 0.9, 0.8], accroupiPresse: [1.76, 0.97, 1.05], rampe: [0.75, 0.5, 0.5],
   /** Ce que ses jambes donnent et reprennent (m/s²) : il jaillit, puis prend les derniers mètres par seconde plus lentement. */
   part: 5, court: 12, lance: 6.5, freine: 6.5, freineCourse: 9,
   /** Suivre le regard (rad/s) : au pas, en courant, à plat ventre. */
@@ -141,7 +141,6 @@ export class Prise {
   pivot: { angle: number; de: number; demi: boolean; f: number } | null = null;
   /** Il s'arrête en pleine course : où il en est (0 à 1). */
   arret: { f: number } | null = null;
-  private avantCourir = false;
   /** De combien le corps se tourne vers où il va, le regard restant devant : en courant tout entier vers l'avant de biais, à demi de côté, un peu au pas, jamais en reculant. */
   private biais(d: number): number {
     const a = Math.abs(d), s = Math.sign(d);
@@ -277,9 +276,6 @@ export class Prise {
 
     if (this.neuf) this.virer(dt, c, bouge);
     const { neuf } = this, E = neuf ? CONDUITE : ELAN, dir = bouge ? -Math.atan2(c.droite, c.avant) : 0;
-    // Demander la course relève celui qui est baissé.
-    if (neuf && c.courir && !this.avantCourir && bouge && this.posture === 'accroupi' && this.milieu === 'sol' && !this.baisse) this.posture = 'debout';
-    this.avantCourir = c.courir && bouge;
     // --- À quelle vitesse ---
     const ampleur = Math.sqrt(this.taille);
     const veutCourir = c.courir && bouge && (neuf || c.avant >= -0.05) && this.posture === 'debout' && this.charge < 0.33 && !this.garde && !this.enJoue && this.jambe < 0.3 && this.force > 0.35;
@@ -292,7 +288,7 @@ export class Prise {
     if (this.forme === 'humain') this.souffle = Math.min(1, Math.max(0, this.souffle + dt * (effort ? -SOUFFLE.perte / this.force ** 2 : SOUFFLE.retour * this.force)));
     let v: number = this.milieu === 'vol' ? (this.court ? VITESSES.volRapide : VITESSES.vol)
       : this.milieu === 'eau' ? (this.court ? VITESSES.crawl : VITESSES.nage) * (this.forme === 'marcheur' ? 2 : 1)
-        : neuf ? versOu(this.posture === 'accroupi' ? CONDUITE.accroupi : this.posture === 'ventre' ? CONDUITE.rampe : this.court ? CONDUITE.course : CONDUITE.marche, dir)
+        : neuf ? versOu(this.posture === 'accroupi' ? (c.courir ? CONDUITE.accroupiPresse : CONDUITE.accroupi) : this.posture === 'ventre' ? CONDUITE.rampe : this.court ? CONDUITE.course : CONDUITE.marche, dir)
           : this.posture === 'accroupi' ? VITESSES.accroupi : this.posture === 'ventre' ? VITESSES.rampe : this.court ? VITESSES.course : VITESSES.marche;
     if (this.pivot) v = 0;
     if (this.milieu !== 'vol') v *= ampleur;

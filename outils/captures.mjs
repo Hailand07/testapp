@@ -193,6 +193,12 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
       const i = OS.indexOf(n), m = moyenne(X.map((x) => x.q[i])), inv = m.clone().invert();
       for (const x of X) { const d = x.q[i].clone().multiply(inv); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const v = new Vector3(d.x, d.y, d.z), an = 2 * Math.atan2(v.length(), d.w); if (an > 1e-4) x.q[i].copy(new Quaternion().setFromAxisAngle(v.normalize(), an * k).multiply(m)); }
     }
+    // Les bras : [combien de fois plus ample, de combien ils passent devant (degrés)]. Tout le bras suit l'épaule, le coude garde son pli.
+    if (o.bras) for (const c of ['l', 'r']) {
+      const i = OS.indexOf(`upperarm_${c}`), m = moyenne(X.map((x) => x.q[i])), inv = m.clone().invert(), [k, devant] = o.bras, avance = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -devant * Math.PI / 180);
+      const suite = OS.map((n, j) => { let q = j; while (q >= 0 && q !== i) q = K[q]; return q === i ? j : -1; }).filter((j) => j >= 0);
+      for (const x of X) { const d = x.q[i].clone().multiply(inv); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const v = new Vector3(d.x, d.y, d.z), an = 2 * Math.atan2(v.length(), d.w), plus = avance.clone(); if (an > 1e-4) plus.multiply(new Quaternion().setFromAxisAngle(v.normalize(), an * (k - 1))); for (const j of suite) x.q[j].premultiply(plus); }
+    }
     if (o.droit) redresser(X, { ...o.droit, debout: o.droit.t === undefined ? null : ((x) => tourner(x, -devant(x)))(c.a(o.droit.t)) });
     const meta = {};
     // --- Le sol ---
