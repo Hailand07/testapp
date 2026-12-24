@@ -18,11 +18,13 @@ for (const [c, C] of [['l', 'Left'], ['r', 'Right']]) {
   Object.assign(STYLE, { [`clavicle_${c}`]: `${C}Collar`, [`upperarm_${c}`]: `${C}Shoulder`, [`lowerarm_${c}`]: `${C}Elbow`, [`hand_${c}`]: `${C}Wrist`, [`thigh_${c}`]: `${C}Hip`, [`calf_${c}`]: `${C}Knee`, [`foot_${c}`]: `${C}Ankle`, [`ball_${c}`]: `${C}Toe` });
   Object.assign(BOUT_STYLE, { [`upperarm_${c}`]: [`lowerarm_${c}`, `${C}Elbow`], [`lowerarm_${c}`]: [`hand_${c}`, `${C}Wrist`], [`thigh_${c}`]: [`calf_${c}`, `${C}Knee`], [`calf_${c}`]: [`foot_${c}`, `${C}Ankle`] });
 }
+/** Et dans la base de l'université d'Ohio (ACCAD, « Open Motion Project »). */
+const OHIO = { ...SOURCE, spine_01: 'ToSpine', spine_02: 'Spine', spine_03: 'Spine1', neck_01: 'Neck' };
 const HAUTEUR = new Vector3(0, 1, 0);
 const doux = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const lisser = (v, s) => v.map((_, i) => { let [a, n] = [0, 0]; for (let k = -3 * s; k <= 3 * s; k++) { const j = Math.min(v.length - 1, Math.max(0, i + k)), w = Math.exp(-k * k / (2 * s * s)); a += v[j] * w; n += w; } return a / n; });
 
-export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
+export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts }) {
   const HAUT = repos.pelvis.p.y;
   const K = OS.map((o) => OS.indexOf(PARENT[o]));
   const local = OS.map((o, i) => (K[i] < 0 ? null : repos[o].p.clone().sub(repos[OS[K[i]]].p).applyQuaternion(repos[OS[K[i]]].q.clone().invert())));
@@ -75,6 +77,68 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
       X.forEach((x, i) => { if (m[i] > 0.001) plier(x, [`upperarm_${c}`, `lowerarm_${c}`, `hand_${c}`], m[i] * bassinCorps); });
     }
   };
+  /** Met le bout d'un membre à la place `but`, son coude (ou son genou) à la hauteur `y` : au ras du sol, il n'y a que deux façons de plier, on garde la plus proche de la sienne. */
+  const poserMembre = (x, noms, but, y, pli) => {
+    const O = places(x), [i, j, k] = noms.map((n) => OS.indexOf(n)), [a, b, c] = [O[i], O[j], O[k]], bout = x.q[k].clone();
+    const l1 = a.distanceTo(b), l2 = b.distanceTo(c), u = but.clone().sub(a), d = Math.min(u.length(), (l1 + l2) * 0.998); u.normalize();
+    const x1 = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x1 * x1)), m = a.clone().addScaledVector(u, x1);
+    let n = pli ? pli.clone() : b.clone().sub(m); n.addScaledVector(u, -n.dot(u)).normalize();
+    if (y !== undefined && h > 1e-4) {
+      // Le cercle où peut être le coude : e1 à plat, e2 vers le haut.
+      const e1 = new Vector3(u.z, 0, -u.x).normalize(), e2 = u.clone().cross(e1); if (e2.y < 0) e2.negate();
+      const s = Math.max(-1, Math.min(1, (y - m.y) / (h * Math.max(e2.y, 1e-3)))), t = Math.sqrt(1 - s * s), g = n.dot(e1) < 0 ? -1 : 1;
+      n = e1.multiplyScalar(g * t).addScaledVector(e2, s);
+    }
+    const B = m.addScaledVector(n, h), C = a.clone().addScaledVector(u, d), tourner = (o, v0, v1) => { x.q[o] = new Quaternion().setFromUnitVectors(v0.normalize(), v1.normalize()).multiply(x.q[o]); };
+    tourner(i, b.clone().sub(a), B.clone().sub(a)); tourner(j, c.clone().sub(b), C.sub(B)); x.q[k] = bout;
+  };
+  /** Pose d'abord le coude (ou le genou) là où il porte, puis le bout du membre : l'épaule passe par-dessus, comme sur la personne filmée. */
+  const appuyer = (x, noms, milieu, bout, f, [bas, haut]) => {
+    const O = places(x), [i, j, k] = noms.map((n) => OS.indexOf(n)), [a, b, c] = [O[i], O[j], O[k]], q = x.q[k].clone(), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+    const M = b.clone().lerp(milieu, f), plat = Math.hypot(M.x - a.x, M.z - a.z), y = a.y - Math.sqrt(Math.max(0, l1 * l1 - plat * plat)); M.y += (Math.max(bas, Math.min(haut, y)) - M.y) * f;
+    const B = a.clone().add(M.sub(a).setLength(l1)), C = B.clone().add(bout.clone().sub(B).setLength(l2)), tourner = (o, v0, v1) => { x.q[o] = new Quaternion().setFromUnitVectors(v0.normalize(), v1.normalize()).multiply(x.q[o]); };
+    tourner(i, b.clone().sub(a), B.clone().sub(a)); tourner(j, c.clone().sub(b), C.sub(B)); x.q[k] = q;
+  };
+  const MEMBRES = [['bras_l', 'upperarm_l', 'lowerarm_l', 'hand_l'], ['bras_r', 'upperarm_r', 'lowerarm_r', 'hand_r'], ['jambe_l', 'thigh_l', 'calf_l', 'foot_l'], ['jambe_r', 'thigh_r', 'calf_r', 'foot_r']];
+  /** Épaisseur du corps sous l'os (m) : coude, poignet, genou, cheville. */
+  const SOUS = { bras: [0.05, 0.035], jambe: [0.06, 0.05] };
+  /**
+   * Au ras du sol, ce sont les avant-bras et les genoux qui portent. La capture dit quand chacun est planté ;
+   * nos bras n'ont pas tout à fait la longueur des siens : on ramène chaque appui à sa place, et le corps avance au-dessus.
+   */
+  const planter = (X, V, cap, ips, meta, o) => {
+    const N = X.length, dx = Math.sin(cap) * V, dz = Math.cos(cap) * V, tour = V > 0;
+    meta.appuis = {};
+    for (const [nom, ...noms] of MEMBRES) {
+      const bras = nom.startsWith('bras'), [yj, yk] = SOUS[bras ? 'bras' : 'jambe'], [, J, K_] = noms.map((n) => OS.indexOf(n));
+      // Pour une jambe, c'est le genou qui pousse ; pour un bras, tout l'avant-bras.
+      const suivi = X.map((x, i) => { const p = places(x)[bras ? K_ : J].clone(); p.x += dx * i; p.z += dz * i; return p; });
+      const vit = suivi.map((_, i) => { const n = N - 1, u = tour ? [(i + n - 1) % n, (i + 1) % n] : [Math.max(0, i - 1), Math.min(n, i + 1)], [p, q] = u.map((k) => suivi[k].clone()); let e = u[1] - u[0]; if (tour && e < 0) { q.x += dx * n; q.z += dz * n; e += n; } return Math.hypot(q.x - p.x, q.z - p.z) / Math.max(1, e) * ips; });
+      const [v0, v1] = bras ? [0.35, 0.8] : [0.45, 0.9], P0 = X.map((x) => places(x)), bas = (y, a) => 1 - doux((y - a) / 0.12), w = lisser(vit.map((v, i) => (1 - doux((v - v0) / (v1 - v0))) * bas(P0[i][bras ? K_ : J].y, 0.11)), 1), wj = w.map((v, i) => (o.mains ? 0 : v) * bas(P0[i][J].y, 0.15)); meta.appuis[nom] = w.map((v) => +v.toFixed(2));
+      // Chaque appui a une place fixe au sol : la moyenne de ce que la personne a fait, prise et quittée en douceur.
+      const fixer = (de) => {
+        const n = tour ? N - 1 : N, d = X.map(() => new Vector3()), force = new Array(N).fill(0), pose = w.map((v) => v > 0.5), la = (j) => { const h = ((j % n) + n) % n, t = Math.floor(j / n), p = de[tour ? h : Math.min(N - 1, Math.max(0, j))].clone(); if (tour) { p.x += dx * n * t; p.z += dz * n * t; } return p; };
+        let i0 = 0; if (tour) while (i0 < n && pose[i0]) i0++;
+        for (let k = 0; k < n; k++) {
+          const i = i0 + k; if (!pose[i % n] || (k && pose[(i - 1) % n])) continue;
+          let fin = i; while (fin + 1 < i0 + n && pose[(fin + 1) % n]) fin++;
+          const m = new Vector3(); for (let j = i; j <= fin; j++) m.add(la(j)); m.multiplyScalar(1 / (fin - i + 1));
+          for (let j = i - 5; j <= fin + 5; j++) { if (!tour && (j < 0 || j >= N)) continue; const h = ((j % n) + n) % n, f = 1 - doux(Math.max(0, i - j, j - fin) / 6); if (f > force[h]) { force[h] = f; d[h] = m.clone().sub(la(j)).setY(0); } }
+        }
+        if (tour) { d[N - 1] = d[0].clone(); force[N - 1] = force[0]; }
+        return { d, force };
+      };
+      const monde = (o) => X.map((x, i) => { const p = P0[i][o].clone(); p.x += dx * i; p.z += dz * i; return p; }), A = fixer(monde(J)), B = fixer(monde(K_));
+      // Bras presque tendu, on ne sait plus de quel côté est le coude : on suit ce qu'il fait juste avant et juste après.
+      const plis = P0.map((O) => { const a = O[OS.indexOf(noms[0])], u = O[K_].clone().sub(a).normalize(), n = O[J].clone().sub(a); return n.addScaledVector(u, -n.dot(u)); }), axes = ['x', 'y', 'z'].map((k) => lisser(plis.map((v) => v[k]), 4)), pli = (i) => new Vector3(axes[0][i], axes[1][i], axes[2][i]);
+      X.forEach((x, i) => {
+        const O = places(x), but = O[K_].clone().addScaledVector(B.d[i], B.force[i]);
+        if (bras) { but.y = yk + (Math.max(yk, but.y) - yk) * (1 - w[i]); const y = Math.max(yj, O[J].y); poserMembre(x, noms, but, o.mains ? undefined : yj + (y - yj) * (1 - wj[i]), o.mains ? pli(i) : undefined); if (wj[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, wj[i], [yj, 0.14]); }
+        else { but.y = Math.max(yk, but.y); poserMembre(x, noms, but, O[J].y < yj ? yj : undefined); if (o.cycle && A.force[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, A.force[i], [yj, 0.16]); }
+      });
+      if (tour) X[N - 1].q = X[0].q.map((q) => q.clone());
+    }
+  };
   // --- Une seule façon de se tenir droit, pour tous les mouvements ---
   const NEUTRE = new Quaternion(), DEG = Math.PI / 180;
   const rot = (x, y, z) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), y * DEG).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), x * DEG)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), z * DEG));
@@ -105,25 +169,35 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
   /** Une pose de la capture, dans notre squelette : rotations du monde et place du bassin. */
   const capture = (id) => (fichiers[id] ??= (() => {
     // Une base de noms (« Neutral_BW ») est de 100STYLE ; un numéro, de CMU.
-    const autre = /^[A-Z]/.test(id), SOURCE_ = autre ? STYLE : SOURCE, BOUT_ = autre ? BOUT_STYLE : BOUT, corr = autre ? biais : correction;
-    const c = lireBvh(autre ? `${styles}/${id}.bvh` : `${racine}/${id.split('_')[0].padStart(3, '0')}/${id}.bvh`);
-    const T = autre ? c.neutre() : c.image(0), o = c.ou;
+    // Et « Male2_… », « Female1_… », d'ACCAD.
+    const accad = /^(Male|Female)\d/.test(id), autre = !accad && /^[A-Z]/.test(id), SOURCE_ = accad ? OHIO : autre ? STYLE : SOURCE, BOUT_ = autre ? BOUT_STYLE : BOUT, corr = accad ? {} : autre ? biais : correction;
+    const c = lireBvh(accad ? `${ohio}/${id}.bvh` : autre ? `${styles}/${id}.bvh` : `${racine}/${id.split('_')[0].padStart(3, '0')}/${id}.bvh`);
+    const T = autre || accad ? c.neutre() : c.image(0), o = c.ou;
     const jambe = (P, h, g, t) => P[h].distanceTo(P[g]) + P[g].distanceTo(P[t]);
     const ech = (repos.thigh_l.p.distanceTo(repos.calf_l.p) + repos.calf_l.p.distanceTo(repos.foot_l.p)) / jambe(T.P, o[SOURCE_.thigh_l], o[SOURCE_.calf_l], o[SOURCE_.foot_l]) / HAUT;
     const base = {};
-    for (const [n, s] of Object.entries(SOURCE_)) {
+    // Chez ACCAD, la pose de construction n'est pas celle d'un corps droit : on part de la même personne, simplement debout.
+    if (accad) {
+      const D = lireBvh(`${ohio}/${id.startsWith('Male2') ? 'Male2_A1' : 'Female1_A01'}_Stand.bvh`), { P, Q } = D.image(30), d = D.ou, g = P[d.LeftUpLeg].clone().sub(P[d.RightUpLeg]), face = new Quaternion().setFromAxisAngle(HAUTEUR, Math.atan2(-g.z, g.x));
+      for (const [n, s] of Object.entries(SOURCE_)) {
+        const q = face.clone().multiply(DROIT[n]).multiply(repos[n].q), y = n.startsWith('hand') ? n.replace('hand', 'lowerarm') : n, x = BOUT_[y];
+        // Le membre a exactement la direction du sien ; sa torsion est celle de quelqu'un qui se tient droit.
+        if (x) { const nous = repos[x[0]].p.clone().sub(repos[y].p).applyQuaternion(face.clone().multiply(DROIT[y])); q.premultiply(new Quaternion().setFromUnitVectors(nous.normalize(), P[d[x[1]]].clone().sub(P[d[SOURCE_[y]]]).normalize())); }
+        base[n] = Q[d[s]].clone().invert().multiply(q);
+      }
+    } else for (const [n, s] of Object.entries(SOURCE_)) {
       const q = repos[n].q.clone();
       const x = BOUT_[n] ?? BOUT_[n.replace('hand', 'lowerarm')];
       if (x) { const y = n.startsWith('hand') ? n.replace('hand', 'lowerarm') : n; q.premultiply(new Quaternion().setFromUnitVectors(repos[x[0]].p.clone().sub(repos[y].p).normalize(), T.P[o[x[1]]].clone().sub(T.P[o[SOURCE_[y]]]).normalize())); }
       base[n] = T.Q[o[s]].clone().invert().multiply(q);
     }
-    const lire = (f) => { const { P, Q } = c.image(Math.min(c.images - 1, Math.max(1, f))); return { q: OS.map((n) => (SOURCE_[n] ? Q[o[SOURCE_[n]]].clone().multiply(base[n]).multiply(corr[n] ?? NEUTRE) : null)), p: P[0].clone().multiplyScalar(ech) }; };
+    const lire = (f) => { if (accad && f % 1 && f > 1 && f < c.images - 1) return meler(lire(Math.floor(f)), lire(Math.ceil(f)), f % 1); const { P, Q } = c.image(Math.round(Math.min(c.images - 1, Math.max(1, f)))); return { q: OS.map((n) => (SOURCE_[n] ? Q[o[SOURCE_[n]]].clone().multiply(base[n]).multiply(corr[n] ?? NEUTRE) : null)), p: P[0].clone().multiplyScalar(ech) }; };
     /** Autour de l'instant `t`, une moyenne courte : le tremblement des marqueurs disparaît. */
     const a = (t) => {
-      const f = t / c.dt, R = lire(Math.round(f));
+      const f = t / c.dt, R = lire(accad ? f : Math.round(f));
       const q = R.q.map((x) => x && x.clone()), p = R.p.clone();
       let s = 1;
-      for (const k of autre ? [-2, -1, 1, 2] : [-4, -2, 2, 4]) { const w = Math.abs(k) === (autre ? 1 : 2) ? 0.7 : 0.25, X = lire(Math.round(f + k)); s += w; X.q.forEach((y, i) => { if (y) { const g = q[i].dot(y) < 0 ? -w : w; q[i].set(q[i].x + y.x * g, q[i].y + y.y * g, q[i].z + y.z * g, q[i].w + y.w * g); } }); p.addScaledVector(X.p, w); }
+      for (const k of accad ? [-1, 1] : autre ? [-2, -1, 1, 2] : [-4, -2, 2, 4]) { const w = accad ? 0.4 : Math.abs(k) === (autre ? 1 : 2) ? 0.7 : 0.25, X = lire(accad ? f + k : Math.round(f + k)); s += w; X.q.forEach((y, i) => { if (y) { const g = q[i].dot(y) < 0 ? -w : w; q[i].set(q[i].x + y.x * g, q[i].y + y.y * g, q[i].z + y.z * g, q[i].w + y.w * g); } }); p.addScaledVector(X.p, w); }
       q.forEach((x) => x && x.normalize());
       return { q, p: p.multiplyScalar(1 / s) };
     };
@@ -160,6 +234,9 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
       for (let i = 0; i < P.length; i++) for (let j = i + Math.round(o.cycle[0] * 60); j < P.length && j <= i + o.cycle[1] * 60; j++) { if (Math.hypot(P[j].p.x - P[i].p.x, P[j].p.z - P[i].p.z) * bassinCorps * 60 / (j - i) < (o.mini ?? 0.3)) continue; let e = ecart(P[i], P[j]); if (i && j + 1 < P.length) e += ecart(P[i - 1], P[j - 1]) + ecart(P[i + 1], P[j + 1]); else e = 1e9; if (e < m) { m = e; [i0, i1] = [i, j]; } }
       [de, a] = [de + i0 / 60, de + i1 / 60]; trajet = P[i1].p.clone().sub(P[i0].p).setY(0);
       sens = Math.atan2(trajet.x, trajet.z) - (o.cap ?? 0);
+    } else if (o.axe !== undefined) {
+      // Couché, le bassin ne regarde plus devant : c'est la colonne qui dit où il va.
+      const O = places((({ q, p }) => ({ q: q.map((v, i) => v ?? q[K[i]] ?? q[OS.indexOf('hand_l')]), p }))(c.a(o.axe))), v = O[OS.indexOf('neck_01')].clone().sub(O[0]); sens = Math.atan2(v.x, v.z);
     } else sens = devant(c.a(o.tour ?? o.face ?? de));
     const D = (a - de) / vite, N = Math.max(2, Math.round(D * ips) + 1);
     const fondu = o.cycle ? 0.22 : o.boucle ? Math.min(0.4, 1.2 / D) : 0;
@@ -214,6 +291,7 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
         meta.depart = +(i0 / (N - 1)).toFixed(4); meta.arrivee = +(i1 / (N - 1)).toFixed(4); meta.hauteur = +(G * T * T / 8 * bassinCorps).toFixed(3);
       } else X.forEach((x) => { x.p.y -= sol; });
     } else { const s = lisser(bas, Math.max(1, Math.round(0.06 * ips))); X.forEach((x, i) => { x.p.y -= s[i]; }); }
+    if (o.rampe) planter(X, o.cycle ? trajet.length() * bassinCorps / (N - 1) : 0, (o.miroir ? -1 : 1) * (o.cap ?? 0), ips, meta, o);
     // Se baisser davantage : le bassin descend, les pieds restent où la personne les a posés, les genoux plient.
     if (o.baisse) { const y = X.map((x) => x.p.y), m = y.reduce((a, b) => a + b, 0) / N; X.forEach((x) => { const d = x.p.y - (o.baisse + (x.p.y - m) * 0.45); x.p.y -= d; for (const c of ['l', 'r']) plier(x, [`thigh_${c}`, `calf_${c}`, `foot_${c}`], d * bassinCorps); }); }
     // `siege` : [début, fin] de la descente sur le sol, puis de la remontée (l'un ou l'autre peut manquer).
@@ -240,7 +318,7 @@ export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
       }
       const T = X.map((x) => ['l', 'r'].map((c) => plante(x, c))), ras = Math.min(...T.flat().map((p) => p.y)) + 0.014, v = [];
       for (let i = 1; i < N; i++) for (const k of [0, 1]) if (T[i][k].y < ras && T[i - 1][k].y < ras) v.push(((T[i - 1][k].z - T[i][k].z) * vz + (T[i - 1][k].x - T[i][k].x) * vx) * (N - 1) / D / bassinCorps);
-      v.sort((x, y) => x - y); meta.vitesse = +v[v.length >> 1].toFixed(4);
+      v.sort((x, y) => x - y); meta.vitesse = o.rampe ? +(trajet.length() / D).toFixed(4) : +v[v.length >> 1].toFixed(4);
       const pied = (x) => { let p = x.p.clone(); for (const n of ['thigh_l', 'calf_l', 'foot_l']) { const i = OS.indexOf(n); p.add(local[i].clone().multiplyScalar(1 / HAUT).applyQuaternion(x.q[K[i]])); } return p.z * vz + p.x * vx; };
       let [m, j] = [-9, 0]; X.forEach((x, i) => { const z = pied(x); if (i < N - 1 && z > m) { m = z; j = i; } }); meta.phase = +(j / (N - 1)).toFixed(4);
     }

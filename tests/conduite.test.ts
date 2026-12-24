@@ -92,4 +92,36 @@ describe('la nouvelle conduite', () => {
     const a = acteur(); a.durer(2.5, { avant: 1, courir: true });
     for (let i = 0; i < 80; i++) { const r = a.instant({ avant: 1, courir: true, sauter: i < 5 }); expect(Math.hypot(r.pelvis[0] - a.p.x, r.pelvis[2] - a.p.z)).toBeLessThan(0.35); }
   });
+  const allonge = (nom: 'homme' | 'femme' | 'enfant' | 'marcheur') => { const a = acteur(nom); a.durer(0.5); a.p.prendre('ventre'); a.durer(3.5); return a; };
+  const plan = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[2] - b[2]) / DT;
+  it('à plat ventre, ce sont ses mains et ses genoux qui le tirent : l’appui tient sa place, et le corps passe par-dessus', () => {
+    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const o of [{ avant: 1 }, { avant: -1 }]) {
+      const a = allonge(nom); a.durer(3, o); const R = a.durer(5, o), dit = `${nom} ${JSON.stringify(o)}`, mains = [0, 0]; let tenu = 0, [lent, vif] = [9, 0];
+      for (let i = 1; i < R.length; i++) {
+        const [g, d] = ['hand_l', 'hand_r'].map((n) => plan(R[i][n], R[i - 1][n])), v = plan(R[i].pelvis, R[i - 1].pelvis);
+        if (Math.min(g, d) < 0.17) tenu++; if (g < 0.17) mains[0]++; if (d < 0.17) mains[1]++; lent = Math.min(lent, v); vif = Math.max(vif, v);
+        for (const n of ['hand_l', 'hand_r', 'foot_l', 'foot_r']) expect(R[i][n][1], `${dit} ${n}`).toBeGreaterThan(0.005);
+      }
+      expect(tenu / R.length, dit).toBeGreaterThan(0.85); for (const n of mains) expect(n / R.length, dit).toBeGreaterThan(0.35);
+      // Il avance par poussées, jamais d'un glissement régulier.
+      expect(vif / Math.max(lent, 0.01), dit).toBeGreaterThan(3); expect(Math.max(...R.map((r) => r.head[1])), dit).toBeLessThan(0.6 * a.p.taille);
+    }
+  });
+  it('à plat ventre, il ne glisse jamais de côté : il se tourne vers où il va, recule dans son axe, et pivote sur place', () => {
+    for (const d of [0, 1, Math.PI / 2, -Math.PI / 2, 2.6, Math.PI]) { const a = allonge('homme'), o = { avant: Math.cos(d), droite: Math.sin(d) }; for (let i = 0; i < 300; i++) { a.instant(o); const { p } = a; if (i > 30) expect(Math.abs(p.vx * Math.sin(p.cap) + p.vz * Math.cos(p.cap)), `${d}`).toBeLessThan(0.12); } expect(a.p.x * Math.cos(d) + a.p.z * Math.sin(d), `${d}`).toBeGreaterThan(0.8); if (d > 2) expect(a.p.allure).toBeLessThan(-0.3); }
+    const a = allonge('homme'), c = a.p.cycle; a.durer(4, { lacet: 2 }); expect(a.p.cap).toBeCloseTo(2, 0); expect(a.p.cycle - c).toBeGreaterThan(0.3); expect(a.p.vitesse).toBeLessThan(0.01);
+  });
+  it('à plat ventre, la cadence reste celle de la personne filmée, et le regard porte devant', () => {
+    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const [o, n] of [[{ avant: 1 }, 'rampe'], [{ avant: -1 }, 'rampe_b'], [{}, '']] as const) {
+      const a = allonge(nom); a.durer(2, o); const c = a.p.cycle; let s = 0; for (let i = 0; i < 180; i++) { a.instant(o); const [x, y] = [a.c.pres('head', [0, 0, 0]), a.c.pres('head', [0, 0, 0.1])]; s += Math.atan2(y[1] - x[1], Math.hypot(y[0] - x[0], y[2] - x[2])) / 180; }
+      expect(Math.abs(s), `${nom} ${n}`).toBeLessThan(0.35); if (n) expect((a.p.cycle - c) / 3 * clips[n].duree * Math.sqrt(a.p.taille), `${nom} ${n}`).toBeLessThan(1.5);
+    }
+  });
+  it('il se couche et se relève par ses mains, sans à-coup : une fois posées, elles ne bougent plus', () => {
+    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const leve of [false, true]) {
+      const a = leve ? allonge(nom) : acteur(nom); if (!leve) a.durer(0.5); a.p.prendre('ventre'); let q = a.instant(), pose = 0;
+      for (let i = 0; i < 210; i++) { const r = a.instant(); for (const n of ['pelvis', 'head']) expect(Math.hypot(...[0, 1, 2].map((k) => r[n][k] - q[n][k]) as P3) / DT, `${nom} ${leve} ${n}`).toBeLessThan(4); if (r.hand_l[1] < 0.08 && r.pelvis[1] > 0.3 * a.p.taille && plan(r.hand_l, q.hand_l) < 0.2) pose++; q = r; }
+      expect(pose * DT, `${nom} ${leve}`).toBeGreaterThan(0.3);
+    }
+  });
 });

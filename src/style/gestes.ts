@@ -29,8 +29,10 @@ class Ressort {
     return this.x;
   }
 }
-/** Se mettre à plat ventre et s'en relever (s) ; où l'on passe accroupi. */
-const PLAT = { descend: 1.25, releve: 1.5, accroupi: 0.42 } as const;
+/** Se mettre à plat ventre et s'en relever (s) ; où l'on est accroupi, les mains prêtes à se poser. */
+const PLAT = { descend: 2.5, releve: 2.1, accroupi: 0.16 } as const;
+/** À plat ventre, pivoter d'un radian fait faire aux coudes à peu près ce chemin (m). */
+const PIVOT = 0.45;
 /** Entre couché (0) et debout (1), la place où l'on est assis. */
 const ASSIS = 0.45;
 
@@ -87,7 +89,7 @@ export class Gestes {
   /** De 0 (allongé, au sol) à 1 (sur ses pieds) : la fin du lever. */
   leve = 1;
   /** De 0 (sur ses pieds) à 1 (à plat ventre). */
-  plat = 0; private platVu = 0;
+  plat = 0; private platVu = 0; private remonte = new Ressort(); private repli = new Ressort();
   private tTouche = 9; private tFroid = 0;
   /** Une jambe blessée (0 à 1) ; il se serre contre le froid. */
   boiterie = 0; serre = false;
@@ -166,7 +168,7 @@ export class Gestes {
     const uM = clips[this.marche].vitesse!, uP = clips.petite_course.vitesse!, uC = clips.course.vitesse!;
     const but: Record<Part, number> = {
       // Un pas lent est aussi un pas plus court.
-      bouge: marche ? borne(u / (posture === 'ventre' ? 0.3 : recule ? 0.5 : posture === 'accroupi' ? 0.55 : uM * 0.9)) ** 0.65 : 0,
+      bouge: marche ? borne((posture === 'ventre' ? u + Math.abs(p.tour) * PIVOT / this.corps.bassin : u) / (posture === 'ventre' ? 0.28 : recule ? 0.5 : posture === 'accroupi' ? 0.55 : uM * 0.9)) ** 0.65 : 0,
       // Nouvelle conduite : le pas vif reste un pas ; on ne trotte qu'en allant vraiment courir.
       course: p.neuf ? borne((u - 1.95) / 0.75) : borne((u - uM * 1.12) / (uP * 0.86 - uM * 1.12)), vif: borne((u - uP) / (uC - uP)), arriere: recule && posture !== 'ventre' ? 1 : 0, cote: deCote ? 1 : 0, gauche: this.flanc,
       presse: posture === 'accroupi' ? borne((u - 0.95) / 0.8) : recule ? borne((u - 0.98) / 0.42) : borne((u - 0.75) / 0.45),
@@ -197,7 +199,12 @@ export class Gestes {
     if (this.ventre && !this.plat && w.bas > 0.5) this.plat = bas;
     if (this.plat !== but2) this.plat = this.plat < but2 ? Math.min(but2, this.plat + dt / PLAT.descend) : Math.max(but2, this.plat - dt * (o.presse ? 1.25 : 1) / PLAT.releve);
     if (!this.ventre && this.plat <= (posture === 'accroupi' ? bas : 0)) this.plat = 0;
-    if (this.plat) this.platVu = this.plat;
+    if (this.plat) {
+      // Ses mains et ses pieds posés ne bougent pas : c'est lui qui avance au-dessus d'eux, ou qui revient sur ses jambes.
+      const avant = this.plat < this.platVu ? 'sol_haut' : 'sol', d = this.chemin(avant, this.plat) - this.chemin(avant, this.platVu); p.glisse += d * jambe;
+      this.remonte.aller(this.plat < this.platVu ? 1 : this.plat > this.platVu ? 0 : this.remonte.x, dt, 12); this.platVu = this.plat;
+    } else if (w.sol < 0.01) { this.platVu = 0; this.remonte = new Ressort(); }
+    this.repli.aller(recule ? 1 : 0, dt, 8);
     but.sol = this.plat ? 1 : 0; but.ventre = this.plat > 0.9 && this.ventre ? 1 : 0;
     this.tTouche += dt; this.tFroid += dt;
     this.sommeil = o.dort || posture === 'couche' || (this.sommeil > 0 && this.leve < ASSIS) ? borne(1 - this.leve / ASSIS) : 0;
@@ -245,9 +252,13 @@ export class Gestes {
       foulee += (entre('pas_g', 'course_g') - foulee) * w.cote; foulee += (entre('pas_b', 'course_b') - foulee) * w.arriere;
       let f = entre('bas_pas', 'bas_vite'); f += (L('bas_g') - f) * w.cote; f += (L('bas_b') - f) * w.arriere; foulee += (f - foulee) * w.bas;
     } else { foulee += (L('recule') - foulee) * w.arriere; foulee += (L('marche_accroupi') - foulee) * w.bas; }
-    foulee += (L('boite') - foulee) * w.boite; foulee += (L('rampe') - foulee) * w.ventre;
-    p.cycle += (sol ? (u / (foulee * Math.max(0.35, w.bouge))) * ((!this.neuf && w.arriere > 0.5) || (w.ventre > 0.5 && Math.abs(angle) > 1.75) ? -1 : 1) : p.milieu === 'eau' ? 0.4 + 0.16 * u : p.neuf && p.milieu === 'air' ? u / foulee * (1 - w.saut) : 0) * dt;
+    foulee += (L('boite') - foulee) * w.boite; foulee += (L('rampe') + (L('rampe_b') - L('rampe')) * this.repli.x - foulee) * w.ventre;
+    const chemin = u + (posture === 'ventre' ? Math.abs(p.tour) * PIVOT / jambe : 0);
+    p.cycle += (sol ? (chemin / (foulee * Math.max(0.35, w.bouge))) * (!this.neuf && w.arriere > 0.5 ? -1 : 1) : p.milieu === 'eau' ? 0.4 + 0.16 * u : p.neuf && p.milieu === 'air' ? u / foulee * (1 - w.saut) : 0) * dt;
   }
+  /** Entre accroupi et allongé : quelle part du mouvement est faite, et de combien le corps s'est porté en avant (hauteurs de bassin). */
+  private couchage(n: 'sol' | 'sol_haut', plat: number): number { const f = borne((plat - PLAT.accroupi) / (1 - PLAT.accroupi)); return n === 'sol' ? f : 1 - f; }
+  private chemin(n: 'sol' | 'sol_haut', plat: number): number { const c = this.mv.clips[n].courbe!, u = this.couchage(n, plat) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(u)); return c[i] + (c[i + 1] - c[i]) * (u - i); }
   private neuf = false; private fBond = 0;
   /** Un pas de la nouvelle conduite, debout ou baissé : devant, de côté et derrière se mêlent selon où il va. Le même pied est devant dans tous : passer de l'un à l'autre ne croise pas les jambes. */
   private deCote(n: string, c: number, r: Pose): Pose { const g = this.part.gauche; this.phase(`${n}_${g < 1 ? 'd' : 'g'}`, c, r); return g > 0 && g < 1 ? r.vers(this.phase(`${n}_g`, c), g) : r; }
@@ -317,8 +328,15 @@ export class Gestes {
     if (w.freine) r.vers(this.lire(this.stoppe, this.fStoppe), w.freine);
     if (w.pivot) r.vers(this.lire(this.tourne, this.fTourne), w.pivot);
     if (w.sol) {
-      this.lire('sol', this.platVu, a);
-      if (w.ventre) { const q = this.lire('ventre', this.air, this.q); if (w.bouge) q.vers(this.phase('rampe', c), w.bouge); a.vers(q, w.ventre); }
+      const h = this.remonte.x; this.lire(h < 1 ? 'sol' : 'sol_haut', this.couchage(h < 1 ? 'sol' : 'sol_haut', this.platVu), a);
+      if (h > 0 && h < 1) a.vers(this.lire('sol_haut', this.couchage('sol_haut', this.platVu)), h);
+      if (w.ventre) {
+        const q = this.lire('ventre', t / clips.ventre.duree, this.q), k = this.repli.x;
+        if (w.bouge) { this.phase(k < 1 ? 'rampe' : 'rampe_b', c, this.s); if (k > 0 && k < 1) this.s.vers(this.phase('rampe_b', c), k); q.vers(this.s, w.bouge); }
+        // Les personnes filmées regardaient le sol devant leurs mains : ici, il regarde où il va.
+        if (this.neuf) for (const [o, k] of [['spine_03', 0.14], ['neck_01', 0.43], ['head', 0.43]] as const) this.tourner(q, o, [1, 0, 0], -(0.7 - 0.18 * w.bouge) * k);
+        a.vers(q, w.ventre);
+      }
       r.vers(a, w.sol);
     }
     if (w.leve > 0) {
@@ -414,7 +432,7 @@ export class Gestes {
     const dt = borne(t - this.tVu, 0, 0.1); this.tVu = t;
     // Vu de dehors, la caméra plonge toujours un peu : il ne baisse pas la tête pour autant, il se tient droit.
     // Baissé, il guette : sa tête accompagne la vue, vers le haut comme vers le bas.
-    const suit = this.neuf && !this.premiere ? w.bas : 0;
+    const suit = this.neuf && !this.premiere ? Math.max(w.bas, w.ventre) : 0;
     const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4 * (1 - suit)) * (1 - 0.3 * suit) + 0.08 * suit;
     const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);

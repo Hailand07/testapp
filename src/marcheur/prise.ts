@@ -50,11 +50,11 @@ export const APPEL = { arret: 0.3, course: 0.12 } as const;
 const ELAN = { part: 3.2, court: 7.5, freine: 4.5, freineCourse: 9 } as const;
 /** La nouvelle conduite (VISION §7 quinquies) : le corps fait face au regard et va dans toutes les directions. Vitesses vers l'avant, de côté, en arrière (m/s). À reculons, personne ne voit où il met les pieds : on presse à peine le pas. Baissé, demander la course presse le pas sans le relever. */
 export const CONDUITE = {
-  marche: [1.7, 1, 0.9], course: [6, 3.4, 1.35], accroupi: [1.45, 0.9, 0.8], accroupiPresse: [1.76, 0.97, 1.05], rampe: [0.75, 0.5, 0.5],
+  marche: [1.7, 1, 0.9], course: [6, 3.4, 1.35], accroupi: [1.45, 0.9, 0.8], accroupiPresse: [1.76, 0.97, 1.05], rampe: [0.55, 0.55, 0.42],
   /** Ce que ses jambes donnent et reprennent (m/s²) : il jaillit, puis prend les derniers mètres par seconde plus lentement. */
   part: 5, court: 12, lance: 6.5, freine: 6.5, freineCourse: 9,
   /** Suivre le regard (rad/s) : au pas, en courant, à plat ventre. */
-  virage: 9, virageCourse: 7, virageSol: 2.2,
+  virage: 9, virageCourse: 7, virageSol: 1.15,
   /** Se retourner sur place (s), et l'écart que la tête et le dos prennent seuls avant que les pieds s'en mêlent (rad). */ quart: 0.55, demi: 0.8, des: 0.95, demiDes: 2.15,
 } as const;
 /** Ce que vaut une allure dans une direction (rad, 0 : droit devant) : pleine devant, moindre de côté et en arrière. */
@@ -151,6 +151,10 @@ export class Prise {
     if (this.court) return s * (a < 0.87 ? a : a < 1.85 ? 0.87 : 0);
     return s * (a < 0.95 ? 0.35 * a : 0);
   }
+  /** À plat ventre, il rampe à reculons ; ou il pivote sur place, des coudes et des genoux, vers ce qu'il regarde. */
+  private repli = false; private oriente = false;
+  /** Ce que ses mains et ses pieds le font avancer pendant qu'il se couche ou se relève (m, dans son axe) : les gestes le disent, le corps le parcourt. */
+  glisse = 0;
   private virer(dt: number, c: Commandes, bouge: boolean): void {
     const K = this.courbes;
     if (!K || this.milieu !== 'sol' || this.posture !== 'debout' || this.appel > 0 || this.garde || this.enJoue || this.action) { this.pivot = this.arret = null; return; }
@@ -314,10 +318,17 @@ export class Prise {
     const tout = neuf && this.milieu === 'sol', face = !tout && c.avant >= -0.05 && !this.garde && !this.enJoue && !agit;
     let vise = this.cap;
     if (bouge || this.garde || agit || this.enJoue) vise = !bouge || this.garde || this.enJoue || agit ? c.lacet : tout ? c.lacet + this.biais(dir) : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
+    // À plat ventre, on n'avance que dans l'axe de son corps : il se tourne vers où il va, ou recule sans se tourner. Rien ne glisse de côté.
+    const rase = tout && this.posture === 'ventre';
+    if (rase) {
+      const f = ecart(this.cap, c.lacet);
+      if (bouge) { const a = Math.abs(dir); this.repli = a > (this.repli ? 1.75 : 2.05); vise = c.lacet + dir + (this.repli ? Math.PI : 0); this.oriente = false; }
+      else { this.oriente = Math.abs(f) > (this.oriente ? 0.12 : 1.05); if (this.oriente) vise = c.lacet; }
+    } else this.repli = this.oriente = false;
     const e = ecart(this.cap, vise), court = this.vitesse > 2.2;
     const max = this.milieu === 'sol' ? (neuf ? (this.posture === 'ventre' ? CONDUITE.virageSol : court ? CONDUITE.virageCourse : CONDUITE.virage) : court ? VIRAGE.course : VIRAGE.marche) : 5;
     if (!this.pivot) {
-      this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * (tout ? 11 : 7))), dt, tout ? 26 : 14);
+      this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * (rase ? 4 : tout ? 11 : 7))), dt, rase ? 6 : tout ? 26 : 14);
       this.cap += this.tour * dt;
     }
 
@@ -326,6 +337,7 @@ export class Prise {
       const [ux, uz] = [Math.cos(this.cap), -Math.sin(this.cap)];
       let [tx, tz] = [wx, wz];
       if (face && bouge) { const s = Math.hypot(wx, wz) * Math.max(0, Math.cos(e)) ** 1.5; [tx, tz] = [ux * s, uz * s]; }
+      if (rase && bouge) { const s = Math.hypot(wx, wz) * Math.max(0, Math.cos(e)) ** 2 * (this.repli ? -1 : 1); [tx, tz] = [ux * s, uz * s]; }
       const [dx, dz] = [tx - this.vx, tz - this.vz], d = Math.hypot(dx, dz);
       const [vite, veut] = [this.vitesse, Math.hypot(tx, tz)];
       const a = (veut >= vite - 0.01 ? (veut > 2 ? (neuf && vite > 3.4 ? CONDUITE.lance : E.court) : E.part) : vite > 2.2 ? E.freineCourse : E.freine) * ampleur + (face ? 5 * Math.abs(-this.vx * uz + this.vz * ux) : tout && veut > 0.01 ? 6 * Math.abs(-this.vx * tz + this.vz * tx) / veut + (this.vx * tx + this.vz * tz < 0 ? 5 : 0) : 0);
@@ -340,7 +352,7 @@ export class Prise {
     // --- Avancer sans entrer dans ce qui est plus haut qu'une marche ; le long d'un mur, on glisse ---
     const vide = (x: number, z: number) => (l.plafond ? l.plafond(x, z) - this.porte(l, x, z) : Infinity), ici = vide(this.x, this.z), besoin = Math.min(ici, (this.milieu === 'sol' ? (this.posture === 'ventre' ? TAILLES.ventre : TAILLES.accroupi) : TAILLES.debout) * this.taille);
     const libre = (x: number, z: number) => this.porte(l, x, z) - this.y <= (this.milieu === 'sol' ? MARCHE * ampleur : this.milieu === 'eau' ? 0.9 * this.taille : 0.08) && (!l.plafond || vide(x, z) >= besoin);
-    const [nx, nz] = [this.x + this.vx * dt, this.z + this.vz * dt];
+    const [nx, nz] = [this.x + this.vx * dt + Math.cos(this.cap) * this.glisse, this.z + this.vz * dt - Math.sin(this.cap) * this.glisse]; this.glisse = 0;
     if (libre(nx, nz)) { this.x = nx; this.z = nz; }
     else if (libre(nx, this.z)) { this.x = nx; this.vz = 0; }
     else if (libre(this.x, nz)) { this.z = nz; this.vx = 0; }

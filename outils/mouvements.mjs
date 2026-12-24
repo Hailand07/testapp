@@ -1,7 +1,8 @@
 // Rassemble des mouvements humains dans un fichier léger :
 //  - captures de vraies personnes (base CMU, usage libre), transposées par captures.mjs : tout ce qu'on fait le plus ;
+//  - 100STYLE (CC BY 4.0) et ACCAD (CC BY 3.0), pour les pas face au regard et pour ramper ;
 //  - animations de Quaternius (CC0, par le dépôt Mesh2Motion/mesh2motion-app) pour le reste.
-// Usage : node outils/mouvements.mjs <mesh2motion-app/static/assets/human> <cmu-mocap/data>
+// Usage : node outils/mouvements.mjs <mesh2motion-app/static/assets/human> <cmu-mocap/data> <100STYLE .bvh> <ACCAD .bvh>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,7 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 import { transposeur } from './captures.mjs';
 
-const [dossier, racine, styles] = process.argv.slice(2);
+const [dossier, racine, styles, ohio] = process.argv.slice(2);
 /** nom ici : [fichier, images par seconde, boucle, allure mesurée] */
 const CLIPS = {
   bras_croises: ['idle-foldarms', 12, 1], tailleur: ['meditate', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
@@ -17,7 +18,7 @@ const CLIPS = {
   flotte: ['levitate-idle', 12, 1], file: ['flying-forward', 12, 1], pouvoir_debut: ['spell-simple-enter', 24, 0], pouvoir: ['spell-simple-idle', 12, 1],
   poignarde: ['dagger-stab', 24, 0], pique: ['spear-thrust', 24, 0],
   // Au ras du sol, et la main qui cueille.
-  rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
+  cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
@@ -68,35 +69,10 @@ const animation = async (f, ips) => {
   }) };
 };
 const main = (await animation('idle-subtle', 12)).images[0].q;
-const transposer = transposeur({ racine, styles, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
+const transposer = transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
 const capture = (nom, o) => { const c = transposer(o); garder(nom, c.images, c.duree, c.boucle, c.meta); return c; };
-// À plat ventre, le dessin écartait les jambes en grand : on ramène chaque cuisse et chaque mollet vers l'axe du corps.
-const SERRE = { ventre: [0.3, 0.3], rampe: [0.55, 0.45] };
-const serrer = (images, [cuisse, mollet], sol = 0) => {
-  const bouts = [['thigh', 'calf', cuisse], ['calf', 'foot', mollet]];
-  for (const { q, p } of images) for (const c of ['l', 'r']) for (const [os, bout, k] of bouts) {
-    const i = OS.indexOf(`${os}_${c}`), W = new Quaternion(), P = new Quaternion();
-    for (let o = `${os}_${c}`; o; o = PARENT[o]) W.premultiply(q[OS.indexOf(o)]);
-    for (let o = PARENT[`${os}_${c}`]; o; o = PARENT[o]) P.premultiply(q[OS.indexOf(o)]);
-    const b = repos[`${bout}_${c}`].p.clone().sub(repos[`${os}_${c}`].p).applyQuaternion(repos[`${os}_${c}`].q.clone().invert()).applyQuaternion(W).normalize();
-    const droit = b.clone(); droit.x *= k; droit.normalize();
-    // Au ras du sol : le genou puis la cheville se posent, aucune jambe ne reste en l'air.
-    if (sol) {
-      const [qa, pa] = [new Quaternion(), p.clone().multiplyScalar(HAUT)]; const file = []; for (let o = `${os}_${c}`; o; o = PARENT[o]) file.unshift(o);
-      file.forEach((o, n) => { if (n) pa.add(repos[o].p.clone().sub(repos[file[n - 1]].p).applyQuaternion(repos[file[n - 1]].q.clone().invert()).applyQuaternion(qa)); qa.multiply(q[OS.indexOf(o)]); });
-      const long = repos[`${bout}_${c}`].p.distanceTo(repos[`${os}_${c}`].p), y = Math.max(-0.9, Math.min(0.9, (sol - pa.y) / long)), plat = Math.hypot(droit.x, droit.z) || 1; droit.set(droit.x / plat * Math.sqrt(1 - y * y), y, droit.z / plat * Math.sqrt(1 - y * y));
-    }
-    q[i].copy(P.invert().multiply(new Quaternion().setFromUnitVectors(b, droit).multiply(W)));
-  }
-};
-for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips); if (SERRE[nom]) serrer(a.images, SERRE[nom]);
-  // Et ramper ne ramène plus le genou jusqu'à l'épaule : le bassin reste au ras du sol, chaque jambe à mi-chemin de celle qui est allongée.
-  if (nom === 'rampe') { const v = (await animation('pistol-prone', 12)).images; serrer(v, SERRE.ventre); a.images.forEach(({ q, p }) => { p.y += (v[0].p.y - p.y) * 0.85; OS.forEach((o, i) => { const k = /pelvis/.test(o) ? 0.7 : /thigh|calf|foot|ball/.test(o) ? 0.6 : /spine/.test(o) ? 0.5 : 0; if (k) q[i].slerp(v[0].q[i], k); }); }); serrer(a.images, [1, 1], 0.075); }
-  garder(nom, a.images, a.duree, !!boucle); }
+for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips);  garder(nom, a.images, a.duree, !!boucle); }
 
-// Ramper : l'allure vient du même mouvement, filmé avec son déplacement. Se mettre à plat ventre : la fin d'un « burpee », de debout à la planche.
-{ const a = await animation('crawl-rm', 24); clips.rampe.vitesse = +((a.images.at(-1).p.z - a.images[0].p.z) / a.duree).toFixed(4); }
-{ const a = await animation('burpee', 24), n = a.images.length - 1, i = Math.round(0.71 * n); garder('sol', a.images.slice(i), a.duree * (n - i) / n, false); }
 
 // Les poings fermés : en garde, puis le bras tendu devant.
 { const a = await animation('punch-cross', 30), n = a.images.length - 1; garder('poing', [a.images[0], a.images[Math.round(0.72 * n)]], 1, false); }
@@ -132,6 +108,10 @@ for (const [c, miroir] of [['d', 0], ['g', 1]]) capture(`bas_${c}`, { cmu: 'Crou
   const m = OS.map((_, i) => { const m = new Quaternion(0, 0, 0, 0); for (const { q } of I.images) { const g = q[i].dot(I.images[0].q[i]) < 0 ? -1 : 1; m.set(m.x + g * q[i].x, m.y + g * q[i].y, m.z + g * q[i].z, m.w + g * q[i].w); } return m.normalize().invert(); });
   garder('bas', I.images.map(({ q }) => ({ q: q.map((x, i) => (/pelvis|thigh|calf|foot|ball/.test(OS[i]) ? pose.q[i].clone() : pose.q[i].clone().multiply(m[i]).multiply(x))), p: pose.p.clone() })), I.duree, true);
 }
+// À plat ventre : de vraies personnes qui rampent (ACCAD). Un avant-bras se plante et tire, le genou d'en face pousse, le corps roule par-dessus.
+const R = { rampe: 1, ips: 24 };
+capture('rampe', { cmu: 'Male2_A11_Crawl', de: 4, a: 10.4, cycle: [1.5, 2.3], ...R });
+capture('rampe_b', { cmu: 'Male2_A12_CrawlBackwards', de: 1.5, a: 14.5, cycle: [1.5, 3.2], mini: 0.2, cap: Math.PI, ...R });
 // S'asseoir, s'allonger, s'étendre : trois prises mises bout à bout, là où elles se ressemblent.
 const bout = (A, B, n) => {
   const d = A.images.at(-n).p.clone().sub(B.images[0].p).setY(0), k0 = A.images.length - n;
@@ -139,6 +119,16 @@ const bout = (A, B, n) => {
   B.images.forEach(({ q, p }, i) => { const P = p.clone().add(d), x = i < n && A.images[k0 + i], k = (i + 1) / (n + 1), f = k * k * (3 - 2 * k); images.push(x ? { q: x.q.map((v, j) => v.clone().slerp(q[j], f)), p: x.p.clone().lerp(P, f) } : { q, p: P }); });
   return { images, duree: A.duree + B.duree - (n - 1) / 30 };
 };
+// Elle s'y met et s'en relève par les mains, une jambe après l'autre ; allongée, elle tient sur ses avant-bras, le regard devant.
+{
+  const T = (cmu, de, a, axe, o) => transposer({ cmu, de, a, axe, face: axe === de ? a : de, ...R, ...o });
+  // Descendre, c'est une pompe : les mains portent, les coudes plient ; puis elle avance ses avant-bras l'un après l'autre.
+  const d = bout(T('Female1_A08_CrouchToLie', 1.68, 3.75, 3.75, { mains: 1, ips: 30 }), T('Female1_A09_LieT2', 2.55, 4.4, 4.4, { mains: 1, ips: 30, vite: 1.4 }), 8);
+  const l = T('Female1_A10_LieToCrouch', 0.95, 3.1, 0.95, { mains: 1 }), v = T('Female1_A09_LieT2', 4.4, 7.7, 5, { boucle: 1, ips: 10 });
+  // Les mains et les pieds restent où ils sont posés : c'est le bassin qui voyage. On garde ce chemin à part, le corps le parcourt vraiment.
+  for (const [n, c, z0] of [['sol', d, d.images[0].p.z], ['sol_haut', l, l.images.at(-1).p.z]]) garder(n, c.images.map(({ q, p }) => ({ q, p: new Vector3(p.x, p.y, 0) })), c.duree, false, { courbe: c.images.map(({ p }) => +(p.z - z0).toFixed(3)) });
+  garder('ventre', v.images, v.duree, true);
+}
 const S0 = transposer({ cmu: '114_16', de: 2.3, a: 4.75, vite: 1.25 });
 const S1 = bout(S0, transposer({ siege: [[6, 6.75]], cmu: '114_16', de: 5.35, a: 6.9, vite: 1.25, tour: 6.5 }), 14);
 const S2 = transposer({ siege: [], cmu: '114_11', de: 4.3, a: 8.6, vite: 1.5, tour: 9 });

@@ -458,7 +458,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **Le corps fait face au regard** et va dans toutes les directions (devant, de côté, en arrière), au pas et en courant ; immobile, la tête suit d'abord, puis les pieds se retournent.
 - **Regarder autour** : un bouton tenu et glissé (Alt au clavier) tourne l'œil sans tourner le corps, jusque derrière lui ; relâché, la vue revient devant. La tête suit autant qu'un cou le permet.
 - **Le manche** : dans le cercle, on marche toujours ; passé le bord, on court aussitôt. Zéro à 4 m/s en moins d'une demi-seconde.
-- **Baissé** et de côté, à reculons : captures de vraies personnes (100STYLE). À plat ventre et en rampant : jambes ramenées, corps au ras du sol.
+- **Baissé** et de côté, à reculons : captures de vraies personnes (100STYLE). À plat ventre et en rampant : voir le cinquième essai, plus bas.
 - **Les vues** : de derrière, l'œil tient à la hauteur des épaules, prend du champ dans la course, se rapproche baissé, ne passe jamais sous la taille ; par ses yeux, image stable, léger balancement du pas, on voit sa poitrine et ses mains.
 - ✅ Retours du fondateur sur le deuxième essai, appliqués dans le troisième :
   - **Reculer est lent**, même en demandant la course (1,35 m/s au plus) ; de côté et baissé aussi, chaque pas garde la cadence de la personne filmée, jamais en accéléré.
@@ -484,6 +484,8 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - ✅ Une section de l'atelier des armes pour démonter, essayer, et **voir au travers** le mécanisme en marche.
 - ✅ Les pièces s'usent à l'usage, selon les lois.
 - 💡 Modèles originaux, sans marque ni copie d'un modèle réel. Les pièces montrent un principe de jeu : ni cote, ni plan, ni façon de fabriquer une vraie arme. La « pierre d'orage » reste inventée.
+- ✅ Retour sur le quatrième essai : la position à plat ventre ne va pas, « on sent qu'il glisse au hasard, même pas à l'aide des mains et des pieds ».
+- **À plat ventre, refait** (cinquième essai, à valider) : ramper, reculer, se tenir accoudé, se coucher et se relever viennent de vraies personnes filmées à l'université d'Ohio (ACCAD, CC BY 3.0). L'avant-bras se plante et tire, le genou d'en face pousse, le corps avance par poussées. Chaque appui garde sa place au sol (`planter`, `outils/captures.mjs`). Couché, on n'avance que dans l'axe de son corps : pour aller de côté, il se tourne ; pour regarder derrière, il pivote sur ses coudes. Allures : 0,55 m/s devant, 0,42 à reculons, proches de celles des personnes filmées.
 
 ## 8. La prise en main 💡
 
@@ -746,3 +748,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Le personnage, deuxième essai** (à valider), d'après les retours du fondateur : reculer et aller de côté face au regard, œil libre, nouvelle posture baissée, jambes ramenées à plat ventre, élan plus vif, manche à bord franc, deux vues refaites. Source ajoutée : 100STYLE (CC BY 4.0). Trouvé en regardant les images : en levant les yeux, l'œil passait sous la tunique (il ne descend plus sous la taille) ; par ses yeux, en se penchant, on voyait l'intérieur de sa poitrine (l'œil s'avance) ; en rampant, une jambe restait en l'air.
 - 2026-12-24 — **Le personnage, troisième essai** (à valider). Le recul en course jouait la capture 1,8 fois trop vite : les allures suivent maintenant la cadence filmée, et un test le vérifie. Les deux pouces posés ensemble étaient pris pour un pincement et éloignaient l'œil pour de bon.
 - 2026-12-24 — **Le personnage, quatrième essai** (à valider) : en diagonale arrière, l'allure se mêlait à celle de la course de côté (près de 3 m/s) ; la cadence est maintenant vérifiée tous les 15°. Les captures baissées gardaient la tête penchée de 38° : le cou se redresse.
+- 2026-12-24 — **Le personnage, cinquième essai** (à valider) : la position à plat ventre refaite de bout en bout. L'ancienne reptation, un dessin mêlé à 50-85 % à la pose allongée, n'avait plus aucun appui. La base CMU, balayée en entier, n'a pas de reptation ; celle d'ACCAD en a. Son squelette d'homme n'est pas droit dans sa pose de construction : on part de la même personne filmée debout. En se couchant, les mains posées ne bougent plus, c'est le corps qui se porte en avant (`Prise.glisse`).
