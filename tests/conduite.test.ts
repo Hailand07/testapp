@@ -11,9 +11,9 @@ const DT = 1 / 60, OS = ['ball_l', 'ball_r', 'head', 'hand_l', 'hand_r', 'foot_l
 function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur' = 'homme') {
   const c = m.corps[nom], p = new Prise(nom === 'marcheur' ? 'marcheur' : 'humain', c.haut / 1.73), g = new Gestes(m.mv, c, nom === 'femme'); let t = 0;
   p.neuf = true; p.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree };
-  const instant = (o: Partial<Commandes> = {}) => {
+  const instant = (o: Partial<Commandes> = {}, leve = 0) => {
     p.avancer(DT, { ...IMMOBILE, ...o }, plat); t += DT; g.avancer(DT, p, { dort: false, main: false, porte: null, haut: c.haut });
-    c.prendre(g.pose(p, t, { lacet: p.cap, leve: 0 }, c.haut));
+    c.prendre(g.pose(p, t, { lacet: p.cap, leve }, c.haut));
     const [k, s] = [Math.cos(p.cap), Math.sin(p.cap)];
     return { sol: [p.x, p.y, p.z] as P3, ...Object.fromEntries(OS.map((n) => { const [x, y, z] = c.joint(n); return [n, [p.x + x * k + z * s, p.y + y, p.z - x * s + z * k] as P3]; })) } as Record<string, P3>;
   };
@@ -40,6 +40,19 @@ describe('la nouvelle conduite', () => {
       const a = acteur(nom); if (bas) a.p.prendre('accroupi'); a.durer(2, o); const c = a.p.cycle; a.durer(2, o);
       // Un corps plus petit fait des pas plus rapides, comme la racine de sa taille.
       expect(Math.abs(a.p.cycle - c) / 2 * Math.sqrt(a.p.taille), `${nom} ${JSON.stringify(o)} ${bas}`).toBeLessThan(cadence(vif) * 1.15);
+    }
+  });
+  it('à reculons, de biais comme tout droit : aucune direction ne le fait courir en arrière', () => {
+    for (const nom of ['homme', 'enfant'] as const) for (const bas of [false, true]) for (const courir of [false, true]) for (let g = 105; g <= 255; g += 15) {
+      const d = (g * Math.PI) / 180, o = { avant: Math.cos(d), droite: Math.sin(d), courir }, a = acteur(nom); if (bas) a.p.prendre('accroupi'); a.durer(2, o); const c = a.p.cycle, dit = `${nom} ${g}° ${bas} ${courir}`; a.durer(2, o);
+      expect(Math.abs(a.p.cycle - c) / 2 * Math.sqrt(a.p.taille), dit).toBeLessThan(1.15 / clips[bas ? 'bas_b' : 'course_b'].duree); if (g >= 120 && g <= 240) expect(a.p.vitesse, dit).toBeLessThan(1.4);
+    }
+  });
+  it('baissé, il regarde devant lui, et sa tête suit la vue de haut en bas', () => {
+    for (const o of [{}, { avant: 1 }, { avant: -1 }, { droite: 1 }, { avant: 1, courir: true }]) {
+      const hausse = (leve: number) => { const a = acteur(); a.p.prendre('accroupi'); a.durer(1.5, o); let s = 0; for (let i = 0; i < 90; i++) { a.instant(o, leve); const [x, y] = [a.c.pres('head', [0, 0, 0]), a.c.pres('head', [0, 0, 0.1])], v = [0, 1, 2].map((k) => y[k] - x[k]); if (i >= 45) s += Math.atan2(v[1], Math.hypot(v[0], v[2])) / 45; } return s; };
+      const [bas, droit, haut] = [-0.6, -0.12, 0.5].map(hausse), dit = JSON.stringify(o);
+      expect(Math.abs(droit), dit).toBeLessThan(0.21); expect(haut - droit, dit).toBeGreaterThan(0.2); expect(droit - bas, dit).toBeGreaterThan(0.2);
     }
   });
   it('baissé, demander la course presse un peu le pas et ne le relève pas ; à reculons aussi', () => {

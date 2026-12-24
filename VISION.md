@@ -453,7 +453,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 **Méthode** ✅ : chaque morceau se montre d'abord dans un **artefact** (une page à essayer), se corrige là, puis entre dans le monde une fois validé.
 
 ### Partie 1 : le corps à main libre
-- **Troisième essai construit, à valider** (2026-12-24) : `personnage.html`, montré en artefact. Dans le monde, la conduite n'a pas changé : elle attend la validation (`prise.neuf`). Restent pour cette partie : l'entrée dans le monde, le retrait des poses assise et couchée, le lit.
+- **Quatrième essai construit, à valider** (2026-12-24) : `personnage.html`, montré en artefact. Dans le monde, la conduite n'a pas changé : elle attend la validation (`prise.neuf`). Restent pour cette partie : l'entrée dans le monde, le retrait des poses assise et couchée, le lit.
 - ✅ Retour du fondateur sur le premier essai : la marche, la course, le départ et le ralentissement lui plaisent, on les garde. **Reculer est indispensable.** À revoir : baissé, à plat ventre, l'élan vers la course, le manche, les deux vues, l'accord entre la vue et le corps.
 - **Le corps fait face au regard** et va dans toutes les directions (devant, de côté, en arrière), au pas et en courant ; immobile, la tête suit d'abord, puis les pieds se retournent.
 - **Regarder autour** : un bouton tenu et glissé (Alt au clavier) tourne l'œil sans tourner le corps, jusque derrière lui ; relâché, la vue revient devant. La tête suit autant qu'un cou le permet.
@@ -467,6 +467,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
   - **Par ses yeux, on ne voit ni sa tête ni l'intérieur de son corps** : la tête n'est pas dessinée, le col est fermé, et le corps s'efface le temps que l'œil le traverse ; l'ombre reste entière.
   - **En course, les bras équilibrent les jambes** : la main passe devant la poitrine, puis derrière.
   - **L'œil libre** : 120 pixels font le demi-tour, sans butée, au même rapport d'un bout à l'autre.
+- ✅ Retours sur le troisième essai (« très bon travail »), appliqués dans le quatrième : **reculer de biais** va à l'allure du recul, plus à celle de la course de côté ; **baissé, il regarde devant lui** et sa tête accompagne la vue vers le haut et vers le bas.
 - ✅ Le manche est trop sensible : zone morte, marche lente puis rapide selon la poussée ; la course se demande vraiment (passer le bord, ou son bouton).
 - ✅ Mouvements, vue et prise en main à reprendre en profondeur ; squelette et apparence peuvent changer s'il le faut.
 - ✅ **La position assise est retirée**, comme le bouton « se coucher sur le dos ».
@@ -744,3 +745,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Partie 1 du §7 quinquies construite en artefact : le personnage** (à valider). `personnage.html` : jouer sur un parcours, ou regarder chaque mouvement au ralenti. Trouvé en regardant les images : le saut lancé emportait le corps deux mètres devant lui-même ; un pas dessiné à la main n'avance pas régulièrement et glisse (relu au rythme du pied qui porte). Tests : `tests/conduite.test.ts`, `e2e/personnage.cjs`.
 - 2026-12-24 — **Le personnage, deuxième essai** (à valider), d'après les retours du fondateur : reculer et aller de côté face au regard, œil libre, nouvelle posture baissée, jambes ramenées à plat ventre, élan plus vif, manche à bord franc, deux vues refaites. Source ajoutée : 100STYLE (CC BY 4.0). Trouvé en regardant les images : en levant les yeux, l'œil passait sous la tunique (il ne descend plus sous la taille) ; par ses yeux, en se penchant, on voyait l'intérieur de sa poitrine (l'œil s'avance) ; en rampant, une jambe restait en l'air.
 - 2026-12-24 — **Le personnage, troisième essai** (à valider). Le recul en course jouait la capture 1,8 fois trop vite : les allures suivent maintenant la cadence filmée, et un test le vérifie. Les deux pouces posés ensemble étaient pris pour un pincement et éloignaient l'œil pour de bon.
+- 2026-12-24 — **Le personnage, quatrième essai** (à valider) : en diagonale arrière, l'allure se mêlait à celle de la course de côté (près de 3 m/s) ; la cadence est maintenant vérifiée tous les 15°. Les captures baissées gardaient la tête penchée de 38° : le cou se redresse.

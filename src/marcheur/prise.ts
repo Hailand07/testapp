@@ -59,6 +59,9 @@ export const CONDUITE = {
 } as const;
 /** Ce que vaut une allure dans une direction (rad, 0 : droit devant) : pleine devant, moindre de côté et en arrière. */
 export const versOu = ([av, co, ar]: readonly [number, number, number], d: number): number => {
+  // Passé le côté, il recule : de biais aussi, il va à l'allure du recul, jamais à celle d'une course de côté.
+  const f = Math.min(1, Math.max(0, (Math.abs(d) - 1.6) / 0.22)), lent = Math.min(co, 0.8 * ar + 0.2 * ar * Math.cos(d) ** 2);
+  if (f > 0) return co + (lent - co) * f * f * (3 - 2 * f);
   // Jusqu'à cinquante degrés, on va aussi vite que tout droit : le corps se tourne un peu.
   const a = Math.min(Math.PI, Math.max(0, Math.abs(d) - 0.87) * (Math.PI / (Math.PI - 0.87))), c = Math.cos(a); return co + ((c > 0 ? av : ar) - co) * c * c;
 };

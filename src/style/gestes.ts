@@ -312,6 +312,8 @@ export class Gestes {
       const k = this.angle.x * w.bouge;
       if (Math.abs(k) > 0.01) { this.tourner(r, 'pelvis', [0, 1, 0], k); for (const o of ['spine_01', 'spine_02', 'spine_03']) this.tourner(r, o, [0, 1, 0], -k / 3); }
     }
+    // Baissée, la personne filmée regardait le sol devant ses pieds : le cou se redresse, le visage revient à l'horizon.
+    if (this.neuf && w.bas) for (const [o, k] of [['spine_03', 0.12], ['neck_01', 0.42], ['head', 0.46]] as const) this.tourner(r, o, [1, 0, 0], -0.54 * k * w.bas);
     if (w.freine) r.vers(this.lire(this.stoppe, this.fStoppe), w.freine);
     if (w.pivot) r.vers(this.lire(this.tourne, this.fTourne), w.pivot);
     if (w.sol) {
@@ -411,7 +413,9 @@ export class Gestes {
     const libre = (1 - this.sommeil) * (1 - w.leve * 0.7) * (1 - 0.6 * w.sol) * (p.action && (/ramasser|poser|cueillir|tailler|nouer|frotter|souffler|nourrir|depecer|monter|abattre|creuser|petrir|forger|pomper/.test(p.action.nom)) ? 0.1 : 1) * (1 - 0.8 * Math.max(w.nage, w.vol * w.file)) * (1 - 0.7 * w.vise);
     const dt = borne(t - this.tVu, 0, 0.1); this.tVu = t;
     // Vu de dehors, la caméra plonge toujours un peu : il ne baisse pas la tête pour autant, il se tient droit.
-    const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4);
+    // Baissé, il guette : sa tête accompagne la vue, vers le haut comme vers le bas.
+    const suit = this.neuf && !this.premiere ? w.bas : 0;
+    const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4 * (1 - suit)) * (1 - 0.3 * suit) + 0.08 * suit;
     const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);
     // Les yeux arrivent les premiers, la tête suit ; puis ils sautent d'un détail à l'autre, sans jamais se figer.
