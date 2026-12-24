@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4, malachite: 7, cassiterite: 7, hematite: 7, houille: 7, quartz: 6, charbon: 5, crue: 4, brique: 6, potcru: 3, pot: 3, plein: 3, cuivre: 3, etain: 3, bronze: 3, loupe: 2, fer: 3, or: 2, soufflet: 1 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -77,14 +77,45 @@ export function planche(q: number, long = 0.5, large = 0.15, e = 0.028): Pliage 
   p.tendre([rang(-long / 2, 1), rang(0.06 * (h(q + 2) - 0.5), 0), rang(long / 2, 1)], (i, k) => nuance([0xc79a63, 0xd2a870, 0xba8d58][(q + i + k) % 3], 0.92 + 0.14 * h(q + i * 5 + k)));
   return p;
 }
+/** Une pierre où le minerai se voit : des facettes de roche, d'autres de sa couleur. */
+function minerai(q: number, roche: number, c: number, part: number, r = 0.095): Pliage {
+  const p = boulette(r, q, roche, 0.74); p.facettes.forEach((f, i) => { if (h(i * 3 + q) < part) f.couleur = nuance(c, 0.86 + 0.34 * h(i + q)); }); return p;
+}
+function brique(q: number, c: number): Pliage {
+  const p = new Pliage(), rang = (x: number, k: number): P3[] => [[x, 0.045 * k, -0.055], [x, 0.045 * k, 0.055], [x, -0.045, 0.055], [x, -0.045, -0.055]]; p.tendre([rang(-0.11, 1), rang(0.02 * (h(q) - 0.5), 0.94 + 0.08 * h(q + 1)), rang(0.11, 1)], (i, k) => nuance(c, 0.88 + 0.22 * h(q + i * 5 + k))); return p;
+}
+/** Un pot tourné à la main : ventru, un col, et de l'eau dedans s'il est plein. */
+function pot(q: number, c: number, plein = false): Pliage {
+  const p = new Pliage(), n = 9, rond = (y: number, r: number): P3[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI; return [Math.cos(a) * r * (1 + 0.04 * (h(k + q) - 0.5)), y, Math.sin(a) * r]; });
+  p.tendre([[[0, -0.1, 0]], rond(-0.1, 0.055), rond(-0.02, 0.1), rond(0.05, 0.088), rond(0.085, 0.05), rond(0.115, 0.062), rond(0.108, 0.05), rond(0.07, 0.04), plein ? [[0, 0.075, 0]] : [[0, -0.02, 0]]], (i, k) => (i > 6 ? (plein ? 0x4f8fb0 : 0x2a1a12) : nuance(c, 0.84 + 0.28 * h(q + i * 7 + k)))); return p;
+}
+export function lingot(c: number, t = 1): Pliage {
+  const p = new Pliage(), rang = (y: number, k: number): P3[] => [[-0.075 * k * t, y * t, -0.028 * k * t], [0.075 * k * t, y * t, -0.028 * k * t], [0.075 * k * t, y * t, 0.028 * k * t], [-0.075 * k * t, y * t, 0.028 * k * t]]; p.tendre([rang(-0.016, 1), rang(0.016, 0.82)], (i, k) => nuance(c, 0.86 + 0.32 * h(i * 3 + k))); return p;
+}
+/** Deux planches, une peau plissée entre elles, et le nez par où l'air sort (vers +x). `ouvert` : 0 fermé, 1 plein d'air. */
+export function soufflet(ouvert = 0.6): Pliage {
+  const p = new Pliage(), e = 0.03 + 0.17 * ouvert, bord = (y: number, k: number): P3[] => ([[-0.26, 0.09], [-0.28, 0], [-0.26, -0.09], [0, -0.13], [0.2, -0.05], [0.2, 0.05], [0, 0.13]] as const).map(([x, z]) => [x * k, y * (0.55 - 0.9 * x) , z * k]);
+  p.tendre([bord(-0.02, 1), bord(0.0, 1)], (_, k) => nuance(0xb08455, 0.88 + 0.2 * h(k)));
+  p.tendre([bord(0, 0.93), bord(e * 0.34, 1.02), bord(e * 0.5, 0.9), bord(e * 0.72, 1.02), bord(e, 0.93)], (i, k) => nuance([0x8b5e3c, 0x6f4a2f][i % 2], 0.9 + 0.2 * h(i * 7 + k)), [false, false]);
+  p.tendre([bord(e, 1), bord(e + 0.022, 1)], (_, k) => nuance(0xc79a63, 0.88 + 0.2 * h(k + 9)));
+  p.membre([[0.18, 0.01, 0], [0.36, 0.0, 0]], [[0.03, 0.03], [0.016, 0.016]], 0x4a4d52, 5); return p;
+}
+function charbon(q: number): Pliage {
+  const p = new Pliage(); for (let i = 0; i < 3; i++) { const a = i * 2.2 + q, x = 0.05 * Math.cos(a), z = 0.05 * Math.sin(a); p.membre([[x - 0.07 * Math.cos(a + 1), 0.02 * i, z - 0.07 * Math.sin(a + 1)], [x + 0.07 * Math.cos(a + 1), 0.012 + 0.02 * i, z + 0.07 * Math.sin(a + 1)]], [[0.028, 0.028], [0.022, 0.022]], (k, j) => nuance(0x1d1d21, 0.8 + 0.7 * h(k + j * 3 + i + q)), 5); } return p;
+}
+/** Les couleurs des métaux. */
+export const TEINTES = { cuivre: 0xc4703f, etain: 0xbfc3c6, bronze: 0xb08a3e, fer: 0x6d747c, loupe: 0x54463f, or: 0xe2b23c } as const;
 const FAIRE: Record<Sorte, (q: number) => Pliage> = {
+  malachite: (q) => minerai(q, 0x7c776c, 0x2f9a70, 0.6), cassiterite: (q) => minerai(q, 0xa59c90, 0x211d1b, 0.6, 0.088), hematite: (q) => minerai(q, 0x5a3a31, 0x9a3323, 0.65, 0.09), houille: (q) => minerai(q, 0x131418, 0x2b2d34, 0.5, 0.08), quartz: (q) => minerai(q, 0xe4ded0, 0xdba92f, 0.28, 0.085),
+  charbon, crue: (q) => brique(q, 0xa8755a), brique: (q) => brique(q, 0xb04a2c), potcru: (q) => pot(q, 0xa8755a), pot: (q) => pot(q, 0xb5532f), plein: (q) => pot(q, 0xb5532f, true),
+  cuivre: () => lingot(TEINTES.cuivre), etain: () => lingot(TEINTES.etain, 0.6), bronze: () => lingot(TEINTES.bronze), fer: () => lingot(TEINTES.fer), loupe: (q) => minerai(q, TEINTES.loupe, 0x8a4a2a, 0.3, 0.07), or: (q) => boulette(0.018, q, TEINTES.or, 0.6), soufflet: () => soufflet(),
   terre: (q) => boulette(0.11, q, 0x7a5433, 0.75), sable: (q) => boulette(0.13, q, 0xc9a566, 0.45), argile: (q) => boulette(0.095, q, 0x9a5b3c, 0.85),
   bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
   eclat: (q) => lame(0.055, 0.008, q), taillant: (q) => lame(0.085, 0.028, q), fibre: gerbe, corde: rouleau, viande: (q) => morceau(q, 0x7c1f1c), cuite: (q) => morceau(q, 0x6a4028), peau, planche: (q) => planche(q), polie: (q) => lame(0.075, 0.026, q * 3 + 1),
 };
 /** Cette matière, pliée : la même dans le monde, dans ses mains et dans l'inventaire. */
 export const plier = (s: Sorte, q = 1): Pliage => FAIRE[s](q);
-const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026 };
+const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026, malachite: 0.055, cassiterite: 0.05, hematite: 0.052, houille: 0.045, quartz: 0.05, charbon: 0.02, crue: 0.045, brique: 0.045, potcru: 0.1, pot: 0.1, plein: 0.1, cuivre: 0.016, etain: 0.01, bronze: 0.016, loupe: 0.04, fer: 0.016, or: 0.01, soufflet: 0.03 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {
@@ -101,7 +132,7 @@ export class Recoltes {
   private feuille(p: Pliage): Feuille { return new Feuille(p, null, { ou: this.ou, presse: this.presse }); }
 
   /** Refait la liste de ce qui est près, et le montre. `heure` : horloge de sa vie (s). */
-  regarder(x: number, z: number, arbres: readonly (Arbre & { x: number; z: number })[], fond: (x: number, z: number) => number, eau: (x: number, z: number) => number | null, heure: number): void {
+  regarder(x: number, z: number, arbres: readonly (Arbre & { x: number; z: number })[], fond: (x: number, z: number) => number, eau: (x: number, z: number) => number | null, heure: number, sols: readonly Trouvaille[] = []): void {
     this.la = [];
     const loin = (t: { x: number; z: number }) => Math.hypot(t.x - x, t.z - z);
     for (const a of arbres) if (loin(a) < LOIN + 4) for (const t of tombe(a.cle, a.graine, a)) {
@@ -110,6 +141,8 @@ export class Recoltes {
       const q = { ...t, x: a.x + t.x, z: a.z + t.z };
       if (loin(q) < LOIN && eau(q.x, q.z) === null) this.la.push(q);
     }
+    // Les pierres d'un filon ne repoussent pas.
+    for (const t of sols) if (!this.pris.has(t.cle) && loin(t) < LOIN && eau(t.x, t.z) === null) this.la.push(t);
     this.poses = this.poses.filter((t) => loin(t) < 200);
     for (const t of this.poses) if (loin(t) < LOIN) this.la.push(t);
     this.la.sort((a, b) => loin(a) - loin(b));
@@ -172,6 +205,8 @@ export class Recoltes {
       if (!f) this.ouvrage.set(cle, f = this.feuille(FAIRE[s](i + 1)));
       const g = f.groupe, long = s === 'bois' || s === 'vert' || s === 'baton';
       g.visible = true; f.bas.value = corps.position.y; g.position.copy(M[i]);
+      // L'argile se tient entre les deux paumes.
+      if (s === 'argile') g.position.lerp(M[1 - i], 0.5);
       if (feu) {
         // La main gauche tient l'un couché au sol ; la droite frotte l'autre dessus, et son va-et-vient l'emmène.
         const a = new THREE.Vector3(1, 0, 0), devant = a.clone().applyQuaternion(corps.quaternion), touche = new THREE.Vector3(M[0].x, feu.y + 0.05, M[0].z).addScaledVector(devant, 0.2);

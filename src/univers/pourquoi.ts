@@ -4,6 +4,7 @@ import { vitesseCourant } from './marche';
 import { nommer } from './plantes';
 import { lireCarte, pesees } from './pluie';
 import { direction, R0 } from './relief';
+import { CAUSES } from './filons';
 import { coupe, croute, ETAGES, nappe, paroi, TERRES } from './sousSol';
 import type { Lieu, Univers } from './univers';
 
@@ -117,9 +118,10 @@ function sol(u: Univers, l: Lieu, h: number): Maillon[] {
 function sousSol(u: Univers, l: Lieu, h: number): Maillon[] {
   const e = u.endroitSol(l), lits = coupe(e), long = (m: number) => (m < 1 ? `${fr(rond(m * 100))} cm` : `${fr(m, m < 10 ? 1 : 0)} m`), eau = Math.min(nappe(e), Math.max(0, h - u.niveauEau(l)));
   const suite = lits.map((q, i) => { const n = TERRES[q.m].nom.toLowerCase(); return Number.isFinite(q.jusqua) ? `${n} jusqu’à ${long(q.jusqua)}` : i ? `puis ${n}` : n; }).join(', ');
-  const q = lits.find((x) => x.jusqua > 1) ?? lits[lits.length - 1], t = TERRES[q.m], tient = paroi(t, u.g, u.registre.valeur('colle') / 100), C = croute(h - u.mer), sous = u.interieur.a(C, e.T), fond = u.interieur.a(1e9, e.T);
+  const q = lits.find((x) => x.jusqua > 1) ?? lits[lits.length - 1], t = TERRES[q.m], tient = paroi(t, u.g, u.registre.valeur('colle') / 100), C = croute(h - u.mer), sous = u.interieur.a(C, e.T), fond = u.interieur.a(1e9, e.T), [f] = u.filons(l);
   return [
     { loi: 'tenue', texte: `Sous le sol : ${suite}. Une paroi droite ${tient < 0.15 ? 'n’y tient pas' : tient < 100 ? `y tient ${long(tient)}` : 'y tient toujours'}. L’eau est à ${long(eau)}.` },
+    ...(f ? [{ loi: 'filon', texte: `${TERRES[f.m].nom} : un filon à ${fr(rond(Math.max(1, Math.hypot(f.e, f.n))))} m. ${CAUSES[f.m]}` }] : []),
     { loi: 'interieur', texte: `La croûte fait ${fr(C / 1000)} km : dessous, ${deg(sous.T)}. Puis ${ETAGES.map((x) => x.nom.toLowerCase()).join(', ')} : ${fr(rond(fond.T - 273))} °C au centre.` },
   ];
 }

@@ -4,7 +4,8 @@ import type { Heurt } from '../marcheur/prise';
 import { Sac, type Sorte } from '../marcheur/sac';
 import { Feuille, type Presse } from '../style/feuille';
 import { nuance, Pliage, type P3 } from '../style/pliage';
-import { planche } from './recoltes';
+import { Four } from './four';
+import { planche, soufflet } from './recoltes';
 
 /**
  * Les ateliers et les coffres dans le monde. Les règles sont dans `marcheur/atelier.ts` ; ici, chaque pièce apportée se voit à sa place.
@@ -24,9 +25,60 @@ const lien = (x: number, y: number, z: number, r: number, q: number) => { const 
 const milieu = (p: Pliage): P3 => { const m: P3 = [0, 0, 0]; for (const q of p.points) for (let k = 0; k < 3; k++) m[k] += q[k] / p.points.length; return m; };
 const unir = (...l: Pliage[]): Pliage => { const p = new Pliage(); for (const x of l) p.ajouter(x); return p; };
 
+/** Ce qui bouge dans un ouvrage : sa bouche qui rougit, son soufflet qui s'ouvre (0 à 1). */
+interface Vie { rouge: number; ouvert: number }
+const REPOS: Vie = { rouge: 0, ouvert: 0.5 };
+const TERRE = [0x9c6f52, 0x8d6148, 0xa97a5a], PIERRES = [0x8f897d, 0x7d776c, 0x9e988b];
+/** Du noir d'un foyer éteint au jaune clair : la couleur d'un corps à cette chaleur. */
+const braise = (r: number): number => { const l = [[0x17, 0x11, 0x10], [0x8a, 0x1f, 0x0c], [0xf0, 0x6a, 0x14], [0xff, 0xd9, 0x86]], u = Math.min(2.999, r * 3), i = Math.floor(u), k = u - i; return l[i].reduce((s, a, j) => (s << 8) | Math.round(a + (l[i + 1][j] - a) * k), 0); };
+function roc(x: number, y: number, z: number, r: number, q: number): Pliage {
+  const p = new Pliage(), g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed().attributes.position;
+  for (let i = 0; i < g.count; i += 3) p.pan([0, 1, 2].map((k): P3 => { const [a, b, c] = [g.getX(i + k), g.getY(i + k), g.getZ(i + k)], e = 0.88 + 0.24 * h(q + Math.round(a * 90) + Math.round(b * 70) * 3 + Math.round(c * 50) * 7); return [x + a * e * 1.12, y + b * e * 0.8, z + c * e]; }), nuance(PIERRES[(i / 3 + q) % 3], 0.88 + 0.22 * h(i + q)));
+  return p;
+}
+/** Un four d'argile : une couronne de pierres, puis des murs qui se resserrent jusqu'à la cheminée. Sa bouche regarde celui qui l'a bâti. */
+const MURS: [number, number][] = [[-0.04, 0.4], [0.27, 0.38], [0.54, 0.31], [0.8, 0.2], [1.02, 0.13]];
+function maconner(pierres: number, argile: number, sol: (x: number, z: number) => number, rouge: number): Pliage[] {
+  const r: Pliage[] = [], n = 11;
+  for (let i = 0; i < pierres; i++) { const a = Math.PI / 2 + (0.62 + (i * (2 * Math.PI - 1.24)) / 7), [x, z] = [Math.cos(a) * 0.37, Math.sin(a) * 0.37]; r.push(roc(x, sol(x, z) + 0.06, z, 0.125 + 0.03 * h(i), i)); }
+  for (let k = 0; k < argile; k++) {
+    const p = new Pliage(), rang = ([y, R]: [number, number], q: number): P3[] => Array.from({ length: n }, (_, i) => { const a = ((i + 0.5 * q) / n) * 2 * Math.PI; return [Math.cos(a) * R * (1 + 0.07 * (h(i + q * 13) - 0.5)), y + (q && q < 4 ? 0.03 * (h(i * 3 + q) - 0.5) : 0), Math.sin(a) * R * (1 + 0.07 * (h(i * 5 + q) - 0.5))]; });
+    p.tendre([rang(MURS[k], k), rang(MURS[k + 1], k + 1), ...(k === 3 ? [rang([1.0, 0.085], 5), rang([0.86, 0.07], 6)] : [])], (i, j) => (i > 1 ? 0x1b1412 : nuance(TERRE[(i + j + k) % 3], 0.9 + 0.18 * h(j * 7 + k) - (k === 3 ? 0.12 : 0))), [false, false]);
+    if (!k) {
+      // La bouche : une arche de pierre, et le feu derrière.
+      const arche = (R: number, z: number): P3[] => [[-R, 0, z], ...Array.from({ length: 6 }, (_, i): P3 => { const a = Math.PI * (1 - i / 5); return [Math.cos(a) * R, 0.15 + Math.sin(a) * R * 0.95, z - 0.05 * Math.sin(a)]; }), [R, 0, z]];
+      const [A, B] = [arche(0.2, 0.36), arche(0.135, 0.435)];
+      for (let i = 0; i < A.length - 1; i++) p.pan([A[i], A[i + 1], B[i + 1], B[i]], nuance(TERRE[i % 3], 1.02 + 0.14 * h(i)));
+      const F = arche(0.137, 0.42); for (let i = 1; i < F.length - 1; i++) p.pan([F[0], F[i], F[i + 1]], nuance(braise(rouge), 0.86 + 0.26 * h(i)));
+    }
+    r.push(p);
+  }
+  return r;
+}
+/** La forge, de gauche à droite : le soufflet, le foyer de briques, l'enclume de pierre sur son billot. */
+const FOYER = { x: -0.02, l: 0.62, haut: 0.7 }; export const ENCLUME = { x: 0.62, y: 0.94 };
+function forger(c: Chantier, sol: (x: number, z: number) => number, { rouge, ouvert }: Vie): Pliage[] {
+  const r: Pliage[] = [], bas = Math.min(sol(-0.3, 0), sol(0.3, 0)) - 0.03, e = (FOYER.haut - bas) / 4, D = 0.29;
+  for (let i = 0; i < c.a('brique'); i++) {
+    // Deux rangs de briques par assise, décalés de l'un à l'autre.
+    const p = new Pliage(), k = i >> 1, coupe = FOYER.x + (k % 2 ? 0.09 : -0.09), [a, b] = i % 2 ? [coupe + 0.006, FOYER.x + FOYER.l / 2] : [FOYER.x - FOYER.l / 2, coupe - 0.006], y0 = bas + k * e, y1 = y0 + e - 0.012, d = D * (0.985 + 0.03 * h(i));
+    const rang = (y: number): P3[] => [[a, y, -d], [b, y, -d], [b, y, d], [a, y, d]]; p.tendre([rang(y0), rang(y1)], (j, m) => nuance([0xb04a2c, 0x9c4128, 0xbd5836][(i + m + j) % 3], 0.9 + 0.2 * h(i * 5 + m))); r.push(p);
+  }
+  if (c.a('argile')) {
+    const p = new Pliage(), n = 10, rond = (y: number, R: number, q = 0): P3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI; return [FOYER.x + Math.cos(a) * R * 1.05, y + 0.02 * h(i + q), Math.sin(a) * R * 0.95]; });
+    p.tendre([rond(0.69, 0.3), rond(0.8, 0.27), rond(0.79, 0.21, 3), rond(0.72, 0.15), [[FOYER.x, 0.73, 0]]], (i, k) => (i > 1 ? nuance(rouge > 0.02 ? braise(rouge * (0.7 + 0.5 * h(k + i))) : 0x1d1d21, 0.85 + 0.3 * h(k * 3 + i)) : nuance(TERRE[(i + k) % 3], 0.9 + 0.18 * h(k + 4))), [false, false]); r.push(p);
+  }
+  // Posé à terre, sous les mains de celui qui s'agenouille ; son nez entre au pied du foyer.
+  if (c.a('soufflet')) { const y0 = sol(-0.66, 0) + 0.05; r.push(new Pliage().ajouter(soufflet(ouvert), ([x, y, z]) => [-0.66 + x * 0.95, y0 + y + 0.1 * Math.max(0, x), z])); }
+  if (c.a('buche')) { const p = new Pliage(), n = 9, y0 = sol(ENCLUME.x, 0) - 0.03, rond = (y: number, R: number): P3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI; return [ENCLUME.x + Math.cos(a) * R, y, Math.sin(a) * R * 1.1]; }); p.tendre([rond(y0, 0.19), rond(0.3, 0.165), rond(0.78, 0.175)], (i, k) => nuance(0x6b5138, 0.82 + 0.34 * h(k * 3 + i)), [false, false]); p.tendre([rond(0.78, 0.175), [[ENCLUME.x, 0.785, 0]]], (_, k) => nuance(0xcaa06a, 0.92 + 0.12 * h(k)), [false, true]); r.push(p); }
+  if (c.a('pierre') > 0) { const p = new Pliage(), rang = (y: number, k: number): P3[] => [[-0.13, -0.17], [0, -0.24], [0.13, -0.17], [0.14, 0.15], [0, 0.24], [-0.14, 0.16]].map(([x, z]): P3 => [ENCLUME.x + x * k, y, z * k]); p.tendre([rang(0.77, 0.86), rang(0.86, 1.05), rang(ENCLUME.y, 0.95)], (i, k) => nuance([0x6f7276, 0x5f6266, 0x7c7f83][(i + k) % 3], 0.92 + 0.16 * h(i * 5 + k))); r.push(p); }
+  if (c.a('pierre') > 1) r.push(roc(FOYER.x + 0.2, 0.84, 0.17, 0.06, 5));
+  return r;
+}
+
 /** Les pièces déjà apportées. `sol` : la hauteur du terrain sous ce point, dans le repère de l'ouvrage. */
 /** `leve` : de 0 à 1, le plateau posé à terre en attendant ses pieds, puis monté dessus. */
-function pieces(c: Chantier, sol: (x: number, z: number) => number, leve = 1): Piece[] {
+function pieces(c: Chantier, sol: (x: number, z: number) => number, leve = 1, vie: Vie = REPOS): Piece[] {
   const { long: L, large: D, haut: H } = c.plan, r: Piece[] = [], met = (plis: Pliage) => r.push({ plis, la: milieu(plis) });
   if (c.quoi === 'etabli') {
     const [ex, ez] = [L / 2 - 0.1, D / 2 - 0.07], pieds = c.a('baton'), coin = (i: number): [number, number] => [i % 2 ? ex : -ex, i < 2 ? ez : -ez];
@@ -38,7 +90,9 @@ function pieces(c: Chantier, sol: (x: number, z: number) => number, leve = 1): P
     for (let i = 0; i < c.a('corde'); i++) met(unir(...[2 * i, 2 * i + 1].filter((k) => k < pieds).map((k) => { const [x, z] = coin(k); return lien(x, H - 0.16, z, 0.03, k); }), ...(pieds ? [] : [lien(0.1 * i, sol(0, 0) + 0.02, 0, 0.09, i)])));
     const w = L / 6;
     for (let i = 0; i < c.a('buche'); i++) met(unir(...[0, 1].map((k) => { const x = -L / 2 + w * (2 * i + k + 0.5); return demi(x, H * leve + (sol(x, 0) + 0.08) * (1 - leve), w * 0.985, D * (0.97 + 0.06 * h(i * 2 + k)), i * 2 + k); })));
-  } else {
+  } else if (c.quoi === 'four') maconner(c.a('pierre'), c.a('argile'), sol, vie.rouge).forEach(met);
+  else if (c.quoi === 'forge') forger(c, sol, vie).forEach(met);
+  else {
     const e = 0.028, w = 0.155, p = (q: number, l: number, ou: (a: P3) => P3) => new Pliage().ajouter(planche(q, l, w, e), ou), n = c.a('planche'), cote = L / 2 - e / 2;
     const debout = (z: number, y: number) => ([a, b, d]: P3): P3 => [a, y + d, z + b], bout = (x: number, y: number) => ([a, b, d]: P3): P3 => [x + b, y + d, a];
     // Le fond, les quatre faces en deux rangs, puis le couvercle.
@@ -54,8 +108,8 @@ function pieces(c: Chantier, sol: (x: number, z: number) => number, leve = 1): P
   return r;
 }
 
-export interface Ouvrage { c: Chantier; x: number; y: number; z: number; cap: number; f: Feuille | null; coffre: Sac | null; /** La dernière pièce va de sa main à sa place. */ arrive: { t: number; de: P3; i: number } | null; leve: number }
-const porte = (c: Chantier): boolean => c.quoi === 'coffre' || (c.a('baton') === 4 && c.a('corde') === 2);
+export interface Ouvrage { c: Chantier; x: number; y: number; z: number; cap: number; f: Feuille | null; coffre: Sac | null; /** Son feu, une fois bâti. */ four: Four | null; /** Ce qui en est dessiné, et le soufflet : où il en est de son va-et-vient. */ vie: Vie; bat: number; /** La dernière pièce va de sa main à sa place. */ arrive: { t: number; de: P3; i: number } | null; leve: number }
+const porte = (c: Chantier): boolean => c.quoi !== 'etabli' || (c.a('baton') === 4 && c.a('corde') === 2);
 const VA = 0.45;
 export class Ateliers {
   readonly la: Ouvrage[] = [];
@@ -73,23 +127,26 @@ export class Ateliers {
     return this.la.some((o) => Math.hypot(o.x - x, o.z - z) < 0.5 * (o.c.plan.long + c.plan.long)) ? 'Il y a déjà quelque chose ici.' : null;
   }
   ouvrir(quoi: Batisse, x: number, z: number, cap: number): Ouvrage {
-    const c = new Chantier(quoi), o: Ouvrage = { c, x, z, cap, y: this.asseoir(c, x, z, cap).y, f: null, coffre: c.plan.volume ? new Sac(c.plan.volume, 400) : null, arrive: null, leve: 0 };
+    const c = new Chantier(quoi), o: Ouvrage = { c, x, z, cap, y: this.asseoir(c, x, z, cap).y, f: null, coffre: c.plan.volume ? new Sac(c.plan.volume, 400) : null, four: null, vie: { ...REPOS }, bat: -1, arrive: null, leve: 0 };
     this.la.push(o); return o;
   }
   private plis(o: Ouvrage): Pliage {
-    const l = pieces(o.c, (x, z) => this.fond(...this.monde(o, x, z)) - o.y, o.leve * o.leve * (3 - 2 * o.leve)), p = new Pliage();
+    const l = pieces(o.c, (x, z) => this.fond(...this.monde(o, x, z)) - o.y, o.leve * o.leve * (3 - 2 * o.leve), o.vie), p = new Pliage();
     l.forEach((q, i) => {
       if (!o.arrive || i !== o.arrive.i) { p.ajouter(q.plis); return; }
       const k = Math.min(1, o.arrive.t / VA), w = 1 - k * k * (3 - 2 * k), { de } = o.arrive; p.ajouter(q.plis, ([x, y, z]) => [x + (de[0] - q.la[0]) * w, y + (de[1] - q.la[1]) * w, z + (de[2] - q.la[2]) * w]);
     });
     return p;
   }
+  /** Bâti d'un coup, par le Marcheur. */
+  achever(o: Ouvrage): void { o.leve = 1; if (o.c.quoi === 'four' || o.c.quoi === 'forge') o.four ??= new Four(o.c.quoi); this.refaire(o); }
   /** Une pièce passe de ses mains à sa place. */
   poser(o: Ouvrage, sac: Sac, main: THREE.Vector3): Sorte | null {
     const s = o.c.poser(sac); if (!s) return null;
     let i = 0; for (const [q] of o.c.plan.besoin) { if (q === s) break; i += o.c.a(q); }
     if (!o.c.a('buche')) o.leve = porte(o.c) ? 1 : 0;
     const [x, z] = this.dedans(o, main.x, main.z); o.arrive = { t: 0, de: [x, main.y - o.y, z], i: i + o.c.a(s) - 1 };
+    if (o.c.fini && (o.c.quoi === 'four' || o.c.quoi === 'forge')) o.four ??= new Four(o.c.quoi);
     this.refaire(o); return s;
   }
   private refaire(o: Ouvrage): void {
@@ -101,11 +158,26 @@ export class Ateliers {
   reposer(): void { for (const o of this.la) { o.y = this.asseoir(o.c, o.x, o.z, o.cap).y; o.arrive = null; this.refaire(o); } }
   avancer(dt: number, x: number, z: number): void {
     for (const o of this.la) { if (o.f) o.f.groupe.visible = Math.hypot(o.x - x, o.z - z) < 90; 
+      if (o.four) this.vivre(o, dt);
       const monte = porte(o.c) && o.leve < 1; if (monte) o.leve = Math.min(1, o.leve + dt / 0.9);
       if (o.arrive) { o.arrive.t += dt; if (o.arrive.t >= VA) o.arrive = null; } else if (!monte) continue;
       o.f?.maj(this.plis(o), 0, 0);
     }
   }
+  private readonly auSol = new Map<Ouvrage, Feuille>();
+  /** Le feu rougit la terre ; le soufflet suit les bras de celui qui pompe. */
+  private vivre(o: Ouvrage, dt: number): void {
+    const rouge = Math.round(12 * o.four!.rouge) / 12, pompe = o.bat >= 0, forge = o.c.quoi === 'forge', but = pompe ? 0.5 + 0.5 * Math.cos(o.bat) : 0.5, avant = o.vie.ouvert; o.vie.ouvert += (but - o.vie.ouvert) * Math.min(1, dt * 9);
+    if (rouge !== o.vie.rouge) { o.vie.rouge = rouge; this.refaire(o); } else if (forge && !o.arrive && Math.abs(avant - o.vie.ouvert) > 1e-3) o.f?.maj(this.plis(o), 0, 0);
+    // Devant un four, le soufflet se pose à terre, le nez dans la bouche.
+    let f = this.auSol.get(o); if (forge || (!pompe && !f)) return;
+    if (!f) { f = new Feuille(soufflet(0.5), null, { ou: this.ou, presse: this.presse }); const [x, z] = this.monde(o, 0, 0.8), y = this.fond(x, z); f.groupe.position.set(x, y + 0.04, z); f.groupe.rotation.y = o.cap + Math.PI / 2; f.bas.value = y; this.auSol.set(o, f); }
+    f.groupe.visible = pompe; if (pompe) f.maj(soufflet(o.vie.ouvert), 0, 0);
+  }
+  /** Un point de l'ouvrage, dans le monde. */
+  point(o: Ouvrage, x: number, y: number, z: number): P3 { const [a, b] = this.monde(o, x, z); return [a, o.y + y, b]; }
+  /** Vers où il est, dans le repère de l'ouvrage : devant (+1) ou derrière (−1). */
+  cote(o: Ouvrage, x: number, z: number): 1 | -1 { return this.dedans(o, x, z)[1] < 0 ? -1 : 1; }
   /** Le plus proche que ses mains atteignent. */
   aPortee(x: number, z: number, quoi?: Batisse): Ouvrage | null {
     let [r, d]: [Ouvrage | null, number] = [null, 1.05];
@@ -114,7 +186,7 @@ export class Ateliers {
   }
   private ecart(o: Ouvrage, x: number, z: number): number { const [a, b] = this.dedans(o, x, z), { long: L, large: D } = o.c.plan; return Math.hypot(Math.max(0, Math.abs(a) - L / 2), Math.max(0, Math.abs(b) - D / 2)); }
   /** Ce point est-il dans l'un d'eux ? */
-  touche(x: number, y: number, z: number, marge = 0): boolean { return this.la.some((o) => o.c.fini && y > o.y - 0.3 && y < o.y + o.c.plan.haut + marge && this.ecart(o, x, z) <= marge && (o.c.quoi === 'coffre' || y > o.y + o.c.plan.haut - 0.12 - marge)); }
+  touche(x: number, y: number, z: number, marge = 0): boolean { return this.la.some((o) => o.c.fini && y > o.y - 0.3 && y < o.y + o.c.plan.haut + marge && this.ecart(o, x, z) <= marge && (o.c.quoi !== 'etabli' || y > o.y + o.c.plan.haut - 0.12 - marge)); }
   heurts(bas: number, haut: number): Heurt[] {
     return this.la.filter((o) => o.c.mis.size && o.y + o.c.plan.haut > bas && o.y < haut).map((o) => { const r = o.c.plan.large / 2, l = o.c.plan.long / 2 - r, [x, z] = this.monde(o, -l, 0), [X, Z] = this.monde(o, l, 0); return { x, z, X, Z, r }; });
   }

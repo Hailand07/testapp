@@ -20,7 +20,7 @@ const CLIPS = {
   rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
-  a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0],
+  a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
   // Sur un siège : s'asseoir, y rester, se relever.
   siege_entre: ['sitting-enter', 24, 0], siege: ['sitting-idle', 12, 1], siege_sort: ['sitting-exit', 24, 0],
 };
@@ -125,6 +125,8 @@ capture('taille', { cmu: '79_09', de: 0.4, a: 5, ips: 24 });
 capture('noue', { cmu: '80_02', de: 0.6, a: 6, ips: 24 });
 // Creuser : il lève la masse à deux mains au-dessus de sa tête et l'abat (il fend du bois).
 capture('pioche', { cmu: '80_71', de: 5.35, a: 6.5, ips: 40, droit: { t: 5.4 } });
+// Pétrir : ses deux mains poussent, tournent et ramènent la pâte devant lui.
+capture('petrit', { cmu: '79_14', de: 0.2, a: 5.2, ips: 24, droit: { t: 0.02 } });
 capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);

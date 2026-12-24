@@ -1129,6 +1129,73 @@ async function auSol(nav) {
   });
   return { page, A, passer, shot };
 }
+/** Le four : garnir, allumer, souffler, sortir ; puis la forge, et un outil de métal. */
+async function four(nav) {
+  const { page, A, passer, shot } = await auSol(nav), nom = () => page.getAttribute('#b-prendre', 'aria-label');
+  const mettre = (o) => A((q) => { const { sac } = window.__univers.corps; for (const [s, n] of Object.entries(q)) sac.mettre(s, n, 0.9); }, o), sac = () => A(() => Object.fromEntries(window.__univers.corps.sac.contenu)), vider = () => A(() => window.__univers.corps.sac.contenu.clear());
+  const F = (q = 'four') => A((k) => { const o = window.__univers.corps.ateliers.la.find((x) => x.c.quoi === k), f = o?.four; return f && { T: Math.round(f.T), allume: f.allume, feu: { ...f.feu }, charge: f.charge.map((p) => [p.s, p.etat, +p.fait.toFixed(2)]), souffle: +f.souffle.toFixed(2) }; }, q);
+  const devant = (q, x, z) => A(([k, a, b]) => { const c = window.__univers.corps, o = c.ateliers.la.find((w) => w.c.quoi === k), [X, , Z] = c.ateliers.point(o, a, 0, b), p = c.prise; p.x = X; p.z = Z; p.action = null; p.cap = Math.atan2(p.z - o.z, o.x - p.x); c.regard.lacet = p.cap - 0.7; c.regard.leve = -0.22; }, [q, x, z]);
+  const fermer = async () => { if (await page.isVisible('#v-sac')) await page.tap('#b-sac'); };
+  // Bâtir de ses mains.
+  await A(() => { window.__univers.corps.devenir('homme4'); }); await passer(1.5); await mettre({ pierre: 8, argile: 4 }); await page.tap('#b-sac'); for (const x of ['pierre', 'argile']) await page.tap(`#v-sac [data-sorte=${x}]`);
+  verifier('des pierres et de l’argile : un four', await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') === 'Un four'); await shot('four-plan'); await page.tap('#v-sac [data-user=assembler]'); await passer(9); await shot('four-chantier'); await passer(14);
+  verifier('le four est bâti, et vide', (await F())?.charge.length === 0, JSON.stringify(await F()));
+  // Modeler, puis cuire.
+  await mettre({ argile: 1, bois: 14, fibre: 1 }); await page.tap('#b-sac'); await page.tap('#v-sac [data-sorte=argile]'); await shot('argile');
+  verifier('l’argile se modèle de deux façons', JSON.stringify(await A(() => [...document.querySelectorAll('#v-sac [data-user^=assembler]')].map((b) => b.getAttribute('aria-label')))) === JSON.stringify(['Une brique crue', 'Un pot cru']));
+  await page.tap('#v-sac [data-user="assembler:1"]'); await passer(2.4); await shot('petrir'); await passer(4); verifier('un pot cru', (await sac()).potcru === 1, JSON.stringify(await sac()));
+  await passer(0.3); verifier('sa main propose le four', await nom() === 'Voir le four', await nom()); await page.tap('#b-prendre'); await page.tap('#v-sac [data-idee="cuire:potcru"]'); await page.tap('#v-sac [data-idee="feu:bois"]');
+  verifier('garni : un pot, et du bois', (await F()).charge[0][0] === 'potcru' && (await F()).feu.bois > 2, JSON.stringify(await F())); await shot('four-garni'); await page.tap('#v-sac [data-user=allumer]');
+  await passer(2); for (let i = 0; i < 60 && !(await F()).allume; i++) await passer(0.5); verifier('allumé en frottant deux bois', (await F()).allume, JSON.stringify(await F()));
+  await passer(4); await shot('four-allume'); for (let i = 0; i < 60 && (await F()).charge[0][1] === 'chauffe'; i++) { await passer(1); if ((await F()).feu.bois < 1) { await A(() => window.__univers.corps.ateliers.la[0].four.nourrir('bois', 3)); } }
+  verifier('cuit sans éclater', (await F()).charge[0][1] === 'pret', JSON.stringify(await F())); await fermer(); await passer(0.3); verifier('sa main propose de le sortir', await nom() === 'Sortir ce qui est prêt', await nom()); await page.tap('#b-prendre'); await passer(3); verifier('un pot de terre cuite', (await sac()).pot === 1, JSON.stringify(await sac()));
+  await page.context().close();
+}
+/** Le cuivre : du charbon, et de l'air. */
+async function cuivre(nav) {
+  const { page, A, passer, shot } = await auSol(nav), nom = () => page.getAttribute('#b-prendre', 'aria-label');
+  const mettre = (o) => A((q) => { const { sac } = window.__univers.corps; for (const [s, n] of Object.entries(q)) sac.mettre(s, n, 0.9); }, o), sac = () => A(() => Object.fromEntries(window.__univers.corps.sac.contenu)), vider = () => A(() => window.__univers.corps.sac.contenu.clear());
+  const F = (q = 'four') => A((k) => { const o = window.__univers.corps.ateliers.la.find((x) => x.c.quoi === k), f = o?.four; return f && { T: Math.round(f.T), allume: f.allume, feu: { ...f.feu }, charge: f.charge.map((p) => [p.s, p.etat, +p.fait.toFixed(2)]), souffle: +f.souffle.toFixed(2) }; }, q);
+  const devant = (q, x, z) => A(([k, a, b]) => { const c = window.__univers.corps, o = c.ateliers.la.find((w) => w.c.quoi === k), [X, , Z] = c.ateliers.point(o, a, 0, b), p = c.prise; p.x = X; p.z = Z; p.action = null; p.cap = Math.atan2(p.z - o.z, o.x - p.x); c.regard.lacet = p.cap - 0.7; c.regard.leve = -0.22; }, [q, x, z]);
+  const fermer = async () => { if (await page.isVisible('#v-sac')) await page.tap('#b-sac'); };
+  await A(() => { const c = window.__univers.corps; c.naitreAteliers(); c.regard.lacet += 2; c.prise.cap += 2; c.naitreAteliers(); c.devenir('homme4'); }); await passer(1.5); await A(() => { const f = window.__univers.corps.ateliers.la[1].four; f.nourrir('bois', 1); f.allume = true; f.T = 700; });
+  await vider(); await mettre({ malachite: 2, soufflet: 1, charbon: 18 }); await devant('four', 0, 1.2); await passer(0.3); await fermer(); await page.tap('#b-sac'); await page.tap('#v-sac [data-genre=four]'); await page.tap('#v-sac [data-idee="cuire:malachite"]'); for (let i = 0; i < 3; i++) await page.tap('#v-sac [data-idee="feu:charbon"]');
+  const seul = async () => { await fermer(); for (let i = 0; i < 8; i++) await passer(1); return (await F()).T; }, T0 = await seul(); await passer(0.3); verifier('sans souffler, le cuivre ne coule pas', T0 < 1085 && (await F()).charge.every((p) => p[1] === 'chauffe'), T0);
+  verifier('sa main propose le soufflet', await nom() === 'Actionner le soufflet', await nom()); await page.tap('#b-prendre'); await passer(5); await shot('soufflet'); for (let i = 0; i < 70 && (await F()).charge.some((p) => p[1] === 'chauffe'); i++) { await passer(1); if (!(await A(() => window.__univers.corps.prise.action))) { await passer(0.2); if (/soufflet/.test(await nom())) await page.tap('#b-prendre'); } }
+  verifier('le soufflet pousse la chaleur au-delà de 1 085 degrés', (await F()).T > 1085 && (await F()).charge.every((p) => p[1] === 'pret'), JSON.stringify(await F())); await passer(0.5); await page.tap('#b-prendre'); await passer(3); verifier('deux lingots de cuivre', (await sac()).cuivre === 2, JSON.stringify(await sac()));
+  await page.context().close();
+}
+async function forge(nav) {
+  const { page, A, passer, shot } = await auSol(nav), nom = () => page.getAttribute('#b-prendre', 'aria-label');
+  await page.tap('#b-pouvoirs'); await page.tap('#b-forge'); await passer(0.5); await A(() => { window.__univers.corps.regard.lacet += 1.5; window.__univers.corps.prise.cap += 1.5; }); await page.tap('#b-pouvoirs'); await page.tap('#b-forge'); await passer(0.5); await A(() => { window.__univers.corps.regard.lacet += 1.5; window.__univers.corps.prise.cap += 1.5; }); await page.tap('#b-pouvoirs'); await page.tap('#b-forge'); await passer(0.5); await A(() => { window.__univers.corps.regard.lacet += 1.6; window.__univers.corps.prise.cap += 1.6; }); await page.tap('#b-pouvoirs'); await page.tap('#b-forge'); await passer(0.5); await shot('ateliers');
+  verifier('le Marcheur fait naître quatre ateliers', JSON.stringify(await A(() => window.__univers.corps.ateliers.la.map((o) => [o.c.quoi, o.c.fini, !!o.four, o.coffre?.nombre('charbon') ?? 0]))) === JSON.stringify([['etabli', true, false, 0], ['four', true, true, 0], ['forge', true, true, 0], ['coffre', true, false, 40]]), await A(() => window.__univers.corps.ateliers.la.map((o) => o.c.quoi)));
+  await A(() => { const c = window.__univers.corps; c.devenir('homme4'); }); await passer(1.5);
+  const place = (x, z, l = 0.8) => A(([a, b, w]) => { const c = window.__univers.corps, o = c.ateliers.la.find((q) => q.c.quoi === 'forge'), [X, , Z] = c.ateliers.point(o, a, 0, b), p = c.prise; p.x = X; p.z = Z; p.cap = Math.atan2(p.z - o.z, o.x - p.x); c.regard.lacet = p.cap - w; c.regard.leve = -0.2; }, [x, z, l]);
+  await A(() => { const { corps: c } = window.__univers, f = c.ateliers.la.find((q) => q.c.quoi === 'forge').four; c.sac.mettre('loupe', 2); c.sac.mettre('baton', 1); f.nourrir('charbon', 5.5); f.allume = true; }); await place(0, 0.62); await passer(0.5);
+  await page.tap('#b-sac'); await page.tap('#v-sac [data-sorte=loupe]'); verifier('froide, la forge ne sert à rien', /trop froide/.test(await page.textContent('#v-sac .fiche')), await page.textContent('#v-sac .fiche')); await page.tap('#b-sac');
+  verifier('elle a son soufflet', await nom() === 'Actionner le soufflet', await nom()); await page.tap('#b-prendre'); await passer(4); await shot('forge-soufflet'); const T = () => A(() => window.__univers.corps.ateliers.la.find((q) => q.c.quoi === 'forge').four.T); for (let i = 0; i < 30 && await T() < 1150; i++) await passer(1);
+  verifier('le métal peut y rougir', await T() > 1100, await T()); await A(() => { window.__univers.corps.prise.action = null; }); await place(0.6, 0.7); await passer(0.2);
+  const choisir = async (...l) => { await page.tap('#b-sac'); for (const x of l) await page.tap(`#v-sac [data-sorte=${x}]`); }, chaud = () => A(() => { const { four: f } = window.__univers.corps.ateliers.la.find((q) => q.c.quoi === 'forge'); f.T = 1180; f.feu.charbon = 5; });
+  for (let i = 0; i < 2; i++) { await chaud(); await choisir('loupe'); await page.tap('#v-sac [data-user=assembler]'); await passer(3.4); if (!i) { await shot('forger'); await passer(0.3); await shot('forger-2'); await passer(0.3); await shot('forger-3'); } await passer(7); }
+  verifier('deux loupes battues : deux lingots de fer', await A(() => window.__univers.corps.sac.nombre('fer')) === 2, await A(() => Object.fromEntries(window.__univers.corps.sac.contenu))); await chaud(); await choisir('fer', 'baton'); await shot('forge-choix');
+  verifier('le fer et un bâton : la main choisit la forme', JSON.stringify(await A(() => [...document.querySelectorAll('#v-sac [data-user^=assembler]')].map((b) => b.getAttribute('aria-label')))) === JSON.stringify(['Une lance de fer', 'Une hache de fer', 'Une pioche de fer']));
+  await page.tap('#v-sac [data-user="assembler:2"]'); await passer(11); verifier('une pioche de fer en main', await A(() => window.__univers.corps.choses.objet?.nom) === 'la pioche de fer', await A(() => window.__univers.corps.choses.objet?.nom)); await A(() => { window.__univers.corps.regard.lacet += 2.2; }); await passer(0.4); await shot('pioche-fer');
+  verifier('le bouton de frappe creuse', await page.getAttribute('#b-frapper', 'aria-label') === 'Creuser');
+  // La nuit, elle se voit de loin.
+  await page.context().close();
+}
+/** Les filons : on les reconnaît à ce qui affleure, on les suit en creusant. */
+async function filon(nav) {
+  const { page, A, passer, shot } = await auSol(nav);
+  const f = await A(() => { const c = window.__univers.corps; return c.autourDeLui.filons(c.marche.lieu).slice(0, 3); }); verifier('un filon n’est pas loin', f.length > 0, JSON.stringify(f.map((x) => [x.m, Math.round(x.e), Math.round(x.n)])));
+  if (!f.length) return page.context().close();
+  await page.tap('#b-pouvoirs'); await page.tap('#b-pioche'); await passer(0.4); verifier('la pioche dit où il est', /m vers/.test(await page.textContent('body')));
+  await A(({ e, n }) => { const c = window.__univers.corps, p = c.prise; p.x += e; p.z -= n; }, f[0]); await passer(1.5); await page.waitForTimeout(1500); await passer(1);
+  verifier('des morceaux affleurent au-dessus', await A((m) => window.__univers.corps.recoltes.la.filter((t) => t.sorte === m).length, f[0].m) > 1); await A(() => { const c = window.__univers.corps, t = c.recoltes.la.find((x) => /^filon/.test(x.cle)), p = c.prise; p.x = t.x - 1.1; p.z = t.z; c.regard.lacet = 0; c.regard.leve = -0.45; }); await passer(0.5); await shot('affleure');
+  const trouve = await A((m) => { const c = window.__univers.corps, p = c.prise, a = c.autourDeLui.filons(c.marche.lieu)[0], X0 = p.x + a.e, Z0 = p.z - a.n, vus = new Set(); let prof = 99; for (let v = -2; v <= 2; v += 0.25) { const x = X0 - Math.sin(a.cap) * v, z = Z0 - Math.cos(a.cap) * v, k = c.chantiers.fouille(x, z, c.la(x, z)), y = c.fond(x, z); for (let d = 0.1; d < 14; d += 0.1) { const s = k.f.solide(x - k.X, y - d, z - k.Z); if (s) vus.add(s); if (s === m) prof = Math.min(prof, d); } } return { vus: [...vus], prof, m }; }, f[0].m);
+  verifier('dessous, le filon traverse la roche', trouve.prof < 12, JSON.stringify(trouve));
+  await page.context().close();
+}
 async function creuser(nav) {
   const { page, A, passer, shot } = await auSol(nav);
   await A(() => { window.__univers.corps.devenir('homme4'); }); await passer(1.5);
@@ -1205,7 +1272,7 @@ async function mineur(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ lois, explorer, sol, marche, ailleurs, humain, feu, etabli, four, cuivre, forge, filon, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

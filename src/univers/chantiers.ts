@@ -1,3 +1,4 @@
+import { percer, type Filon } from './filons';
 import * as THREE from 'three';
 import { C, caseDe, Fouille, type Colonne } from './fouille';
 import { avance, type Facette } from './marche';
@@ -47,7 +48,7 @@ export class Chantiers {
   private readonly matiere: THREE.ShaderMaterial; private readonly mottes: Motte[] = []; private readonly vol: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private t = 0;
   static readonly MOTTES = 48;
   constructor(private ou: THREE.Object3D, presse: PresseDuMonde, private o: {
-    /** Le sol d'avant, en ce lieu. */ sol(l: Lieu): Facette; coupe(l: Lieu): Lit[]; nappe(l: Lieu): number; R(): number;
+    /** Le sol d'avant, en ce lieu. */ sol(l: Lieu): Facette; coupe(l: Lieu): Lit[]; /** Les filons autour, vers l'est et le nord (m). */ filons(l: Lieu): Filon[]; nappe(l: Lieu): number; R(): number;
     tenu(x: number, z: number, y: number): boolean; tombe(x: number, z: number, y: number, kg: number, haut: number): void;
   }) {
     this.image = new THREE.DataTexture(this.carte, CARTE, CARTE, THREE.RedFormat, THREE.UnsignedByteType); this.image.minFilter = this.image.magFilter = THREE.LinearFilter; this.image.needsUpdate = true; TROU.trou.value = this.image;
@@ -60,8 +61,8 @@ export class Chantiers {
   en(x: number, z: number): Chantier | null { return this.la.find((c) => Math.hypot(x - c.X, z - c.Z) < PORTEE) ?? null; }
   private ouvrir(x: number, z: number, l: Lieu): Chantier {
     let c = this.en(x, z); if (c) return c;
-    const lits = this.o.coupe(l), moi = this, au = (a: number, b: number) => avance(l, a, -b, this.o.R());
-    const f = new Fouille({ sol: (a, b) => this.o.sol(au(a, b)).h, coupe: () => lits, tenu: (a, b, y) => moi.o.tenu(a + c!.X, b + c!.Z, y), tombe: (a, b, y, kg, h) => moi.o.tombe(a + c!.X, b + c!.Z, y, kg, h) });
+    const lits = this.o.coupe(l), filons = this.o.filons(l).filter((f) => Math.hypot(f.e, f.n) < f.long + 30), moi = this, au = (a: number, b: number) => avance(l, a, -b, this.o.R());
+    const f = new Fouille({ sol: (a, b) => this.o.sol(au(a, b)).h, coupe: (a, b) => (filons.length ? percer(lits, filons.map((f) => ({ f, e: a - f.e, n: -b - f.n }))) : lits), tenu: (a, b, y) => moi.o.tenu(a + c!.X, b + c!.Z, y), tombe: (a, b, y, kg, h) => moi.o.tombe(a + c!.X, b + c!.Z, y, kg, h) });
     f.nappe = this.o.sol(l).h - this.o.nappe(l);
     const groupe = new THREE.Group(); this.ou.add(groupe);
     this.la.push((c = { l, f, X: x, Z: z, groupe, lopins: new Map(), sales: new Set(), nappe: null, eauLue: NaN, version: -1 })); return c;

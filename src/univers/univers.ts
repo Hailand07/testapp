@@ -6,6 +6,8 @@ import { nourritFlamme, vitesseDuFront } from './feu';
 import { GAZELLE, herbeParJour, loisVie, nourrit, parMetre } from './animal';
 import type { Registre } from '../noyau/registre';
 import { ASTRES, DEG, JOUR, M_SOLEIL, UA, type V3 } from './astres';
+import { filonsPres, type Filon } from './filons';
+import { tenue } from './four';
 import { coupe, Interieur, paroi, rocheIci, TERRES, type Endroit } from './sousSol';
 import { Climat, demiJour, equilibre, T_GLACE } from './climat';
 import { moins, norme, scal, Systeme } from './gravitation';
@@ -369,6 +371,16 @@ export class Univers {
     const p = this.pluies, h = this.altitude(l), v = this.vert(l, h), eau = this.niveauEau(l);
     return { code: rocheIci(this.roches, l.latitude, l.longitude), pluie: p ? lireCarte(p.annee, l.latitude, l.longitude) : 700, soif: p ? lireCarte(p.soif, l.latitude, l.longitude) : 800, T: this.temperatureIci(l), pente: Math.tan(this.pente(l)), vert: v ? Math.min(1, v.herbe + v.arbres) : 0, plage: h < eau + 2.5 && h >= eau };
   }
+  private chaudLu: { o2: number; dit: string } | null = null;
+  /** Jusqu'où monte un four de terre, au charbon et au soufflet, dans cet air. */
+  private fourLu(o2: number): string { if (this.chaudLu?.o2 !== o2) { const T = tenue('four', 'charbon', 1, o2); this.chaudLu = { o2, dit: T < 100 ? 'rien ne brûle' : `${fr(rond(T))} °C` }; } return this.chaudLu.dit; }
+  private filonsLu: { a: number; o: number; R: number; l: Filon[] } | null = null;
+  /** Les filons à moins de cent soixante mètres, vers l'est et le nord d'ici (m), du plus proche au plus lointain. */
+  filons(l: Lieu): Filon[] {
+    const R = this.systeme.de('terre').rayon, f = this.filonsLu, k = Math.cos(l.latitude) * R, ecart = f && f.R === R ? [(l.longitude - f.o) * k, (l.latitude - f.a) * R] : [1e9, 0];
+    if (Math.hypot(...ecart) > 40) { const n = filonsPres(l.latitude, l.longitude, 200, R, (latitude, longitude) => rocheIci(this.roches, latitude, longitude)); this.filonsLu = { a: l.latitude, o: l.longitude, R, l: n }; return n; }
+    return f!.l.map((q) => ({ ...q, e: q.e - ecart[0], n: q.n - ecart[1] })).sort((a, b) => Math.hypot(a.e, a.n) - Math.hypot(b.e, b.n));
+  }
   private dedansLu: { cle: string; t: Interieur } | null = null;
   /** La Terre de la surface au centre, sous les lois du moment. */
   get interieur(): Interieur {
@@ -599,6 +611,8 @@ export class Univers {
       // Dix tonnes de proies portent environ 90 kg de chasseurs (Carbone et Gittleman, 2002) ; plus si la chair rend plus, moins si vivre coûte plus.
       criquetIci: this.temperatureIci(l) < 288 ? 'jamais, trop froid' : `${fr(jeunesse(this, l))} jours`,
       coloniesIci: !this.pluies ? '…' : `${fr(rond(colonies(this, l, vert)))} colonies par km²`,
+      filonIci: (() => { const [f] = this.filons(l); return f && !(this.niveauEau(l) > this.altitude(l)) ? `${TERRES[f.m].nom.toLowerCase()}, à ${fr(rond(Math.max(1, Math.hypot(f.e, f.n))))} m` : 'aucun tout près'; })(),
+      fourIci: this.fourLu(this.registre.valeur('oxygene') / 100),
       flammeIci: texteFlamme(this.registre.valeur('oxygene') / 100),
       brulerIci: !this.pluies ? '…' : !vert || vert.herbe < 0.05 ? 'pas d’herbe ici' : texteFront(vitesseDuFront(debout(vert.pousse) * vert.herbe * this.paturage.base(l), eauHerbe(this, l, vert), Math.hypot(...this.vent(l)) * VENT_AU_SOL, 0, { pluie: this.pleut(l), o2: this.registre.valeur('oxygene') / 100 })),
       oxygeneIci: `${fr(oxygeneEau(this.temperatureIci(l), loisPetits(this)), 1)} mg par litre`,

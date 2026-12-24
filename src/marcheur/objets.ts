@@ -5,6 +5,7 @@
  */
 import type { P3 } from '../style/pliage';
 
+export type Metal = 'cuivre' | 'bronze' | 'fer';
 export interface Objet {
   nom: string;
   /** Masse (kg), longueur (m). */
@@ -19,6 +20,8 @@ export interface Objet {
   air: number;
   /** Il tient dans l'autre main, pour laisser la droite tirer. */
   gauche?: boolean;
+  /** Dureté de ce qui mord (0 à 1), et le métal dont il est fait ; absents : de la pierre ou du bois. */
+  dur?: number; matiere?: Metal;
   /** Combien de coups dans du bois il endure ; absent : il ne casse pas. */
   tient?: number;
 }
@@ -87,6 +90,8 @@ export function enfonce(o: Objet, vitesse: number, m: Matiere): number {
 }
 /** Quelle part de son élan un coup passe à détacher de la terre (0 à 1) : il faut une pointe, du poids et un manche. Une main nue gratte. */
 export const mord = (o: Objet | null): number => (o ? Math.min(1, 0.06 + 0.94 * Math.max(o.pointe, 0.35 * o.tranchant) * Math.min(1, o.masse / 1.4) * Math.min(1, o.longueur / 0.8)) : 0.05);
+/** Ce qui reste d'un coup contre une matière de cette dureté : une pointe plus tendre qu'elle s'écrase, une pointe plus dure y ouvre des fentes, et chaque fente en détache davantage. */
+export const entame = (o: Objet | null, dur: number): number => (dur < 0.46 ? 1 : Math.min(4, Math.max(0.12, 1 + 12 * ((o?.dur ?? 0.72) - dur))));
 /** L'énergie d'un coup de bras (J). Creuser prend des heures : ici, un coup en vaut trente. */
 export const COUP_DE_BRAS = 60, HATE = 30;
 /** Jusqu'où porte un coup (m), pour un adulte. */

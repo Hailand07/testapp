@@ -1,5 +1,6 @@
 import { PLANS, type Batisse } from './atelier';
-import { ARC, COUTEAU, FLECHE, HACHE, LANCE, PIOCHE, type Objet } from './objets';
+import { modeler, outilMetal, type Forgeable } from './metal';
+import { ARC, COUTEAU, FLECHE, HACHE, LANCE, PIOCHE, type Metal, type Objet } from './objets';
 import { MATIERES, type Sorte } from './sac';
 
 /**
@@ -45,15 +46,21 @@ export const NATURES: Record<Sorte, Nature> = {
   terre: { dur: 0.03, tranche: 0, long: 0.1, souple: 0, lie: 0 },
   sable: { dur: 0.02, tranche: 0, long: 0.1, souple: 0, lie: 0 },
   argile: { dur: 0.04, tranche: 0, long: 0.1, souple: 0.6, lie: 0 },
+  // Un minerai est cassant : il ne donne pas de lames. Sa dureté est dans `sousSol.ts`, pour le pic.
+  malachite: { dur: 0.45, tranche: 0, long: 0.12, souple: 0, lie: 0 }, cassiterite: { dur: 0.5, tranche: 0, long: 0.1, souple: 0, lie: 0 }, hematite: { dur: 0.5, tranche: 0, long: 0.1, souple: 0, lie: 0 }, houille: { dur: 0.09, tranche: 0, long: 0.1, souple: 0, lie: 0 }, quartz: { dur: 0.5, tranche: 0, long: 0.1, souple: 0, lie: 0 },
+  charbon: { dur: 0.08, tranche: 0, long: 0.2, souple: 0, lie: 0 }, crue: { dur: 0.05, tranche: 0, long: 0.22, souple: 0, lie: 0 }, brique: { dur: 0.45, tranche: 0, long: 0.22, souple: 0, lie: 0 }, potcru: { dur: 0.05, tranche: 0, long: 0.2, souple: 0, lie: 0 }, pot: { dur: 0.42, tranche: 0, long: 0.2, souple: 0, lie: 0 }, plein: { dur: 0.42, tranche: 0, long: 0.2, souple: 0, lie: 0 },
+  // Les métaux : leur dureté vient de `metal.ts`. En lingot, rien ne tranche encore.
+  cuivre: { dur: 0.45, tranche: 0, long: 0.09, souple: 0, lie: 0 }, etain: { dur: 0.09, tranche: 0, long: 0.04, souple: 0, lie: 0 }, bronze: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, loupe: { dur: 0.5, tranche: 0, long: 0.13, souple: 0, lie: 0 }, fer: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, or: { dur: 0.09, tranche: 0, long: 0.01, souple: 0, lie: 0 },
+  soufflet: { dur: 0.05, tranche: 0, long: 0.6, souple: 0.4, lie: 0 },
 };
 export type Outil = 'couteau' | 'pioche' | 'lance' | 'hache' | 'arc' | 'fleche';
-export type Travail = 'tailler' | 'nouer' | 'frotter';
+export type Travail = 'tailler' | 'nouer' | 'frotter' | 'petrir' | 'forger';
 export interface Resultat {
   nom: string;
   /** Ce que ça use, et ce que ça donne : des matières pour le sac, un objet, ou du feu. */
   prend: Partial<Record<Sorte, number>>;
   donne: Partial<Record<Sorte, number>>;
-  outil?: Outil; feu?: boolean;
+  outil?: Outil; feu?: boolean; /** Le métal que l'on bat. */ metal?: Metal | 'loupe';
   /** Un chantier à ouvrir : ses pièces se posent ensuite une à une. */
   batisse?: Batisse;
   /** Ce que tiennent la gauche et la droite, quand cela ne se devine pas. */
@@ -66,11 +73,16 @@ const bois = (n: Nature): boolean => n.dur > 0.1 && n.dur < 0.4 && n.long > 0.4;
 /** Un lien doit retenir la pierre quand elle frappe : trois cents newtons pour un kilo lancé à bout de bras, bien moins pour un petit éclat sur un trait léger. */
 const FORT = 300;
 /** Où l'on travaille : un établi à portée de main, et de quoi fendre (une lame lourde, tenue ou rangée). */
-export interface Cadre { etabli: boolean; fend: boolean }
+export interface Cadre { etabli: boolean; fend: boolean; /** La chaleur de la forge sous ses mains (°C) ; absente : pas de forge ici. */ forge?: number }
 const NULLE_PART: Cadre = { etabli: false, fend: false };
 const lourde = (s: Sorte): boolean => NATURES[s].tranche > 0.5 && MATIERES[s].masse > 0.3;
 const FENDRE = (b: Sorte, l: Sorte | null): Resultat => ({ nom: 'fendre des planches', prend: { [b]: 1 }, donne: { planche: 2 }, geste: 'tailler', mains: [b, l], pourquoi: 'Le bois se fend dans le sens de ses fibres, et l’établi l’empêche de fuir sous le coup.' });
 
+/** Tout ce que ces choses peuvent devenir : souvent une seule, plusieurs quand c'est la main qui donne la forme. */
+export function choix(sortes: readonly Sorte[], nombre: (s: Sorte) => number, ou: Cadre = NULLE_PART): Resultat[] | string | null {
+  const m = modeler(sortes, nombre, ou); if (m) return m;
+  const r = assembler(sortes, nombre, ou); return r && typeof r === 'object' ? [r] : r;
+}
 /** Approcher ces choses : ce que cela donne ; `null` si rien ne se passe ; un texte s'il manque peu. Deux morceaux de la même matière : une seule sorte, `nombre` au moins 2. */
 export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number, ou: Cadre = NULLE_PART): Resultat | string | null {
   const s = [...new Set(sortes)], N = (x: Sorte) => NATURES[x];
@@ -88,6 +100,11 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
   const gros = s.find((x) => N(x).gros), plat = s.find((x) => N(x).plat);
   if (s.length === 2 && gros) { const l = s.find((x) => x !== gros)!; if (N(l).tranche > 0.5) return !lourde(l) ? 'Trop légère : il faut une lame lourde pour fendre.' : ou.etabli ? FENDRE(gros, l) : 'Elle roule sous le coup : il faut un établi pour la tenir.'; }
   if (s.length === 2 && s.includes('taillant') && s.some((x) => N(x).dur > 0.5 && !N(x).tranche)) return ou.etabli ? { nom: 'polir la pierre', prend: { taillant: 1 }, donne: { polie: 1 }, geste: 'tailler', mains: ['taillant', 'pierre'], pourquoi: 'Frottée contre plus rugueux qu’elle, elle perd ses éclats : son fil dure plus longtemps.' } : 'Bien calée sur un établi, elle pourrait se polir.';
+  // Le four : des pierres pour les murs, de l'argile pour les joindre. La forge : des briques, et un soufflet qui ne quitte plus le feu.
+  const bati = (b: Batisse): Resultat => ({ nom: PLANS[b].nom, prend: {}, donne: {}, batisse: b, geste: 'nouer', pourquoi: PLANS[b].permet });
+  if (s.includes('argile') && s.includes('pierre') && s.length === 2) return bati('four');
+  if (s.includes('brique') && s.includes('soufflet')) return s.every((x) => PLANS.forge.besoin.some(([q]) => q === x)) ? bati('forge') : null;
+  if (s.length === 3 && s.includes('peau') && s.includes('planche') && s.includes('corde')) return ou.etabli ? { nom: 'un soufflet', prend: { peau: 1, planche: 1, corde: 1 }, donne: { soufflet: 1 }, geste: 'nouer', mains: ['planche', 'peau'], pourquoi: 'La peau s’ouvre et se ferme entre deux planches : elle pousse dix fois plus d’air que ta bouche.' } : 'Il faut un établi pour serrer la peau sur le bois.';
   const lame = s.find((x) => N(x).tranche > 0.5), lien = s.filter((x) => N(x).lie > 0).sort((a, b) => N(b).lie - N(a).lie)[0];
   const manche = s.find((x) => N(x).droit), brut = s.find((x) => bois(N(x)) && !N(x).droit && N(x).long > 0.9);
   const nappe = s.find((x) => N(x).lie === 0 && N(x).souple > 0.8 && N(x).long > 0.6 && !bois(N(x)));
@@ -129,7 +146,8 @@ export function tailles(q: number): Partial<Record<Sorte, number>> { return q < 
 
 const MODELES: Record<Outil, Objet> = { couteau: COUTEAU, lance: LANCE, hache: HACHE, pioche: PIOCHE, arc: ARC, fleche: FLECHE };
 /** L'objet fait d'une pierre de cette dureté (0 à 1) : son tranchant et ce qu'il endure viennent d'elle. */
-export function outil(o: Outil, q: number, { cale = false, polie = false } = {}): Objet {
+export function outil(o: Outil, q: number, { cale = false, polie = false, metal }: { cale?: boolean; polie?: boolean; metal?: Metal | 'loupe' } = {}): Objet {
+  if (metal && metal !== 'loupe') return outilMetal(o as Forgeable, metal);
   const m = MODELES[o];
   if (o === 'arc') return cale ? { ...m, ressort: m.ressort * 1.2 } : m;
   const k = Math.min(1, Math.max(0, q));
@@ -142,7 +160,7 @@ export const AFFUTABLE = 0.12;
 export function idees(sortes: readonly Sorte[], nombre: (s: Sorte) => number, ou: Cadre, avec: Sorte | null = null): { de: Sorte[]; r: Resultat }[] {
   const l: { de: Sorte[]; r: Resultat }[] = [], vu = new Set<string>(), essayer = (...de: Sorte[]) => {
     if (avec && !de.includes(avec)) return;
-    const r = assembler(de, nombre, ou); if (r && typeof r === 'object' && !vu.has(r.nom)) { vu.add(r.nom); l.push({ de, r }); }
+    const c = choix(de, nombre, ou); if (Array.isArray(c)) for (const r of c) if (!vu.has(r.nom)) { vu.add(r.nom); l.push({ de, r }); }
   };
   sortes.forEach((a, i) => { essayer(a); sortes.slice(i + 1).forEach((b, j) => { essayer(a, b); sortes.slice(i + j + 2).forEach((c) => essayer(a, b, c)); }); });
   return l;

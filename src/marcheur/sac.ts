@@ -2,13 +2,14 @@
  * Ce que l'on récolte et ce que l'on porte (VISION §7 bis, survie, étape 2). Aucun affichage ici.
  * Une matière est une suite de propriétés : sa masse, sa place, son énergie si elle se mange. Le sac n'a pas de cases : il a un volume, et un poids que l'on sent.
  */
-export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie' | 'terre' | 'sable' | 'argile';
+export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie' | 'terre' | 'sable' | 'argile'
+  | 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz' | 'charbon' | 'crue' | 'brique' | 'potcru' | 'pot' | 'plein' | 'cuivre' | 'etain' | 'bronze' | 'loupe' | 'fer' | 'or' | 'soufflet';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
   masse: number; volume: number;
   /** Ce qu'il donne quand on le mange : énergie (J), eau (L). Absent : il ne se mange pas. */
-  mange?: { energie: number; eau: number };
+  mange?: { energie: number; eau: number; /** Ce qui en reste dans la main. */ reste?: Sorte };
   /** Il brûle, et porte cette part d'eau quand on le ramasse. */
   brule?: { eau: number };
 }
@@ -35,6 +36,25 @@ export const MATIERES: Record<Sorte, Matiere> = {
   terre: { nom: 'une motte de terre', pluriel: 'mottes de terre', masse: 3, volume: 2.2 },
   sable: { nom: 'une brassée de sable', pluriel: 'brassées de sable', masse: 3, volume: 2.1 },
   argile: { nom: 'une boule d’argile', pluriel: 'boules d’argile', masse: 3, volume: 2 },
+  malachite: { nom: 'un minerai de cuivre', pluriel: 'minerais de cuivre', masse: 2, volume: 0.9 },
+  cassiterite: { nom: 'un minerai d’étain', pluriel: 'minerais d’étain', masse: 2, volume: 0.8 },
+  hematite: { nom: 'un minerai de fer', pluriel: 'minerais de fer', masse: 2, volume: 0.75 },
+  houille: { nom: 'un morceau de houille', pluriel: 'morceaux de houille', masse: 0.8, volume: 0.9, brule: { eau: 0.03 } },
+  quartz: { nom: 'un quartz doré', pluriel: 'quartz dorés', masse: 1.5, volume: 0.75 },
+  charbon: { nom: 'un charbon de bois', pluriel: 'charbons de bois', masse: 0.35, volume: 1.2, brule: { eau: 0.03 } },
+  crue: { nom: 'une brique crue', pluriel: 'briques crues', masse: 2.4, volume: 1.4 },
+  brique: { nom: 'une brique', pluriel: 'briques', masse: 2, volume: 1.2 },
+  potcru: { nom: 'un pot cru', pluriel: 'pots crus', masse: 1.9, volume: 3 },
+  pot: { nom: 'un pot vide', pluriel: 'pots vides', masse: 1.6, volume: 3 },
+  // Deux litres : de quoi passer une journée loin de l'eau.
+  plein: { nom: 'un pot d’eau', pluriel: 'pots d’eau', masse: 3.6, volume: 3, mange: { energie: 0, eau: 2, reste: 'pot' } },
+  cuivre: { nom: 'un lingot de cuivre', pluriel: 'lingots de cuivre', masse: 0.5, volume: 0.06 },
+  etain: { nom: 'un grain d’étain', pluriel: 'grains d’étain', masse: 0.1, volume: 0.02 },
+  bronze: { nom: 'un lingot de bronze', pluriel: 'lingots de bronze', masse: 0.5, volume: 0.06 },
+  loupe: { nom: 'une loupe de fer', pluriel: 'loupes de fer', masse: 1, volume: 0.4 },
+  fer: { nom: 'un lingot de fer', pluriel: 'lingots de fer', masse: 0.5, volume: 0.07 },
+  or: { nom: 'une goutte d’or', pluriel: 'gouttes d’or', masse: 0.01, volume: 0.001 },
+  soufflet: { nom: 'un soufflet', pluriel: 'soufflets', masse: 2, volume: 5 },
 };
 export const SORTES = Object.keys(MATIERES) as Sorte[];
 

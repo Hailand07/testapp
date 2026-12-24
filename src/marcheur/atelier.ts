@@ -4,7 +4,7 @@ import type { Sac, Sorte } from './sac';
  * Ce que l'on bâtit pièce par pièce (VISION §7 ter). Aucun affichage ici.
  * Un atelier n'ouvre pas une liste : il permet des gestes que les mains nues ne permettent pas (`fabrique.ts`). On apporte les matières en autant de voyages qu'il faut.
  */
-export type Batisse = 'etabli' | 'coffre';
+export type Batisse = 'etabli' | 'coffre' | 'four' | 'forge';
 export interface Plan {
   nom: string;
   /** Les pièces, dans l'ordre où l'on aime les poser. */
@@ -21,6 +21,8 @@ export interface Plan {
 export const PLANS: Record<Batisse, Plan> = {
   etabli: { nom: 'un établi', besoin: [['baton', 4], ['corde', 2], ['buche', 3]], long: 1.02, large: 0.5, haut: 0.82, pente: 0.4, permet: 'Il tient la pièce à ta place : tes deux mains fendent, percent et polissent.' },
   coffre: { nom: 'un coffre', besoin: [['planche', 10], ['corde', 2]], long: 0.52, large: 0.34, haut: 0.36, pente: 0.12, permet: 'Il garde ce que ton dos ne peut pas porter.', volume: 50 },
+  four: { nom: 'un four', besoin: [['pierre', 8], ['argile', 4]], long: 0.84, large: 0.84, haut: 1.02, pente: 0.3, permet: 'Ses murs gardent la chaleur. Il cuit l’argile, fait du charbon, et fond ce qui peut fondre.' },
+  forge: { nom: 'une forge', besoin: [['brique', 8], ['argile', 1], ['soufflet', 1], ['buche', 1], ['pierre', 2]], long: 1.6, large: 0.6, haut: 0.98, pente: 0.3, permet: 'Un feu, un soufflet, une enclume : le métal rouge se laisse battre.' },
 };
 /** Une pièce posée toutes les tant de secondes, pour un adulte en forme. */
 export const PAR_PIECE = 1.5;

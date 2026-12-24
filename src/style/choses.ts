@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARC, BATON, CORDE, coup, COUTEAU, enfonce, FLECHE, LANCE, PIERRE, visee, voler, type Matiere, type Objet } from '../marcheur/objets';
 import type { Prise } from '../marcheur/prise';
-import { Arc, baton, carquois, couteau, fleche, hache, lance, pioche } from './armes';
+import { Arc, carquois, couteau, fleche, lance, plierObjet } from './armes';
 import { user } from '../marcheur/fabrique';
 import { Feuille, type Presse } from './feuille';
 import type { Gestes, Main } from './gestes';
@@ -63,7 +63,7 @@ export class Choses {
     if (o.nom === FLECHE.nom) { for (let i = 0; i < 2; i++) { const t = this.liste.find((c) => c.o.nom === o.nom && c.etat === 'absent'); if (t) { t.o = o; t.usure = 0; t.etat = 'carquois'; } } return null; }
     let c = this.liste.find((x) => x.etat === 'absent' && x.o.nom === o.nom) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
     if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) this.etui.etat = 'libre'; }
-    else c = this.ajouter(o, { couteau, lance, hache, pioche, baton }[o.nom.split(' ')[1].replace('é', 'e').replace('â', 'a') as 'couteau'](), la, 0, 0.025);
+    else c = this.ajouter(o, plierObjet(o), la, 0, 0.025);
     this.prendre(c, p); return c;
   }
   /** Un bâton pris en main, tel quel. */

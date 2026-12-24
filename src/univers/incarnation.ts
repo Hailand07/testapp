@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { indices, sensations, Vivant, type Cause, type Ciel, type LoisVie, type Sensation } from '../marcheur/humain';
 import { PAR_PIECE, PLANS, type Batisse } from '../marcheur/atelier';
-import { AFFUTABLE, affuter, assembler, coupsPour, debiter, idees, outil, tailles, TENDRE, type Cadre, type Resultat } from '../marcheur/fabrique';
+import { AFFUTABLE, affuter, choix, coupsPour, debiter, idees, outil, tailles, TENDRE, type Cadre, type Resultat } from '../marcheur/fabrique';
 import { fiche, ficheObjet } from '../marcheur/fiches';
-import { COUP_DE_BRAS, HATE, mord, PIOCHE, POING, type Objet } from '../marcheur/objets';
+import { COUP_DE_BRAS, entame, HATE, mord, PIOCHE, POING, type Objet } from '../marcheur/objets';
 import type { Animal } from './animal';
 import { plaie } from './blessures';
 import { PAR_PIECE as PAR_BARRE, Structures, type Forme } from './structures';
 import { Table } from '../style/table';
-import { Ateliers, maquette, type Ouvrage as Atelier } from './ateliers';
+import { Ateliers, ENCLUME, maquette, type Ouvrage as Atelier } from './ateliers';
 import { Broches } from './broches';
 import { depecer, perce, toucher, zoneDe, MORCEAU, type Zone } from './gibier';
 import { Homme } from './homme';
@@ -32,7 +32,10 @@ import { Bucheron } from './bucheron';
 import { Chantiers } from './chantiers';
 import type { Pris } from './fouille';
 import { chaleurDuBois, frotter, nourritBraise, ROUGIT, type Air, type Case as Sol, type Foyer } from './feu';
+import { CHALEUR, type Four } from './four';
 import { Feux } from './feux';
+import { affleure, CAUSES, estMinerai, type Filon } from './filons';
+import { accepte, BOUCHE, brasier, BRULE_COMME, cap, fourVu, humide, LE, veutAir } from './fourneau';
 import { PresseDuMonde } from './presse';
 import { plier, Recoltes } from './recoltes';
 import { estRoche, TERRES, voute, type Lit, type NomTerre } from './sousSol';
@@ -88,7 +91,7 @@ export interface Alentour {
   /** Ce qui peut brûler ici ; le feu y est passé ; un arbre abattu ou brûlé ; le même arbre, à coucher. */
   prairie(l: Lieu): Sol | null; bruler(l: Lieu, arbre: string | null): void; abattre(cle: string): void; modele(cle: string, h: number): { plis: Pliage; feuille: number } | null;
   /** Le sol d'avant que l'on creuse, ses couches, et la profondeur de l'eau dessous. */
-  brut(l: Lieu): Facette; coupe(l: Lieu): Lit[]; nappe(l: Lieu): number; /** Ce qui colle les grains, en % du réel. */ colle(): number;
+  brut(l: Lieu): Facette; coupe(l: Lieu): Lit[]; /** Les filons autour, vers l'est et le nord (m). */ filons(l: Lieu): Filon[]; nappe(l: Lieu): number; /** Ce qui colle les grains, en % du réel. */ colle(): number;
   /** Quitter le corps, ouvrir l'œil des lois, changer de regard. */
   quitter(): void; lois(): void; axiome(): void;
 }
@@ -106,10 +109,12 @@ const MOTS: Record<Sensation, [string, string]> = {
   soif: ['Tu as soif.', 'Cherche une rivière ou un lac.'], sommeil: ['Tu tombes de sommeil.', 'Couche-toi et ne bouge plus.'], faim: ['Tu as faim.', 'Ton corps prend sur ses réserves.'], mouille: ['Tu es trempé.', 'Mouillé, un vêtement ne tient plus chaud.'],
 };
 const FINS: Record<Cause, string> = { froid: 'Le froid a arrêté son cœur.', chaud: 'Son sang était trop chaud.', soif: 'Il n’avait plus assez d’eau.', faim: 'Il avait tout brûlé.', sang: 'Il s’est vidé de son sang.', noyade: 'L’eau a rempli ses poumons.', feu: 'Le feu avait pris sa peau.', air: 'L’air ne portait plus assez d’oxygène.', chute: 'Rien ne tient à cette vitesse.', lion: 'Ses crocs serraient sa gorge : l’air ne passait plus.' };
-const DESSINS: Record<Sorte, Picto> = { bois: 'branche', vert: 'vert', buche: 'buche', baton: 'baton', pierre: 'pierre', eclat: 'eclat', taillant: 'taillant', fibre: 'fibre', corde: 'corde', fruit: 'fruit', viande: 'viande', cuite: 'cuite', peau: 'peau', planche: 'planche', polie: 'polie', terre: 'motte', sable: 'sable', argile: 'argile' };
+const DESSINS: Record<Sorte, Picto> = { bois: 'branche', vert: 'vert', buche: 'buche', baton: 'baton', pierre: 'pierre', eclat: 'eclat', taillant: 'taillant', fibre: 'fibre', corde: 'corde', fruit: 'fruit', viande: 'viande', cuite: 'cuite', peau: 'peau', planche: 'planche', polie: 'polie', terre: 'motte', sable: 'sable', argile: 'argile', malachite: 'minerai', cassiterite: 'minerai', hematite: 'minerai', quartz: 'minerai', houille: 'charbon', charbon: 'charbon', crue: 'brique', brique: 'brique', potcru: 'pot', pot: 'pot', plein: 'potplein', cuivre: 'lingot', etain: 'lingot', bronze: 'lingot', fer: 'lingot', or: 'lingot', loupe: 'minerai', soufflet: 'soufflet' };
 /** Ce que l'on ramasse d'un tas : la terre reste terre, la roche est faite de pierres. */
 const EN_SAC: Partial<Record<NomTerre, Sorte>> = { humus: 'terre', limon: 'terre', sable: 'sable', argile: 'argile' }, EN_TAS: Partial<Record<Sorte, NomTerre>> = { terre: 'limon', sable: 'sable', argile: 'argile' };
-const enSac = (m: NomTerre): Sorte => EN_SAC[m] ?? 'pierre';
+const enSac = (m: NomTerre): Sorte => EN_SAC[m] ?? (estMinerai(m) ? m : 'pierre');
+/** Ce qu'une main en prend (m³). */
+const POIGNEE = (m: NomTerre): number => (EN_SAC[m] ? 0.0018 : estMinerai(m) ? MATIERES[m].masse / TERRES[m].rho : 0.0003);
 /** Ce que l'on apprend en entrant dans une couche. */
 const COUCHES: Partial<Record<NomTerre, string>> = {
   humus: 'Des feuilles mortes devenues terre : c’est là que tout pousse.', limon: 'Elle tient droite sur deux ou trois mètres. Une galerie d’un mètre de large y tient seule, pas plus.',
@@ -135,10 +140,10 @@ export class Incarnation extends Mene {
   private readonly recoltes: Recoltes;
   private readonly jauges: Jauges;
   private readonly sacs = new Map<Personne, Sac>();
-  private choisis: Sorte[] = []; /** L'objet dont on regarde la fiche, et ce que l'on regarde dans un coffre. */ private vu: Chose | null = null; private auCoffre: Sorte | null = null; private genre = 'tout'; private readonly inventaire: Inventaire; private readonly aPorteeDeMain = new WeakMap<Sac, (string | null)[]>(); private rapidesLu = '';
+  private choisis: Sorte[] = []; /** L'objet dont on regarde la fiche, et ce que l'on regarde dans un coffre. */ private vu: Chose | null = null; private auCoffre: Sorte | null = null; private genre = 'tout'; /** Entre plusieurs formes possibles, celle que l'on a choisie. */ private forme = ''; private va: { o: Atelier; x: number; z: number; cap: number; t: number } | null = null; private coupA = 0; private readonly inventaire: Inventaire; private readonly aPorteeDeMain = new WeakMap<Sac, (string | null)[]>(); private rapidesLu = '';
   readonly ateliers: Ateliers; private chantier: { o: Atelier; t: number } | null = null; private affute: Chose | null = null; readonly structures: Structures; readonly table: Table; private montage: { f: Forme; t: number } | null = null; private assis: { x: number; y: number; z: number; X: number; Z: number; devant: [number, number]; cap: number; haut: number } | null = null; private elan = { vy: 0, F: 0, t: 0 }; private vers2: number | null = null;
   private ouvrage: { r: Resultat; T: number; mains: [Sorte | null, Sorte | null] } | null = null; private chauffe = 0; private combustible: Sorte | null = null;
-  readonly feux: Feux; private readonly bucheron: Bucheron; private bruleDit = -99; private vise3: { quoi: 'prendre' | 'tas' | 'fibre' | 'broche' | 'debris' } | null = null; private enBouche: Sorte | null = null; private herbe = false; private sacLu = '';
+  readonly feux: Feux; private readonly bucheron: Bucheron; private bruleDit = -99; private vise3: { quoi: 'prendre' | 'tas' | 'fibre' | 'broche' | 'debris' | 'four' | 'allumer' | 'puiser' } | null = null; private enBouche: Sorte | null = null; private herbe = false; private sacLu = '';
   private betes: Bete[] = [];
   private readonly suites = new WeakMap<Animal, { couche: number; sang: number; verse: number; x: number; z: number; m: THREE.Matrix4 | null; porteur: Porteur }>();
   /** Lui, tel qu'un lion le trouve. */
@@ -175,7 +180,7 @@ export class Incarnation extends Mene {
       court: () => this.autourDeLui.dire('Le feu gagne l’herbe.', 'Il court avec le vent, et monte les pentes. L’eau et le sol nu l’arrêtent.'),
     });
     this.chantiers = new Chantiers(this.groupe, presse, {
-      sol: (l) => this.autourDeLui.brut(l), coupe: (l) => this.autourDeLui.coupe(l), nappe: (l) => this.autourDeLui.nappe(l), R: () => this.m.R,
+      sol: (l) => this.autourDeLui.brut(l), coupe: (l) => this.autourDeLui.coupe(l), filons: (l) => this.autourDeLui.filons(l), nappe: (l) => this.autourDeLui.nappe(l), R: () => this.m.R,
       tenu: (x, z, y) => { const s = this.structures; if (!s?.la.length) return false; const d = s.dessus(x, z, y + 0.12); return (d !== null && d > y - 0.35) || s.touche(x, y - 0.1, z, 0.1); },
       tombe: (x, z, y, kg, haut) => { const p = this.prise; if (Math.hypot(x - p.x, z - p.z) < 0.4 && Math.abs(y - p.y) < 1.8 * p.taille) { this.recu.kg += kg; this.recu.haut = Math.max(this.recu.haut, haut); this.recu.t = 0.35; } },
     });
@@ -193,7 +198,7 @@ export class Incarnation extends Mene {
     for (let i = 0; i < 160; i++) this.gestes.avancer(0.05, this.prise, { dort: true, main: false, porte: null, haut: this.etre(this.nomCorps).e.haut });
     this.ecouter(); this.fermer();
     const clic = (id: string, f: () => void) => { const b = document.getElementById(id)!; b.onclick = () => { this.fermer(); f(); b.blur(); }; };
-    clic('b-quitter', () => this.quitter()); clic('b-lois', () => this.autourDeLui.lois()); clic('b-axiome', () => this.autourDeLui.axiome()); clic('b-ailleurs', () => this.ailleurs()); clic('b-table', () => this.dessiner()); clic('b-pioche', () => this.naitrePioche()); clic('b-laisser', () => this.structures.cacher()); addEventListener('keydown', (e) => { if (e.code === 'Escape') this.structures.cacher(); });
+    clic('b-quitter', () => this.quitter()); clic('b-lois', () => this.autourDeLui.lois()); clic('b-axiome', () => this.autourDeLui.axiome()); clic('b-ailleurs', () => this.ailleurs()); clic('b-table', () => this.dessiner()); clic('b-pioche', () => this.naitrePioche()); clic('b-forge', () => this.naitreAteliers()); clic('b-laisser', () => this.structures.cacher()); addEventListener('keydown', (e) => { if (e.code === 'Escape') this.structures.cacher(); });
     this.ecrire();
   }
 
@@ -268,7 +273,8 @@ export class Incarnation extends Mene {
       const f = this.feux.aPortee(p.x, p.z);
       if (f && f.etat !== 'cendre' && this.sac.nombre('viande') && this.broches.peut(f.x, f.z)) return { avant: true, picto: 'cuite', nom: 'Cuire la viande', faire: () => { if (p.agir('nourrir')) this.combustible = 'viande'; } };
       const at = this.ateliers.aPortee(p.x, p.z);
-      if (at && !at.c.fini && at.c.suivante(this.sac)) return { avant: true, picto: at.c.quoi, nom: `Continuer ${at.c.plan.nom.replace(/^un /, 'l’').replace('l’coffre', 'le coffre')}`, faire: () => this.batir(at) };
+      if (at && !at.c.fini && at.c.suivante(this.sac)) return { avant: true, picto: at.c.quoi, nom: `Continuer ${LE[at.c.quoi]}`, faire: () => this.batir(at) };
+      const four = this.offreFour(); if (four) return four;
       const fo = S.aFinir(p.x, p.z);
       if (fo && S.peut(fo, this.sac)) return { avant: true, picto: 'equerre', nom: `Continuer ${fo.plan.nom}`, faire: () => this.batirForme(fo) };
       const c = f && this.aBruler(f);
@@ -285,6 +291,7 @@ export class Incarnation extends Mene {
       if (o) return { picto: 'sac', nom: 'Reprendre ce que contient ce sac', faire: () => { this.sac.reprendre(o); this.recoltes.vider(o); if (!o.vide) this.autourDeLui.dire('Ton sac est plein.', 'Le reste est encore là.'); } };
     }
     if (boire) return eau();
+    if (this.aBoire && !this.ciel.salee && p.milieu === 'sol' && this.sac.nombre('pot')) return { picto: 'potplein', nom: 'Remplir le pot', faire: () => { if (p.agir('ramasser')) this.vise3 = { quoi: 'puiser' }; } };
     const fini = p.milieu === 'sol' ? S.aFinir(p.x, p.z) : null;
     if (fini) return { picto: 'equerre', nom: `Il manque ${this.lister(S.manque(fini))}`, faire: () => this.autourDeLui.dire(`Il manque ${this.lister(S.manque(fini))}.`, 'Rapporte-les ici : elles se poseront à leur place.') };
     const siege = p.milieu === 'sol' && !this.assis ? this.siege() : null; if (siege) return siege;
@@ -293,9 +300,79 @@ export class Incarnation extends Mene {
     // Un caillou de plus ne vaut pas l'ouvrage devant soi ; un outil ou une flèche à terre, si.
     const devant = (this.choses.aPortee(p)?.r ?? 1) > 0.04;
     if (la && !la.c.fini) return { avant: devant, picto: la.c.quoi, nom: `Il manque ${this.manque(la)}`, faire: () => this.autourDeLui.dire(`Il manque ${this.manque(la)}.`, 'Rapporte-les ici : elles se poseront à leur place.') };
-    if (la) return { avant: devant, picto: la.c.quoi, nom: la.coffre ? 'Ouvrir le coffre' : 'Travailler à l’établi', faire: () => { document.getElementById('b-sac')!.click(); if (la.coffre) { this.genre = 'coffre'; this.dessinerSac(); } } };
+    if (la) return { avant: devant, picto: la.c.quoi, nom: la.coffre ? 'Ouvrir le coffre' : la.four ? `Voir ${LE[la.c.quoi]}` : 'Travailler à l’établi', faire: () => { document.getElementById('b-sac')!.click(); if (la.coffre || la.four) { this.genre = la.coffre ? 'coffre' : 'four'; this.dessinerSac(); } } };
     if (this.herbe && p.milieu === 'sol' && p.posture === 'accroupi') return { picto: 'fibre', nom: 'Arracher des fibres', faire: () => { if (this.tient('fibre') && p.agir('cueillir')) this.vise3 = { quoi: 'fibre' }; } };
     return null;
+  }
+  // --- Le four et la forge ---
+  /** L'ouvrage qui a un feu, sous ses mains. */
+  private get fourneau(): Atelier | null { const { x, z } = this.prise, a = this.ateliers.aPortee(x, z); return a?.four ? a : this.ateliers.aPortee(x, z, 'forge') ?? this.ateliers.aPortee(x, z, 'four'); }
+  private feuVoisin(o: Atelier): boolean { return this.feux.foyers.some((f) => f.etat !== 'cendre' && f.T > 350 && Math.hypot(f.x - o.x, f.z - o.z) < 7) || this.ateliers.la.some((a) => a !== o && a.four?.allume && a.four.T > 350 && Math.hypot(a.x - o.x, a.z - o.z) < 7); }
+  /** Le geste que ce feu attend le plus. */
+  private offreFour(): { picto: Picto; nom: string; avant?: boolean; faire: () => void } | null {
+    const o = this.fourneau, f = o?.four, p = this.prise; if (!o || !f) return null;
+    if (f.prets.length) { const s = f.prets[0].s; return { avant: true, picto: DESSINS[s], nom: `Sortir ce qui est prêt`, faire: () => { if (p.agir('cueillir')) { this.vise3 = { quoi: 'four' }; this.faceA(o); } } }; }
+    if (!f.allume && f.combustible > 0.05) return { avant: true, picto: 'flamme', nom: `Allumer ${LE[f.quoi]}`, faire: () => this.allumer() };
+    if (veutAir(f)) return { avant: true, picto: this.aSoufflet(o) ? 'soufflet' : 'souffle', nom: this.aSoufflet(o) ? 'Actionner le soufflet' : 'Souffler sur le feu', faire: () => this.pomper() };
+    return null;
+  }
+  private aSoufflet(o: Atelier): boolean { return o.c.quoi === 'forge' || this.sac.nombre('soufflet') > 0; }
+  private faceA(o: Atelier): void { this.vers2 = Math.atan2(this.prise.z - o.z, o.x - this.prise.x); }
+  /** Prendre du feu tout près ; sinon, le faire naître en frottant deux bois. */
+  private allumer(): void {
+    const o = this.fourneau; if (!o?.four) return; this.fermer();
+    if (nourritBraise(this.air.o2) <= 0) return this.autourDeLui.dire('Rien ne brûle ici.', 'Il n’y a plus assez d’oxygène dans l’air.');
+    if (this.feuVoisin(o)) { if (this.prise.agir('nourrir')) { this.vise3 = { quoi: 'allumer' }; this.combustible = 'bois'; this.faceA(o); } return; }
+    const r = choix(['bois'], (x) => this.sac.nombre(x)); const feu = Array.isArray(r) ? r.find((x) => x.feu) : null;
+    if (feu) { this.assembler(feu); this.faceA(o); } else this.autourDeLui.dire('Il te faut une flamme.', 'Fais un feu tout près. Ou frotte deux bois secs, avec une poignée de fibres.');
+  }
+  private pomper(): void {
+    const o = this.fourneau, p = this.prise; if (!o?.four) return; this.fermer();
+    if (!this.aSoufflet(o)) { if (p.agir('souffler')) this.faceA(o); return; }
+    const forge = o.c.quoi === 'forge'; if (!forge && this.ateliers.cote(o, p.x, p.z) < 0) return this.autourDeLui.dire('Passe devant.', 'L’air doit entrer par sa bouche.');
+    if (p.agir('pomper')) this.aller(o, forge ? -0.92 - 0.44 * p.taille : 0, forge ? 0 : 1.08 + 0.32 * p.taille, forge ? 0 : Math.PI / 2);
+  }
+  /** Se placer où le geste porte. `cap` : dans le repère de l'ouvrage. */
+  private aller(o: Atelier, x: number, z: number, c: number): void { const [X, , Z] = this.ateliers.point(o, x, 0, z); this.va = { o, x: X, z: Z, cap: o.cap + c, t: 0 }; this.vers2 = null; }
+  /** Ce que contient le four, et l'air qu'on lui donne ; le métal que l'on bat. */
+  private chauffer(dt: number, monde: number): void {
+    const p = this.prise, A = this.ateliers, a = p.action?.nom, air = this.air, v = this.va, fx = this.feux;
+    if (v) {
+      if (a !== 'pomper' && a !== 'forger') { this.va = null; v.o.bat = -1; }
+      else {
+        const [dx, dz] = [v.x - p.x, v.z - p.z], d = Math.hypot(dx, dz), k = Math.min(d, 1.1 * dt) / (d || 1), c = v.cap - p.cap; v.t += dt;
+        if (v.t < 2.5) { p.x += dx * k; p.z += dz * k; } p.cap += Math.atan2(Math.sin(c), Math.cos(c)) * Math.min(1, 5 * dt);
+        if (a === 'pomper' && p.action!.t * DUREES.pomper > 1.2) {
+          const f = v.o.four!; v.o.bat = Math.max(0, v.o.bat) + dt * 5.2 * (0.6 + 0.4 * p.force); f.souffle += (Math.min(1, 0.45 + 0.55 * p.force) - f.souffle) * Math.min(1, dt * 1.5);
+          if (this.vie) this.vie.manque += 260 * dt; p.souffle = Math.max(0.2, p.souffle - dt / 60);
+          if (!f.allume || f.prets.length) { p.action = null; if (!f.allume) this.autourDeLui.dire('Le feu est mort.', 'Il n’avait plus rien à brûler.'); }
+        }
+      }
+    }
+    fx.choc.chaud = 0;
+    if (a === 'forger' && v) {
+      const s = p.action!.t * DUREES.forger, n = Math.floor(s / 0.96 - 0.38), [x, y, z] = A.point(v.o, ENCLUME.x, ENCLUME.y, 0.12 * A.cote(v.o, p.x, p.z)); Object.assign(fx.choc, { x, y, z, chaud: 1 });
+      if (n > this.coupA && s > 1) { fx.choc.force = 1; if (!CALME) this.heurtee = Math.max(this.heurtee, 0.1); if (this.vie) this.vie.manque += 700; } this.coupA = n;
+    }
+    fx.brasiers = [];
+    for (const o of A.la) {
+      const f = o.four; if (!f) continue; const avant = f.prets.length, brulait = f.allume;
+      if (o.bat < 0) f.souffle = Math.max(0, f.souffle - dt / 6);
+      f.avancer(monde, { T: air.T, o2: air.o2 }); const b = brasier(o, (q, x, y, z) => A.point(q, x, y, z)); if (b) fx.brasiers.push(b);
+      if (!this.vie || Math.hypot(o.x - p.x, o.z - p.z) > 12) continue;
+      if (f.prets.length && !avant) this.autourDeLui.dire('C’est prêt.', f.prets.every((q) => q.etat === 'eclate') ? 'Mais quelque chose a éclaté.' : `Le four est à ${Math.round(f.T / 10) * 10} degrés.`);
+      else if (brulait && !f.allume && f.vise) this.autourDeLui.dire('Le feu est mort.', 'Il n’avait plus rien à brûler.');
+    }
+  }
+  private sortir(tout: boolean): void {
+    const f = this.fourneau?.four; if (!f) return; let dit: [string, string] | null = null; const [x, z] = this.devantSoi(0.5);
+    for (const q of [...(tout ? f.prets : f.charge)]) { const r = f.sortir(q, (s) => MATIERES[s].masse); dit = !dit || !Object.keys(r.donne).length ? r.dit : dit; for (const [s, n] of Object.entries(r.donne) as [Sorte, number][]) for (let i = this.sac.mettre(s, n); i < n; i++) { this.recoltes.poser(s, x, z); this.luArbres = -9; } }
+    if (dit) this.autourDeLui.dire(...dit);
+  }
+  private garnir(s: Sorte, feu: boolean): void {
+    const f = this.fourneau?.four, q = BRULE_COMME[s]; if (!f) return; let n = 0;
+    while (this.sac.nombre(s) && (feu ? !!q && f.nourrir(q, MATIERES[s].masse) : accepte(f, s) && f.mettre(s, MATIERES[s].masse))) { this.sac.sortir(s); n++; if (feu && n >= 6) break; }
+    if (!n) this.autourDeLui.dire('Il est plein.', '');
   }
   /** Une bête morte à ses pieds, avec de la chair à prendre. */
   private depouille(): Animal | null {
@@ -322,17 +399,17 @@ export class Incarnation extends Mene {
   }
   /** Où il travaille : un établi sous ses mains, et de quoi fendre. */
   private get cadre(): Cadre {
-    const lourd = (o: { masse: number }) => (o as Objet).tranchant * o.masse > 0.45, t = this.choses.objet;
-    return { etabli: !!this.ateliers.aPortee(this.prise.x, this.prise.z, 'etabli'), fend: (!!t && lourd(t)) || this.sac.outils.some(lourd) };
+    const lourd = (o: { masse: number }) => (o as Objet).tranchant * o.masse > 0.45, t = this.choses.objet, forge = this.ateliers.aPortee(this.prise.x, this.prise.z, 'forge');
+    return { etabli: !!this.ateliers.aPortee(this.prise.x, this.prise.z, 'etabli'), fend: (!!t && lourd(t)) || this.sac.outils.some(lourd), ...(forge?.four ? { forge: Math.floor(forge.four.T / 25) * 25 } : {}) };
   }
   private manque(a: Atelier): string { return this.lister(a.c.manque); }
   private lister(l: [Sorte, number][]): string { return l.map(([s, n]) => (n > 1 ? `${n} ${MATIERES[s].pluriel}` : MATIERES[s].nom)).join(', ').replace(/, ([^,]*)$/, ' et $1'); }
   /** Ouvre un chantier devant lui, là où le sol le permet. */
-  private fonder(b: Batisse): void {
+  private fonder(b: Batisse): Atelier | null {
     const p = this.prise, { dire } = this.autourDeLui, [x, z] = this.devantSoi(PLANS[b].large / 2 + 0.56), cap = p.cap - Math.PI / 2;
     const non = this.place3.eau(x, z) !== null ? 'Pas dans l’eau.' : this.arbres.some((a) => Math.hypot(a.x - x, a.z - z) < 0.6 + a.bois[0].r) ? 'Un arbre prend la place.' : this.feux.foyers.some((f) => f.etat !== 'cendre' && Math.hypot(f.x - x, f.z - z) < 1.1) ? 'Trop près du feu.' : this.ateliers.refus(b, x, z, cap);
-    if (non) return dire(non, 'Cherche un endroit plus plat et dégagé.');
-    this.batir(this.ateliers.ouvrir(b, x, z, cap));
+    if (non) { dire(non, 'Cherche un endroit plus plat et dégagé.'); return null; }
+    const o = this.ateliers.ouvrir(b, x, z, cap); if (this.vie) this.batir(o); return o;
   }
   private batir(o: Atelier): void { if (this.prise.agir('monter')) { this.chantier = { o, t: -1.1 }; this.vers2 = Math.atan2(this.prise.z - o.z, o.x - this.prise.x); this.fermer(); } }
   /** Une pièce après l'autre, de ses mains à leur place, tant qu'il en porte. */
@@ -346,7 +423,7 @@ export class Incarnation extends Mene {
     if (s && k.o.c.suivante(this.sac)) return;
     // Il se relève.
     p.action.t = 1 - 0.45 / DUREES.monter; this.chantier = null;
-    if (k.o.c.fini) dire(`${k.o.c.quoi === 'etabli' ? 'L’établi' : 'Le coffre'} est prêt.`, k.o.c.plan.permet); else dire(`Il manque ${this.manque(k.o)}.`, 'Rapporte-les ici : elles se poseront à leur place.');
+    if (k.o.c.fini) dire(`${LE[k.o.c.quoi][0].toUpperCase()}${LE[k.o.c.quoi].slice(1)} est prêt${k.o.c.quoi === 'forge' ? 'e' : ''}.`, k.o.c.plan.permet); else dire(`Il manque ${this.manque(k.o)}.`, 'Rapporte-les ici : elles se poseront à leur place.');
   }
   // --- Les formes libres : le plan, le montage, la chute ---
   protected get occupe(): boolean { return this.table.ouverte; }
@@ -410,16 +487,20 @@ export class Incarnation extends Mene {
   private assembler(r: Resultat): void {
     const p = this.prise, { dire } = this.autourDeLui;
     if (p.milieu !== 'sol') return;
-    if (r.batisse) return this.fonder(r.batisse);
-    if (r.feu) {
+    if (r.geste === 'forger' && p.taille < 0.85) return dire('Tu es encore petit.', 'L’enclume est à hauteur d’adulte, et le marteau pèse trop pour toi.');
+    if (r.batisse) { this.fonder(r.batisse); return; }
+    if (r.feu && !this.fourAAllumer) {
       if (!this.sac.nombre('fibre')) return dire('Il te faut des fibres sèches.', 'Sans elles, la braise n’a rien où prendre. Accroupis-toi dans l’herbe haute.');
       const [x, z] = this.devantSoi(0.55);
       if (this.place3.eau(x, z) !== null) return dire('Pas dans l’eau.', '');
       if (this.feux.risque(x, z)) dire('L’herbe est sèche ici.', 'Un feu pourrait y courir. Arrache-la autour, ou cherche un sol nu.');
     }
+    if (r.feu && !this.sac.nombre('fibre')) return dire('Il te faut des fibres sèches.', 'Sans elles, la braise n’a rien où prendre. Accroupis-toi dans l’herbe haute.');
     if (!p.agir(r.geste)) return;
-    this.chauffe = this.air.T; this.panse = false; this.affute = null; this.versEtabli(); this.ouvrage = { r, T: 0, mains: EN_MAINS(r) }; this.fermer();
+    this.chauffe = this.air.T; this.panse = false; this.affute = null; this.versEtabli(); this.ouvrage = { r, T: 0, mains: EN_MAINS(r) }; this.fermer(); this.coupA = 0;
+    const f = r.geste === 'forger' ? this.ateliers.aPortee(p.x, p.z, 'forge') : null; if (f) { const c = this.ateliers.cote(f, p.x, p.z); this.aller(f, ENCLUME.x, 0.6 * c, (c * Math.PI) / 2); }
   }
+  private get fourAAllumer(): Four | null { const f = this.fourneau?.four; return f && !f.allume && f.combustible > 0.05 ? f : null; }
   private versEtabli(): void { const p = this.prise, e = this.ateliers.aPortee(p.x, p.z, 'etabli'); this.vers2 = e ? Math.atan2(p.z - e.z, e.x - p.x) : null; }
   private devantSoi(d: number): [number, number] { const p = this.prise; return [p.x + Math.cos(p.cap) * d, p.z - Math.sin(p.cap) * d]; }
   private finirOuvrage(): void {
@@ -432,14 +513,14 @@ export class Incarnation extends Mene {
     for (const s of reste) this.recoltes.poser(s, x, z, q);
     if (reste.length) this.luArbres = -9;
     if (r.outil) {
-      const cale = this.cadre.etabli, t = outil(r.outil, q, { cale, polie: !!r.prend.polie });
+      const cale = this.cadre.etabli, t = outil(r.outil, q, { cale, polie: !!r.prend.polie, metal: r.metal });
       if (r.outil !== 'fleche') this.degager();
       this.choses.fabriquer(t, p); this.dejaPris(); if (r.outil !== 'fleche') this.retenir(`o:${t.nom}`);
     }
     if (r.prend.pierre && !r.outil && q < TENDRE) dire('La pierre s’émiette.', 'Elle est trop tendre. Une pierre plus dure tranche mieux, et tient plus longtemps.');
     else {
       const premier = (Object.keys(donne) as Sorte[]).pop(), dit = r.outil || !premier ? r.nom : (donne[premier]! > 1 ? `${donne[premier]} ${MATIERES[premier].pluriel}` : MATIERES[premier].nom);
-      dire(dit[0].toUpperCase() + dit.slice(1) + '.', r.outil && r.outil !== 'fleche' && this.cadre.etabli ? (/^une /.test(r.nom) ? 'Ajustée sur l’établi, elle tiendra plus longtemps.' : 'Ajusté sur l’établi, il tiendra plus longtemps.') : r.pourquoi);
+      dire(dit[0].toUpperCase() + dit.slice(1) + '.', r.outil && r.outil !== 'fleche' && !r.metal && this.cadre.etabli ? (/^une /.test(r.nom) ? 'Ajustée sur l’établi, elle tiendra plus longtemps.' : 'Ajusté sur l’établi, il tiendra plus longtemps.') : r.pourquoi);
     }
   }
   /** Libère la main : ce qu'elle tient va dans le sac, ou à ses pieds. */
@@ -450,7 +531,8 @@ export class Incarnation extends Mene {
   /** Le sac ne garde que ce qui y est vraiment. */
   private dejaPris(): void { const l = this.choses.liste.filter((c) => c.etat === 'sac').map((c) => c.o); for (let i = this.sac.outils.length - 1; i >= 0; i--) if (!l.includes(this.sac.outils[i] as Objet)) this.sac.outils.splice(i, 1); }
   protected brise(o: Objet): void {
-    if (this.vie) this.autourDeLui.dire(`${o.nom[0].toUpperCase()}${o.nom.slice(1)} s’est brisé${/^(la|une) /.test(o.nom) ? 'e' : ''}.`, 'Chaque choc l’usait. Une pierre plus dure aurait tenu plus longtemps.');
+    if (this.vie) this.autourDeLui.dire(`${o.nom[0].toUpperCase()}${o.nom.slice(1)} s’est brisé${/^(la|une) /.test(o.nom) ? 'e' : ''}.`, o.matiere ? 'Le métal, lui, se refond et se rebat.' : 'Chaque choc l’usait. Une pierre plus dure aurait tenu plus longtemps.');
+    if (o.matiere && this.vie) { const [x, z] = this.devantSoi(0.45); for (let i = 0; i < (/hache|pioche/.test(o.nom) ? 2 : 1); i++) this.recoltes.poser(o.matiere, x + 0.1 * i, z); this.luArbres = -9; }
     // Le manche, lui, resert.
     if (o.longueur > 0.5 && o.longueur !== 0.86 && this.vie) { const [x, z] = this.devantSoi(0.5); this.recoltes.poser('baton', x, z); this.luArbres = -9; }
     this.dejaPris();
@@ -478,7 +560,17 @@ export class Incarnation extends Mene {
   private get appuis() { return this.chantiers.la.length ? this.chantiers.la.flatMap((c) => c.f.appuis.map((q) => ({ x: q.x + c.X, y: (this.structures.dessus(q.x + c.X, q.z + c.Z, q.y + 0.12) ?? q.y - 0.05), z: q.z + c.Z, F: q.F }))) : []; }
   private naitrePioche(): void {
     if (this.etat !== 'marcheur') return; if (this.choses.coup === 'creuser') { this.choses.ranger(); return; }
-    this.degager(); this.choses.fabriquer({ ...PIOCHE, tient: undefined }, this.prise); this.autourDeLui.dire('Une pioche.', 'Dans ta main, elle ouvre même la roche. Tiens l’appui, et regarde où creuser.');
+    this.degager(); this.choses.fabriquer({ ...PIOCHE, tient: undefined }, this.prise); this.luArbres = -9;
+    const f = this.autourDeLui.filons(this.marche.lieu)[0]; this.autourDeLui.dire('Une pioche.', `Dans ta main, elle ouvre même la roche. ${f ? `${TERRES[f.m].nom} : ${cap(f.e, f.n)}.` : 'Aucun filon ici.'}`);
+  }
+  /** Les ateliers naissent l'un après l'autre, prêts à servir : de quoi tout essayer sans des heures de récolte. */
+  private naitreAteliers(): void {
+    if (this.etat !== 'marcheur' || this.prise.milieu !== 'sol') return;
+    const A = this.ateliers, p = this.prise, { dire } = this.autourDeLui, b = (['etabli', 'four', 'forge', 'coffre'] as const).find((q) => !A.la.some((o) => o.c.quoi === q && Math.hypot(o.x - p.x, o.z - p.z) < 14));
+    if (!b) return dire('Tout est là.', 'Prends forme humaine, et approche-toi.');
+    const o = this.fonder(b); if (!o) return; for (const [s, n] of o.c.plan.besoin) o.c.mis.set(s, n); A.achever(o);
+    if (o.coffre) for (const [s, n] of [['malachite', 3], ['cassiterite', 2], ['hematite', 2], ['quartz', 1], ['charbon', 40], ['argile', 4], ['crue', 3], ['bois', 8], ['fibre', 4], ['baton', 4], ['corde', 2], ['soufflet', 1]] as [Sorte, number][]) o.coffre.contenu.set(s, n);
+    dire(`${LE[b][0].toUpperCase()}${LE[b].slice(1)}.`, o.coffre ? 'Il contient des minerais, du charbon, de l’argile, de quoi faire du feu.' : o.c.plan.permet);
   }
   private plein(x: number, y: number, z: number): boolean { return this.chantiers.solide(x, y, z) ?? y < this.facette(x, z).h; }
   /** Où le pic va frapper : là où il regarde ; sinon la partie la plus proche de la paroi devant lui ; sinon le sol à ses pieds. */
@@ -511,12 +603,12 @@ export class Incarnation extends Mene {
   /** Détache la terre d'un point, et la jette plus loin. Rend ce qui est parti. */
   private ouvrir(x: number, y: number, z: number, energie: number, max: number): Pris[] | null {
     const p = this.prise, { dire } = this.autourDeLui, non = this.refus(x, y, z); if (non) { if (this.t - this.ditSol > 4) { this.ditSol = this.t; dire(...non); } return null; }
-    const k = this.chantiers.fouille(x, z, this.la(x, z)), pris = k.f.creuser(x - k.X, y, z - k.Z, energie, max); if (!pris.length) return null;
+    const k = this.chantiers.fouille(x, z, this.la(x, z)), touche = k.f.solide(x - k.X, y, z - k.Z), pris = k.f.creuser(x - k.X, y, z - k.Z, this.vie && touche ? energie * entame(this.choses.objet, TERRES[touche].dur) : energie, max); if (!pris.length) return null;
     const [{ m }] = pris, t = TERRES[m], V = pris.reduce((s, q) => s + q.V, 0); this.chantiers.eclats(x, y + 0.05, z, m, Math.min(14, 3 + Math.round(V * 700)), [-Math.cos(p.cap) * 0.6, Math.sin(p.cap) * 0.6]);
     if (this.vie) { const [a, b] = this.jeter(x, z); for (const q of pris) this.verser(a, b, q); }
     // Chaque couche se présente une fois.
-    if (!this.couches.has(m)) { this.couches.add(m); this.ditSol = this.t; dire(`${t.nom}.`, COUCHES[m] ?? (this.vie ? 'De la roche. Une pierre au bout d’un bâton n’y laisse qu’une marque, et s’y brise.' : 'De la roche : on y taille une salle sans qu’elle tombe.')); }
-    else if (this.vie && estRoche(m) && this.t - this.ditSol > 9) { this.ditSol = this.t; dire('La roche résiste.', 'Elle est presque aussi dure que ta pierre. Il faudra du métal, ou de la poudre.'); }
+    if (!this.couches.has(m)) { this.couches.add(m); this.ditSol = this.t; dire(`${t.nom}.`, COUCHES[m] ?? (estMinerai(m) ? CAUSES[m] : this.vie ? 'De la roche. Une pierre au bout d’un bâton n’y laisse qu’une marque, et s’y brise.' : 'De la roche : on y taille une salle sans qu’elle tombe.')); }
+    else if (this.vie && estRoche(m) && !this.choses.objet?.matiere && this.t - this.ditSol > 9) { this.ditSol = this.t; dire('La roche résiste.', 'Elle est presque aussi dure que ta pierre. Il faudra du métal, ou de la poudre.'); }
     return pris;
   }
   /** Où jeter ce que l'on sort : dehors si l'on peut, derrière soi sinon. */
@@ -533,7 +625,7 @@ export class Incarnation extends Mene {
   private verser(x: number, z: number, q: Pris): void { const k = this.chantiers.fouille(x, z, this.la(x, z)); k.f.verser(x - k.X, z - k.Z, this.prise.y + 1.7 * this.prise.taille, q); }
   /** Une brassée de terre remuée sous sa main. */
   private tas(essai: boolean): Sorte | null {
-    const p = this.prise; for (const d of [0.55, 0.85, 0.25]) { const [x, z] = this.devantSoi(d), k = this.chantiers.en(x, z); if (!k) continue; for (const V of [0.0018, 0.0003]) { const m = k.f.ramasser(x - k.X, z - k.Z, p.y + 0.9, V, true); if (!m || (EN_SAC[m] ? V < 0.001 : V > 0.001)) continue; if (!essai) k.f.ramasser(x - k.X, z - k.Z, p.y + 0.9, V); return enSac(m); } }
+    const p = this.prise; for (const d of [0.55, 0.85, 0.25]) { const [x, z] = this.devantSoi(d), k = this.chantiers.en(x, z); if (!k) continue; const m = k.f.ramasser(x - k.X, z - k.Z, p.y + 0.9, 0.0003, true), V = m && POIGNEE(m); if (!m || !V || k.f.ramasser(x - k.X, z - k.Z, p.y + 0.9, V, true) !== m) continue; if (!essai) k.f.ramasser(x - k.X, z - k.Z, p.y + 0.9, V); return enSac(m); }
     return null;
   }
   private fouiller(dt: number): void {
@@ -582,6 +674,10 @@ export class Incarnation extends Mene {
       if (s && this.sac.sortir(s)) { v.panser(); this.autourDeLui.dire('Le sang s’arrête.', 'Serrée, la plaie peut se fermer. Il faudra des jours pour refaire ce sang.'); }
       this.dessinerSac(); return;
     }
+    if (this.vise3?.quoi === 'four') { this.vise3 = null; this.sortir(true); this.dessinerSac(); return; }
+    if (this.vise3?.quoi === 'allumer') { this.vise3 = null; this.combustible = null; const f = this.fourAAllumer; if (f) { f.allume = true; this.autourDeLui.dire('Le feu a pris.', f.quoi === 'forge' ? 'Donne-lui de l’air : le soufflet est à gauche.' : 'Ses murs gardent la chaleur : il va monter bien plus haut qu’un feu ouvert.'); } return; }
+    if (this.vise3?.quoi === 'puiser') { this.vise3 = null; let n = 0; const { sac } = this; while (sac.nombre('pot') && sac.masse + 2 <= sac.force) { sac.sortir('pot'); sac.mettre('plein'); n++; } this.autourDeLui.dire(n ? 'Deux litres d’eau.' : 'C’est trop lourd.', n ? 'De quoi tenir une journée loin de la rivière.' : 'Tu portes déjà la moitié de ton poids.'); this.dessinerSac(); return; }
+    if (a === 'pomper') return;
     if (a === 'depecer') {
       const q = this.depouille(); if (!q) return;
       const { viande, peau } = depecer(q), n = this.sac.mettre('viande', viande), [x, z] = this.devantSoi(0.4);
@@ -608,20 +704,21 @@ export class Incarnation extends Mene {
       const c = this.affute; this.affute = null; const n = affuter(c.o, c.usure), i = this.sac.outils.indexOf(c.o); c.o = n.o; c.usure = n.usure; if (i >= 0) this.sac.outils[i] = n.o;
       this.autourDeLui.dire('Son fil est revenu.', 'Mais il reste moins de pierre : un jour, il faudra la changer.'); this.sacLu = ''; this.dessinerSac(); return;
     }
-    if (a === 'tailler' || a === 'nouer') { this.finirOuvrage(); this.dessinerSac(); return; }
+    if (a === 'tailler' || a === 'nouer' || a === 'petrir' || a === 'forger') { this.finirOuvrage(); this.dessinerSac(); return; }
     if (a === 'souffler') {
       const f = this.feux.aPortee(p.x, p.z);
       if (this.ouvrage?.r.feu) {
-        this.ouvrage = null;
-        if (this.sac.changer({ bois: 2, fibre: 1 }, {})) { const [x, z] = this.devantSoi(0.55), b = { masse: MATIERES.bois.masse, eau: this.eauDuBois }; this.feux.allumer(x, z, [b, b]); this.autourDeLui.dire('Le feu a pris.', 'Il lui faut du bois, de l’air et de la chaleur. Donne-lui des branches, garde-le de la pluie.'); }
-      } else if (f) f.souffle = 1;
+        this.ouvrage = null; const four = this.fourAAllumer;
+        if (four && this.sac.changer({ bois: 2, fibre: 1 }, {})) { four.nourrir('bois', 2 * MATIERES.bois.masse); four.allume = true; this.autourDeLui.dire('Le feu a pris.', 'Ses murs gardent la chaleur : il va monter bien plus haut qu’un feu ouvert.'); }
+        else if (!four && this.sac.changer({ bois: 2, fibre: 1 }, {})) { const [x, z] = this.devantSoi(0.55), b = { masse: MATIERES.bois.masse, eau: this.eauDuBois }; this.feux.allumer(x, z, [b, b]); this.autourDeLui.dire('Le feu a pris.', 'Il lui faut du bois, de l’air et de la chaleur. Donne-lui des branches, garde-le de la pluie.'); }
+      } else if (this.fourneau?.four?.allume) { const q = this.fourneau.four; q.souffle = Math.max(q.souffle, BOUCHE); p.souffle = Math.max(0.15, p.souffle - 0.12); } else if (f) f.souffle = 1;
       this.dessinerSac(); return;
     }
     if (a === 'nourrir') { const f = this.feux.aPortee(p.x, p.z), s = this.combustible; this.combustible = null; if (f && s === 'viande') { if (this.sac.sortir(s)) this.broches.poser(f.x, f.z, Math.atan2(p.z - f.z, p.x - f.x), this.fond(f.x, f.z), MATIERES.viande.masse, this.air.T); } else if (f && s && this.sac.sortir(s)) f.ajouter(MATIERES[s].masse, Math.max(MATIERES[s].brule!.eau, this.eauDuBois)); this.dessinerSac(); return; }
     if (a === 'manger' && this.enBouche) {
       // Une petite faim, une poignée ; il s'arrête quand il n'a plus faim.
       const { mange } = MATIERES[this.enBouche];
-      for (let i = 0; i * MATIERES[this.enBouche].volume < 0.85 && mange && (i === 0 || v.manque > 0) && this.sac.sortir(this.enBouche); i++) v.manger(mange.energie, mange.eau);
+      for (let i = 0; i * MATIERES[this.enBouche].volume < 0.85 && mange && (i === 0 || v.manque > 0) && this.sac.sortir(this.enBouche); i++) { v.manger(mange.energie, mange.eau); if (mange.reste) { this.sac.mettre(mange.reste); break; } }
       this.enBouche = null;
     } else if (this.vise3?.quoi === 'fibre') { if (this.autourDeLui.faucher(this.marche.lieu, true)) this.sac.mettre('fibre'); }
     else if (this.vise3) { const t = this.recoltes.aPortee(p.x, p.z); if (t && this.sac.mettre(t.sorte, 1, t.dur)) { this.recoltes.prendre(t, this.horloge); this.luArbres = Math.min(this.luArbres, this.t - 0.4); } }
@@ -634,7 +731,11 @@ export class Incarnation extends Mene {
   private user(quoi: string): void {
     const p = this.prise, s = this.choisis[this.choisis.length - 1], { sac, vu } = this;
     if (quoi === 'ranger') { const c = this.choses.tenu; if (c && sac.ranger(c.o)) { this.choses.ranger(); this.vu = null; } else if (c) this.autourDeLui.dire('Ton sac est plein.', 'Pose quelque chose d’abord.'); return this.dessinerSac(); }
-    if (quoi === 'assembler') { const r = assembler(this.choisis, (x) => sac.nombre(x), this.cadre); if (r && typeof r === 'object') this.assembler(r); return; }
+    if (quoi.startsWith('assembler')) { const r = choix(this.choisis, (x) => sac.nombre(x), this.cadre); if (Array.isArray(r)) this.assembler(r[+quoi.slice(10) || 0]); return; }
+    if (quoi === 'allumer') return this.allumer();
+    if (quoi === 'souffler') return this.pomper();
+    if (quoi === 'sortir' || quoi === 'vider') { this.sortir(quoi === 'sortir'); return this.dessinerSac(); }
+    if (s && (quoi === 'enfourner' || quoi === 'nourrir')) { this.garnir(s, quoi === 'nourrir'); return this.dessinerSac(); }
     if (quoi === 'affuter') { const c = vu ?? this.choses.tenu; if (c && p.agir('tailler')) { this.ouvrage = null; this.affute = c; this.versEtabli(); this.fermer(); } return; }
     if (quoi === 'main' && vu) return this.sortirOutil(vu);
     if (quoi === 'reprendre') { const c = this.coffre, q = this.auCoffre; if (c && q) { const n = c.nombre(q), k = sac.mettre(q, n, c.dur(q)); for (let i = 0; i < k; i++) c.sortir(q); if (k < n) this.autourDeLui.dire('Ton sac est plein.', 'Le reste attend dans le coffre.'); if (!c.nombre(q)) this.auCoffre = null; } return this.dessinerSac(); }
@@ -669,11 +770,12 @@ export class Incarnation extends Mene {
   }
   private toucher(quoi: string, cle: string): void {
     if (quoi === 'genre' && cle === 'table') return this.dessiner();
-    if (quoi === 'genre') { this.genre = cle; this.choisis = []; this.vu = null; this.auCoffre = null; }
+    if (quoi === 'idee' && this.genre === 'four') { const [k, q] = cle.split(':'); this.garnir(q as Sorte, k === 'feu'); return this.dessinerSac(); }
+    if (quoi === 'genre') { this.genre = cle; this.forme = ''; this.choisis = []; this.vu = null; this.auCoffre = null; }
     else if (quoi === 'sorte') { const s = cle as Sorte; this.vu = null; this.choisis = this.choisis.includes(s) ? this.choisis.filter((x) => x !== s) : [...this.choisis.slice(-2), s]; }
     else if (quoi === 'garde') this.auCoffre = this.auCoffre === cle ? null : cle as Sorte;
     else if (quoi === 'outil') { const c = cle === 'tenu' ? this.choses.tenu : this.rangs[+cle]; this.choisis = []; this.vu = this.vu === c ? null : c; }
-    else if (quoi === 'idee') { this.vu = null; this.choisis = cle.split('+') as Sorte[]; }
+    else if (quoi === 'idee') { this.vu = null; const [de, nom] = cle.split('#'); this.choisis = de.split('+') as Sorte[]; this.forme = nom ?? ''; }
     else if (quoi === 'faire') return this.user(cle);
     else {
       const l = this.mains4, i = +cle, s = this.choisis.length === 1 ? this.choisis[0] : null, k = this.vu ? `o:${this.vu.o.nom}` : s;
@@ -692,35 +794,45 @@ export class Incarnation extends Mene {
     const v = document.getElementById('v-sac')!, { sac } = this, tenu = this.choses.tenu, rangs = this.rangs;
     this.dessinerRapides(!v.hidden);
     if (v.hidden) { this.sacLu = ''; return; }
-    const coffre = this.coffre, cadre = this.cadre; if (!coffre && this.genre === 'coffre') this.genre = 'tout';
+    const coffre = this.coffre, cadre = this.cadre; const ouF = this.fourneau, four = ouF?.four ?? null; if ((!coffre && this.genre === 'coffre') || (!four && this.genre === 'four')) this.genre = 'tout';
     this.choisis = this.choisis.filter((s) => sac.nombre(s)); if (this.vu && this.vu.etat !== 'sac' && this.vu !== tenu) this.vu = null;
     if (this.auCoffre && !coffre?.nombre(this.auCoffre)) this.auCoffre = null;
     const usure = (c: Chose) => Math.round(c.usure * 50);
-    const lu = JSON.stringify([[...sac.contenu], this.choisis, rangs.map((x) => [x.o.nom, usure(x)]), tenu && [tenu.o.nom, usure(tenu)], this.vu?.o.nom, cadre, this.genre, coffre && [...coffre.contenu], this.auCoffre, this.mains4]);
+    const lu = JSON.stringify([[...sac.contenu], this.choisis, rangs.map((x) => [x.o.nom, usure(x)]), tenu && [tenu.o.nom, usure(tenu)], this.vu?.o.nom, cadre, this.genre, coffre && [...coffre.contenu], this.auCoffre, this.mains4, this.forme, four && [Math.round(four.T / 10), four.allume, four.combustible.toFixed(1), humide(four), four.charge.map((q) => [q.s, q.etat, Math.round(q.fait * 100)])]]);
     if (lu === this.sacLu) return;
     this.sacLu = lu;
-    const { genre } = this, dansCoffre = genre === 'coffre' && !!coffre, mange = (s: Sorte) => !!MATIERES[s].mange, nom = (s: Sorte, n: number) => (n > 1 ? `${n} ${MATIERES[s].pluriel}` : MATIERES[s].nom.replace(/^une? /, ''));
+    const { genre } = this, dansCoffre = genre === 'coffre' && !!coffre, dansFour = genre === 'four' && !!four, mange = (s: Sorte) => !!MATIERES[s].mange, nom = (s: Sorte, n: number) => (n > 1 ? `${n} ${MATIERES[s].pluriel}` : MATIERES[s].nom.replace(/^une? /, ''));
     const matiere = (s: Sorte, n: number, d: string, choisi: boolean): Case => ({ cle: s, nom: nom(s, n), plis: () => plier(s), n, attr: `${d}="${s}"`, choisi });
     const objet = (c: Chose, d: string): Case => ({ cle: `o:${c.o.nom}`, nom: c.o.nom, plis: () => plierObjet(c.o), attr: `data-outil="${d}"`, choisi: this.vu === c, tenu: c === tenu, etat: c.o.tient ? 1 - c.usure : undefined });
-    const cases = dansCoffre ? [...coffre.contenu].map(([s, n]) => matiere(s, n, 'data-garde', this.auCoffre === s))
+    const paquet = (l: Sorte[]) => [...new Set(l)].map((q): [Sorte, number] => [q, l.filter((x) => x === q).length]);
+    const cases = dansFour ? paquet(four.charge.map((q) => (q.etat === 'pret' ? (Object.keys(CHALEUR[q.s]?.donne ?? { [q.s]: 1 }) as Sorte[])[0] : q.s))).map(([s, n]) => matiere(s, n, 'data-charge', false)) : dansCoffre ? [...coffre.contenu].map(([s, n]) => matiere(s, n, 'data-garde', this.auCoffre === s))
       : [...(genre === 'tout' || genre === 'outil' ? [...(tenu && tenu.r <= 0.04 ? [objet(tenu, 'tenu')] : []), ...rangs.map((c, i) => objet(c, String(i)))] : []), ...(genre === 'outil' ? [] : [...sac.contenu].filter(([s]) => genre === 'tout' || mange(s) === (genre === 'manger')).map(([s, n]) => matiere(s, n, 'data-sorte', this.choisis.includes(s))))];
-    const cs = dansCoffre ? [] : this.choisis, c = cs.length === 1 ? cs[0] : null, lit = (x: Sorte) => sac.nombre(x), r0 = dansCoffre ? null : assembler(cs, lit, cadre), r = r0 && typeof r0 === 'object' ? r0 : null, vu = dansCoffre || cs.length ? null : this.vu ?? (tenu && tenu.r <= 0.04 ? tenu : null);
+    const cs = dansCoffre || dansFour ? [] : this.choisis, c = cs.length === 1 ? cs[0] : null, lit = (x: Sorte) => sac.nombre(x), r0 = dansCoffre || dansFour ? null : choix(cs, lit, cadre), tous = Array.isArray(r0) ? r0 : [], r = tous.find((x) => x.nom === this.forme) ?? tous[0] ?? null, vu = dansCoffre || dansFour || cs.length ? null : this.vu ?? (tenu && tenu.r <= 0.04 ? tenu : null);
     const maj = (t: string) => t[0].toUpperCase() + t.slice(1), sorteDe = (q: Resultat) => (Object.keys(q.donne) as Sorte[]).pop();
-    const plisDe = (q: Resultat): Pliage => (q.batisse ? maquette(q.batisse) : q.outil ? plierObjet(outil(q.outil, 0.75)) : plier(sorteDe(q) ?? 'bois'));
+    const plisDe = (q: Resultat): Pliage => (q.batisse ? maquette(q.batisse) : q.outil ? plierObjet(outil(q.outil, 0.75, { metal: q.metal })) : plier(sorteDe(q) ?? 'bois'));
     const dessin = (q: Resultat): Picto => (q.batisse ? q.batisse : q.feu ? 'flamme' : q.outil ? ({ couteau: 'couteau', lance: 'epieu', hache: 'hache', pioche: 'pioche', arc: 'arc', fleche: 'fleche' } as const)[q.outil] : DESSINS[sorteDe(q)!]);
     let fiche_: Vitrine['fiche'] = null;
-    if (dansCoffre) { const q = this.auCoffre; if (q) fiche_ = { ...fiche(q), cle: q, plis: () => plier(q) }; }
+    if (dansFour) fiche_ = { ...fourVu(four), cle: `m:${four.quoi}`, plis: () => maquette(four.quoi) };
+    else if (dansCoffre) { const q = this.auCoffre; if (q) fiche_ = { ...fiche(q), cle: q, plis: () => plier(q) }; }
     else if (r && cs.length > 1) {
       const s = sorteDe(r), pierre = (Object.keys(r.prend) as Sorte[]).find((x) => x === 'eclat' || x === 'taillant' || x === 'polie');
-      const jauges = r.batisse ? PLANS[r.batisse].besoin.map(([q, n]) => ({ nom: maj(MATIERES[q].pluriel.split(' ')[0]), v: Math.min(1, lit(q) / n), dit: `${Math.min(n, lit(q))} / ${n}` })) : r.outil ? ficheObjet(outil(r.outil, pierre ? sac.dur(pierre) : 0.75, { cale: cadre.etabli, polie: !!r.prend.polie }), 0).jauges : s ? fiche(s).jauges : [];
+      const jauges = r.batisse ? PLANS[r.batisse].besoin.map(([q, n]) => ({ nom: maj(MATIERES[q].pluriel.split(' ')[0]), v: Math.min(1, lit(q) / n), dit: `${Math.min(n, lit(q))} / ${n}` })) : r.outil ? ficheObjet(outil(r.outil, pierre ? sac.dur(pierre) : 0.75, { cale: cadre.etabli, polie: !!r.prend.polie, metal: r.metal }), 0).jauges : s ? fiche(s).jauges : [];
       fiche_ = { titre: maj(r.nom.replace(/^(une?|des) /, '')), texte: r.pourquoi, jauges, cle: `r:${r.nom}`, plis: () => plisDe(r) };
     } else if (cs.length) { const q = cs[cs.length - 1]; fiche_ = { ...fiche(q), cle: q, plis: () => plier(q) }; }
     else if (vu) fiche_ = { ...ficheObjet(vu.o, vu.usure), cle: `o:${vu.o.nom}`, plis: () => plierObjet(vu.o) };
     const faire: Vitrine['faire'] = [];
-    if (r) faire.push({ quoi: 'assembler', picto: dessin(r), nom: maj(r.nom), fait: true });
+    for (const q of tous) faire.push({ quoi: q === tous[0] ? 'assembler' : `assembler:${tous.indexOf(q)}`, picto: dessin(q), nom: maj(q.nom), fait: q === r });
+    if (dansFour) {
+      if (four.prets.length) faire.push({ quoi: 'sortir', picto: 'ramasse', nom: 'Sortir ce qui est prêt', fait: true });
+      if (!four.allume && four.combustible > 0.05) faire.push({ quoi: 'allumer', picto: 'flamme', nom: 'Allumer', fait: !four.prets.length });
+      if (four.allume) faire.push({ quoi: 'souffler', picto: this.aSoufflet(ouF!) ? 'soufflet' : 'souffle', nom: this.aSoufflet(ouF!) ? 'Actionner le soufflet' : 'Souffler', fait: veutAir(four) });
+      if (four.charge.length > four.prets.length) faire.push({ quoi: 'vider', picto: 'sac', nom: 'Tout reprendre' });
+    }
     if (dansCoffre && this.auCoffre) faire.push({ quoi: 'reprendre', picto: 'sac', nom: 'Reprendre', fait: true });
     if (c) {
-      if (mange(c)) faire.push({ quoi: 'manger', picto: 'mange', nom: 'Manger' });
+      if (mange(c)) faire.push({ quoi: 'manger', picto: 'mange', nom: MATIERES[c].mange!.energie ? 'Manger' : 'Boire' });
+      if (four && accepte(four, c)) faire.push({ quoi: 'enfourner', picto: 'four', nom: 'Mettre au four' });
+      if (four && BRULE_COMME[c]) faire.push({ quoi: 'nourrir', picto: 'flamme', nom: `Donner au feu ${four.quoi === 'four' ? 'du four' : 'de la forge'}` });
       if (c === 'pierre' || c === 'baton') faire.push({ quoi: 'main', picto: c === 'pierre' ? 'lance' : 'pique', nom: 'Prendre en main' });
       if (coffre) faire.push({ quoi: 'deposer', picto: 'coffre', nom: 'Mettre au coffre' });
       faire.push({ quoi: 'poser', picto: 'pose', nom: 'Poser' });
@@ -729,13 +841,15 @@ export class Incarnation extends Mene {
       faire.push(vu === tenu ? { quoi: 'ranger', picto: 'ranger', nom: `Ranger ${vu.o.nom}` } : { quoi: 'main', picto: 'ramasse', nom: `Prendre ${vu.o.nom} en main`, fait: true });
       if (cadre.etabli && vu.o.tranchant > 0.3 && vu.usure > AFFUTABLE && lit('pierre')) faire.push({ quoi: 'affuter', picto: 'affute', nom: 'Affûter' });
     }
-    const phrase = typeof r0 === 'string' ? r0 : cs.length > 1 && !r ? 'Rien ne se passe entre elles.' : dansCoffre ? (coffre.vide ? 'Le coffre est vide.' : this.auCoffre ? '' : 'Choisis ce que tu reprends.')
+    const phrase = typeof r0 === 'string' ? r0 : cs.length > 1 && !r ? 'Rien ne se passe entre elles.' : dansFour ? '' : dansCoffre ? (coffre.vide ? 'Le coffre est vide.' : this.auCoffre ? '' : 'Choisis ce que tu reprends.')
       : cs.length || vu ? (vu && vu.o.tranchant > 0.3 && vu.usure > 0.5 ? (cadre.etabli ? (lit('pierre') ? '' : 'Il te faut une pierre pour l’affûter.') : 'Elle s’ébrèche : un établi et une pierre l’affûteraient.') : '') : !cases.length ? 'Rien encore.' : cadre.etabli ? 'À l’établi, tu peux aussi fendre, ajuster et polir.' : 'Choisis une chose, ou deux, ou trois.';
-    const pense = dansCoffre || (r && cs.length > 1) ? [] : idees([...sac.contenu.keys()], lit, cadre, c).filter((x) => x.r.nom !== r?.nom).slice(0, 6), K = coffre && dansCoffre ? coffre : sac, k1 = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+    const garnit = dansFour ? [...sac.contenu.keys()].flatMap((q) => [...(accepte(four, q) ? [['cuire', q] as const] : []), ...(BRULE_COMME[q] && four.combustible + MATIERES[q].masse <= four.corps.combustible && !(q === 'buche' && four.quoi === 'four') ? [['feu', q] as const] : [])]).slice(0, 8) : [];
+    const formes = dansCoffre || dansFour ? [] : idees([...sac.contenu.keys()], lit, cadre, c);
+    const pense = dansCoffre || dansFour || (r && cs.length > 1) ? [] : formes.filter((x) => x.r.nom !== r?.nom).slice(0, 6), K = coffre && dansCoffre ? coffre : sac, k1 = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
     this.inventaire.montrer({
-      genres: [{ cle: 'tout', picto: 'sac', nom: 'Tout' }, { cle: 'matiere', picto: 'branche', nom: 'Matières' }, { cle: 'outil', picto: 'hache', nom: 'Outils' }, { cle: 'manger', picto: 'fruit', nom: 'À manger' }, ...(coffre ? [{ cle: 'coffre', picto: 'coffre' as const, nom: 'Le coffre' }] : []), ...(cadre.etabli ? [{ cle: 'table', picto: 'equerre' as const, nom: 'Dessiner une construction' }] : [])],
+      genres: [{ cle: 'tout', picto: 'sac', nom: 'Tout' }, { cle: 'matiere', picto: 'branche', nom: 'Matières' }, { cle: 'outil', picto: 'hache', nom: 'Outils' }, { cle: 'manger', picto: 'fruit', nom: 'À manger' }, ...(coffre ? [{ cle: 'coffre', picto: 'coffre' as const, nom: 'Le coffre' }] : []), ...(four ? [{ cle: 'four', picto: four.quoi, nom: four.quoi === 'four' ? 'Le four' : 'La forge' }] : []), ...(cadre.etabli ? [{ cle: 'table', picto: 'equerre' as const, nom: 'Dessiner une construction' }] : [])],
       genre, cases, vides: Math.max(0, 15 - cases.length), fiche: fiche_, phrase, faire,
-      idees: pense.map(({ de, r: q }) => ({ nom: maj(q.nom), cle: de.join('+'), plis: () => (q.feu ? new Pliage().ajouter(plier('bois', 1)).ajouter(plier('bois', 2), ([x, y, z]) => [x * 0.5 - z, y + 0.05, z * 0.5 + x]) : plisDe(q)) })),
+      idees: dansFour ? garnit.map(([k, q]) => ({ nom: `${k === 'feu' ? 'Donner au feu' : 'Mettre au four'} : ${MATIERES[q].pluriel}`, cle: `${k}:${q}`, plis: () => plier(q) })) : pense.map(({ de, r: q }) => ({ nom: maj(q.nom), cle: de.join('+') + (formes.filter((x) => x.de.join() === de.join()).length > 1 ? `#${q.nom}` : ''), plis: () => (q.feu ? new Pliage().ajouter(plier('bois', 1)).ajouter(plier('bois', 2), ([x, y, z]) => [x * 0.5 - z, y + 0.05, z * 0.5 + x]) : plisDe(q)) })),
       rapides: this.mains4.map((x) => this.caseDe(x)),
       charge: { part: K.plein, dit: `${k1(K.masse)} kg, ${k1(K.place)} L sur ${k1(K.volume)}` },
     });
@@ -770,7 +884,7 @@ export class Incarnation extends Mene {
     a.avancer(dt, monde, c, { v, nage: p.milieu === 'eau', dort: this.endormi, charge: this.sac.masse }, this.lois);
     p.force = a.force; p.jambe = a.jambe; p.charge = this.sac.masse / a.masse;
     this.montrerVie(a, dt);
-    this.travailler(dt); this.monter(dt); this.monterForme(dt);
+    if (!p.action) this.vise3 = null; this.travailler(dt); this.monter(dt); this.monterForme(dt);
     if (this.vers2 !== null) { if (!p.action) this.vers2 = null; else { const c = this.vers2 - p.cap; p.cap += Math.atan2(Math.sin(c), Math.cos(c)) * Math.min(1, 5 * dt); } }
     if (this.homme.tenue) this.couche = 0;
     if (a.cuit > 0.03 && !a.mort && this.t - this.bruleDit > 8) { this.bruleDit = this.t; dire(...MOTS.cuit); }
@@ -866,9 +980,11 @@ export class Incarnation extends Mene {
     if (this.t - this.luArbres < 0.5 && Math.hypot(p.x - this.planteA.x, p.z - this.planteA.z) < 3) return;
     this.luArbres = this.t; this.planteA = { x: p.x, z: p.z };
     this.arbres = this.autourDeLui.arbres(this.marche.lieu, 40).map((a) => { const x = p.x + a.e, z = p.z - a.n; return { ...a, x, z, y: this.fond(x, z) }; });
-    if (this.vie) { this.recoltes.regarder(p.x, p.z, this.arbres, (x, z) => this.fond(x, z), this.place3.eau, this.horloge); this.herbe = p.posture === 'accroupi' && this.autourDeLui.faucher(this.marche.lieu, false); }
-    else if (this.recoltes.la.length) this.recoltes.regarder(p.x, p.z, [], (x, z) => this.fond(x, z), this.place3.eau, this.horloge);
+    if (this.vie) { this.recoltes.regarder(p.x, p.z, this.arbres, (x, z) => this.fond(x, z), this.place3.eau, this.horloge, this.eclatsDeFilon()); this.herbe = p.posture === 'accroupi' && this.autourDeLui.faucher(this.marche.lieu, false); }
+    else { const l = this.etat === 'esprit' ? [] : this.eclatsDeFilon(); if (l.length || this.recoltes.la.length) this.recoltes.regarder(p.x, p.z, [], (x, z) => this.fond(x, z), this.place3.eau, this.horloge, l); }
   }
+  /** Les morceaux de minerai que la pluie a dégagés, au-dessus des filons. */
+  private eclatsDeFilon() { const p = this.prise; return this.autourDeLui.filons(this.marche.lieu).flatMap((f) => affleure(f).map((a) => ({ cle: a.cle, sorte: f.m, x: p.x + f.e + a.e, z: p.z - f.n - a.n, cap: a.cap, dur: TERRES[f.m].dur }))); }
   /** Ce qui est à sa hauteur : plus haut, il passe dessous ; plus bas que son genou, il enjambe. */
   private obstacles(): Heurt[] {
     const p = this.prise, r: Heurt[] = [], bas = p.y + (p.posture === 'ventre' ? 0.12 : 0.3) * p.taille, haut = p.y + p.haut;
@@ -1092,6 +1208,7 @@ export class Incarnation extends Mene {
         }
       }
     }
+    this.chauffer(dt, monde);
     if (this.feux.actif) {
       if (!this.vie && this.t - this.luA > 0.5) { this.luA = this.t; this.ciel = this.autourDeLui.ciel(m.lieu); }
       const [we, wn] = this.m.vent; this.feux.avancer(dt, monde, this.air, [we * VENT_AU_SOL, -wn * VENT_AU_SOL], p);

@@ -78,6 +78,12 @@ export const TERRES = {
   basalte: roche('Basalte', 'de basalte', 2950, 35, 1.2e7, 0.8, 0x3f4144),
   granite: roche('Granite', 'de granite', 2650, 32, 9e6, 0.85, 0x9c8f88),
   gabbro: roche('Gabbro', 'de gabbro', 3000, 36, 1.2e7, 0.82, 0x4c4f4e),
+  // Les minerais (`filons.ts`) : la fissure qui les porte est déjà à demi pourrie, un bon pic y entre.
+  malachite: roche('Minerai de cuivre', 'de minerai de cuivre', 3000, 3, 2e6, 0.4, 0x2f8f6b),
+  cassiterite: roche('Minerai d’étain', 'de minerai d’étain', 3200, 3.4, 2e6, 0.45, 0x2b2622),
+  hematite: roche('Minerai de fer', 'de minerai de fer', 3600, 3.6, 2.5e6, 0.45, 0x8a2f22),
+  houille: roche('Houille', 'de houille', 1350, 1.6, 8e5, 0.2, 0x17181b),
+  quartz: roche('Quartz doré', 'de quartz doré', 2650, 4, 3e6, 0.45, 0xd9cfa8),
 } satisfies Record<string, Terre>;
 export type NomTerre = keyof typeof TERRES;
 export const ORDRE = Object.keys(TERRES) as NomTerre[];

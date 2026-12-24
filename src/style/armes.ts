@@ -1,4 +1,5 @@
-import { Pliage, type P3 } from './pliage';
+import type { Metal } from '../marcheur/objets';
+import { nuance, Pliage, type P3 } from './pliage';
 
 /**
  * Les objets que l'on tient, pliés comme le reste. Chacun est allongé sur l'axe x, la pointe vers +x, son centre de prise à l'origine.
@@ -88,7 +89,13 @@ export class Arc extends Pliage {
   }
 }
 /** N'importe quel objet que l'on tient, d'après son nom : pour le montrer seul. */
-export function plierObjet(o: { nom: string }): Pliage { return ({ couteau, lance, hache, pioche, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
+const METAL: Record<Metal, number> = { cuivre: 0xc4703f, bronze: 0xb08a3e, fer: 0x7d858e };
+export function plierObjet(o: { nom: string; matiere?: Metal }): Pliage {
+  const p = plierNu(o); if (!o.matiere) return p;
+  // Du métal à la place de la pierre, et plus de corde : le manche entre dans la tête.
+  const c = METAL[o.matiere], k0 = PIERRE.map((x) => new Set([x])); for (const f of p.facettes) { const i = k0.findIndex((s) => s.has(f.couleur)); if (i >= 0) f.couleur = nuance(c, [1.02, 0.84, 1.18][i]); else if (f.couleur === LIEN && o.nom.split(' ')[1] !== 'couteau') f.couleur = nuance(c, 0.7); } return p;
+}
+function plierNu(o: { nom: string }): Pliage { return ({ couteau, lance, hache, pioche, 'bâton': baton, 'flèche': fleche } as Record<string, () => Pliage>)[o.nom.split(' ')[1]]?.() ?? new Arc(); }
 /** Une botte de paille ronde sur trois pieds : la cible. Elle regarde vers −x. */
 export function cible(r = 0.6): Pliage {
   const p = new Pliage(), n = 12, rond = (x: number, R: number): P3[] => Array.from({ length: n }, (_, k) => [x, 1.15 + R * Math.sin((k / n) * 2 * Math.PI), R * Math.cos((k / n) * 2 * Math.PI)]);

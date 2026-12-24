@@ -20,7 +20,7 @@ const barre = (v: number) => `<b class="p" style="transform:scaleX(${Math.max(0,
 export const dessinCase = (c: Case): string => `<img alt="" src="${image(c.cle, c.plis)}">${c.n && c.n > 1 ? `<small aria-hidden="true">${c.n}</small>` : ''}`;
 
 export class Inventaire {
-  private lu = ''; private grand: { cle: string; plis: Pliage } | null = null; private tour = 0.6; private leve = 0.5; private tenu = -1; private repos = 0; private toile: HTMLCanvasElement | null = null;
+  private lu = ''; private sans = ''; private grand: { cle: string; plis: Pliage } | null = null; private tour = 0.6; private leve = 0.5; private tenu = -1; private repos = 0; private toile: HTMLCanvasElement | null = null;
   constructor(private ou: HTMLElement, private picto: (n: Picto) => string, private touche: (quoi: 'genre' | 'sorte' | 'outil' | 'faire' | 'idee' | 'rapide' | 'garde', cle: string) => void) {
     ou.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
@@ -30,8 +30,10 @@ export class Inventaire {
   get ouvert(): boolean { return !this.ou.hidden; }
   oublier(): void { this.lu = ''; }
   montrer(v: Vitrine): void {
-    const lu = JSON.stringify(v); if (lu === this.lu) return;
-    this.lu = lu;
+    // Seules des jauges ont bougé (un four qui chauffe) : on ne refait pas la page sous le doigt.
+    const lu = JSON.stringify(v), sans = JSON.stringify({ ...v, fiche: v.fiche && { ...v.fiche, jauges: v.fiche.jauges.map((j) => j.nom) } }); if (lu === this.lu) return;
+    const pareil = this.lu !== '' && sans === this.sans; this.lu = lu; this.sans = sans;
+    if (pareil && v.fiche) { const l = this.ou.querySelectorAll('.jauges > div'); v.fiche.jauges.forEach((j, i) => { if (!l[i]) return; l[i].querySelector<HTMLElement>('i b')!.style.transform = `scaleX(${Math.max(0, Math.min(1, j.v)).toFixed(3)})`; l[i].lastElementChild!.textContent = j.dit ?? ''; }); return; }
     const { ou, picto } = this, defile = ou.querySelector('.grille')?.scrollTop ?? 0, foyer = document.activeElement instanceof HTMLElement && ou.contains(document.activeElement) ? [...document.activeElement.attributes].find((a) => a.name.startsWith('data-')) : null;
     const casier = (c: Case) => `<button type="button" class="case" ${c.attr} aria-pressed="${!!c.choisi}" aria-label="${sur(c.nom)}" title="${sur(c.nom)}"${c.tenu ? ' data-tenu' : ''}>${dessinCase(c)}${c.etat === undefined ? '' : `<span class="etat"${c.etat < 0.3 ? ' data-bas' : ''}>${barre(c.etat)}</span>`}</button>`;
     const f = v.fiche;

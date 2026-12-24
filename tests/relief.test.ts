@@ -131,7 +131,7 @@ describe('les lois et le relief', () => {
   });
   it('le niveau de la mer change l’altitude, la terre ferme et la chaleur ici, pas l’orbite', () => {
     const t = u.registre.touchees(['mer']);
-    expect([...t].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'brulerIci', 'coloniesIci', 'courantIci', 'couvertTerre', 'criquetIci', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'forets', 'gazellesIci', 'ici', 'lionsIci', 'nuagesIci', 'oxygeneIci', 'paroiIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'poissonsIci', 'pousseIci', 'repousseIci', 'riviere', 'usureIci', 'vaguesIci', 'voitIci']);
+    expect([...t].sort()).toEqual(['altitudeIci', 'apportMarin', 'boue', 'brulerIci', 'coloniesIci', 'courantIci', 'couvertTerre', 'criquetIci', 'crueIci', 'cyclones', 'deserts', 'eau', 'emergee', 'filonIci', 'forets', 'gazellesIci', 'ici', 'lionsIci', 'nuagesIci', 'oxygeneIci', 'paroiIci', 'penteIci', 'penteTenue', 'plantesIci', 'plongeIci', 'pluieIci', 'poissonsIci', 'pousseIci', 'repousseIci', 'riviere', 'usureIci', 'vaguesIci', 'voitIci']);
     const dit = (l: { latitude: number; longitude: number }) => u.consequences(l, null).find((c) => c.id === 'altitudeIci')!.texte;
     expect(dit(everest)).toMatch(/^\S.* m$/);
     expect(dit({ latitude: 0.5, longitude: -0.8 })).toMatch(/^sous /);

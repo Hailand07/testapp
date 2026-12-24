@@ -29,7 +29,11 @@ function bucher(n: number, noir: number): Pliage {
   }
   return p;
 }
+/** Un four ou une forge qui brûle : son foyer, le haut de sa flamme, et combien il rougit (0 à 1). */
+export interface Brasier { x: number; y: number; z: number; haut: [number, number, number]; rouge: number; puissance: number; /** Large (m) : un foyer ouvert ; 0 : une bouche. */ large: number; fumee: number }
 export class Feux {
+  /** Les fours et les forges allumés, et l'étincelle sous le marteau (m ; `force` retombe). */
+  brasiers: Brasier[] = []; readonly choc = { x: 0, y: 0, z: 0, force: 0, chaud: 0 };
   readonly foyers: Foyer[] = [];
   readonly incendie: Incendie;
   private readonly flammes: Flammes;
@@ -42,7 +46,7 @@ export class Feux {
     this.flammes = new Flammes(ou);
     this.incendie = new Incendie((x, z) => lieu.lire(x, z), (b, arbre) => this.eteint(b, arbre));
   }
-  get actif(): boolean { return this.foyers.length > 0 || this.incendie.nombre > 0; }
+  get actif(): boolean { return this.foyers.length > 0 || this.incendie.nombre > 0 || this.brasiers.length > 0 || this.choc.force > 0 || this.choc.chaud > 0; }
   private tache(x: number, z: number, r: number): void {
     const { fond } = this.lieu, y = fond(x, z), d = 0.5;
     this.taches.push({ x, y, z, px: (fond(x + d, z) - fond(x - d, z)) / (2 * d), pz: (fond(x, z + d) - fond(x, z - d)) / (2 * d), r });
@@ -89,6 +93,7 @@ export class Feux {
       r += rayonne(f.puissance, Math.hypot(d, dy));
       if (d < 0.38 && dy < f.haut) r += f.etat === 'flamme' ? 35000 : f.etat === 'braise' ? 12000 : 0;
     }
+    for (const b of this.brasiers) r += rayonne(0.3 * b.puissance, Math.max(0.5, Math.hypot(b.x - x, b.z - z, b.y - y)));
     for (const b of this.incendie.feu.values()) {
       const d = Math.hypot(b.x - x, b.z - z), H = Incendie.haut(b);
       if (d > 14) continue;
@@ -102,6 +107,7 @@ export class Feux {
     const r: (Autre & { d: number })[] = [];
     const met = (X: number, Z: number, haut: number, v: number): void => { const [e, n] = [X - x, z - Z], d = Math.hypot(e, n); if (d < 120) r.push({ e, n, v: [d > 0.1 ? (-e / d) * v : 0, d > 0.1 ? (-n / d) * v : 0], taille: 0.6 + 2 * haut, elan: 3 + 6 * haut, d }); };
     for (const f of this.foyers) if (f.etat === 'flamme') met(f.x, f.z, f.haut, 0);
+    for (const b of this.brasiers) if (b.rouge > 0.1) met(b.x, b.z, 0.4, 0);
     for (const b of this.incendie.feu.values()) met(b.x, b.z, Incendie.haut(b), 1);
     return r.sort((a, b) => a.d - b.d).slice(0, 2);
   }
@@ -130,6 +136,24 @@ export class Feux {
       const fumee = f.T > 110 && f.bois > 0.02 ? Math.min(1, 0.4 + f.vapeur * 900 + (H > 0 ? 0 : 0.45)) : 0;
       for (let i = 0; i < Math.round(24 * fumee); i++) papiers.mettre(f.x, y + 0.25 + H * 0.8, f.z, i * 1.7, 2.6 + 1.2 * fumee, 0.05 + 0.08 * fumee, h(i + q * 9 + 7), 1);
     });
+    this.brasiers.forEach((b, q) => {
+      const { rouge: R, large: L } = b, n = L ? 6 : 3;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4, u = L ? L * Math.sqrt(i / n) : 0, [x, z] = [b.x + Math.cos(a) * u, b.z + Math.sin(a) * u];
+        taches.mettre(x, b.y + 0.01 * i, z, i * 1.3, 0.25 + 0.75 * R, L ? 0.12 : 0.08, h(i + q), 4);
+        if (R > 0.05) langues.mettre(x, b.y, z, a, (L ? 0.2 : 0.14) * (0.5 + R) * (0.8 + 0.5 * h(i + q)), 0.035 + 0.03 * R, h(i + q * 7), 0);
+      }
+      const [X, Y, Z] = b.haut;
+      if (!L && R > 0.25) for (let i = 0; i < 4; i++) langues.mettre(X + 0.03 * (h(i) - 0.5), Y - 0.05, Z + 0.03 * (h(i + 3) - 0.5), i * 1.7, 0.12 + 0.42 * (R - 0.25) * (0.7 + 0.6 * h(i + q)), 0.04 + 0.03 * R, h(i + q * 5 + 2), 0);
+      for (let i = 0; i < 2 + Math.round(4 * R); i++) papiers.mettre(X, Y, Z, 0, 0.5 + R, 0.01, h(i + q * 5 + 40), 3);
+      for (let i = 0; i < Math.round(16 * b.fumee); i++) papiers.mettre(X, Y + 0.1, Z, i * 1.7, 2.4 + 1.4 * b.fumee, 0.04 + 0.07 * b.fumee, h(i + q * 9 + 7), 1);
+      brille(b.x, b.y + 0.3, b.z, 0.35 + 1.9 * R);
+    });
+    // Le métal rouge sous le marteau, et ce que chaque coup en arrache.
+    const c = this.choc;
+    if (c.chaud > 0) { for (let i = 0; i < 3; i++) taches.mettre(c.x + 0.03 * (i - 1), c.y + 0.012 + 0.006 * i, c.z, i, 1, 0.055, h(i), 4); brille(c.x, c.y + 0.15, c.z, 0.7); }
+    if (c.force > 0.02) for (let i = 0; i < 12; i++) papiers.mettre(c.x + 0.05 * Math.cos(i * 2.4), c.y, c.z + 0.05 * Math.sin(i * 2.4), i, 0.3 + 0.4 * c.force, 0.009, h(i + 60), 3);
+    c.force = Math.max(0, c.force - dt * 2.6);
     let i = 0;
     for (const b of this.incendie.feu.values()) {
       i++;
