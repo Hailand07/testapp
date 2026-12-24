@@ -448,6 +448,28 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **Retouches du 2026-12-24** : les quatre armes du Marcheur se choisissent d'un appui en haut de l'écran (ou 1 à 4) ; l'œil s'écarte quand une arme longue est épaulée, moins sur un écran étroit ; la fumée se replie près de l'œil ; un mur soufflé se dit soufflé ; premiers sons du monde (coup, explosion qui arrive après l'éclair, rechargement), calculés sans fichier, muets sans air, que l'on coupe dans le menu.
 - **Limites** ⚠️ : le reste du monde (pas, vent, bêtes) est encore muet ; aucun autre humain à qui se mesurer ; pas de lunette ; tout s'efface quand on recharge.
 
+## 7 quinquies. Refaire le corps, la vue et les armes (demandé par le fondateur le 2026-12-24, avant l'étape 7)
+
+**Méthode** ✅ : chaque morceau se montre d'abord dans un **artefact** (une page à essayer), se corrige là, puis entre dans le monde une fois validé.
+
+### Partie 1 : le corps à main libre
+- ✅ Le manche est trop sensible : zone morte, marche lente puis rapide selon la poussée ; la course se demande vraiment (à fond et tenu, ou son bouton).
+- ✅ Mouvements, vue et prise en main à reprendre en profondeur ; squelette et apparence peuvent changer s'il le faut.
+- ✅ **La position assise est retirée**, comme le bouton « se coucher sur le dos ».
+- ✅ **Dormir se fait dans un lit**, sur le principe de Minecraft : on le fabrique, on le pose, on y dort, on se réveille au matin.
+- 💡 Moins de boutons : seulement ceux qui servent sur le moment. Boire garde le genou à terre.
+
+### Partie 2 : mener une arme
+- ✅ Gestes militaires, debout et accroupi : tenue, visée, recharge, dans l'esprit d'un FPS. Sources libres seulement (Quaternius, CMU ; pas Mixamo, dont les fichiers ne se redistribuent pas).
+- ⚠️ Constaté : l'arme se tient avec la pose de l'archer et se recharge avec le geste de nouer. Les clips de fusil et de pistolet de Quaternius ne sont pas encore branchés ; aucun clip libre trouvé pour le fusil accroupi.
+
+### Partie 3 : les armes, faites de pièces
+- ✅ Dessin très proche des vraies armes, épuré, où le bois et le métal se distinguent au premier regard.
+- ✅ Une arme est un **assemblage de pièces** : elle se démonte, se remonte, s'entretient. Mal assemblée, elle ne marche pas.
+- ✅ Une section de l'atelier des armes pour démonter, essayer, et **voir au travers** le mécanisme en marche.
+- ✅ Les pièces s'usent à l'usage, selon les lois.
+- 💡 Modèles originaux, sans marque ni copie d'un modèle réel. Les pièces montrent un principe de jeu : ni cote, ni plan, ni façon de fabriquer une vraie arme. La « pierre d'orage » reste inventée.
+
 ## 8. La prise en main 💡
 
 ⚠️ À revoir avec §7 bis : des boutons d'action existeront quand on mène un corps ; rien à l'écran en vue libre.
@@ -704,3 +726,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Laboratoire et armurerie validés par le fondateur.** La seconde partie de l'étape 6 (explosifs et fusil) n'est pas commencée : aucun code écrit.
 - 2026-12-24 — **Étape 6, seconde partie, construite : les armes à feu et les explosions** (à valider). `tir.ts`, `tirs.ts`, `explosion.ts` (lois pures, testées), `fracas.ts` (dessin) ; pierre d'orage (matière inventée), balles, charge, quatre armes ; gestes `feu` et `recharger`, l'autre main vient d'elle-même sous l'arme ; scénarios `tirer`, `exploser`, `canon`. Trouvé en regardant les images : la main gauche restait en l'air, une arme remplacée restait suspendue, la terre du cratère retombait en tours. Trouvé par un scénario : la charge s'éteignait sans éclater ; un canon qui éclatait ne blessait personne.
 - 2026-12-24 — **Armes à feu et explosions relues, puis améliorées à la demande du fondateur** (à valider). `son.ts` (deux lois testées : distance, air) ; scénario `choisir`. Trouvé en regardant les images : en portrait, l'œil écarté laissait le corps hors de l'écran, et le menu touchait les places rapides.
+- 2026-12-24 — **Le fondateur demande, avant l'étape 7, de refaire les mouvements, la vue, la prise en main et les armes** (§7 quinquies). Position assise et coucher sur le dos retirés, lit façon Minecraft, armes en pièces démontables ; travail montré d'abord en artefacts. Rien n'est encore construit.
