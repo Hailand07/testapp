@@ -1402,9 +1402,6 @@ export class Incarnation extends Mene {
     if (this.mordA === 0) dire('Un lion te tient à la gorge.', 'Frappe-le ! Une lame le fera lâcher.');
     // Son élan l'emporte ; ses pieds freinent.
     const [te, tn] = h.marche.tire ?? [0, 0]; p.vx = (p.vx + te * dt) * Math.exp(-2.5 * dt); p.vz = (p.vz - tn * dt) * Math.exp(-2.5 * dt); if (p.posture === 'assis') p.posture = 'debout';
-    // Il se tourne vers ce qui le tient : ses coups portent.
-    const l = this.betes.find((b) => b.a === h.tenue);
-    if (l) { const c = Math.atan2(p.z - l.z, l.x - p.x) - p.cap; p.cap += Math.atan2(Math.sin(c), Math.cos(c)) * Math.min(1, 5 * dt); }
     const n = Math.floor(this.mordA / 1.7); this.mordA += dt;
     if (Math.floor(this.mordA / 1.7) > n || n === 0 && this.mordA === dt) { a.plaies.push(plaie('gorge', 0.03, 2)); this.gestes.encaisser(); if (!CALME) this.heurtee = 0.7; }
   }
@@ -1427,6 +1424,9 @@ export class Incarnation extends Mene {
         const lacet = la ? o.cap - cote * Math.PI / 2 : d > 0.45 ? Math.atan2(-dz, dx) : this.prise.cap, [co, si] = [Math.cos(lacet), Math.sin(lacet)]; c = { ...c, courir: false, lacet, avant: (dx * co - dz * si) * v, droite: (dx * si + dz * co) * v };
       }
     } else if (this.lit) c = { ...c, lacet: this.prise.cap };
+    // Pris à la gorge, son corps fait face à ce qui le tient, où que regarde l'œil : ses coups portent.
+    const lion = this.homme.tenue && this.betes.find((b) => b.a === this.homme.tenue);
+    if (lion) c = { ...c, lacet: Math.atan2(this.prise.z - lion.z, lion.x - this.prise.x) };
     const p = this.prise, n = Math.hypot(c.avant, c.droite);
     if (p.milieu === 'vol' && p.y > this.fond(p.x, p.z) + PLAFOND) return { ...c, sauter: false };
     if (p.milieu !== 'sol' || n < 0.05 || this.perche) return c;

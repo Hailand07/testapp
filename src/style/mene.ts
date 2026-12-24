@@ -708,6 +708,8 @@ export abstract class Mene {
   private ecart = 0;
   /** Il est lancé (0 à 1) : la vue s'ouvre et prend du champ. */
   private lance = 0;
+  /** La place qu'a l'œil sur le côté (0 : une paroi le serre, 1 : libre). */
+  private large = 1;
   protected regarder(dt: number): void {
     const p = this.prise;
     const d = this.devant();
@@ -759,7 +761,11 @@ export abstract class Mene {
       // En levant les yeux, l'œil ne descend jamais sous la taille : il regarde par-dessus l'épaule, pas d'en dessous.
       const plancher = this.oeil.y - 0.24 * this.hauteur;
       const a = (r: number) => { vise.copy(this.oeil).addScaledVector(cote, Math.min(1, r / 0.9)).addScaledVector(d, -r); if (vise.y < plancher) vise.y = plancher; return vise; };
-      let r = 0.45, dehors = false;
+      // Dans un passage étroit, il se range derrière le corps plutôt que dans la paroi.
+      let place = 1; while (place > 0.05 && this.bouche(this.oeil.x + 0.5 * place * cote.x - 0.45 * d.x, this.oeil.y - 0.45 * d.y, this.oeil.z + 0.5 * place * cote.z - 0.45 * d.z) === 3) place -= 0.25;
+      this.large = place < this.large ? place : vers(this.large, place, dt, 3); cote.multiplyScalar(Math.max(0, this.large));
+      // Le dos contre une paroi, il vient jusque dans la tête : jamais dans la terre.
+      let r = 0.45, dehors = false; for (; r > 0; r = Math.max(0, r - 0.15)) { a(r); if (this.bouche(vise.x, vise.y, vise.z) !== 3) break; }
       for (let k = 0.3; k <= but + 0.1; k += 0.1) {
         const q = Math.min(k, but); a(q);
         const s = this.lieu.sol(vise.x, vise.z);
