@@ -78,6 +78,40 @@ export abstract class Mene {
   private bouge = false;
   protected picto: (n: Picto) => string;
 
+  // --- La nouvelle conduite, à l'essai (VISION §7 quinquies) ---
+  /** Ce que le joueur règle : la vivacité du regard, la distance de l'œil, de quel côté de l'épaule il se tient (−1 à 1), et si la vue revient d'elle-même derrière lui. */
+  readonly reglages = { regard: 1, cote: 1, suit: true };
+  protected conduire(): void {
+    const { clips } = this.humanite.mv, p = this.prise;
+    p.neuf = true; p.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree }; this.recul = 3.3;
+  }
+  /** Le manche tenu à fond : depuis combien de temps (s) ; au bout d'un instant, il se lance. */
+  private butee = 0; private lancee = false; private sansRegard = 9; private file = { lacet: 0, leve: 0 };
+  private get brut(): number { return Math.hypot(this.manche.dx, this.manche.dy); }
+  /** De la course du pouce à l'allure : rien au centre, puis tout en douceur. */
+  private pousseDe(n: number): number { const s = Math.max(0, (n - 0.14) / 0.86); return s <= 0 ? 0 : 0.26 + 0.74 * s ** 1.5; }
+  private lancer(dt: number): void {
+    const n = this.brut;
+    this.butee = n > 0.97 && this.manche.dy < -0.5 ? this.butee + dt : 0;
+    if (this.butee > 0.4) this.lancee = true;
+    if (n < 0.62) this.lancee = false;
+    const m = $('manche'); m.style.setProperty('--tenu', String(this.lancee ? 1 : Math.min(1, this.butee / 0.4))); m.classList.toggle('lancee', this.lancee);
+  }
+  /** Le regard garde un peu de son élan ; quand on ne le touche plus, il revient doucement dans le dos de celui qui marche. */
+  protected dtVue = 0;
+  /** L'œil traîne un peu derrière le corps. */
+  protected get retard(): boolean { return true; }
+  private filer(dt: number): void {
+    const f = this.file, k = 1 - Math.exp(-dt * 26), [l, h] = [f.lacet * k, f.leve * k];
+    f.lacet -= l; f.leve -= h; this.regard.lacet += l; this.regard.leve = Math.min(1.45, Math.max(-1.45, this.regard.leve + h));
+    this.sansRegard += dt;
+    const p = this.prise, e = Math.atan2(Math.sin(p.cap - this.regard.lacet), Math.cos(p.cap - this.regard.lacet));
+    if (this.reglages.suit && !this.premiere && !p.pivot && p.milieu === 'sol' && this.vue.id < 0 && document.pointerLockElement !== this.toile) {
+      const part = Math.min(1, Math.max(0, (this.sansRegard - 0.7) / 0.8)) * Math.min(1, p.vitesse / 1.5);
+      this.regard.lacet += Math.sin(e) * (p.court ? 1.5 : 0.85) * part * dt;
+    }
+  }
+
   constructor(protected humanite: Humanite, protected toile: HTMLCanvasElement, private presseDe: Presse = PLANCHE) {
     this.picto = pictos(humanite);
     this.gestes = new Gestes(humanite.mv, humanite.corps.marcheur); this.fracas = new Fracas(this.groupe);
@@ -432,20 +466,31 @@ export abstract class Mene {
     setTimeout(() => this.dessinerVisages());
   }
   private manier(e: PointerEvent): void {
-    const [dx, dy] = [(e.clientX - this.manche.x) / 50, (e.clientY - this.manche.y) / 50], l = Math.max(1, Math.hypot(dx, dy));
+    const R = this.prise.neuf ? 62 : 50, [dx, dy] = [(e.clientX - this.manche.x) / R, (e.clientY - this.manche.y) / R], l = Math.max(1, Math.hypot(dx, dy));
     this.manche.dx = dx / l; this.manche.dy = dy / l; this.pousser();
   }
   private rendreManche(): void { this.manche.id = -1; this.manche.dx = this.manche.dy = 0; $('manche').removeAttribute('style'); this.pousser(); }
   private pousser(): void {
     const { dx, dy } = this.manche;
-    ($('manche').firstElementChild as HTMLElement).style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
+    ($('manche').firstElementChild as HTMLElement).style.transform = `translate(${dx * (this.prise.neuf ? 46 : 36)}px, ${dy * (this.prise.neuf ? 46 : 36)}px)`;
     $('manche').classList.toggle('fond', Math.hypot(dx, dy) > 0.93);
   }
-  private tourner(dx: number, dy: number, k: number): void { this.penche = null; this.regard.lacet -= dx * k; this.regard.leve = Math.min(1.45, Math.max(-1.45, this.regard.leve - dy * k)); }
+  protected tourner(dx: number, dy: number, k: number): void {
+    this.penche = null;
+    // Un petit geste ajuste, un grand geste balaie.
+    if (this.prise.neuf) { const g = k * this.reglages.regard * (0.55 + 0.35 * Math.min(1, Math.hypot(dx, dy) / 16)); this.sansRegard = 0; this.file.lacet -= dx * g; this.file.leve -= dy * g * 0.8; return; }
+    this.regard.lacet -= dx * k; this.regard.leve = Math.min(1.45, Math.max(-1.45, this.regard.leve - dy * k)); }
   protected devant(): THREE.Vector3 { const { lacet: l, leve: v } = this.regard; return new THREE.Vector3(Math.cos(l) * Math.cos(v), Math.sin(v), -Math.sin(l) * Math.cos(v)); }
-  private commandes(): Commandes {
+  protected commandes(): Commandes {
     const k = (...c: string[]) => (c.some((x) => this.touches.has(x)) ? 1 : 0);
     const n = Math.hypot(this.manche.dx, this.manche.dy);
+    if (this.prise.neuf) {
+      const [x, z] = [k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')], l = Math.hypot(x, z), q = n > 0 ? this.pousseDe(n) / n : 0;
+      return {
+        avant: l ? z / l : -this.manche.dy * q, droite: l ? x / l : this.manche.dx * q, lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || this.lancee || (this.vite && (l > 0 || n > 0.5)), face: this.premiere || !!this.prise.vise || this.prise.joue > 0,
+        sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
+      };
+    }
     return {
       avant: Math.max(-1, Math.min(1, k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.manche.dy)), droite: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.manche.dx)),
       lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
@@ -500,6 +545,7 @@ export abstract class Mene {
   avancer(dt: number): void {
     this.t += dt;
     const p = this.prise;
+    if (p.neuf) { this.lancer(dt); this.filer(this.dtVue || dt); }
     const c = this.commandes(); this.bref = false;
     const esprit = this.etat === 'esprit';
     if (!this.bouge && (c.avant || c.droite)) { this.bouge = true; this.fermer(); }
@@ -647,12 +693,15 @@ export abstract class Mene {
       // À la surface, l'œil reste hors de l'eau ; il plonge avec celui qui plonge.
       const nappe = p.milieu === 'eau' ? this.lieu.eau(p.x, p.z) : null;
       if (nappe !== null && p.y > nappe - FLOTTE * p.taille - 0.35) c.y = Math.max(c.y, nappe + 0.6);
-      this.oeil.y = vers(this.oeil.y, c.y, dt, 10); this.oeil.x = c.x; this.oeil.z = c.z;
+      this.oeil.y = vers(this.oeil.y, c.y, dt, p.neuf ? 7 : 10);
+      // L'œil suit avec un léger retard : on sent les départs et les arrêts. Un grand saut (une autre place) ne traîne pas.
+      const traine = p.neuf && this.retard && Math.hypot(c.x - this.oeil.x, c.z - this.oeil.z) < 2.5 ? 1 - Math.exp(-dt * 11) : 1;
+      this.oeil.x += (c.x - this.oeil.x) * traine; this.oeil.z += (c.z - this.oeil.z) * traine;
       // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
       const l = this.regard.lacet;
       const but = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H);
       // Sur un écran étroit, l'œil s'écarte moins : le corps reste toujours dans l'image.
-      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(Math.min(0.42 + 0.2 * this.serre + 0.24 * this.ecart, 0.26 * but * (innerWidth / innerHeight)));
+      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(Math.min(0.42 + 0.2 * this.serre + 0.24 * this.ecart, 0.26 * but * (innerWidth / innerHeight)) * (p.neuf ? this.reglages.cote : 1));
       // Une arme longue s'épaule : l'œil s'écarte et se lève, et la voit de trois quarts.
       cote.y = 0.26 * this.ecart;
       // L'œil recule tant que rien ne le sépare du corps : ni le sol, ni un arbre. Devant un obstacle il s'approche vite ; la voie libre, il repart doucement.

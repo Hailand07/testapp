@@ -5,7 +5,7 @@
  */
 import { Pliage, type P3 } from './pliage';
 
-export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number; /** Où il est assis ; où il quitte le sol et le retrouve (0 à 1) ; de combien il recule en s'asseyant. */ assis?: number; depart?: number; arrivee?: number; recul?: number }
+export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number; /** Où il est assis ; où il quitte le sol et le retrouve (0 à 1) ; de combien il recule en s'asseyant. */ assis?: number; depart?: number; arrivee?: number; recul?: number; /** Se retourner : de combien (rad, vers sa gauche), et la part du tour faite à chaque image. S'arrêter : l'allure qui reste (hauteurs de bassin par seconde). */ angle?: number; courbe?: number[] }
 interface Tete { os: string[]; parent: number[]; haut: number; repos: number[][]; clips: Record<string, Clip> }
 /** Une personne : la place de ses sommets, ses os, le centre et le rayon de ses yeux ; en plus, ses cheveux. */
 interface Def { nom: string; haut: number; plus: number; facettes: number; yeux: number[][]; os: number[][]; p: number; o: number; w: number; t: number; g: number }

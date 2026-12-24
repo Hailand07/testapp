@@ -215,6 +215,18 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
       const pied = (x) => { let p = x.p.clone(); for (const n of ['thigh_l', 'calf_l', 'foot_l']) { const i = OS.indexOf(n); p.add(local[i].clone().multiplyScalar(1 / HAUT).applyQuaternion(x.q[K[i]])); } return p.z; };
       let [m, j] = [-9, 0]; X.forEach((x, i) => { const z = pied(x); if (i < N - 1 && z > m) { m = z; j = i; } }); meta.phase = +(j / (N - 1)).toFixed(4);
     }
+    // Pivoter ou s'arrêter : le clip garde la pose, vue de face et sur place ; à côté, de combien le corps a tourné (part du tour, 0 à 1) ou à quelle allure il va encore.
+    if (o.pivote) {
+      const L = X.map(devant); for (let i = 1; i < N; i++) { while (L[i] - L[i - 1] > Math.PI) L[i] -= 2 * Math.PI; while (L[i] - L[i - 1] < -Math.PI) L[i] += 2 * Math.PI; }
+      const l = lisser(L, Math.max(1, Math.round(0.1 * ips))), T = l[N - 1] - l[0];
+      X.forEach((x, i) => tourner(x, -l[i])); if (o.aplomb) redresser(X, o.aplomb); meta.angle = +T.toFixed(4); meta.courbe = l.map((v) => +((v - l[0]) / T).toFixed(4));
+    }
+    if (o.arret) {
+      const z = lisser(X.map((x) => x.p.z), Math.max(1, Math.round(0.07 * ips))), v = z.map((_, i) => Math.max(0, (z[Math.min(N - 1, i + 1)] - z[Math.max(0, i - 1)]) / ((Math.min(N - 1, i + 1) - Math.max(0, i - 1)) / (N - 1) * D)));
+      meta.courbe = v.map((x) => +(x).toFixed(3));
+    }
+    // Un saut lancé : le corps reste au-dessus de sa place, c'est l'élan qui l'emmène ; sans cela il partait deux mètres devant lui-même.
+    if (o.pivote || o.arret || o.lance) { const lent = ['x', 'z'].map((k) => lisser(X.map((x) => x.p[k]), Math.round(0.35 * ips))); X.forEach((x, i) => { x.p.x -= lent[0][i]; x.p.z -= lent[1][i]; }); }
     return { duree: D, N, boucle: !!(o.boucle || o.cycle), meta, place, devant: (t) => devant(X[an(t)]), images: X.map((x) => ({ q: x.q.map((q, i) => (K[i] < 0 ? q.clone() : x.q[K[i]].clone().invert().multiply(q))), p: x.p })) };
   };
 }

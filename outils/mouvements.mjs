@@ -19,6 +19,8 @@ const CLIPS = {
   // Au ras du sol, et la main qui cueille.
   rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
+  // Avancer baissé, le buste prêt.
+  tapi: ['walk-stealth', 30, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
   // Sur un siège : s'asseoir, y rester, se relever.
@@ -108,7 +110,7 @@ capture('releve', { siege: [null, [3.2, 4]], cmu: '140_08', de: 0.7, a: 5.75, vi
 capture('assis', { siege: [], cmu: '82_05', de: 8, a: 18, boucle: 1, ips: 10, ancres: [[8, A], [18, A]] });
 capture('accroupi', { cmu: '114_16', de: 3.95, a: 4.1, ips: 15, face: 4 });
 capture('saut', { cmu: '16_04', de: 0.8, a: 2.6, air: 1, ips: 40, droit: { t: 0.3 } });
-capture('saut_course', { cmu: '127_21', de: 0.2, a: 1.3, air: 1, ips: 40 });
+capture('saut_course', { cmu: '127_21', de: 0.2, a: 1.3, air: 1, lance: 1, ips: 40 });
 capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.1, droit: { t: 5.05 } });
 capture('lance', { cmu: '113_24', de: 2.2, a: 3.8 });
 // Tirer à l'arc : il prend la flèche dans son dos, l'encoche, tend, lâche.
@@ -127,6 +129,25 @@ capture('noue', { cmu: '80_02', de: 0.6, a: 6, ips: 24 });
 capture('pioche', { cmu: '80_71', de: 5.35, a: 6.5, ips: 40, droit: { t: 5.4 } });
 // Pétrir : ses deux mains poussent, tournent et ramènent la pâte devant lui.
 capture('petrit', { cmu: '79_14', de: 0.2, a: 5.2, ips: 24, droit: { t: 0.02 } });
+// Un pas dessiné n'avance pas régulièrement : son pied posé glisserait. On relit ses images au rythme du pied qui porte, et le bassin rattrape le peu qui reste.
+// L'allure et l'instant où le talon gauche est le plus loin devant se lisent ensuite comme pour les captures.
+for (const [n, f] of [['tapi', 'walk-stealth']]) {
+  const a = await animation(f, 30), N = a.images.length - 1, pas = a.duree / N, pied = a.images.map(({ q, p }) => ['l', 'r'].map((c) => {
+    const M = {}; OS.forEach((o, i) => { const k = PARENT[o]; M[o] = k ? { q: M[k].q.clone().multiply(q[i]), p: M[k].p.clone().add(repos[o].p.clone().sub(repos[k].p).applyQuaternion(repos[k].q.clone().invert()).divideScalar(HAUT).applyQuaternion(M[k].q)) } : { q: q[i].clone(), p: p.clone() }; });
+    return M[`ball_${c}`].p;
+  }));
+  const avance = Array.from({ length: N }, (_, i) => { const w = [0, 1].map((k) => Math.exp(-(pied[i][k].y + pied[i + 1][k].y) / 0.016)); return [0, 1].reduce((s, k) => s + w[k] * (pied[i][k].z - pied[i + 1][k].z), 0) / (w[0] + w[1]); });
+  const V = avance.reduce((x, y) => x + y, 0) / a.duree, brut = avance.map((d) => Math.max(d / pas, 0.7 * V)), durees = brut.map((_, i) => [-2, -1, 0, 1, 2].reduce((x, k) => x + brut[(i + k + N) % N], 0) / 5), total = durees.reduce((x, y) => x + y, 0);
+  const T = [0], Z = [0]; avance.forEach((d, i) => { const dt = durees[i] / total * a.duree; T.push(T[i] + dt); Z.push(Z[i] + d - V * dt); });
+  const moyen = Z.reduce((x, y) => x + y, 0) / Z.length;
+  const images = Array.from({ length: N + 1 }, (_, m) => { const t = m * pas; let i = 0; while (i < N - 1 && T[i + 1] < t) i++; const k = Math.min(1, (t - T[i]) / (T[i + 1] - T[i])), [A, B] = [a.images[i], a.images[i + 1]], p = A.p.clone().lerp(B.p, k); p.z += Z[i] + (Z[i + 1] - Z[i]) * k - moyen; return { q: A.q.map((q, j) => q.clone().slerp(B.q[j], k)), p, z: pied[i][0].z + (pied[i + 1][0].z - pied[i][0].z) * k }; });
+  let j = 0; images.forEach((x, i) => { if (i < N && x.z > images[j].z) j = i; });
+  garder(n, images, a.duree, true, { vitesse: +V.toFixed(4), phase: +(j / N).toFixed(4) });
+}
+// Se retourner sur place : un quart de tour, puis un demi-tour, de chaque côté (l'autre est le même, vu dans un miroir). S'arrêter net en pleine course.
+for (const [c, miroir] of [['g', 0], ['d', 1]]) capture(`quart_${c}`, { cmu: '69_17', de: 0.85, a: 2.3, pivote: 1, aplomb: { buste: 1 }, miroir });
+for (const [c, miroir] of [['d', 0], ['g', 1]]) capture(`demi_${c}`, { cmu: '36_02', de: 2.8, a: 4.75, pivote: 1, aplomb: { buste: 1 }, miroir });
+for (const [c, miroir] of [['g', 0], ['d', 1]]) capture(`freine_${c}`, { cmu: '16_57', de: 0.3, a: 2.1, face: 2.1, arret: 1, miroir });
 capture('salue', { cmu: '113_27', droit: {} });
 const tete = { os: OS, parent: OS.map((o) => (PARENT[o] ? OS.indexOf(PARENT[o]) : -1)), haut: HAUT, repos: OS.map((o) => [...repos[o].p.toArray(), ...repos[o].q.toArray()].map((v) => +v.toFixed(5))), clips };
 let j = JSON.stringify(tete);

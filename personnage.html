@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Le personnage</title>
+  <meta name="claude:search" content="Page d'essai du personnage d'AXIOME, en papier plié : on le mène au manche, au clavier ou à la souris sur un parcours de marches, de blocs et de piquets, ou on regarde chacun de ses mouvements au ralenti et sous tous les angles. Terrain d'essai de personnage de jeu à la troisième personne.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: dark; --encre: #f6f1e6; }
+    * { box-sizing: border-box; min-width: 0; }
+    html, body { -webkit-tap-highlight-color: transparent; margin: 0; height: 100%; background: #b9b39a; color: #f6f1e6; font: 16px/1.4 "Inter Tight", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #f6f1e6; outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    /* Ce que cette page ne montre pas : mains libres, ni pouvoirs, ni sac, ni poses. */
+    #haut, #gauche #b-poses, #v-aide, #v-menu, #v-posture, #v-pouvoirs, #v-visages, #rapides, #b-frapper, #b-garde, #b-coucher, #b-prendre, #b-recharger { display: none !important; }
+    #b-baisser { right: 14px !important; bottom: 90px !important; --t: 58px !important; } #b-ramper { right: 88px !important; bottom: 10px !important; --t: 54px !important; }
+    body:not([data-bas]) #b-ramper { display: none; }
+    #manche { width: 148px; height: 148px; } #manche i { left: 46px; top: 46px; }
+    /* Tenu à fond vers l'avant : le bord se remplit, puis il se lance. */
+    #manche::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(from calc(var(--tenu, 0) * -90deg), #f6f1e6 calc(var(--tenu, 0) * 180deg), #0000 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px)); opacity: .85; }
+    #gauche { left: calc(var(--d) + 48px) !important; bottom: calc(var(--b) + 162px) !important; }
+    #barre { position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
+    #barre > * { pointer-events: auto; }
+    .choix { display: flex; padding: 3px; border-radius: 24px; background: #14161f8c; border: 1px solid #ffffff2e; }
+    .choix button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; font-size: 15px; font-weight: 600; white-space: nowrap; }
+    .choix button[aria-pressed=true] { background: #f6f1e6; color: #14161f; }
+    #allure { flex: 1; font-size: 15px; font-weight: 600; text-shadow: 0 1px 3px #000a; font-variant-numeric: tabular-nums; pointer-events: none; }
+    #regarder { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 26px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: grid; gap: 8px; background: linear-gradient(#14161f00, #14161fb8 45%); pointer-events: none; }
+    #regarder > * { pointer-events: auto; }
+    #liste { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; }
+    .puce { flex: none; min-height: 44px; padding: 0 15px; border-radius: 22px; border: 1px solid #ffffff2e; background: #14161f8c; font-size: 15px; font-weight: 600; }
+    .puce[aria-pressed=true] { background: #f6f1e6; color: #14161f; }
+    #temps { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    #temps label { flex: 1 1 210px; max-width: 420px; display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+    #temps output { width: 104px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    input[type=range] { flex: 1; appearance: none; -webkit-appearance: none; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+    input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #f6f1e68c; } input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #f6f1e68c; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; background: #f6f1e6; border: 0; } input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #f6f1e6; border: 0; }
+    #reglages { position: fixed; z-index: 5; top: calc(max(12px, env(safe-area-inset-top)) + 58px); right: max(14px, env(safe-area-inset-right)); width: min(350px, calc(100vw - 28px)); max-height: calc(100dvh - 82px); overflow-y: auto; padding: 14px 16px; border-radius: 18px; background: #14161fe6; border: 1px solid #ffffff2e; display: grid; gap: 6px; }
+    #reglages h2 { margin: 6px 0 0; font-size: 15px; font-weight: 700; } #reglages .choix { overflow-x: auto; scrollbar-width: none; } #reglages .choix button { flex: 1 0 auto; padding: 0 11px; font-size: 14px; }
+    #reglages label { display: grid; grid-template-columns: 112px 1fr; align-items: center; font-size: 15px; } #reglages label.coche { grid-template-columns: 1fr auto; min-height: 44px; } #reglages input[type=checkbox] { width: 24px; height: 24px; accent-color: #f6f1e6; }
+    #aide { position: fixed; z-index: 2; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(100vw - 32px, 420px); padding: 9px 16px; border-radius: 18px; background: #14161fa8; font-size: 15px; text-align: center; text-wrap: balance; pointer-events: none; transition: opacity .5s; }
+    #aide.parti { opacity: 0; } #aide b { font-weight: 700; }
+    [data-mode=regarder] :is(#commandes, #aide) { display: none; } [data-mode=jouer] #regarder { display: none; }
+    @media (pointer: fine) { #aide { max-width: calc(100vw - 32px); } }
+    @media (pointer: coarse) { #aide { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 62px); } }
+    @media (max-width: 560px) { .choix button { padding: 0 12px; } #allure span { display: none; } }
+  </style>
+</head>
+<body data-mode="jouer">
+  <canvas id="toile" aria-label="Un personnage en papier plié sur une plaine, avec un escalier, une rampe, des blocs, des piquets et un passage bas."></canvas>
+  <div id="commandes"></div>
+  <div id="barre">
+    <div class="choix" role="group" aria-label="Mode"><button type="button" data-mode-de="jouer">Jouer</button><button type="button" data-mode-de="regarder">Regarder</button></div>
+    <div id="allure" aria-live="off">Son corps arrive…</div>
+    <button id="b-regler" type="button" class="rond" aria-label="Réglages" aria-expanded="false" title="Réglages"></button>
+  </div>
+  <p id="aide" hidden><span class="souris"><b>ZQSD</b> marcher, <b>Maj</b> courir, <b>Espace</b> sauter, <b>C</b> se baisser, <b>V</b> changer de vue</span><span class="doigt">Pousse le manche&nbsp;: un peu, il marche. À fond vers l'avant, un instant&nbsp;: il court.</span></p>
+  <section id="regarder" aria-label="Regarder un mouvement">
+    <div id="liste" role="group" aria-label="Mouvement"></div>
+    <div id="temps"><label for="r-temps"><output id="o-temps">Vitesse 100 %</output><input id="r-temps" type="range" min="5" max="100" step="5" value="100"></label><div class="choix" id="angles" role="group" aria-label="Angle"></div></div>
+  </section>
+  <section id="reglages" aria-label="Réglages" hidden>
+    <h2>Corps</h2><div class="choix" id="corps" role="group" aria-label="Corps"></div>
+    <h2>Vue</h2><div class="choix" id="vues" role="group" aria-label="Vue"></div>
+    <label for="r-regard">Sensibilité<input id="r-regard" type="range" min="0.3" max="2" step="0.05" value="1"></label>
+    <label for="r-loin">Distance<input id="r-loin" type="range" min="1.8" max="7" step="0.1" value="3.7"></label>
+    <label for="r-cote">Épaule<input id="r-cote" type="range" min="-1" max="1" step="0.1" value="1"></label>
+    <label class="coche" for="r-suit">La vue revient derrière lui<input id="r-suit" type="checkbox" checked></label>
+    <h2>Lumière</h2><div class="choix" id="lumieres" role="group" aria-label="Lumière"></div>
+  </section>
+  <script type="module" src="/src/style/personnage.ts"></script>
+</body>
+</html>
