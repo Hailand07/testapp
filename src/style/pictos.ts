@@ -82,6 +82,8 @@ const DESSINS = {
   charge: '<path d="M13 20l9-5 9 5 2 12-6 9H16l-6-9z" fill="currentColor" stroke-width="2"/><path d="M22 15c0-7 6-9 10-6" stroke-width="3"/><path d="M36 4l1 4 4 1-4 2-1 4-1-4-4-1" stroke-width="2"/>',
   feu: '<path d="M4 20h22v8H4z" fill="currentColor" stroke-width="2"/><path d="M31 24h13M30 17l9-7M30 31l9 7" stroke-width="3.500"/>',
   vise: '<circle cx="24" cy="24" r="12" stroke-width="3"/><path d="M24 5v11M24 32v11M5 24h11M32 24h11" stroke-width="3"/>',
+  son: '<path d="M7 18h8l11-9v30l-11-9H7z" fill="currentColor" stroke-width="2"/><path d="M32 17q5 7 0 14M37 12q9 12 0 24" stroke-width="3"/>',
+  muet: '<path d="M7 18h8l11-9v30l-11-9H7z" fill="currentColor" stroke-width="2"/><path d="M32 19l10 10M42 19L32 29" stroke-width="3"/>',
   recharge: '<path d="M38 19A15 15 0 1 0 39 27" stroke-width="3.500"/><path d="M40 9v11H29" stroke-width="3.500"/><path d="M21 31V20l3-4 3 4v11z" fill="currentColor" stroke-width="1.500"/>',
   orage: '<path d="M10 28l8-16 9-5 10 9 2 14-9 11H17z" stroke-width="2.800"/><path d="M27 12l-9 13h7l-4 12 11-15h-7z" fill="currentColor" stroke-width="1.500"/>',
   balles: '<path d="M8 40V22q0-7 4-11 4 4 4 11v18zM20 40V22q0-7 4-11 4 4 4 11v18zM32 40V22q0-7 4-11 4 4 4 11v18z" fill="currentColor" stroke-width="2"/>',

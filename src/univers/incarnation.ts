@@ -578,9 +578,11 @@ export class Incarnation extends Mene {
     if (!k.e.fini && pris > 0.5 && this.apporter(k.e, true) > 0) return; p.action.t = 1 - 0.45 / DUREES.monter; this.macon = null; const { dire } = this.autourDeLui;
     if (k.e.fini) dire('C’est bâti.', 'L’échafaudage s’en va : elle ne tient plus que par elle-même.'); else dire(`Il manque ${this.reclame(k.e)}.`, 'L’échafaudage tient l’ouvrage en attendant.');
   }
+  /** Ce qui tombe juste après une explosion tombe à cause d'elle. */
+  private soufflee = -99; private get parLeSouffle(): boolean { return this.t - this.soufflee < 4; }
   private cede(quoi: Mode | 'bloc', [x, y, z]: P3, e: Edifice): void {
     const p = this.prise, d = Math.hypot(x - p.x, z - p.z); if (!CALME) this.heurtee = Math.max(this.heurtee, Math.min(0.5, 0.6 / (1.5 + d)));
-    if (quoi === 'bloc') { if (d < 25) this.chantiers.eclats(x, y, z, 'limon', 1); return; } if (e.dit) return; e.dit = true; this.autourDeLui.dire(quoi === 'sol' ? 'Le sol s’enfonce.' : 'Ça cède !', RAISONS[quoi]);
+    if (quoi === 'bloc') { if (d < 25) this.chantiers.eclats(x, y, z, 'limon', 1); return; } if (e.dit) return; e.dit = true; if (this.parLeSouffle) return this.autourDeLui.dire('Le souffle l’a ouvert.', 'Le mur a cédé sous l’explosion. Ce qu’il portait suit, s’il n’a plus d’appui.'); this.autourDeLui.dire(quoi === 'sol' ? 'Le sol s’enfonce.' : 'Ça cède !', RAISONS[quoi]);
   }
   /** Le toit et les murs : le temps qu'il y fait, ce qu'ils portent, ce qui en tombe. */
   private loger(dt: number): void {
@@ -596,7 +598,7 @@ export class Incarnation extends Mene {
   private craque(quoi: 'bois' | 'lien' | 'tombe', f: Forme): void {
     if (quoi === 'tombe' && !CALME) { const p = this.prise, d = Math.hypot(f.x - p.x, f.z - p.z); this.heurtee = Math.max(this.heurtee, Math.min(0.5, 0.9 / (1.5 + d))); }
     if (f.dit || quoi === 'lien') return;
-    f.dit = true; this.autourDeLui.dire(quoi === 'bois' ? 'Une pièce a rompu.' : 'Tout se dérobe.', quoi === 'bois' ? 'Sa charge passe aux voisines : tiendront-elles ?' : 'Plus rien n’empêche l’ouvrage de se coucher. Des barres en biais l’auraient retenu.');
+    f.dit = true; if (this.parLeSouffle) return this.autourDeLui.dire('Le souffle l’a brisé.', 'L’explosion a rompu ce qui le tenait.'); this.autourDeLui.dire(quoi === 'bois' ? 'Une pièce a rompu.' : 'Tout se dérobe.', quoi === 'bois' ? 'Sa charge passe aux voisines : tiendront-elles ?' : 'Plus rien n’empêche l’ouvrage de se coucher. Des barres en biais l’auraient retenu.');
   }
   private siege(): { picto: Picto; nom: string; faire: () => void } | null {
     const p = this.prise; if (p.posture !== 'debout' || p.vitesse > 0.6) return null;
@@ -712,7 +714,7 @@ export class Incarnation extends Mene {
     }
     for (const t of [...this.arbres]) { const r = t.bois[0]?.r ?? 0, d = Math.hypot(t.x - x, t.z - z); if (d < loin && couche(nu(t.x, t.y + 1, t.z), r)) this.coucherArbre(t, r, { x: (t.x - x) / (d || 1), z: (t.z - z) / (d || 1) }); }
     // Un mur ne s'abrite pas lui-même : il prend tout ce qui lui fait face.
-    this.structures.souffler(nu); this.edifices.souffler(nu); this.trouer(x, sol, z, auSol(energie, y - sol));
+    this.soufflee = this.t; this.structures.souffler(nu); this.edifices.souffler(nu); this.trouer(x, sol, z, auSol(energie, y - sol));
     const R = boule(energie); for (let i = 0; i < 9; i++) { const w = i * 2.4, d = i ? R * (0.35 + 0.08 * i) : 0; this.feux.incendie.prendre(x + Math.cos(w) * d, z + Math.sin(w) * d, this.air); }
   }
   /** Le cratère : la terre soulevée retombe en couronne autour du trou, au kilo près. */
@@ -963,7 +965,10 @@ export class Incarnation extends Mene {
   /** Les quatre places à portée de main : une matière, ou `o:` et le nom d'un objet. */
   private get mains4(): (string | null)[] { let l = this.aPorteeDeMain.get(this.sac); if (!l) this.aPorteeDeMain.set(this.sac, l = [null, null, null, null]); return l; }
   private retenir(cle: string): void { const l = this.mains4, i = l.indexOf(null); if (!l.includes(cle) && i >= 0) l[i] = cle; }
+  protected rendreRapides(): void { this.rapidesLu = '?'; }
+  protected get porteSon(): number { return this.autourDeLui.ciel(this.marche.lieu).P / 101325; }
   protected rapide(i: number): void {
+    if (this.etat === 'marcheur') return super.rapide(i);
     const cle = this.mains4[i], p = this.prise; if (!this.vie || this.vie.mort || this.inerte || !cle || p.action || p.vise || this.homme.tenue) return;
     if (cle.startsWith('o:')) {
       const t = this.choses.tenu; if (t && `o:${t.o.nom}` === cle) return this.user('ranger');
@@ -1495,7 +1500,7 @@ export class Incarnation extends Mene {
     this.groupe.position.set(pied.x - p.x * k, pied.y - p.y * k, pied.z - p.z * k);
     this.chantiers.montrer(this.groupe.position, k, false); this.edifices.couvrir(this.groupe.position, k);
     this.feux.eclair = this.fracas.eclair; this.feux.montrer(Math.min(0.1, Math.max(0, this.t - this.tFeu)), Math.min(1, Math.max(0, (soleil[1] + 0.1) / 0.25)), p, { axiome, finesse: lumiere.finesse.value as number }); this.tFeu = this.t;
-    this.fracas.montrer(0, [p.x, p.y, p.z], this.tirs.la, { jour: Math.min(1, Math.max(0, (soleil[1] + 0.1) / 0.25)), axiome, finesse: lumiere.finesse.value as number });
+    this.fracas.montrer(0, [p.x, p.y, p.z], [this.place.x, this.place.y, this.place.z], this.tirs.la, { jour: Math.min(1, Math.max(0, (soleil[1] + 0.1) / 0.25)), axiome, finesse: lumiere.finesse.value as number });
     this.feux.eclairer(this.groupe.position, k, this.t);
     this.papier.eclairer(lumiere, { soleil, pente: [-n[0] / n[2], n[1] / n[2]], zero: this.groupe.position.y, echelle: k, axiome, pres: this.pres * k });
   }

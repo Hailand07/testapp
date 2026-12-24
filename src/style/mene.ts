@@ -5,6 +5,7 @@ import { armeAFeu, balle, CHARGE, fatigue, gerbe, NOMS_ARMES, recul, vitesse, ty
 import { Tirs } from '../marcheur/tirs';
 import { recu, son } from '../univers/explosion';
 import { Fracas } from './fracas';
+import { Son } from './son';
 import type { Chose, Choses, Endroit } from './choses';
 import { Feuille, PLANCHE, type Presse } from './feuille';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
@@ -55,9 +56,11 @@ export abstract class Mene {
   // --- L'arme à feu : la détente est tenue, un coup est demandé, et le temps avant le prochain (s) ---
   private detente = false; private veut = false; private repos = 0; private tires = 0;
   readonly tirs = new Tirs();
-  readonly fracas: Fracas;
+  readonly fracas: Fracas; readonly bruits = new Son();
+  /** Part de l'air d'ici qui porte le son (1 : au niveau de la mer ; 0 : le vide). */
+  protected get porteSon(): number { return 1; }
   /** Les explosions dont le bruit n'est pas encore arrivé (s, puis force). */
-  private ondes: { t: number; force: number }[] = [];
+  private ondes: { t: number; force: number; energie: number; d: number }[] = [];
   private serre = 0;
   private touches = new Set<string>();
   private manche = { id: -1, x: 0, y: 0, dx: 0, dy: 0, t: 0 };
@@ -106,7 +109,17 @@ export abstract class Mene {
   protected agi(_a: Geste): void { /* rien à prendre ici */ }
   /** Son sac s'ouvre : on y lit ce qu'il porte. */
   protected ouvrirSac(): void { /* pas de sac ici */ }
-  protected rapide(_i: number): void { /* rien à portée de main ici */ }
+  /** Le Marcheur, une arme à feu en main : les quatre sont à portée de doigt. */
+  protected rapide(i: number): void { if (this.etat === 'marcheur' && this.choses.objet?.tir && NOMS_ARMES[i]) this.naitreArme(NOMS_ARMES[i]); }
+  private choixLu = '';
+  /** La place des armes sert aussi aux choses de l'humain : on la lui rend. */
+  protected rendreRapides(): void { /* ici, personne d'autre ne s'en sert */ }
+  private montrerChoix(): void {
+    const tir = this.etat === 'marcheur' && !this.inerte && !!this.choses.objet?.tir, lu = tir ? this.choses.objet!.nom : ''; if (lu === this.choixLu) return;
+    this.choixLu = lu; const ou = $('rapides'); ou.hidden = !tir; ou.innerHTML = '';
+    if (!tir) return this.rendreRapides();
+    NOMS_ARMES.forEach((q, i) => { const o = armeAFeu(q, 'acier'), b = document.createElement('button'); b.type = 'button'; b.className = 'rond'; b.title = `${o.nom[0].toUpperCase()}${o.nom.slice(1)} (${i + 1})`; b.setAttribute('aria-label', o.nom); b.setAttribute('aria-pressed', String(o.nom === lu)); b.innerHTML = this.picto(this.pictoDe(o)); b.onclick = () => { this.rapide(i); b.blur(); }; ou.append(b); });
+  }
   /** Un choc secoue l'œil un instant (0 à 1). */
   protected heurtee = 0;
   /** Il a un sac. */
@@ -219,7 +232,7 @@ export abstract class Mene {
     // La bouche touche presque un mur : la balle part d'un peu plus en arrière, sans quoi elle naîtrait dedans.
     const dans = this.endroit.touche(de.x, de.y, de.z) !== null, o: P3 = dans ? [de.x - d[0] * c.o.longueur, de.y - d[1] * c.o.longueur, de.z - d[2] * c.o.longueur] : [de.x, de.y, de.z];
     const plomb = balle(t); for (const g of gerbe(t, angle, cap, this.tires)) this.tirs.partir(plomb, o, [g[0] * v, g[1] * v, g[2] * v]);
-    this.fracas.coup([de.x, de.y, de.z], d, Math.cbrt(t.energie / 500));
+    this.fracas.coup([de.x, de.y, de.z], d, Math.cbrt(t.energie / 500)); this.bruits.coup(t.energie, this.porteSon);
     const r = recul(c.o, 70 * p.taille ** 3) * (this.etat === 'marcheur' ? 0.4 : 1);
     this.gestes.reculer(Math.min(1, 0.25 + 5 * r)); this.regard.leve = Math.min(1.45, this.regard.leve + 0.22 * r); this.regard.lacet += 0.12 * r * Math.sin(this.tires * 2.7);
     p.vx -= d[0] * r; p.vz -= d[2] * r; this.detonner(t.energie);
@@ -249,15 +262,15 @@ export abstract class Mene {
     this.choses.souffler(x, y, z, (l) => recu(energie, l));
     for (const c of this.choses.charges(x, y, z, 1.4 * Math.cbrt(energie / 4e6) * 2)) c.meche = Math.min(c.meche ?? 9, 0.06 + 0.03 * Math.hypot(c.p.x - x, c.p.z - z));
     // On la voit d'abord ; le choc arrive avec le son.
-    this.ondes.push({ t: d / son(288), force: Math.min(1, (2.6 * Math.cbrt(energie / 4e6)) / (1 + 0.25 * d)) });
+    this.ondes.push({ t: d / son(288), force: Math.min(1, (2.6 * Math.cbrt(energie / 4e6)) / (1 + 0.25 * d)), energie, d });
     this.ecrire();
   }
   /** Ses pouvoirs : une arme naît dans sa main, une autre à chaque appel ; une charge à lancer. */
-  naitreArme(): void {
-    if (this.etat !== 'marcheur') return;
-    const n = NOMS_ARMES.findIndex((q) => this.choses.objet?.tir && this.choses.objet.nom === armeAFeu(q, 'acier').nom), q: NomArme = NOMS_ARMES[(n + 1) % NOMS_ARMES.length], o = armeAFeu(q, 'acier');
+  naitreArme(voulue?: NomArme): void {
+    if (this.etat !== 'marcheur' || (voulue && this.choses.objet?.nom === armeAFeu(voulue, 'acier').nom)) return;
+    const n = NOMS_ARMES.findIndex((q) => this.choses.objet?.tir && this.choses.objet.nom === armeAFeu(q, 'acier').nom), q: NomArme = voulue ?? NOMS_ARMES[(n + 1) % NOMS_ARMES.length], o = armeAFeu(q, 'acier');
     this.prise.renoncer(); if (n >= 0) this.choses.perdre(); else this.vider(); this.choses.fabriquer(o, this.prise); this.ecrire();
-    this.annoncer(`${o.nom[0].toUpperCase()}${o.nom.slice(1)}.`, n < NOMS_ARMES.length - 1 ? 'Encore ce pouvoir : une autre arme.' : 'Encore ce pouvoir : on revient au pistolet.');
+    this.annoncer(`${o.nom[0].toUpperCase()}${o.nom.slice(1)}.`, voulue ? '' : 'Les quatre armes sont en haut de l’écran : touche celle que tu veux.');
   }
   naitreCharge(): void {
     if (this.etat !== 'marcheur') return;
@@ -283,7 +296,8 @@ export abstract class Mene {
   protected ecouter(): void {
     const auto = (f: () => void) => (e: Event) => { e.preventDefault(); f(); (e.currentTarget as HTMLElement).blur(); };
     const clic = (id: string, f: () => void) => { $(id).onclick = auto(f); };
-    clic('b-vue', () => this.changerVue()); clic('b-prendre', () => this.prendreOuPoser()); clic('b-recharger', () => this.recharger());
+    clic('b-vue', () => this.changerVue()); clic('b-prendre', () => this.prendreOuPoser()); clic('b-recharger', () => this.recharger()); clic('b-son', () => { this.bruits.basculer(); this.bruits.reveiller(); this.ecrire(); });
+    for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, () => this.bruits.reveiller(), { passive: true });
     for (const [id, f] of [['b-fusil', () => this.naitreArme()], ['b-bombe', () => this.naitreCharge()]] as const) if (document.getElementById(id)) clic(id, () => { this.fermer(); f(); });
     clic('b-quitter', () => this.quitter()); clic('b-main', () => { this.pesanteur(); this.fermer(); }); clic('b-redevenir', () => this.redevenir());
     clic('b-rang', () => { this.fermer(); this.autreApparence(); });
@@ -445,7 +459,7 @@ export abstract class Mene {
     const esprit = this.etat === 'esprit';
     const haut = this.flotte, { choses } = this, pres = esprit ? null : choses.aPortee(p), nom = choses.objet?.nom ?? '', { coup } = choses;
     const a = APPARENCES[this.apparence];
-    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, p.joue > 0, choses.tenu?.coups, this.libere, this.inerte, this.sacVu, this.offre?.nom]);
+    const s = JSON.stringify([this.etat, this.nomCorps, p.posture, p.milieu, nom, choses.traits, pres?.o.nom, this.legere, this.premiere, p.essouffle, this.vite, this.voisin, !!p.vise, p.joue > 0, choses.tenu?.coups, this.bruits.muet, this.libere, this.inerte, this.sacVu, this.offre?.nom]);
     if (s === this.affiche) return;
     this.affiche = s;
     const voir = (id: string, v: boolean) => { $(id).hidden = !v; };
@@ -466,6 +480,7 @@ export abstract class Mene {
     const { offre } = this;
     if (offre && (!pres || offre.avant)) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     const arme = choses.objet?.tir, reste = arme ? (choses.tenu!.coups ?? 0) / arme.coups : 1;
+    this.montrerChoix();
     // Ce qui reste dans l'arme : un arc autour du bouton, jamais un chiffre.
     $('b-frapper').classList.toggle('charge', !!arme); $('b-frapper').style.setProperty('--reste', String(reste));
     dessin('b-recharger', 'recharge', 'Recharger', 'Y'); voir('b-recharger', !!arme && reste < 1 && !esprit && !this.inerte);
@@ -478,7 +493,7 @@ export abstract class Mene {
     voir('b-ramper', !haut && !this.inerte); voir('b-coucher', !haut && !this.inerte && p.posture !== 'debout' && p.posture !== 'couche'); voir('b-sac', this.sacVu);
     for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit && !this.inerte);
     voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain' && this.libere); voir('b-quitter', this.etat !== 'humain');
-    voir('viseur', (this.premiere || !!p.vise || p.joue > 0) && !esprit);
+    dessin('b-son', this.bruits.muet ? 'muet' : 'son', this.bruits.muet ? 'Remettre le son' : 'Couper le son'); voir('viseur', (this.premiere || !!p.vise || p.joue > 0) && !esprit);
   }
 
   // --- Le temps qui passe ---
@@ -507,7 +522,7 @@ export abstract class Mene {
     this.choses.avancer(dt, this.endroit, this.main > 1.1 && this.legere);
     if (this.tirs.la.length) this.tirs.avancer(dt, { g: this.lieu.g, eau: this.lieu.eau, touche: this.endroit.touche, impact: (...q) => this.impact(...q) });
     this.fracas.avancer(dt, this.vent(p.x, p.z));
-    for (let i = this.ondes.length - 1; i >= 0; i--) if ((this.ondes[i].t -= dt) <= 0) { if (!CALME) this.heurtee = Math.max(this.heurtee, this.ondes[i].force); this.ondes.splice(i, 1); }
+    for (let i = this.ondes.length - 1; i >= 0; i--) if ((this.ondes[i].t -= dt) <= 0) { this.bruits.explosion(this.ondes[i].energie, this.ondes[i].d, this.porteSon); if (!CALME) this.heurtee = Math.max(this.heurtee, this.ondes[i].force); this.ondes.splice(i, 1); }
     this.vivre(dt);
     this.regarder(dt);
     this.ecrire();
@@ -537,7 +552,7 @@ export abstract class Mene {
     const p = this.prise;
     if (a === 'ramasser') { const c = this.voulu ? null : this.choses.aPortee(p); if (c) this.choses.prendre(c, p); else this.agi(a); }
     else if (a === 'poser') this.choses.lacher(p);
-    else if (a === 'recharger') { const c = this.choses.tenu; if (c?.o.tir) { const n = c.o.tir.coups - (c.coups ?? 0); c.coups = (c.coups ?? 0) + (n > 0 ? this.munitions(n) : 0); } }
+    else if (a === 'recharger') { const c = this.choses.tenu; if (c?.o.tir) { const n = c.o.tir.coups - (c.coups ?? 0); c.coups = (c.coups ?? 0) + (n > 0 ? this.munitions(n) : 0); this.bruits.recharge(this.porteSon); } }
     else if (a === 'cueillir' || a === 'manger' || OUVRAGES.includes(a)) this.agi(a as Geste);
     else if (a === 'lancer' || a === 'tirer') {
       const { angle, cap, v } = this.tir();
@@ -606,6 +621,7 @@ export abstract class Mene {
   private tete = new THREE.Vector3(0, 1.6, 0);
   private hauteur = 1.5; private loin = 3.6;
   /** L'œil : il suit le corps, mais ne tourne que si on le demande. */
+  private ecart = 0;
   protected regarder(dt: number): void {
     const p = this.prise;
     const d = this.devant();
@@ -614,6 +630,7 @@ export abstract class Mene {
     const premiere = this.premiere && !esprit;
     const vise = new THREE.Vector3();
     const H = p.taille;
+    const feu = p.vise?.quoi === 'feu' || p.joue > 0; this.ecart = vers(this.ecart, feu && this.gestes.longue ? 1 : 0, dt, 5);
     this.serre = vers(this.serre, p.vise || (p.action && (p.action.nom === 'tirer' || p.action.nom === 'lancer') && p.action.t < 0.7) ? 1 : 0, dt, 6);
     if (esprit) vise.copy(this.esprit);
     else if (premiere) {
@@ -633,8 +650,11 @@ export abstract class Mene {
       this.oeil.y = vers(this.oeil.y, c.y, dt, 10); this.oeil.x = c.x; this.oeil.z = c.z;
       // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
       const l = this.regard.lacet;
-      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(0.42 + 0.2 * this.serre);
       const but = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H);
+      // Sur un écran étroit, l'œil s'écarte moins : le corps reste toujours dans l'image.
+      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(Math.min(0.42 + 0.2 * this.serre + 0.24 * this.ecart, 0.26 * but * (innerWidth / innerHeight)));
+      // Une arme longue s'épaule : l'œil s'écarte et se lève, et la voit de trois quarts.
+      cote.y = 0.26 * this.ecart;
       // L'œil recule tant que rien ne le sépare du corps : ni le sol, ni un arbre. Devant un obstacle il s'approche vite ; la voie libre, il repart doucement.
       const a = (r: number) => vise.copy(this.oeil).addScaledVector(cote, Math.min(1, r / 0.9)).addScaledVector(d, -r);
       let r = 0.45, dehors = false;

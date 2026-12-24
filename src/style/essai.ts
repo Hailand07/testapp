@@ -197,7 +197,7 @@ export class Essai extends Mene {
     lieu.g = vers(lieu.g, this.legere ? 9.81 / 6 : 9.81, dt, 2.5);
     this.tremble = Math.max(0, this.tremble - dt * 1.8); this.paille.groupe.rotation.z = -0.05 * this.tremble * Math.sin(this.t * 22);
     for (const w of this.temoins) this.temoigner(w, dt);
-    this.fracas.montrer(dt, [this.prise.x, this.prise.y, this.prise.z], this.tirs.la, { jour: 1 - U.nuit.value, axiome: U.axiome.value, finesse: devicePixelRatio > 1.5 ? 1.5 : 1 });
+    this.fracas.montrer(dt, [this.prise.x, this.prise.y, this.prise.z], [this.place.x, this.place.y, this.place.z], this.tirs.la, { jour: 1 - U.nuit.value, axiome: U.axiome.value, finesse: devicePixelRatio > 1.5 ? 1.5 : 1 });
     this.secousse = Math.max(0, this.secousse - dt * 1.4);
     this.feuillage.groupe.rotation.z = 0.02 * this.secousse * Math.sin(this.t * 26);
     this.surface.points.forEach((q, i) => { q[1] = EAU + 0.028 * Math.sin(this.t * 1.5 + i * 2.1) + 0.014 * Math.sin(this.t * 0.9 + i * 5.7); });

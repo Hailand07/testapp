@@ -57,11 +57,13 @@ export class Fracas {
       for (let j = 0; j < 3; j++) q.p[j] += q.v[j] * dt;
     }
   }
-  montrer(dt: number, ici: P3, traits: readonly { p: P3; v: P3; long: number }[], o: { jour: number; axiome: number; finesse: number }): void {
+  /** `oeil` : d'où l'on regarde ; un papier de fumée tout près de lui se replie, pour ne jamais boucher la vue. */
+  montrer(dt: number, ici: P3, oeil: P3, traits: readonly { p: P3; v: P3; long: number }[], o: { jour: number; axiome: number; finesse: number }): void {
     const F = this.flammes, L = F.papiers; F.ici.set(...ici); for (const l of [F.langues, F.papiers, F.taches]) l.vider();
     for (const q of this.papiers) {
       const x = q.t / q.vie, chaud = q.feu ? Math.max(0, 1 - q.t / q.feu) : 0, r = q.monte < 0 ? q.r * (1 - x) : q.r * (0.4 + 0.6 * Math.min(1, q.t / 0.07) + 1.1 * x) * (1 - Math.max(0, (x - 0.55) / 0.45) ** 2);
-      L.mettre(q.p[0], q.p[1], q.p[2], q.q * 6.28 + q.t * (q.q - 0.5) * 1.6, chaud, r, q.q, 5);
+      const pres = Math.hypot(q.p[0] - oeil[0], q.p[1] - oeil[1], q.p[2] - oeil[2]);
+      L.mettre(q.p[0], q.p[1], q.p[2], q.q * 6.28 + q.t * (q.q - 0.5) * 1.6, chaud, chaud ? r : Math.min(r, 0.055 * Math.max(0, pres - 0.8)), q.q, 5);
     }
     for (const l of [F.langues, F.papiers, F.taches]) l.finir();
     F.montrer(dt, [0, 0], o.jour, o);
