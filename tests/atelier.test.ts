@@ -46,6 +46,12 @@ describe('proposer', () => {
     const l = idees([...s.contenu.keys()], (x) => s.nombre(x), LOIN); expect(l.map((x) => x.r.nom)).toEqual(['tailler la pierre']);
     s.mettre('eclat', 1); expect(idees([...s.contenu.keys()], (x) => s.nombre(x), LOIN, 'bois').map((x) => x.r.nom)).toEqual(['tailler un bâton']);
   });
+  it('des bâtons, une corde et des fibres font un lit ; il tient dans un sac, en un ou deux voyages', () => {
+    expect(assembler(['baton', 'corde', 'fibre'], () => 9, LOIN)).toMatchObject({ batisse: 'lit' });
+    const s = Sac.pour(70), c = new Chantier('lit'); expect(PLANS.lit.haut).toBeLessThan(0.45); expect(PLANS.lit.long).toBeGreaterThan(1.8);
+    for (let voyage = 0; voyage < 2; voyage++) { for (const [m, n] of c.manque) s.mettre(m, n); while (c.poser(s)); }
+    expect(c.fini).toBe(true);
+  });
   it('chaque matière a sa fiche, tirée de ses propriétés', () => {
     for (const s of SORTES) { const f = fiche(s); expect(f.texte.length).toBeGreaterThan(15); expect(f.jauges.length).toBeGreaterThan(0); for (const j of f.jauges) { expect(j.v).toBeGreaterThanOrEqual(0); expect(j.v).toBeLessThanOrEqual(1); } }
     const o = ficheObjet(outil('hache', 0.8), 0.25); expect(o.jauges.find((j) => j.nom === 'État')!.v).toBeCloseTo(0.75);

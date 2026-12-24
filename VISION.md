@@ -248,7 +248,7 @@ Un objet n'est décrit que par ce qu'il est : masse, longueur, pointe, tranchant
   - *Souffle* : une minute sous l'eau. *Chute* : une cheville au-dessus de 2,2 m, un os vers 4 m, une fracture ouverte vers 6 m, la mort vers 13 m.
 - **Son corps le dit** : il tremble, se serre dans ses bras, souffle de la buée, pâlit, bleuit, rougit, se voûte, ralentit ; ses habits foncent mouillés ; sa vue se ferme par les bords. Le narrateur dit chaque besoin une fois, puis se tait quatre heures.
 - **Boire** : le bouton n'apparaît qu'au bord de l'eau ; il s'agenouille et boit dans ses mains. L'eau de mer aggrave la soif.
-- **Dormir** : se coucher et ne plus bouger cinq secondes. Le bouton du Marcheur apparaît alors. Il se réveille reposé, ou parce qu'il a froid, soif, ou les poumons dans l'eau.
+- **Dormir** : dans un lit (depuis le 2026-12-24, §7 quinquies). Endormi, le bouton du Marcheur apparaît. Il se réveille reposé, ou parce qu'il a froid, soif, ou les poumons dans l'eau.
 - **Mourir** : la vue s'éteint, le corps reste au sol (un an au plus), et le Marcheur se relève à sa place.
 - Simplifications ⚠️ : l'écart entre le jour et la nuit est fixé à ± 5 °C ; tous les lacs sont doux ; les lions ne l'attaquent pas encore (étape 4) ; il n'est pas malade d'une eau sale ; pas de vieillissement.
 
@@ -299,13 +299,16 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 | Marcher, reculer | Z Q S D | manche, à gauche |
 | Courir | Maj | manche à fond, ou rond « course » |
 | Regarder | glisser, ou souris confiée d'un clic | glisser à droite |
+| Regarder autour sans tourner le corps | Alt tenu | rond « regarder autour », tenu et glissé |
+| Changer de vue (derrière lui, par ses yeux) | V | rond « œil » |
 | Sauter ; encore : voler (Marcheur) | Espace | grand rond, dans le coin droit |
-| S'accroupir, plonger, descendre | C | roue des poses ; le rond « s'accroupir » |
+| S'accroupir, plonger, descendre | C | rond « s'accroupir » |
 | Ramper, se relever | N | rond « ramper » |
 | Ouvrir le sac (humain) | I | rond « sac », en haut |
 | Prendre ou ranger ce que l'on garde à portée de main | 1 à 4 | ronds en haut, au milieu |
-| S'asseoir, se relever ; se coucher | X ; B | roue des poses ; rond « se coucher », une fois baissé |
-| Toutes les poses et les gestes | P | rond, si quelqu'un est près, ou petit menu |
+| Dormir | E, près d'un lit | rond « lit », près d'un lit |
+| Régler la sensibilité, la distance et l'épaule | petit menu | petit menu, rond « réglages » |
+| Les gestes (saluer, danser…) | P | rond, si quelqu'un est près, ou petit menu |
 | Prendre, poser | E | rond (seulement si un objet est à portée ou en main) |
 | Attaquer selon l'objet ; viser | F ou clic ; tenu | rond ; tenu, glissé |
 | Se protéger | A ou clic droit (tenu) | rond (tenu) |
@@ -453,7 +456,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 **Méthode** ✅ : chaque morceau se montre d'abord dans un **artefact** (une page à essayer), se corrige là, puis entre dans le monde une fois validé.
 
 ### Partie 1 : le corps à main libre
-- **Quatrième essai construit, à valider** (2026-12-24) : `personnage.html`, montré en artefact. Dans le monde, la conduite n'a pas changé : elle attend la validation (`prise.neuf`). Restent pour cette partie : l'entrée dans le monde, le retrait des poses assise et couchée, le lit.
+- ✅ **Validé au sixième essai** (2026-12-24, `personnage.html`), puis **entré dans le monde** et sur le terrain d'essai : une seule conduite partout, l'ancienne est retirée. Les réglages (sensibilité, distance, épaule) sont dans le petit menu et se gardent d'une visite à l'autre.
 - ✅ Retour du fondateur sur le premier essai : la marche, la course, le départ et le ralentissement lui plaisent, on les garde. **Reculer est indispensable.** À revoir : baissé, à plat ventre, l'élan vers la course, le manche, les deux vues, l'accord entre la vue et le corps.
 - **Le corps fait face au regard** et va dans toutes les directions (devant, de côté, en arrière), au pas et en courant ; immobile, la tête suit d'abord, puis les pieds se retournent.
 - **Regarder autour** : un bouton tenu et glissé (Alt au clavier) tourne l'œil sans tourner le corps, jusque derrière lui ; relâché, la vue revient devant. La tête suit autant qu'un cou le permet.
@@ -471,7 +474,12 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - ✅ Le manche est trop sensible : zone morte, marche lente puis rapide selon la poussée ; la course se demande vraiment (passer le bord, ou son bouton).
 - ✅ Mouvements, vue et prise en main à reprendre en profondeur ; squelette et apparence peuvent changer s'il le faut.
 - ✅ **La position assise est retirée**, comme le bouton « se coucher sur le dos ».
-- ✅ **Dormir se fait dans un lit**, sur le principe de Minecraft : on le fabrique, on le pose, on y dort, on se réveille au matin.
+- ✅ **Dormir se fait dans un lit**, sur le principe de Minecraft : on le fabrique, on le pose, on y dort, on se réveille au matin. Construit, 💡 à valider :
+  - *Le fabriquer* : six bâtons taillés, deux cordes, six poignées de fibres, posés pièce par pièce, sans établi. Un cadre sur pieds, une corde tendue en zigzag, de la paille, un oreiller.
+  - *S'y coucher* : le rond « lit » apparaît à côté. Il contourne le lit, lui tourne le dos, s'assoit au bord, pivote et pose la tête sur l'oreiller. Toucher au manche annule.
+  - *La nuit file* (une demi-heure par seconde), et il se réveille au jour, reposé, sauf si le froid, la soif ou un coup le réveille avant. Il se relève par où il est venu.
+  - *La paille garde la chaleur* : elle compte dans le bilan du corps, comme un vêtement.
+  - ⚠️ Simplifications : le lit, comme les autres ouvrages, n'est pas gardé quand on recharge la page ; on y dort seul ; il ne se démonte pas encore.
 - 💡 Moins de boutons : seulement ceux qui servent sur le moment. Boire garde le genou à terre.
 
 ### Partie 2 : mener une arme
@@ -752,3 +760,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Le personnage, quatrième essai** (à valider) : en diagonale arrière, l'allure se mêlait à celle de la course de côté (près de 3 m/s) ; la cadence est maintenant vérifiée tous les 15°. Les captures baissées gardaient la tête penchée de 38° : le cou se redresse.
 - 2026-12-24 — **Le personnage, cinquième essai** (à valider) : la position à plat ventre refaite de bout en bout. L'ancienne reptation, un dessin mêlé à 50-85 % à la pose allongée, n'avait plus aucun appui. La base CMU, balayée en entier, n'a pas de reptation ; celle d'ACCAD en a. Son squelette d'homme n'est pas droit dans sa pose de construction : on part de la même personne filmée debout. En se couchant, les mains posées ne bougent plus, c'est le corps qui se porte en avant (`Prise.glisse`).
 - 2026-12-24 — **Le personnage, sixième essai** (à valider) : ramper de côté sans se tourner, épaules, genoux et douceur. La brusquerie venait d'un coude qui sautait d'un côté à l'autre du bras en une image (6,4 m/s, 1,6 maintenant) ; on ne le voyait pas en regardant des images espacées, il a fallu mesurer la vitesse de chaque articulation. Un test le garde.
+- 2026-12-24 — **Le personnage entre dans le monde, avec son lit** (à valider). L'ancienne conduite est retirée partout (`neuf`, `ELAN`, `VIRAGE`), avec la position assise par terre, le bouton « se coucher » et quatre mouvements devenus inutiles. Premier lit abordé par le bout : le corps glissait d'un mètre sur le dos pour atteindre l'oreiller ; il s'assoit maintenant au bord et pivote autour de ses hanches.

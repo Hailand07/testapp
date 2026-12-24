@@ -98,6 +98,32 @@ function paillasse(c: Chantier, sol: (x: number, z: number) => number, v: VueFio
   if (c.a('pot')) { const p = new Pliage(); p.tendre([[[0.42, H, -0.1]], ...([[0, 0.05], [0.07, 0.088], [0.13, 0.076], [0.165, 0.046], [0.19, 0.056]] as const).map(([y, R]) => Array.from({ length: 9 }, (_, k): P3 => { const a = (k / 9) * 2 * Math.PI; return [0.42 + Math.cos(a) * R, H + y, -0.1 + Math.sin(a) * R]; })), [[0.42, H + 0.13, -0.1]]], (i, k) => nuance(i > 4 ? 0x2a1a12 : 0xb5532f, 0.84 + 0.28 * h(i * 7 + k))); r.push(p); }
   return r;
 }
+/** Le lit : un cadre de bâtons sur des piquets, une corde tendue en travers, un matelas de brins. La tête est du côté des x positifs. */
+const PAILLE = [0xb9a65c, 0xa9984f, 0xc8b56c, 0x9c9150];
+function litiere(c: Chantier, sol: (x: number, z: number) => number): Pliage[] {
+  const r: Pliage[] = [], { long: L, large: D, haut: H } = c.plan, [X, Z, Y] = [L / 2 - 0.06, D / 2 - 0.05, H - 0.12];
+  const piquet = (x: number, z: number, y: number, q: number) => baguette([x * 1.01, sol(x, z) - 0.04, z * 1.03], [x, y, z], 0.026, q);
+  // Un bâton est trop court pour le long côté : deux s'y suivent, liés au milieu.
+  for (let i = 0; i < c.a('baton'); i++) {
+    if (i < 4) { const s = i % 2 ? 1 : -1, z = i < 2 ? Z : -Z, d = (i < 2 ? 1 : -1) * 0.018 * s; r.push(unir(baguette([s * -0.16, Y + 0.004 * s, z + d], [s * (X + 0.05), Y, z], 0.026, i), piquet(s * X, z, Y + (s > 0 ? 0.2 : 0.05), i + 3), ...(s > 0 ? [piquet(0, z * 1.02, Y, i + 7)] : []))); }
+    else { const s = i === 5 ? 1 : -1; r.push(unir(baguette([s * X, Y + 0.035, -Z - 0.05], [s * X, Y + 0.035, Z + 0.05], 0.024, i), ...(s > 0 ? [baguette([X, Y + 0.17, -Z - 0.04], [X, Y + 0.18, Z + 0.04], 0.02, i + 2)] : []))); }
+  }
+  for (let i = 0; i < c.a('corde'); i++) {
+    const s = i ? 1 : -1, n = 7, p = new Pliage(), l: P3[] = Array.from({ length: n }, (_, k) => [s * (0.05 + (k * (X - 0.12)) / (n - 1)), Y + 0.03, k % 2 ? Z + 0.02 : -Z - 0.02]);
+    p.membre(l, l.map(() => [0.009, 0.009] as [number, number]), (a, k) => nuance(CORDE[(a + k) % 3], 0.95), 4); r.push(unir(p, ...[-Z, Z].map((z, k) => lien(s * X, Y + 0.01, z, 0.034, k + i * 3)), lien(0, Y, s * Z, 0.036, i + 9)));
+  }
+  const w = (2 * X) / 6;
+  for (let i = 0; i < c.a('fibre'); i++) {
+    // Du chevet au pied : la première poignée fait l'oreiller.
+    const p = new Pliage(), k = 5 - i, x0 = -X + k * w - 0.012, x1 = x0 + w + 0.024, haut = (z: number, x: number) => H - 0.02 - 0.05 * (z / Z) ** 4 + (k === 5 ? 0.055 : 0) + 0.03 * (h(Math.round(x * 31) + Math.round(z * 47)) - 0.5), bas = Y + 0.03;
+    const rang = (x: number): P3[] => [[x, bas, -Z + 0.03], [x, bas + 0.05, -Z - 0.015], ...[-0.75, -0.25, 0.3, 0.78].map((t): P3 => [x + 0.03 * (h(t * 90 + x * 7) - 0.5), haut(t * Z, x), t * Z]), [x, bas + 0.05, Z + 0.015], [x, bas, Z - 0.03]];
+    p.tendre([rang(x0), rang((x0 + x1) / 2), rang(x1)], (a, b) => nuance(PAILLE[(a * 3 + b + i) % 4], 0.86 + 0.26 * h(a * 7 + b * 3 + i * 11)));
+    // Des brins dépassent, là où la poignée finit.
+    for (let b = 0; b < 7; b++) { const s = b % 2 ? 1 : -1, x = x0 + w * h(b + i * 9), z = s * Z, d = 0.05 + 0.07 * h(b * 3 + i); p.pan([[x, bas + 0.06, z - s * 0.03], [x + 0.022, bas + 0.06, z - s * 0.03], [x + 0.05 * (h(b + i) - 0.5), bas + 0.03 - 0.4 * d, z + s * d]], nuance(PAILLE[b % 4], 0.8 + 0.3 * h(b + i * 5))); }
+    r.push(p);
+  }
+  return r;
+}
 /** L'armurerie : un plateau épais sur deux billots, un râtelier derrière, et la pierre à aiguiser. */
 function armurer(c: Chantier, sol: (x: number, z: number) => number): Pliage[] {
   const r: Pliage[] = [], { long: L, large: D, haut: H } = c.plan;
@@ -124,7 +150,8 @@ function pieces(c: Chantier, sol: (x: number, z: number) => number, leve = 1, vi
     for (let i = 0; i < c.a('corde'); i++) met(unir(...[2 * i, 2 * i + 1].filter((k) => k < pieds).map((k) => { const [x, z] = coin(k); return lien(x, H - 0.16, z, 0.03, k); }), ...(pieds ? [] : [lien(0.1 * i, sol(0, 0) + 0.02, 0, 0.09, i)])));
     const w = L / 6;
     for (let i = 0; i < c.a('buche'); i++) met(unir(...[0, 1].map((k) => { const x = -L / 2 + w * (2 * i + k + 0.5); return demi(x, H * leve + (sol(x, 0) + 0.08) * (1 - leve), w * 0.985, D * (0.97 + 0.06 * h(i * 2 + k)), i * 2 + k); })));
-  } else if (c.quoi === 'four') maconner(c.a('pierre'), c.a('argile'), sol, vie.rouge).forEach(met);
+  } else if (c.quoi === 'lit') litiere(c, sol).forEach(met);
+  else if (c.quoi === 'four') maconner(c.a('pierre'), c.a('argile'), sol, vie.rouge).forEach(met);
   else if (c.quoi === 'forge') forger(c, sol, vie).forEach(met);
   else if (c.quoi === 'laboratoire') paillasse(c, sol, vie.verre ?? VIDE).forEach(met);
   else if (c.quoi === 'armurerie') armurer(c, sol).forEach(met);
@@ -152,7 +179,7 @@ export class Ateliers {
   constructor(private ou: THREE.Object3D, private presse: Presse, private fond: (x: number, z: number) => number) {}
   /** Du repère de l'ouvrage au monde. */
   private monde(o: { x: number; z: number; cap: number }, x: number, z: number): [number, number] { const [c, s] = [Math.cos(o.cap), Math.sin(o.cap)]; return [o.x + x * c + z * s, o.z - x * s + z * c]; }
-  private dedans(o: Ouvrage, x: number, z: number): [number, number] { const [c, s] = [Math.cos(o.cap), Math.sin(o.cap)], [a, b] = [x - o.x, z - o.z]; return [a * c - b * s, a * s + b * c]; }
+  dedans(o: Ouvrage, x: number, z: number): [number, number] { const [c, s] = [Math.cos(o.cap), Math.sin(o.cap)], [a, b] = [x - o.x, z - o.z]; return [a * c - b * s, a * s + b * c]; }
   private asseoir(quoi: Chantier, x: number, z: number, cap: number): { y: number; ecart: number } {
     const { long: L, large: D } = quoi.plan, l = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => this.fond(...this.monde({ x, z, cap }, (a * L) / 2, (b * D) / 2)));
     return { y: Math.max(...l), ecart: Math.max(...l) - Math.min(...l) };
@@ -227,8 +254,9 @@ export class Ateliers {
   private ecart(o: Ouvrage, x: number, z: number): number { const [a, b] = this.dedans(o, x, z), { long: L, large: D } = o.c.plan; return Math.hypot(Math.max(0, Math.abs(a) - L / 2), Math.max(0, Math.abs(b) - D / 2)); }
   /** Ce point est-il dans l'un d'eux ? */
   touche(x: number, y: number, z: number, marge = 0): boolean { return this.la.some((o) => o.c.fini && y > o.y - 0.3 && y < o.y + o.c.plan.haut + marge && this.ecart(o, x, z) <= marge && (!TABLES.includes(o.c.quoi) || y > o.y + o.c.plan.haut - 0.12 - marge)); }
-  heurts(bas: number, haut: number): Heurt[] {
-    return this.la.filter((o) => o.c.mis.size && o.y + o.c.plan.haut > bas && o.y < haut).map((o) => { const r = o.c.plan.large / 2, l = o.c.plan.long / 2 - r, [x, z] = this.monde(o, -l, 0), [X, Z] = this.monde(o, l, 0); return { x, z, X, Z, r }; });
+  /** `sauf` : le lit où l'on monte ne se contourne plus. */
+  heurts(bas: number, haut: number, sauf: Ouvrage | null = null): Heurt[] {
+    return this.la.filter((o) => o !== sauf && o.c.mis.size && o.y + o.c.plan.haut > bas && o.y < haut).map((o) => { const r = o.c.plan.large / 2, l = o.c.plan.long / 2 - r, [x, z] = this.monde(o, -l, 0), [X, Z] = this.monde(o, l, 0); return { x, z, X, Z, r }; });
   }
 }
 /** Un ouvrage fini, sur un sol plat : pour l'inventaire. */

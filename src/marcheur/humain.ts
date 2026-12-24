@@ -20,7 +20,7 @@ export interface Ciel {
   serre?: boolean;
 }
 /** Ce qu'il fait : vitesse (m/s), s'il nage, s'il dort. */
-export interface Fait { v: number; nage: boolean; dort: boolean; /** Ce qu'il porte (kg) : le bouger coûte autant que bouger sa propre masse. */ charge?: number }
+export interface Fait { v: number; nage: boolean; dort: boolean; /** Ce qu'il porte (kg) : le bouger coûte autant que bouger sa propre masse. */ charge?: number; /** Ce que son lit oppose au froid (m²K/W). */ lit?: number }
 
 const JOUR = 86400, HEURE = 3600;
 /** Chaleur du corps (°C) : la bonne ; celle où l'on s'évanouit de froid ; celles que le cœur ne supporte pas. */
@@ -124,7 +124,7 @@ export class Vivant {
     this.mouille = borne(this.mouille + dt * (c.pluie * 0.8 / HEURE - (c.pluie > 0.1 ? 0 : (0.25 + (c.feu ?? 0) / 250 + 0.03 * Math.max(0, air) + 0.1 * c.vent) / (2 * HEURE))));
     // --- La chaleur : ce qu'il produit contre ce que l'air et l'eau emportent ---
     const surface = 0.1 * m ** (2 / 3);
-    const dehors = 1 / (4 + 8.3 * Math.max(0.1, c.vent + 0.5 * o.v) ** 0.6), habit = this.laine * (1 - 0.75 * this.mouille);
+    const dehors = 1 / (4 + 8.3 * Math.max(0.1, c.vent + 0.5 * o.v) ** 0.6), habit = this.laine * (1 - 0.75 * this.mouille) + (o.lit ?? 0);
     const perd = (peau: number): number => surface * (this.T - air) * ((1 - c.trempe) / (peau + habit + dehors) + c.trempe / (peau + 0.005));
     const gagne = repos + 0.8 * effort + 45 * surface * c.soleil * (1 - c.trempe) + 0.3 * surface * Math.min(1500, c.feu ?? 0) * (1 - c.trempe), masseChaude = 3500 * m;
     const [mini, maxi] = [perd(PEAU.serree), perd(PEAU.ouverte)].sort((a, b) => a - b);

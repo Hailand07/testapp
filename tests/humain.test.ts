@@ -21,6 +21,11 @@ describe('la chaleur', () => {
     passer(a, 1, { T: 271, vent: 3 }); passer(b, 1, { T: 271, vent: 3 }, { v: 1.4 });
     expect(a.frisson).toBeGreaterThan(0.3); expect(b.frisson).toBeLessThan(a.frisson);
   });
+  it('un lit de paille garde la chaleur : par une nuit fraîche, il y dort mieux que par terre', () => {
+    const [sol, lit] = [homme(), homme()], nuit = { T: 283, vent: 1 };
+    passer(sol, 8, nuit, { dort: true }); passer(lit, 8, nuit, { dort: true, lit: 0.3 });
+    expect(lit.mort).toBeNull(); expect(lit.T).toBeGreaterThan(36); expect(lit.T).toBeGreaterThanOrEqual(sol.T); expect(lit.frisson).toBeLessThan(sol.frisson);
+  });
   it('l’eau froide tue en quelques heures, bien avant l’air au même degré', () => {
     const h = passer(homme(), 20, eau(5));
     expect(h).toBeGreaterThan(0.7); expect(h).toBeLessThan(6);

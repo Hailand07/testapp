@@ -130,6 +130,8 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
     const b: Batisse = plat ? 'coffre' : 'etabli';
     return { nom: PLANS[b].nom, prend: {}, donne: {}, batisse: b, geste: 'nouer', pourquoi: PLANS[b].permet };
   }
+  // Des bâtons, un lien qui tient, et une brassée de brins trop faibles pour lier : ils font un matelas.
+  if (s.length === 3 && manche && lien && N(lien).lie >= FORT && s.some((x) => N(x).lie > 0 && N(x).lie < FORT)) return bati('lit');
   // Une pierre entière au bout d'un manche : elle ne tranche pas, elle enfonce.
   const masse = s.find((x) => N(x).dur > 0.5 && !N(x).tranche);
   if (masse && manche && lien && s.length === 3) return N(lien).lie < FORT ? 'Il faut un lien solide : elle frappera le sol à toute volée.' : { nom: 'une pioche', prend: { [masse]: 1, [manche]: 1, [lien]: 1 }, donne: {}, outil: 'pioche', geste: 'nouer', pourquoi: 'Tout le poids finit sur un coin de pierre : la terre s’ouvre.' };

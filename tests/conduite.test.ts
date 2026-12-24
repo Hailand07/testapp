@@ -8,10 +8,10 @@ import { humanite } from './humanite';
 const m = humanite(), { clips } = m.mv;
 const plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null };
 const DT = 1 / 60, OS = ['ball_l', 'ball_r', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'pelvis', 'lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r'];
-/** Un corps mené par la nouvelle conduite : à chaque instant, la place de ses articulations dans le monde. */
+/** Un corps mené sans écran : à chaque instant, la place de ses articulations dans le monde. */
 function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur' = 'homme') {
   const c = m.corps[nom], p = new Prise(nom === 'marcheur' ? 'marcheur' : 'humain', c.haut / 1.73), g = new Gestes(m.mv, c, nom === 'femme'); let t = 0;
-  p.neuf = true; p.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree };
+  p.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree };
   const instant = (o: Partial<Commandes> = {}, leve = 0) => {
     p.avancer(DT, { ...IMMOBILE, ...o }, plat); t += DT; g.avancer(DT, p, { dort: false, main: false, porte: null, haut: c.haut });
     c.prendre(g.pose(p, t, { lacet: p.cap, leve }, c.haut));
@@ -21,7 +21,7 @@ function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur' = 'homme') {
   return { p, c, instant, durer: (s: number, o: Partial<Commandes> = {}) => Array.from({ length: Math.round(s / DT) }, () => instant(o)) };
 }
 
-describe('la nouvelle conduite', () => {
+describe('la conduite', () => {
   it('l’allure suit la poussée : pas lent, pas vif, et jamais la course sans la demander', () => {
     for (const [n, v] of [[0.3, 0.3], [0.6, 0.6], [1, 1]]) { const a = acteur(); a.durer(3, { avant: n }); expect(a.p.vitesse).toBeCloseTo(CONDUITE.marche[0] * v * Math.sqrt(a.p.taille), 1); }
     const a = acteur(); a.durer(0.5, { avant: 1, courir: true }); expect(a.p.vitesse).toBeGreaterThan(4); a.durer(1, { avant: 1, courir: true }); expect(a.p.vitesse).toBeGreaterThan(5.8);

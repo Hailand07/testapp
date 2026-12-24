@@ -14,7 +14,8 @@
 /* À droite, l'arc du pouce : sauter dans le coin, le reste autour. */
 #droite { --d: max(18px, env(safe-area-inset-right)); right: var(--d); bottom: var(--b); width: 0; height: 0; }
 #droite .rond { position: absolute; }
-#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-coucher { --t: 52px; right: 72px; bottom: 142px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; } #b-recharger { --t: 46px; right: 10px; bottom: 152px; }
+#b-sauter { --t: 74px; right: 0; bottom: 0; } #b-frapper { --t: 62px; right: 88px; bottom: 4px; } #b-garde { --t: 52px; right: 76px; bottom: 78px; } #b-baisser { --t: 52px; right: 10px; bottom: 88px; } #b-ramper { --t: 52px; right: 138px; bottom: 78px; } #b-prendre { --t: 52px; right: 164px; bottom: 12px; } #b-recharger { --t: 46px; right: 10px; bottom: 152px; }
+#b-regard { --t: 54px; right: 72px; bottom: 141px; } #b-oeil { --t: 46px; right: 140px; bottom: 141px; } #b-regard[aria-pressed=true] { transform: none; }
 /* Ce qui reste dans l'arme : un arc qui se vide. */
 #b-frapper.charge::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none; background: conic-gradient(#f6f1e6cc calc(var(--reste, 1) * 360deg), #f6f1e61f 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2px)); }
 /* Un plan devant soi : le poser, ou le laisser. */
@@ -22,6 +23,8 @@
 #manche { left: var(--d); bottom: var(--b); width: 128px; height: 128px; border: 1px solid var(--bord); border-radius: 50%; background: radial-gradient(circle, #14161f1f, #14161f61); pointer-events: none; }
 #manche i { position: absolute; left: 36px; top: 36px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #f6f1e6b8, #f6f1e67a); }
 #manche.fond { border-color: #ffffffb3; }
+/* Au-delà du bord, il court : l'anneau s'allume. */
+#manche::before { content: ""; position: absolute; inset: -21px; border-radius: 50%; border: 1px dashed #f6f1e6; opacity: 0; transition: opacity .15s; } #manche.fond::before { opacity: .45; } #manche.lancee::before { opacity: 1; border-style: solid; } #manche.lancee i { background: #f6f1e6; }
 #gauche { left: calc(var(--d) + 140px); bottom: calc(var(--b) + 2px); display: flex; flex-direction: column-reverse; gap: 10px; }
 #gauche .rond { --t: 52px; }
 .tiroir { position: fixed; z-index: 3; }
@@ -36,6 +39,8 @@
 #v-visages .rond:hover, #v-visages .rond:focus-visible { border-color: #ffffffb3; }
 #v-aide { right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 58px); display: grid; grid-template-columns: auto auto; gap: 3px 16px; padding: 14px 18px; font-size: 15px; justify-content: start; border-radius: 14px; background: #14161fc9; max-height: calc(100vh - 84px); overflow-y: auto; }
 #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 56px); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 9px; } #v-menu[hidden] { display: none; }
+#v-reglages { top: calc(max(12px, env(safe-area-inset-top)) + 58px); right: max(14px, env(safe-area-inset-right)); display: grid; gap: 4px; width: 250px; padding: 14px 18px; border-radius: 14px; color: var(--clair); background: #14161fb8; border: 1px solid var(--bord); font-size: 14px; }
+#v-reglages label { display: grid; gap: 0; } #v-reglages input { width: 100%; height: 34px; margin: 0; accent-color: var(--clair); touch-action: none; }
 #v-aide b { font-weight: 700; } #v-aide p { grid-column: 1 / -1; margin: 6px 0 0; max-width: 330px; }
 #v-aide .doigt svg { width: 30px; height: 30px; display: block; }
 #v-aide .doigt { align-self: center; }
@@ -49,6 +54,8 @@
   #v-visages { grid-template-columns: repeat(3, auto); } #v-visages .rond { --t: 25vw; } #v-visages [data-fermer] { grid-column: 2; --t: 16vw; justify-self: center; }
   #haut { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } #v-menu { top: calc(max(12px, env(safe-area-inset-top)) + 156px); } #v-aide { top: calc(max(12px, env(safe-area-inset-top)) + 156px); max-height: calc(100vh - 184px); }
   #manche { bottom: calc(var(--b) + 18px); } #gauche { left: calc(var(--d) + 4px); bottom: calc(var(--b) + 160px); flex-direction: row; }
+  #v-reglages { top: calc(max(12px, env(safe-area-inset-top)) + 156px); }
+  #b-regard { right: 74px; bottom: 141px; } #b-oeil { right: 13px; bottom: 212px; } #b-recharger { right: 78px; bottom: 206px; }
   #b-prendre { right: 142px; bottom: 74px; } #b-ramper { right: 10px; bottom: 150px; } #b-laisser { right: 142px; bottom: 138px; }
 }
 @media (max-height: 500px) { #v-aide { grid-template-columns: auto auto auto auto; font-size: 14px; padding: 10px 14px; gap: 1px 10px; } #v-aide .doigt svg { width: 26px; height: 26px; } #v-aide p.doigt { display: none; } #v-aide .lumieres { margin-top: 5px; } }

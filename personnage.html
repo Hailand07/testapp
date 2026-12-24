@@ -16,13 +16,11 @@
     button:focus-visible, input:focus-visible { outline: 2px solid #f6f1e6; outline-offset: 2px; }
     [hidden] { display: none !important; }
     /* Ce que cette page ne montre pas : mains libres, ni pouvoirs, ni sac, ni poses. */
-    #haut, #gauche #b-poses, #v-aide, #v-menu, #v-posture, #v-pouvoirs, #v-visages, #rapides, #b-frapper, #b-garde, #b-coucher, #b-prendre, #b-recharger { display: none !important; }
+    #haut, #gauche #b-poses, #v-aide, #v-menu, #v-posture, #v-pouvoirs, #v-visages, #rapides, #b-frapper, #b-garde, #b-prendre, #b-recharger { display: none !important; }
     #b-baisser { right: 14px !important; bottom: 90px !important; --t: 58px !important; } #b-ramper { right: 88px !important; bottom: 10px !important; --t: 54px !important; }
     body:not([data-bas]) #b-ramper { display: none; }
     #manche { width: 148px; height: 148px; } #manche i { left: 46px; top: 46px; }
     /* Dans le cercle, il marche ; passé le bord, il court : un second anneau, à peine visible, montre où. */
-    #manche::before { content: ""; position: absolute; inset: -21px; border-radius: 50%; border: 1px dashed #f6f1e6; opacity: 0; transition: opacity .15s; } #manche.fond::before { opacity: .45; } #manche.lancee::before { opacity: 1; border-style: solid; }
-    #manche.lancee i { background: #f6f1e6; }
     #b-regard { --t: 58px !important; right: 84px !important; bottom: 84px !important; } #b-oeil { right: 20px !important; bottom: 160px !important; --t: 46px !important; } #b-regard[aria-pressed=true] { transform: none; }
     #gauche { left: calc(var(--d) + 48px) !important; bottom: calc(var(--b) + 162px) !important; }
     #barre { position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; pointer-events: none; }

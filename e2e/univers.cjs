@@ -1290,6 +1290,37 @@ async function distiller(nav) {
   for (let i = 0; i < 60 && (await F()).eau > 3; i++) { await passer(1); if (!(await F()).chauffe) await faire('feu'); } if ((await F()).chauffe) await faire('feu'); await passer(0.2); await shot('labo-sel'); await faire('recueillir'); verifier('il reste du sel, une poignée par litre', await nombre('sel') === 1, JSON.stringify([await nombre('sel'), await F()]));
   await page.tap('#b-sac'); await passer(0.5); await shot('labo-fin');
 }
+/** Un lit : on le bâtit, on s'y couche le soir, on s'y réveille au matin ; et dormir rend le Marcheur. */
+async function lit(nav) {
+  const { page } = await surTerre(nav, { ...devices['iPhone 13 landscape'], deviceScaleFactor: 1 });
+  const A = (f, x) => page.evaluate(f, x);
+  await auDesert(page, 7, 22); await entrer(page);
+  const passer = (s) => A((n) => { for (let i = 0; i < n * 30; i++) window.__univers.avancer(1 / 30); }, s), nom = () => page.getAttribute('#b-prendre', 'aria-label'), shot = (n) => page.screenshot({ path: path.join(dossier, `univers-${n}.png`) });
+  await A(() => window.__univers.corps.devenir('homme2')); await passer(1.5);
+  await A(() => { const { sac: s } = window.__univers.corps; s.contenu.clear(); s.mettre('baton', 6); s.mettre('corde', 3); s.mettre('fibre', 7); });
+  await page.tap('#b-sac'); for (const x of ['baton', 'corde', 'fibre']) await page.tap(`#v-sac [data-sorte=${x}]`);
+  verifier('des bâtons, une corde et des fibres : un lit', /lit/i.test(await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label') ?? ''), await page.getAttribute('#v-sac [data-user=assembler]', 'aria-label'));
+  await page.tap('#v-sac [data-user=assembler]'); await passer(9); await shot('lit-bati'); await passer(24);
+  verifier('bâti pièce par pièce, il propose de dormir', await nom() === 'Dormir', `${await nom()} ${await A(() => JSON.stringify([...window.__univers.corps.ateliers.la.at(-1).c.mis]))}`); await shot('lit-fini');
+  verifier('plus de bouton pour s’asseoir ou s’allonger', await A(() => !document.querySelector('#b-coucher, [data-posture]')));
+  // La nuit vient : on se couche au crépuscule.
+  await A(() => { const { u, vue, corps: c } = window.__univers; for (let i = 0; i < 400 && Math.abs(u.heureSolaire(vue.lieu) - 20.5) > 0.2; i++) u.avancer(600); c.vie.veille = 14; });
+  await passer(0.5); await page.tap('#b-prendre'); await passer(1.6); await shot('lit-va');
+  const etat = () => A(() => { const { corps: c, u, vue } = window.__univers, o = c.ateliers.la.at(-1), { e, f } = c.etre(c.nomCorps), P = (n) => { const v = f.groupe.position.clone().set(...e.ou(n)).applyQuaternion(f.groupe.quaternion).add(f.groupe.position), [a, b] = c.ateliers.dedans(o, v.x, v.z); return [a, v.y - o.y, b].map((x) => +x.toFixed(2)); }; return { posture: c.prise.posture, lit: c.lit && !c.lit.va, dort: c.endormi, tete: P('head'), bassin: P('pelvis'), pied: P('foot_l'), heure: +u.heureSolaire(vue.lieu).toFixed(1), veille: +(c.vie?.veille ?? 0).toFixed(1), T: +(c.vie?.T ?? 0).toFixed(1) }; });
+  for (let i = 0; i < 8 && !(await etat()).lit; i++) await passer(0.5);
+  await passer(1.2); await shot('lit-assis'); await passer(5); const c = await etat(); await shot('lit-couche');
+  verifier('allongé sur le matelas, la tête sur l’oreiller', c.tete[0] > 0.6 && c.tete[0] < 1 && Math.abs(c.tete[2]) < 0.25 && c.bassin[1] > 0.22 && c.bassin[1] < 0.5 && c.pied[0] > -1.1, JSON.stringify(c));
+  await passer(5); const n = await etat(); await shot('lit-nuit'); verifier('il dort, et la nuit file', n.dort && n.heure !== c.heure, JSON.stringify(n));
+  let m; for (let i = 0; i < 60; i++) { await passer(0.5); m = await etat(); if (!m.dort) break; } await shot('lit-matin');
+  verifier('il se réveille au matin, reposé', m.heure > 5.5 && m.heure < 9 && m.veille < 0.5 && m.T > 35.5, JSON.stringify(m));
+  await passer(5); const d = await A(() => { const { corps: q } = window.__univers, o = q.ateliers.la.at(-1); return { posture: q.prise.posture, lit: !!q.lit, loin: q.ateliers.dedans(o, q.prise.x, q.prise.z)[1] * q.ateliers.cote(o, q.prise.x, q.prise.z), haut: q.prise.y - q.fond(q.prise.x, q.prise.z) }; }); await shot('lit-debout');
+  verifier('debout au bord du lit', d.posture === 'debout' && !d.lit && d.loin > 0.5 && Math.abs(d.haut) < 0.05, JSON.stringify(d));
+  // Bouger, c'est changer d'avis ; dormir rend le Marcheur.
+  await passer(0.5); await A(() => window.__univers.corps.prendreOuPoser()); await passer(0.3); await page.keyboard.down('w'); await passer(0.4); await page.keyboard.up('w'); verifier('toucher au manche annule', await A(() => !window.__univers.corps.lit));
+  await A(() => { const { corps: q } = window.__univers, [x, , z] = q.ateliers.point(q.ateliers.la.at(-1), -1.5, 0, 0); q.prise.x = x; q.prise.z = z; }); await passer(0.6); await A(() => window.__univers.corps.prendreOuPoser()); await passer(13);
+  verifier('endormi, il peut redevenir le Marcheur', await page.isVisible('#b-redevenir')); await page.tap('#b-redevenir'); await passer(6);
+  verifier('et il se relève du lit', await A(() => { const { corps: q } = window.__univers; return q.etat === 'marcheur' && !q.lit && q.prise.posture === 'debout' && q.gestes.leve > 0.95; }));
+}
 /** L'armurerie : on dessine, la forme décide de tout ; puis on forge, et l'on frappe. */
 async function armurerie(nav) {
   const { page, A, passer, shot } = await auSol(nav), dit = () => page.textContent('#v-arme .fiche'), nom = () => page.getAttribute('#b-prendre', 'aria-label'), arme = () => A(() => { const { armurier: t } = window.__univers.corps; return { d: t.d, b: t.bilan }; });
@@ -1451,7 +1482,7 @@ async function mineur(nav) {
     }
     fs.mkdirSync(dossier, { recursive: true });
     const nav = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    for (const r of await Promise.allSettled(Object.entries({ choisir, tirer, exploser, canon, labo, distiller, armurerie, epee, forger, lois, architecte, batir, chantier, explorer, sol, marche, ailleurs, humain, feu, etabli, four, cuivre, forge, filon, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
+    for (const r of await Promise.allSettled(Object.entries({ choisir, tirer, exploser, canon, labo, distiller, armurerie, epee, forger, lit, lois, architecte, batir, chantier, explorer, sol, marche, ailleurs, humain, feu, etabli, four, cuivre, forge, filon, formes, tabouret, creuser, galerie, mineur, chasse, erosion, courants, pourquoi, gazelle, tete, troupeau, lion, voisins, petits, doigt, telephone }).filter(([n]) => !choix.length || choix.includes(n)).map(([, f]) => f(nav)))) if (r.status === 'rejected') verifier('déroulé complet', false, String(r.reason).slice(0, 400));
     verifier('aucune erreur dans la console', erreurs.length === 0, erreurs.join(' | ').slice(0, 600));
     await nav.close();
   } finally {

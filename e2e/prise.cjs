@@ -45,8 +45,8 @@ async function clavier(nav) {
   await lire('(p.x = 0, p.z = 0, p.y = 0, e.choses.liste[0].p.set(0.5, 0.1, 0), 1)'); await passer(0.2);
   await page.keyboard.press('e'); await passer(2.2);
   verifier('E ramasse une pierre', await lire('!!e.choses.tenu'));
-  await page.keyboard.press('f'); await passer(1.8);
-  verifier('F la lance', await lire('!e.choses.tenu && Math.hypot(e.choses.liste[0].p.x, e.choses.liste[0].p.z) > 4'));
+  await lire('(e.regard.lacet = 1.2, 1)'); await passer(1.2); await page.keyboard.press('f'); await passer(1.8);
+  verifier('F la lance', await lire('!e.choses.tenu && Math.hypot(e.choses.liste[0].p.x, e.choses.liste[0].p.z) > 4'), String(await lire('[!!e.choses.tenu, p.action?.nom, e.choses.liste[0].p.toArray(), e.choses.liste[0].etat, e.regard.leve, p.cap, p.x, p.z]')));
   // Le couteau, la lance, l'arc : on les prend par terre, et le même bouton change d'effet.
   const prendre = async (n) => { await lire(`(() => { const c = e.choses.liste.find((x) => x.o.nom.includes('${n}')); p.x = c.p.x - 0.3; p.z = c.p.z; p.vx = p.vz = 0; e.choses.liste.forEach((q) => { if (q.r > 0.04) q.p.x = -20; }); return 1; })()`); await passer(0.2); await page.keyboard.press('e'); await passer(2.4); return lire(`e.choses.tenu?.o.nom.includes('${n}')`); };
   const bouton = () => page.getAttribute('#b-frapper', 'aria-label');
@@ -79,8 +79,7 @@ async function clavier(nav) {
   verifier('le regard part, le corps reste', Math.abs(await lire('e.esprit.x') - vue) > 1 && String(await lire('[p.x, p.z]')) === String(corps));
   await page.keyboard.press('r'); await passer(5);
   verifier('R encore : il se réveille', await lire("e.etat === 'marcheur' && e.gestes.sommeil === 0"));
-  await page.keyboard.press('x'); await passer(5);
-  verifier('X : il s’assied par terre, sans disparaître dans le sol', await lire("p.posture === 'assis' && e.yeux[1] > 0.5 && e.yeux[1] < 1"));
+  verifier('plus de position assise ni de bouton pour se coucher : on dort dans un lit', await page.evaluate(() => !document.querySelector('#b-coucher, [data-posture]')));
   await page.keyboard.press('p'); await page.click('[data-geste=salue]'); await passer(2);
   verifier('P : la roue des poses ; il salue, un témoin répond', await lire("p.posture === 'debout' && e.gestes.libre === 'salue' && e.temoins.some((w) => w.g.libre === 'salue')") && await page.isHidden('#v-posture'));
   await page.click('#b-pouvoirs'); await page.click('#b-visages'); await page.waitForFunction(() => document.querySelectorAll('#v-visages canvas').length === 9);
@@ -102,10 +101,10 @@ async function doigts(nav) {
     verifier(`${nom} : le manche est là, l’aide ne couvre rien`, await page.isVisible('#manche') && await page.isHidden('#v-aide'));
     const [mx, my] = await page.evaluate(() => { const r = document.getElementById('manche').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     const x = await lire('p.x'), l = await lire('e.regard.lacet');
-    await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 60, 1]); await passer(1.5);
-    verifier(`${nom} : le pouce gauche mène, à fond il court`, await lire('p.x') > x + 2.5 );
+    await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 60, 1]); await passer(1); const marche = await lire('p.vitesse'); await toucher('touchMove', [mx, my - 100, 1]); await page.waitForTimeout(120); await passer(1.2);
+    verifier(`${nom} : le pouce gauche mène ; passé le bord, il court`, marche > 1 && marche < 2 && await lire('p.vitesse') > 4 && await lire('p.x') > x + 3, JSON.stringify([marche, await lire('[p.vitesse, p.x, p.z, p.cap, e.regard.lacet, p.posture]'), x]));
     await toucher('touchStart', [mx, my - 60, 1], [W * 0.6, H * 0.45, 2]); await toucher('touchMove', [mx, my - 60, 1], [W * 0.6 + 50, H * 0.45, 2]);
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(120); await passer(0.4);
     verifier(`${nom} : l’autre pouce regarde en même temps`, Math.abs(await lire('e.regard.lacet') - l) > 0.2);
     await toucher('touchEnd'); await passer(1);
     verifier(`${nom} : lâché, il s’arrête`, await lire('p.vitesse') < 0.05);
@@ -123,14 +122,11 @@ async function doigts(nav) {
     await page.tap('#b-ramper'); await passer(2.5); const c0 = await lire('p.x'), d0 = await lire('p.z');
     await toucher('touchStart', [mx, my, 1]); await toucher('touchMove', [mx, my - 40, 1]); await passer(2); await toucher('touchEnd'); await passer(1);
     verifier(`${nom} : à plat ventre, il rampe`, await lire('p.posture') === 'ventre' && await lire('e.gestes.plat') > 0.9 && Math.hypot(await lire('p.x') - c0, await lire('p.z') - d0) > 0.4);
-    await page.tap('#b-coucher'); await passer(3);
-    verifier(`${nom} : de là, il se couche sur le dos`, await lire('p.posture') === 'couche'); await page.tap('#b-sauter'); await passer(6);
+    await page.tap('#b-sauter'); await passer(6);
     verifier(`${nom} : le bouton du saut le relève`, await lire('p.posture') === 'debout');
-    await page.tap('#b-poses'); await page.tap('#v-posture [data-posture=assis]'); await passer(3);
-    verifier(`${nom} : s’asseoir est dans la roue des poses`, await lire('p.posture') === 'assis'); await page.tap('#b-sauter'); await passer(4);
     await lire("(e.choses.prendre(e.choses.liste.find((x) => x.o.nom.includes('arc')), p), 1)"); await passer(0.5);
     const [fx, fy] = await page.evaluate(() => { const r = document.getElementById('b-frapper').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), l1 = await lire('e.regard.lacet');
-    await toucher('touchStart', [fx, fy, 1]); await passer(2); const tendu = await lire('e.choses.tension'); await toucher('touchMove', [fx - 60, fy, 1]); await page.waitForTimeout(120); const l2 = await lire('e.regard.lacet'); await toucher('touchEnd'); await passer(0.3);
+    await toucher('touchStart', [fx, fy, 1]); await passer(2); const tendu = await lire('e.choses.tension'); await toucher('touchMove', [fx - 60, fy, 1]); await page.waitForTimeout(120); await passer(0.4); const l2 = await lire('e.regard.lacet'); await toucher('touchEnd'); await passer(0.3);
     verifier(`${nom} : le même pouce tend l’arc, vise en glissant et tire`, tendu > 0.9 && Math.abs(l2 - l1) > 0.1 && await lire('e.choses.traits') === 7, `${tendu} ${l2 - l1}`);
     await lire('(p.x = -14, p.z = -14, p.vx = p.vz = 0, 1)'); await passer(0.3);
     verifier(`${nom} : la roue des poses reste, même loin de tous`, await page.isVisible('#b-poses'));

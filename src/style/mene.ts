@@ -21,6 +21,8 @@ import type { Monde } from './tissu';
  * Rien ici ne connaît le terrain. Le terrain d'essai (`essai.ts`) et le monde (`univers/incarnation.ts`) s'en servent tel quel.
  * Trois états, jamais mélangés : le Marcheur (tout lui est permis), l'esprit (le regard part, le corps s'endort), l'humain (les lois s'appliquent à lui).
  */
+/** Où les réglages du joueur sont gardés, sur son appareil. */
+export const REGLAGES = 'axiome-prise-en-main-2';
 const $ = (id: string) => document.getElementById(id)!;
 export const vers = (a: number, b: number, dt: number, v: number) => a + (b - a) * (1 - Math.exp(-dt * v));
 const HAUT = new THREE.Vector3(0, 1, 0);
@@ -38,7 +40,7 @@ export abstract class Mene {
   /** Première personne, ou troisième. */
   premiere = false;
   regard = { lacet: 0, leve: -0.08 };
-  recul = 3.6;
+  recul = 3.2;
   readonly esprit = new THREE.Vector3();
   readonly groupe = new THREE.Group();
   private corps = new Map<string, { f: Feuille; e: Etre }>();
@@ -78,13 +80,20 @@ export abstract class Mene {
   private bouge = false;
   protected picto: (n: Picto) => string;
 
-  // --- La nouvelle conduite, à l'essai (VISION §7 quinquies) ---
+  // --- La conduite (VISION §7 quinquies) ---
   /** Ce que le joueur règle : la vivacité du regard, et de quel côté de l'épaule l'œil se tient (−1 à 1). */
   readonly reglages = { regard: 1, cote: 1 };
-  protected conduire(): void {
-    const { clips } = this.humanite.mv, p = this.prise;
-    p.neuf = true; p.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree }; this.recul = 3;
+  /** La distance choisie (m) : l'œil y revient toujours. */
+  private distance = 3.2; private epauleChoisie = 1;
+  /** Tenu en hauteur, l'écran est étroit : l'œil se place dans son dos et plus loin, sinon le manche couvre le corps. */
+  private placer(): void { const debout = innerHeight > innerWidth; this.reglages.cote = debout ? 0 : this.epauleChoisie; this.recul = this.distance * (debout ? 1.5 : 1); }
+  /** Ce que le joueur a réglé reste sur son appareil, le même partout. */
+  private lireReglages(): void {
+    const n = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
+    try { const m = JSON.parse(localStorage.getItem(REGLAGES) ?? '{}') as Record<string, unknown>; this.reglages.regard = n(m['r-regard'], 0.3, 2, 1); this.distance = n(m['r-loin'], 1.8, 7, 3.2); this.epauleChoisie = n(m['r-cote'], -1, 1, 1); } catch { /* rien de gardé */ }
+    this.placer();
   }
+  private garderReglages(): void { this.placer(); try { localStorage.setItem(REGLAGES, JSON.stringify({ 'r-regard': this.reglages.regard, 'r-loin': this.distance, 'r-cote': this.epauleChoisie })); } catch { /* tant pis */ } }
   /** Le pouce a passé le bord du manche : il court. Dans le cercle, il ne fait que marcher. */
   private lancee = false; private file = { lacet: 0, leve: 0 };
   /** De la course du pouce à l'allure : rien au centre, un pas de flânerie sur la première moitié, puis le pas vif. */
@@ -92,7 +101,7 @@ export abstract class Mene {
   /** Regarder ailleurs sans que le corps se tourne : de combien l'œil s'est écarté (rad, sans repasser par zéro), et où il regardait avant. */
   private libre = { oui: false, ecart: 0, leve: 0 };
   regarderLibre(oui: boolean): void {
-    const l = this.libre; if (oui === l.oui || !this.prise.neuf) return;
+    const l = this.libre; if (oui === l.oui) return;
     if (oui) { if (Math.abs(l.ecart) < 0.02) l.leve = this.regard.leve; } else l.ecart = Math.atan2(Math.sin(l.ecart), Math.cos(l.ecart));
     l.oui = oui; $('b-regard').setAttribute('aria-pressed', String(oui));
   }
@@ -100,7 +109,6 @@ export abstract class Mene {
   protected get route(): number { return this.regard.lacet - this.libre.ecart; }
   /** Où vont sa tête et ses yeux : ils suivent l'œil libre autant qu'un cou le permet, et restent du côté où l'on s'est tourné. */
   protected visage(): { lacet: number; leve: number } {
-    if (!this.prise.neuf) return this.regard;
     const p = this.prise, e = Math.atan2(Math.sin(this.route - p.cap), Math.cos(this.route - p.cap)) + this.libre.ecart;
     return { lacet: p.cap + Math.min(1.3, Math.max(-1.3, e)), leve: this.regard.leve };
   }
@@ -123,6 +131,7 @@ export abstract class Mene {
 
   constructor(protected humanite: Humanite, protected toile: HTMLCanvasElement, private presseDe: Presse = PLANCHE) {
     this.picto = pictos(humanite);
+    const { clips } = humanite.mv; this.prise.courbes = { quart: clips.quart_g.courbe!, demi: clips.demi_g.courbe!, freine: clips.freine_g.courbe!, freineDuree: clips.freine_g.duree };
     this.gestes = new Gestes(humanite.mv, humanite.corps.marcheur); this.fracas = new Fracas(this.groupe);
   }
 
@@ -212,12 +221,11 @@ export abstract class Mene {
   private penche: number | null = null;
   private leveAvant = 0;
   pesanteur(): void { if (this.etat !== 'marcheur') return; this.legere = !this.legere; this.main = 1.6; this.ecrire(); }
-  posture(p: Posture, assise: Assise = 'assis'): void {
+  /** S'asseoir et s'allonger ne sont pas des boutons : un siège, de l'eau à boire ou un lit les demandent. */
+  posture(p: Posture, assise: Assise = 'prie'): void {
     if (this.etat === 'esprit' || this.inerte) return;
-    // Changer de manière de s'asseoir ne relève pas.
-    if (p === 'assis' && this.prise.posture === 'assis' && this.gestes.assise !== assise) this.gestes.assise = assise;
-    else { if (p === 'assis') this.gestes.assise = assise; this.prise.prendre(p); }
-    this.ecrire();
+    if (p === 'assis') this.gestes.assise = assise;
+    this.prise.prendre(p); this.ecrire();
   }
   private lever(): void { this.prise.posture = 'debout'; this.ecrire(); }
   /** Il ne touche pas le sol : on monte et on descend au lieu de sauter et de s'asseoir. */
@@ -349,12 +357,16 @@ export abstract class Mene {
     clic('b-visages', () => { this.fermer(); $('v-visages').hidden = false; this.dessinerVisages(); });
     clic('b-oeil', () => this.changerVue());
     clic('b-poses', () => $('b-posture').click());
-    clic('b-ramper', () => { if (this.prise.posture === 'ventre') this.lever(); else this.posture('ventre'); }); clic('b-coucher', () => this.posture('couche'));
+    clic('b-ramper', () => { if (this.prise.posture === 'ventre') this.lever(); else this.posture('ventre'); }); volet('b-reglages', 'v-reglages');
     // Au doigt, l'écran reste libre : l'aide ne s'ouvre que si on la demande.
     if (matchMedia('(pointer: coarse)').matches) this.fermer();
     clic('b-courir', () => { this.vite = !this.vite; this.ecrire(); });
     document.querySelectorAll<HTMLElement>('[data-fermer]').forEach((b) => { b.onclick = auto(() => this.fermer()); });
-    document.querySelectorAll<HTMLElement>('[data-posture]').forEach((b) => { b.onclick = auto(() => { this.posture(b.dataset.posture as Posture, b.dataset.assise as Assise | undefined); this.fermer(); }); });
+    // La vivacité du regard, la distance de l'œil, son épaule.
+    this.lireReglages(); addEventListener('resize', () => this.placer());
+    const champs = [['m-regard', () => this.reglages.regard, (v: number) => { this.reglages.regard = v; }], ['m-loin', () => this.distance, (v: number) => { this.distance = v; }], ['m-cote', () => this.epauleChoisie, (v: number) => { this.epauleChoisie = v; }]] as const;
+    this.montrerReglages = () => { for (const [id, lire] of champs) ($(id) as HTMLInputElement).value = String(lire()); }; this.montrerReglages();
+    for (const [id, , poser] of champs) $(id).oninput = () => { poser(+($(id) as HTMLInputElement).value); this.garderReglages(); };
     document.querySelectorAll<HTMLElement>('[data-geste]').forEach((b) => { b.onclick = auto(() => { this.geste(b.dataset.geste as Libre); this.fermer(); }); });
     for (const [q, { nom }] of Object.entries(PERSONNES)) {
       const b = document.createElement('button');
@@ -401,14 +413,14 @@ export abstract class Mene {
       b.oncontextmenu = (e) => e.preventDefault();
     }
     addEventListener('keydown', (e) => {
-      if (this.actif && this.prise.neuf && e.code === 'AltLeft') { e.preventDefault(); this.regarderLibre(true); return; }
+      if (this.actif && e.code === 'AltLeft') { e.preventDefault(); this.regarderLibre(true); return; }
       if (!this.actif || e.ctrlKey || e.metaKey || (e.altKey && !this.libre.oui)) return;
       if (this.occupe) { if (e.code === 'Escape') this.fermer(); return; }
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
           KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyY: () => this.recharger(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(), KeyU: () => this.architecturer(), KeyH: () => this.armer(),
-          KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
+          KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
       }
@@ -428,11 +440,8 @@ export abstract class Mene {
         return;
       }
       T.setPointerCapture(e.pointerId);
-      // Deux doigts posés ensemble ne mènent pas le corps : ils se pincent.
-      if (!this.prise.neuf && this.manche.id >= 0 && this.vue.id < 0 && performance.now() - this.manche.t < 220 && Math.hypot(this.manche.dx, this.manche.dy) < 0.5) { this.vue = { id: this.manche.id, x: this.manche.x, y: this.manche.y, bouge: 9 }; this.rendreManche(); }
-      // Nouvelle conduite : la distance choisie ne bouge que si on la change exprès, deux doigts à droite, le manche au repos.
-      if (this.prise.neuf && this.vue.id >= 0 && !this.pince) { if (this.manche.id < 0 && e.clientX >= innerWidth * 0.45) { this.pince = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } }
-      else if (this.vue.id >= 0 && !this.pince && (this.manche.id >= 0 || e.clientX >= innerWidth * 0.45 || this.vue.bouge === 9)) { this.pince = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
+      // La distance choisie ne bouge que si on la change exprès, deux doigts à droite, le manche au repos.
+      if (this.vue.id >= 0 && !this.pince) { if (this.manche.id < 0 && e.clientX >= innerWidth * 0.45) { this.pince = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } }
       if (e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.3 && this.manche.id < 0) {
         // Le manche attend toujours au même endroit ; si le pouce se pose à côté, il vient sous lui.
         const m = $('manche'), b = m.getBoundingClientRect();
@@ -475,11 +484,13 @@ export abstract class Mene {
     T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
     T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.reculer(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   }
-  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac', 'v-table', 'v-maison', 'v-arme']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
+  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-reglages', 'v-sac', 'v-table', 'v-maison', 'v-arme']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-reglages', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
   private vite = false;
   /** L'œil s'écarte ou s'approche du corps, sans jamais le quitter. */
-  private reculer(k: number): void { this.recul = Math.min(9, Math.max(1.8, this.recul * k)); this.surRecul(); }
-  protected surRecul(): void { /* chaque lieu garde la distance à sa façon */ }
+  private reculer(k: number): void { this.surRecul(Math.min(9, Math.max(1.8, this.recul * k))); }
+  /** Rapprocher ou éloigner l'œil, c'est régler la distance : elle reste. */
+  protected surRecul(r: number): void { this.distance = Math.min(7, Math.max(1.8, r / (innerHeight > innerWidth ? 1.5 : 1))); this.garderReglages(); this.montrerReglages(); }
+  private montrerReglages: () => void = () => undefined;
   /** Les portraits se dessinent quand on les demande, un par image : rien ne se fige. */
   private dessinerVisages(): void {
     const b = document.querySelector<HTMLElement>('[data-personne]:not(:has(canvas))');
@@ -488,15 +499,15 @@ export abstract class Mene {
     setTimeout(() => this.dessinerVisages());
   }
   private manier(e: PointerEvent): void {
-    const R = this.prise.neuf ? 62 : 50, [dx, dy] = [(e.clientX - this.manche.x) / R, (e.clientY - this.manche.y) / R], l = Math.max(1, Math.hypot(dx, dy));
+    const R = 62, [dx, dy] = [(e.clientX - this.manche.x) / R, (e.clientY - this.manche.y) / R], l = Math.max(1, Math.hypot(dx, dy));
     this.manche.dx = dx / l; this.manche.dy = dy / l;
     // Passer le bord fait courir, tout de suite ; revenir dedans fait marcher. Entre les deux, une marge : un pouce qui tremble ne change rien.
-    if (this.prise.neuf) { const n = Math.hypot(dx, dy); if (n > 1.34) this.lancee = true; else if (n < 1.12) this.lancee = false; $('manche').classList.toggle('lancee', this.lancee); }
+    const n = Math.hypot(dx, dy); if (n > 1.34) this.lancee = true; else if (n < 1.12) this.lancee = false; $('manche').classList.toggle('lancee', this.lancee);
     this.pousser();
   }
   private rendreManche(): void { this.manche.id = -1; this.manche.dx = this.manche.dy = 0; this.lancee = false; $('manche').classList.remove('lancee'); $('manche').removeAttribute('style'); this.pousser(); }
   private pousser(): void {
-    const { dx, dy } = this.manche, R = this.prise.neuf ? (this.lancee ? 74 : 46) : 36;
+    const { dx, dy } = this.manche, R = this.lancee ? 74 : 46;
     ($('manche').firstElementChild as HTMLElement).style.transform = `translate(${dx * R}px, ${dy * R}px)`;
     $('manche').classList.toggle('fond', Math.hypot(dx, dy) > 0.93);
   }
@@ -504,23 +515,17 @@ export abstract class Mene {
     this.penche = null;
     // Un petit geste ajuste, un grand geste balaie.
     // L'œil libre : un petit glissé fait le demi-tour, toujours au même rapport, pour que rien ne saccade.
-    if (this.prise.neuf && this.libre.oui) { const g = Math.max(k, 0.014) * this.reglages.regard; this.file.lacet -= dx * g; this.file.leve -= dy * g * 0.35; return; }
-    if (this.prise.neuf) { const g = k * this.reglages.regard * (0.55 + 0.35 * Math.min(1, Math.hypot(dx, dy) / 16)); this.file.lacet -= dx * g; this.file.leve -= dy * g * 0.8; return; }
-    this.regard.lacet -= dx * k; this.regard.leve = Math.min(1.45, Math.max(-1.45, this.regard.leve - dy * k)); }
+    if (this.libre.oui) { const g = Math.max(k, 0.014) * this.reglages.regard; this.file.lacet -= dx * g; this.file.leve -= dy * g * 0.35; return; }
+    const g = k * this.reglages.regard * (0.55 + 0.35 * Math.min(1, Math.hypot(dx, dy) / 16)); this.file.lacet -= dx * g; this.file.leve -= dy * g * 0.8;
+  }
   protected devant(): THREE.Vector3 { const { lacet: l, leve: v } = this.regard; return new THREE.Vector3(Math.cos(l) * Math.cos(v), Math.sin(v), -Math.sin(l) * Math.cos(v)); }
   protected commandes(): Commandes {
     const k = (...c: string[]) => (c.some((x) => this.touches.has(x)) ? 1 : 0);
     const n = Math.hypot(this.manche.dx, this.manche.dy);
-    if (this.prise.neuf) {
-      const [x, z] = [k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')], l = Math.hypot(x, z), q = n > 0 ? this.pousseDe(n) / n : 0;
-      return {
-        avant: l ? z / l : -this.manche.dy * q, droite: l ? x / l : this.manche.dx * q, lacet: this.route, courir: !!k('ShiftLeft', 'ShiftRight') || this.lancee || (this.vite && (l > 0 || n > 0.3)),
-        sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
-      };
-    }
+    const [x, z] = [k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')], l = Math.hypot(x, z), q = n > 0 ? this.pousseDe(n) / n : 0;
     return {
-      avant: Math.max(-1, Math.min(1, k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.manche.dy)), droite: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.manche.dx)),
-      lacet: this.regard.lacet, courir: !!k('ShiftLeft', 'ShiftRight') || n > 0.93 || this.vite, sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
+      avant: l ? z / l : -this.manche.dy * q, droite: l ? x / l : this.manche.dx * q, lacet: this.route, courir: !!k('ShiftLeft', 'ShiftRight') || this.lancee || (this.vite && (l > 0 || n > 0.3)),
+      sauter: !!k('Space') || this.tenus.sauter || this.bref, descendre: !!k('KeyC') || this.tenus.descendre, garde: !this.epaule && (!!k('KeyQ') || this.tenus.garde),
     };
   }
 
@@ -545,7 +550,7 @@ export abstract class Mene {
     const eau = p.milieu === 'eau', assis = p.posture !== 'debout';
     dessin('b-sauter', haut ? 'monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'vol' : assis ? 'debout' : 'saut', haut ? 'Monter' : p.milieu === 'air' && this.etat === 'marcheur' ? 'Voler' : assis ? 'Se lever' : 'Sauter');
     dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
-    dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
+    dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-sac', 'sac', 'Le sac', 'I');
     const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], creuser: ['pioche', 'Creuser'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'], feu: ['feu', 'Tirer'] } as const)[coup];
     if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else if (coup === 'abattre' && choses.objet?.forme) dessin('b-frapper', this.pictoDe(choses.objet), 'Abattre', 'F'); else dessin('b-frapper', d, t, 'F');
     const quoi = pres?.o.nom ?? '', objet = pres?.o.forme || pres?.o.tir || pres?.o.charge ? this.pictoDe(pres.o) : quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
@@ -559,11 +564,11 @@ export abstract class Mene {
     dessin('b-garde', arme ? 'vise' : 'garde', arme ? 'Mettre en joue' : 'Se protéger'); dessin('b-courir', 'court', 'Courir');
     dessin('b-quitter', esprit ? 'reveil' : 'dort', esprit ? 'Revenir dans le corps' : 'Quitter le corps', 'R'); dessin('b-main', this.legere ? 'terre' : 'lune', this.legere ? 'Pesanteur de la Terre' : 'Pesanteur de la Lune');
     dessin('b-vue', this.premiere ? 'epaule' : 'oeil', this.premiere ? '3e personne' : '1re personne', 'V');
-    dessin('b-oeil', this.premiere ? 'epaule' : 'oeil', this.premiere ? 'Voir de derrière' : 'Voir par ses yeux', 'V'); for (const b of ['b-regard', 'b-oeil']) voir(b, p.neuf && !esprit && !this.inerte);
-    dessin('b-posture', 'salue', 'Poses et gestes', 'P'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, poses et aide'); dessin('b-poses', 'tailleur', 'Poses et gestes', 'P');
+    dessin('b-oeil', this.premiere ? 'epaule' : 'oeil', this.premiere ? 'Voir de derrière' : 'Voir par ses yeux', 'V'); for (const b of ['b-regard', 'b-oeil']) voir(b, !esprit && !this.inerte);
+    dessin('b-posture', 'salue', 'Les gestes', 'P'); dessin('b-reglages', 'reglages', 'Régler la vue'); dessin('b-pouvoirs', 'pouvoir', 'Pouvoirs', 'T'); dessin('b-redevenir', 'apparence', 'Redevenir le Marcheur', 'T'); dessin('b-aide', 'aide', 'Aide'); dessin('b-menu', 'menu', 'Vue, réglages et aide'); dessin('b-poses', 'salue', 'Les gestes', 'P');
     $('b-courir').setAttribute('aria-pressed', String(this.vite)); $('b-courir').classList.toggle('las', p.essouffle);
     voir('b-prendre', !esprit && !this.inerte && !p.vise && (!!nom || !!pres || !!offre)); voir('b-poses', !esprit && !this.inerte && !haut);
-    voir('b-ramper', !haut && !this.inerte); voir('b-coucher', !haut && !this.inerte && p.posture !== 'debout' && p.posture !== 'couche'); voir('b-sac', this.sacVu);
+    voir('b-ramper', !haut && !this.inerte); voir('b-sac', this.sacVu);
     for (const b of ['b-frapper', 'b-garde', 'b-posture', 'b-vue', 'b-courir']) voir(b, !esprit && !this.inerte);
     voir('b-pouvoirs', this.etat === 'marcheur'); voir('b-redevenir', this.etat === 'humain' && this.libere); voir('b-quitter', this.etat !== 'humain');
     dessin('b-son', this.bruits.muet ? 'muet' : 'son', this.bruits.muet ? 'Remettre le son' : 'Couper le son'); voir('viseur', (this.premiere || !!p.vise || p.joue > 0) && !esprit);
@@ -573,7 +578,7 @@ export abstract class Mene {
   avancer(dt: number): void {
     this.t += dt;
     const p = this.prise;
-    if (p.neuf) this.filer(this.dtVue || dt);
+    this.filer(this.dtVue || dt);
     const c = this.commandes(); this.bref = false;
     const esprit = this.etat === 'esprit';
     if (!this.bouge && (c.avant || c.droite)) { this.bouge = true; this.fermer(); }
@@ -683,7 +688,7 @@ export abstract class Mene {
     e.monde = this.autour(p.x, p.y, p.z, p.cap);
     f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
     f.maj(e.plier(g.pose(p, this.t, this.visage(), e.haut), this.t, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(this.t) * (1 - 0.55 * g.lourd), p.milieu === 'sol', g.oeil), this.t, g.sommeil);
-    this.yeux = e.ou('head', [0, 0.075, p.neuf ? 0 : 0.1]);
+    this.yeux = e.ou('head', [0, 0.075, 0]);
     f.eveil.value = 1 - g.sommeil;
     f.groupe.quaternion.setFromAxisAngle(HAUT, p.cap); this.coucher(f.groupe, 1 - Math.min(1, Math.max(g.part.bouge, g.leve)));
     f.groupe.position.set(p.x, p.y + this.souleve, p.z);
@@ -706,8 +711,8 @@ export abstract class Mene {
   protected regarder(dt: number): void {
     const p = this.prise;
     const d = this.devant();
-    this.fondu = Math.min(1, this.fondu + dt / (p.neuf ? 0.38 : 0.6));
-    const { neuf } = p, elan = this.lance = vers(this.lance, p.court && p.vitesse > 3 ? 1 : 0, dt, 4), rase = p.posture === 'ventre' && p.milieu === 'sol', bas = p.posture === 'accroupi' && p.milieu === 'sol';
+    this.fondu = Math.min(1, this.fondu + dt / 0.38);
+    const elan = this.lance = vers(this.lance, p.court && p.vitesse > 3 ? 1 : 0, dt, 4), rase = p.posture === 'ventre' && p.milieu === 'sol', bas = p.posture === 'accroupi' && p.milieu === 'sol';
     const esprit = this.etat === 'esprit';
     const premiere = this.premiere && !esprit;
     const vise = new THREE.Vector3();
@@ -717,42 +722,42 @@ export abstract class Mene {
     if (esprit) vise.copy(this.esprit);
     else if (premiere) {
       // L'œil est dans la tête, où que le geste la mène ; le balancement du pas est adouci, pour ne pas donner le mal de mer.
-      const o = new THREE.Vector3(...this.yeux).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.cap);
-      if (neuf) {
+      const o = new THREE.Vector3(...this.yeux);
+      {
         // La tête porte l'œil, mais l'œil ne tremble pas avec elle : il suit le corps qui tourne sans retard, et le pas ne se sent que d'un léger balancement, le même à chaque foulée.
-        o.set(...this.yeux); if (this.fondu < 0.1) this.crane.copy(o); else this.crane.lerp(o, 1 - Math.exp(-dt * (rase || bas ? 8 : 5)));
+        if (this.fondu < 0.1) this.crane.copy(o); else this.crane.lerp(o, 1 - Math.exp(-dt * (rase || bas ? 8 : 5)));
         const a = CALME || p.milieu !== 'sol' ? 0 : (0.007 + 0.017 * elan) * Math.min(1, p.vitesse / 1.2) * H, c = p.cycle * 2 * Math.PI, l = this.regard.lacet, penche = (0.07 + 0.05 * Math.min(1, Math.max(0, -this.regard.leve))) * H;
         this.tete.copy(this.crane).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.cap);
         // Les yeux sont devant la tête, du côté où elle regarde ; en les baissant, elle s'avance : on voit sa poitrine et ses pieds de l'extérieur.
         this.tete.x += Math.cos(l) * penche + Math.sin(l) * a * 0.7 * Math.sin(c); this.tete.z += -Math.sin(l) * penche + Math.cos(l) * a * 0.7 * Math.sin(c); this.tete.y += a * Math.cos(2 * c) - 0.13 * p.amorti * H;
-      } else if (this.fondu < 0.1) this.tete.copy(o); else this.tete.lerp(o, 1 - Math.exp(-dt * 7));
-      const but = new THREE.Vector3(p.x, p.y, p.z).add(this.tete).addScaledVector(d, neuf ? 0.02 : 0.05), k0 = new THREE.Vector3(p.x, but.y, p.z);
+      }
+      const but = new THREE.Vector3(p.x, p.y, p.z).add(this.tete).addScaledVector(d, 0.02), k0 = new THREE.Vector3(p.x, but.y, p.z);
       // Dans une galerie étroite, la tête se penche ; l'œil, lui, ne traverse pas la terre.
       for (let k = 0; k < 8 && this.bouche(k0.x, k0.y, k0.z) === 3; k++) k0.y -= 0.1;
       vise.copy(k0); but.y = k0.y; for (let k = 1; k <= 6; k++) { const q = k0.clone().lerp(but, k / 6); if (this.bouche(q.x, q.y, q.z) === 3) break; vise.copy(q); }
     } else {
       // L'œil s'accroche à la hauteur des épaules, celle de la posture : la tête peut bouger, l'image reste ferme.
-      this.hauteur = vers(this.hauteur, !neuf || p.posture === 'assis' || p.posture === 'couche' ? Math.max(0.4, this.yeux[1] * 0.92) : (rase ? 0.55 : bas ? 1.12 : 1.55) * H, dt, neuf ? 7 : 4);
+      this.hauteur = vers(this.hauteur, p.posture === 'assis' || p.posture === 'couche' ? Math.max(0.4, this.yeux[1] * 0.92) : (rase ? 0.55 : bas ? 1.12 : 1.55) * H, dt, 7);
       const c = new THREE.Vector3(p.x, p.y + this.hauteur, p.z);
       // À la surface, l'œil reste hors de l'eau ; il plonge avec celui qui plonge.
       const nappe = p.milieu === 'eau' ? this.lieu.eau(p.x, p.z) : null;
       if (nappe !== null && p.y > nappe - FLOTTE * p.taille - 0.35) c.y = Math.max(c.y, nappe + 0.6);
-      this.oeil.y = vers(this.oeil.y, c.y, dt, neuf ? 12 : 10);
+      this.oeil.y = vers(this.oeil.y, c.y, dt, 12);
       // L'œil suit avec un léger retard : on sent les départs et les arrêts. Un grand saut (une autre place) ne traîne pas.
-      const traine = p.neuf && this.retard && Math.hypot(c.x - this.oeil.x, c.z - this.oeil.z) < 2.5 ? 1 - Math.exp(-dt * (18 - 7 * elan)) : 1;
+      const traine = this.retard && Math.hypot(c.x - this.oeil.x, c.z - this.oeil.z) < 2.5 ? 1 - Math.exp(-dt * (18 - 7 * elan)) : 1;
       this.oeil.x += (c.x - this.oeil.x) * traine; this.oeil.z += (c.z - this.oeil.z) * traine;
       // Un peu par-dessus l'épaule : on voit où l'on va. Le sol arrête le recul.
       const l = this.regard.lacet;
       const but = (this.recul + (Math.min(this.recul, 1.9) - this.recul) * this.serre) * (0.7 + 0.3 * H)
         // Lancé, il prend un peu de champ ; baissé, l'œil se rapproche ; en levant les yeux, il descend et vient plus près au lieu de racler le sol.
-        * (neuf ? (1 + 0.1 * elan) * (bas ? 0.9 : 1) * (1 - 0.38 * Math.min(1, Math.max(0, this.regard.leve))) : 1);
+        * (1 + 0.1 * elan) * (bas ? 0.9 : 1) * (1 - 0.38 * Math.min(1, Math.max(0, this.regard.leve)));
       // Sur un écran étroit, l'œil s'écarte moins : le corps reste toujours dans l'image.
-      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(Math.min((neuf ? 0.55 - 0.1 * elan : 0.42) + 0.2 * this.serre + 0.24 * this.ecart, 0.26 * but * (innerWidth / innerHeight)) * (neuf ? this.reglages.cote * (0.5 + 0.5 * Math.cos(Math.min(Math.PI, Math.abs(this.libre.ecart) * 1.6))) : 1));
+      const cote = new THREE.Vector3(Math.sin(l), 0, Math.cos(l)).multiplyScalar(Math.min(0.55 - 0.1 * elan + 0.2 * this.serre + 0.24 * this.ecart, 0.26 * but * (innerWidth / innerHeight)) * this.reglages.cote * (0.5 + 0.5 * Math.cos(Math.min(Math.PI, Math.abs(this.libre.ecart) * 1.6))));
       // Une arme longue s'épaule : l'œil s'écarte et se lève, et la voit de trois quarts.
       cote.y = 0.26 * this.ecart;
       // L'œil recule tant que rien ne le sépare du corps : ni le sol, ni un arbre. Devant un obstacle il s'approche vite ; la voie libre, il repart doucement.
       // En levant les yeux, l'œil ne descend jamais sous la taille : il regarde par-dessus l'épaule, pas d'en dessous.
-      const plancher = neuf ? this.oeil.y - 0.24 * this.hauteur : -Infinity;
+      const plancher = this.oeil.y - 0.24 * this.hauteur;
       const a = (r: number) => { vise.copy(this.oeil).addScaledVector(cote, Math.min(1, r / 0.9)).addScaledVector(d, -r); if (vise.y < plancher) vise.y = plancher; return vise; };
       let r = 0.45, dehors = false;
       for (let k = 0.3; k <= but + 0.1; k += 0.1) {
@@ -771,8 +776,8 @@ export abstract class Mene {
     if (this.heurtee > 0) { const s = this.heurtee ** 2 * 0.07; vise.x += s * Math.sin(this.t * 71); vise.y += s * Math.sin(this.t * 83 + 1); vise.z += s * Math.sin(this.t * 64 + 2); this.heurtee = Math.max(0, this.heurtee - dt * 2.4); }
     if (this.fondu < 1) vise.lerpVectors(this.depart, vise, doux(this.fondu));
     this.place.copy(vise);
-    const fov = (neuf ? (premiere ? 70 : 53) + 9 * elan : (premiere ? 68 : 50) + (p.court && p.vitesse > 4 ? 6 : 0)) - (premiere ? 14 : 8) * this.serre;
-    this.cadrer(vise, d, fov, neuf ? (premiere ? 0.1 * H : 0) : premiere && this.fondu > 0.8 ? 0.27 * H : 0, dt);
-    if (neuf) this.devoiler(vise, premiere, esprit);
+    const fov = (premiere ? 70 : 53) + 9 * elan - (premiere ? 14 : 8) * this.serre;
+    this.cadrer(vise, d, fov, premiere ? 0.1 * H : 0, dt);
+    this.devoiler(vise, premiere, esprit);
   }
 }

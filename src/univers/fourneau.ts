@@ -9,7 +9,7 @@ import { CHALEUR, enfourne, type Combustible, type Four } from './four';
 export const BRULE_COMME: Partial<Record<Sorte, Combustible>> = { bois: 'bois', vert: 'bois', buche: 'bois', charbon: 'charbon', houille: 'houille' };
 /** La forge ne cuit rien : elle rougit le métal que l'on bat. */
 export const accepte = (f: Four, s: Sorte): boolean => f.quoi === 'four' && enfourne(s) && f.place > 0;
-export const LE: Record<Batisse, string> = { etabli: 'l’établi', coffre: 'le coffre', four: 'le four', forge: 'la forge', laboratoire: 'le laboratoire', armurerie: 'l’armurerie' };
+export const LE: Record<Batisse, string> = { lit: 'le lit', etabli: 'l’établi', coffre: 'le coffre', four: 'le four', forge: 'la forge', laboratoire: 'le laboratoire', armurerie: 'l’armurerie' };
 /** Combien de fois plus d'air : la bouche d'un homme, un soufflet. */
 export const BOUCHE = 0.35;
 /** Le fond de la pièce la moins avancée est encore humide : pousser le feu la ferait éclater. */

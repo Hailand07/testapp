@@ -4,7 +4,7 @@ import type { Sac, Sorte } from './sac';
  * Ce que l'on bâtit pièce par pièce (VISION §7 ter). Aucun affichage ici.
  * Un atelier n'ouvre pas une liste : il permet des gestes que les mains nues ne permettent pas (`fabrique.ts`). On apporte les matières en autant de voyages qu'il faut.
  */
-export type Batisse = 'etabli' | 'coffre' | 'four' | 'forge' | 'laboratoire' | 'armurerie';
+export type Batisse = 'lit' | 'etabli' | 'coffre' | 'four' | 'forge' | 'laboratoire' | 'armurerie';
 export interface Plan {
   nom: string;
   /** Les pièces, dans l'ordre où l'on aime les poser. */
@@ -19,6 +19,7 @@ export interface Plan {
   volume?: number;
 }
 export const PLANS: Record<Batisse, Plan> = {
+  lit: { nom: 'un lit', besoin: [['baton', 6], ['corde', 2], ['fibre', 6]], long: 2, large: 0.86, haut: 0.3, pente: 0.3, permet: 'Couché dessus, tu dors jusqu’au matin. La terre froide ne prend plus ta chaleur.' },
   etabli: { nom: 'un établi', besoin: [['baton', 4], ['corde', 2], ['buche', 3]], long: 1.02, large: 0.5, haut: 0.82, pente: 0.4, permet: 'Il tient la pièce à ta place : tes deux mains fendent, percent et polissent.' },
   coffre: { nom: 'un coffre', besoin: [['planche', 10], ['corde', 2]], long: 0.52, large: 0.34, haut: 0.36, pente: 0.12, permet: 'Il garde ce que ton dos ne peut pas porter.', volume: 50 },
   four: { nom: 'un four', besoin: [['pierre', 8], ['argile', 4]], long: 0.84, large: 0.84, haut: 1.02, pente: 0.3, permet: 'Ses murs gardent la chaleur. Il cuit l’argile, fait du charbon, et fond ce qui peut fondre.' },

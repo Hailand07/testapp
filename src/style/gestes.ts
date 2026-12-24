@@ -10,7 +10,8 @@ import type { Corps, Mouvements, Pose } from './squelette';
 /** Ce que l'on fait pour le plaisir ou pour parler aux autres. Bouger y met fin. */
 export type Libre = 'salue' | 'applaudit' | 'danse' | 'bras_croises' | 'refuse' | 'perplexe';
 /** Manière de s'asseoir ou de s'agenouiller. */
-export type Assise = 'assis' | 'tailleur' | 'prie' | 'siege';
+/** `assis` : par terre, quand un siège cède. Aucun bouton n'y mène. */
+export type Assise = 'assis' | 'prie' | 'siege';
 /** Ce qui pèse dans la pose, et sa raideur : combien vite cela vient et s'en va (1/s). */
 const RAIDEURS = { bouge: 18, course: 9, vif: 9, arriere: 9, bas: 5.5, assis: 4, couche: 4, leve: 6, sens: 6, saut: 13, chute: 7, nage: 6, crawl: 6, vol: 6, file: 5, garde: 13, main: 9, porte: 9, vise: 8, libre: 7, plie: 14, sol: 9, ventre: 6, boite: 5, froid: 3, touche: 16, pivot: 15, freine: 12,
   /** Nouvelle conduite : aller de côté, à gauche ou à droite, et presser ce pas-là, ce pas en arrière ou ce pas baissé. */ cote: 12, gauche: 14, presse: 9 };
@@ -34,7 +35,7 @@ const PLAT = { descend: 2.9, releve: 2.5, accroupi: 0.16 } as const;
 /** À plat ventre, pivoter d'un radian fait faire aux coudes à peu près ce chemin (m). */
 const PIVOT = 0.45;
 /** Entre couché (0) et debout (1), la place où l'on est assis. */
-const ASSIS = 0.45;
+export const ASSIS = 0.45;
 
 /** Au calme, on respire 14 fois par minute ; à bout de souffle, 40 fois, et bien plus fort. */
 const SOUFFLE = { calme: 14 / 60, court: 40 / 60 } as const;
@@ -144,7 +145,7 @@ export class Gestes {
   encaisser(): void { this.tTouche = 0; }
 
   avancer(dt: number, p: Prise, o: { dort: boolean; main: boolean; /** La main qui tient quelque chose. */ porte: Main; haut: number; /** Il voudrait déjà être debout. */ presse?: boolean }): void {
-    const w = this.part, { clips } = this.mv; this.neuf = p.neuf;
+    const w = this.part, { clips } = this.mv;
     const sol = p.milieu === 'sol';
     const v = p.vitesse;
     /** Vitesse en hauteurs de bassin par seconde : un enfant et un géant ont la même allure à la même valeur. */
@@ -156,21 +157,21 @@ export class Gestes {
     if (this.suivant && w.libre <= 0.04) this.faire(this.suivant);
     // --- De quel côté vont les jambes ---
     const angle = v > 0.08 ? ecart(p.cap, Math.atan2(-p.vz, p.vx)) : 0, A = Math.abs(angle);
-    // Nouvelle conduite : devant, de côté, derrière, chacun a son pas, relevé sur une vraie personne ; lancé, on court de côté les hanches tournées.
-    if (this.neuf && v > 0.08) {
+    // Devant, de côté, derrière, chacun a son pas, relevé sur une vraie personne ; lancé, on court de côté les hanches tournées.
+    if (v > 0.08) {
       const vite = posture === 'debout' && u > (this.sens === 'cote' ? 2.05 : 1.85), [n, m] = vite ? [1.75, 1.75] : [0.95, 2.2], h = 0.12, d = this.sens;
       this.sens = A < n + (d === 'devant' ? h : d === 'cote' ? -h : 0) ? 'devant' : A > m + (d === 'derriere' ? -h : d === 'cote' ? h : 0) ? 'derriere' : 'cote';
       if (vite && this.sens === 'cote') this.sens = 'devant';
       if (this.sens === 'cote') this.flanc = angle > 0 ? 1 : 0;
     }
-    const recule = this.neuf ? this.sens === 'derriere' : A > 1.75 || (w.arriere > 0.5 && A > 1.4), deCote = this.neuf && this.sens === 'cote' && posture !== 'ventre';
-    this.angle.aller(borne(recule ? ecart(Math.PI, angle) : deCote ? ecart(this.flanc ? Math.PI / 2 : -Math.PI / 2, angle) : angle, -1.1, 1.1) * borne(v / 0.4), dt, this.neuf ? 13 : 10);
+    const recule = this.sens === 'derriere', deCote = this.sens === 'cote' && posture !== 'ventre';
+    this.angle.aller(borne(recule ? ecart(Math.PI, angle) : deCote ? ecart(this.flanc ? Math.PI / 2 : -Math.PI / 2, angle) : angle, -1.1, 1.1) * borne(v / 0.4), dt, 13);
     const uM = clips[this.marche].vitesse!, uP = clips.petite_course.vitesse!, uC = clips.course.vitesse!;
     const but: Record<Part, number> = {
       // Un pas lent est aussi un pas plus court.
       bouge: marche ? borne((posture === 'ventre' ? u + Math.abs(p.tour) * PIVOT / this.corps.bassin : u) / (posture === 'ventre' ? 0.28 : recule ? 0.5 : posture === 'accroupi' ? 0.55 : uM * 0.9)) ** 0.65 : 0,
-      // Nouvelle conduite : le pas vif reste un pas ; on ne trotte qu'en allant vraiment courir.
-      course: p.neuf ? borne((u - 1.95) / 0.75) : borne((u - uM * 1.12) / (uP * 0.86 - uM * 1.12)), vif: borne((u - uP) / (uC - uP)), arriere: recule && posture !== 'ventre' ? 1 : 0, cote: deCote ? 1 : 0, gauche: this.flanc,
+      // Le pas vif reste un pas ; on ne trotte qu'en allant vraiment courir.
+      course: borne((u - 1.95) / 0.75), vif: borne((u - uP) / (uC - uP)), arriere: recule && posture !== 'ventre' ? 1 : 0, cote: deCote ? 1 : 0, gauche: this.flanc,
       presse: posture === 'accroupi' ? borne((u - 0.95) / 0.8) : recule ? borne((u - 0.98) / 0.42) : borne((u - 0.75) / 0.45),
       bas: marche && posture === 'accroupi' ? 1 : 0, assis: 0, couche: 0, leve: 0, sens: this.descend ? 1 : 0, saut: 0, chute: p.milieu === 'air' ? borne((-p.vy - 6.5) / 4) : 0,
       nage: p.milieu === 'eau' ? borne(u / 0.5, 0.001) : 0, crawl: borne((u - 1.2) / 0.4),
@@ -225,7 +226,7 @@ export class Gestes {
     if (p.milieu === 'air' && !this.enAir) { this.enAir = true; if (p.vy > 0.5) this.v0 = p.vy; else { this.saute = false; this.lance = 0; } }
     if (p.milieu !== 'air' && this.enAir) { this.enAir = false; this.tSol = sol ? 0 : 9; this.fort = borne(-this.vy / 7); if (this.lance > 0.5) p.cycle = Math.round(p.cycle) + 0.5; }
     this.vy = p.vy; this.tSol += dt;
-    const reste = this.lance > 0.5 ? (p.neuf ? 0.03 : 0.1) : 0.42 - 0.3 * borne(u / uM);
+    const reste = this.lance > 0.5 ? 0.03 : 0.42 - 0.3 * borne(u / uM);
     but.saut = p.appel > 0 || p.milieu === 'air' || this.tSol < reste ? 1 : 0;
     // De haut, les genoux plient davantage.
     but.plie = this.tSol < 0.22 ? borne((this.fort - 0.45) * 1.1) * (1 - 0.6 * w.bouge) : 0;
@@ -241,7 +242,7 @@ export class Gestes {
     this.tLibre += dt;
     if (this.libre && !clips[this.libre].boucle && this.tLibre > clips[this.libre].duree - 0.45) this.libre = null;
     if (p.action !== this.avantAction && p.action && !p.action.fait) { if (p.action.nom === 'frapper') this.poing = this.poing === 'coup_d' ? 'coup_g' : 'coup_d'; this.avantAction = p.action; }
-    for (const n of NOMS) w[n] = borne(this.poids[n].aller(but[n], dt, n === 'bouge' && posture === 'ventre' ? 5 : n === 'saut' && this.tSol < 1 ? (p.neuf && this.lance > 0.5 ? 13 : 9) : RAIDEURS[n]));
+    for (const n of NOMS) w[n] = borne(this.poids[n].aller(but[n], dt, n === 'bouge' && posture === 'ventre' ? 5 : n === 'saut' && this.tSol < 1 ? (this.lance > 0.5 ? 13 : 9) : RAIDEURS[n]));
     this.vert = vers(this.vert, p.milieu === 'vol' && v + Math.abs(p.vy) > 0.5 ? Math.atan2(p.vy, Math.max(v, 1)) : 0, dt, 4);
     // Le poids : il se penche pour partir, se retient pour s'arrêter, s'incline dans un virage.
     const pousse = marche && dt > 0 ? (p.allure - this.vAvant) / dt : 0; this.vAvant = p.allure;
@@ -252,23 +253,21 @@ export class Gestes {
     const L = (n: string) => Math.abs(clips[n].vitesse!) * clips[n].duree;
     let foulee = L(this.marche); foulee += (L('petite_course') + (L('course') - L('petite_course')) * w.vif - foulee) * w.course;
     const entre = (a: string, b: string) => L(a) + (L(b) - L(a)) * w.presse;
-    if (this.neuf) {
-      foulee += (entre('pas_g', 'course_g') - foulee) * w.cote; foulee += (entre('pas_b', 'course_b') - foulee) * w.arriere;
-      let f = entre('bas_pas', 'bas_vite'); f += (L('bas_g') - f) * w.cote; f += (L('bas_b') - f) * w.arriere; foulee += (f - foulee) * w.bas;
-    } else { foulee += (L('recule') - foulee) * w.arriere; foulee += (L('marche_accroupi') - foulee) * w.bas; }
+    foulee += (entre('pas_g', 'course_g') - foulee) * w.cote; foulee += (entre('pas_b', 'course_b') - foulee) * w.arriere;
+    let bas3 = entre('bas_pas', 'bas_vite'); bas3 += (L('bas_g') - bas3) * w.cote; bas3 += (L('bas_b') - bas3) * w.arriere; foulee += (bas3 - foulee) * w.bas;
     foulee += (L('boite') - foulee) * w.boite; foulee += (this.reptation().reduce((s, [n, k]) => s + L(n) * k, 0) - foulee) * w.ventre;
     const chemin = u + (posture === 'ventre' ? Math.abs(p.tour) * PIVOT / jambe : 0);
-    p.cycle += (sol ? (chemin / (foulee * Math.max(0.35, w.bouge))) * (!this.neuf && w.arriere > 0.5 ? -1 : 1) : p.milieu === 'eau' ? 0.4 + 0.16 * u : p.neuf && p.milieu === 'air' ? u / foulee * (1 - w.saut) : 0) * dt;
+    p.cycle += (sol ? chemin / (foulee * Math.max(0.35, w.bouge)) : p.milieu === 'eau' ? 0.4 + 0.16 * u : p.milieu === 'air' ? u / foulee * (1 - w.saut) : 0) * dt;
   }
   /** Les reptations à mêler, et la part de chacune : les quatre s'accordent sur le même appui. */
   private reptation(): [string, number][] { const l = Object.entries(this.sensSol).map(([n, r]) => [n, r.x] as [string, number]).filter((x) => x[1] > 0.001), s = l.reduce((a, x) => a + x[1], 0); return l.map(([n, k]) => [n, k / s]); }
   /** Entre accroupi et allongé : quelle part du mouvement est faite, et de combien le corps s'est porté en avant (hauteurs de bassin). */
   private couchage(n: 'sol' | 'sol_haut', plat: number): number { const f = borne((plat - PLAT.accroupi) / (1 - PLAT.accroupi)); return n === 'sol' ? f : 1 - f; }
   private chemin(n: 'sol' | 'sol_haut', plat: number): number { const c = this.mv.clips[n].courbe!, u = this.couchage(n, plat) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(u)); return c[i] + (c[i + 1] - c[i]) * (u - i); }
-  private neuf = false; private fBond = 0;
-  /** Un pas de la nouvelle conduite, debout ou baissé : devant, de côté et derrière se mêlent selon où il va. Le même pied est devant dans tous : passer de l'un à l'autre ne croise pas les jambes. */
+  private fBond = 0;
+  /** Un pas, debout ou baissé : devant, de côté et derrière se mêlent selon où il va. Le même pied est devant dans tous : passer de l'un à l'autre ne croise pas les jambes. */
   private deCote(n: string, c: number, r: Pose): Pose { const g = this.part.gauche; this.phase(`${n}_${g < 1 ? 'd' : 'g'}`, c, r); return g > 0 && g < 1 ? r.vers(this.phase(`${n}_g`, c), g) : r; }
-  private allerNeuf(c: number, a: Pose): void {
+  private aller(c: number, a: Pose): void {
     const { part: w } = this, deux = (x: string, y: string, d: number) => { this.phase(x, c + d, this.s); if (w.presse) this.s.vers(this.phase(y, c + d), w.presse); return this.s; };
     if (w.cote) { const s = this.deCote('pas', c, this.s); if (w.presse) s.vers(this.deCote('course', c, this.q), w.presse); a.vers(s, w.cote); }
     if (w.arriere) a.vers(deux('pas_b', 'course_b', 0.5), w.arriere);
@@ -297,7 +296,7 @@ export class Gestes {
     const c = this.mv.clips[n], [d, a] = [c.depart!, c.arrivee!];
     if (p.appel > 0) return this.lire(n, d - p.appel / (c.duree * (n === 'saut' ? 1 : APPEL.course / 0.14)), r);
     // À la réception, on repart de la pose où l'on touche ; lancé, le pied posé recule aussi vite que le corps avance.
-    if (p.milieu !== 'air') return this.lire(n, this.neuf && n === 'saut_course' ? this.fBond + this.tSol * (1 + 0.2 * borne(this.tSol / 0.08)) / c.duree : a + this.tSol / c.duree, r);
+    if (p.milieu !== 'air') return this.lire(n, n === 'saut_course' ? this.fBond + this.tSol * (1 + 0.2 * borne(this.tSol / 0.08)) / c.duree : a + this.tSol / c.duree, r);
     // En l'air, la pose suit la montée et la chute : sous une pesanteur faible, le même saut dure plus longtemps.
     const f = d + (a - d) * (this.saute ? borne((this.v0 - p.vy) / (2 * this.v0)) : 0.6); if (n === 'saut_course') this.fBond = f;
     return this.lire(n, f, r);
@@ -306,6 +305,8 @@ export class Gestes {
   /** Assis sur un siège, son bassin est derrière ses pieds (m). */
   recul(haut: number): number { return -this.lire('siege', 0).b[2] * this.corps.bassin * (haut / this.corps.haut); }
   /** Le siège cède sous lui : il se retrouve assis par terre. */
+  /** Assis par terre, de combien ses hanches sont derrière ses pieds. */
+  assisLoin(haut: number): number { return Math.abs(this.mv.clips.descend.recul!) * this.corps.bassin * (haut / this.corps.haut); }
   choir(): void { this.memo ??= this.mv.pose(); this.memo.copier(this.r); this.fige = 1; this.chaise = 0; this.leve = ASSIS; this.assise = 'assis'; this.descend = true; this.tTouche = 0; }
 
   pose(p: Prise, t: number, regard: { lacet: number; leve: number }, haut: number): Pose {
@@ -315,22 +316,21 @@ export class Gestes {
     const pied = 1 / (haut / this.corps.haut) / this.corps.bassin;
     this.calme('repos', t, r);
     if (w.libre) { this.lire(this.dernier, this.dernier === 'bras_croises' ? this.air : this.tLibre / clips[this.dernier].duree); r.vers(this.b, w.libre, this.dernier === 'salue' ? this.buste : undefined); }
-    if (w.bas) r.vers(this.neuf ? this.lire('bas', t / clips.bas.duree) : this.lire('accroupi', 0.5), w.bas);
+    if (w.bas) r.vers(this.lire('bas', t / clips.bas.duree), w.bas);
     if (w.froid) r.vers(this.lire('froid', this.tFroid / clips.froid.duree), w.froid);
     if (this.genou > 0) r.vers(this.lire('genou', 0.12 + 0.88 * doux(this.genou)), doux(this.genou * 3));
     if (w.bouge) {
       this.phase(this.marche, c, a);
       if (w.course) { const q = this.phase('petite_course', c, this.q); if (w.vif) q.vers(this.phase('course', c), w.vif); a.vers(q, w.course); }
       if (w.boite) a.vers(this.phase('boite', c), w.boite);
-      if (this.neuf) this.allerNeuf(c, a);
-      else { if (w.arriere) a.vers(this.lire('recule', clips.recule.phase! - c), w.arriere); if (w.bas) a.vers(this.phase('marche_accroupi', c), w.bas); }
+      this.aller(c, a);
       r.vers(a, w.bouge);
       // De côté, le bassin se tourne vers où vont les pieds ; le buste reste face à ce qu'il regarde.
       const k = this.angle.x * w.bouge;
       if (Math.abs(k) > 0.01) { this.tourner(r, 'pelvis', [0, 1, 0], k); for (const o of ['spine_01', 'spine_02', 'spine_03']) this.tourner(r, o, [0, 1, 0], -k / 3); }
     }
     // Baissée, la personne filmée regardait le sol devant ses pieds : le cou se redresse, le visage revient à l'horizon.
-    if (this.neuf && w.bas) for (const [o, k] of [['spine_03', 0.12], ['neck_01', 0.42], ['head', 0.46]] as const) this.tourner(r, o, [1, 0, 0], -0.54 * k * w.bas);
+    if (w.bas) for (const [o, k] of [['spine_03', 0.12], ['neck_01', 0.42], ['head', 0.46]] as const) this.tourner(r, o, [1, 0, 0], -0.54 * k * w.bas);
     if (w.freine) r.vers(this.lire(this.stoppe, this.fStoppe), w.freine);
     if (w.pivot) r.vers(this.lire(this.tourne, this.fTourne), w.pivot);
     if (w.sol) {
@@ -340,7 +340,7 @@ export class Gestes {
         const q = this.lire('ventre', t / clips.ventre.duree, this.q);
         if (w.bouge) { let somme = 0; for (const [n, k] of this.reptation()) { somme += k; if (somme === k) this.phase(n, c, this.s); else this.s.vers(this.phase(n, c), k / somme); } q.vers(this.s, w.bouge); }
         // Les personnes filmées regardaient le sol devant leurs mains : ici, il regarde où il va.
-        if (this.neuf) for (const [o, k] of [['spine_03', 0.14], ['neck_01', 0.43], ['head', 0.43]] as const) this.tourner(q, o, [1, 0, 0], -(0.7 - 0.18 * w.bouge) * k);
+        for (const [o, k] of [['spine_03', 0.14], ['neck_01', 0.43], ['head', 0.43]] as const) this.tourner(q, o, [1, 0, 0], -(0.7 - 0.18 * w.bouge) * k);
         a.vers(q, w.ventre);
       }
       r.vers(a, w.sol);
@@ -354,7 +354,7 @@ export class Gestes {
       const f = this.chaise; if (this.monte < 1) this.lire('siege_entre', f, a); if (this.monte > 0) { this.lire('siege_sort', 1 - f); if (this.monte < 1) a.vers(this.b, doux(this.monte)); else a.copier(this.b); }
       r.vers(a, doux(f * 5));
     }
-    if (w.assis) { const q = this.assise === 'assis' ? this.calme('assis', t, this.b) : this.lire(this.assise, this.air); if (this.assise === 'tailleur') q.b[2] += clips.descend.recul ?? 0; r.vers(q, w.assis); }
+    if (w.assis) { const q = this.assise === 'assis' ? this.calme('assis', t, this.b) : this.lire(this.assise, this.air); r.vers(q, w.assis); }
     if (w.couche) r.vers(this.lire('couche', 1), w.couche);
     // On voit qu'il respire : la poitrine se soulève, la tête reste où elle est. Debout, il oscille d'un rien sur ses pieds.
     const immobile = (1 - w.bouge) * (p.milieu === 'sol' ? 1 : 0);
@@ -370,7 +370,7 @@ export class Gestes {
       if (w.chute) a.vers(this.lire('chute', t / clips.chute.duree), w.chute);
       r.vers(a, w.saut);
     }
-    if (w.plie) r.vers(this.lire('accroupi', 0), w.plie * 0.6);
+    if (w.plie) r.vers(this.lire('bas', 0), w.plie * 0.6);
     if (p.milieu === 'eau' || w.nage > 0.01) {
       this.lire('surplace', t / clips.surplace.duree, a); a.b[1] = 0.93;
       if (w.nage > 0.01) { const q = this.lire('brasse', c, this.q); if (w.crawl) q.vers(this.lire('crawl', c), w.crawl); q.b[1] = (FLOTTE * p.taille - 0.13 * haut / 1.73) * pied; a.vers(q, w.nage); }
@@ -438,7 +438,7 @@ export class Gestes {
     const dt = borne(t - this.tVu, 0, 0.1); this.tVu = t;
     // Vu de dehors, la caméra plonge toujours un peu : il ne baisse pas la tête pour autant, il se tient droit.
     // Baissé, il guette : sa tête accompagne la vue, vers le haut comme vers le bas.
-    const suit = this.neuf && !this.premiere ? Math.max(w.bas, w.ventre) : 0;
+    const suit = !this.premiere ? Math.max(w.bas, w.ventre) : 0;
     const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4 * (1 - suit)) * (1 - 0.3 * suit) + 0.08 * suit;
     const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);

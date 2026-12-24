@@ -5,7 +5,7 @@ import { Choses, type Endroit } from './choses';
 import { poserCommandes } from './commandes';
 import { CIEUX, Feuille, U } from './feuille';
 import type { Personne } from './marcheurs';
-import { Mene, vers } from './mene';
+import { Mene, REGLAGES, vers } from './mene';
 import { pictos } from './pictos';
 import { nuance, Pliage, type P3 } from './pliage';
 import { charger, type Humanite } from './squelette';
@@ -80,7 +80,6 @@ class Salle extends Mene {
   angle: number | null = null;
   constructor(m: Humanite, private camera: THREE.PerspectiveCamera, toile: HTMLCanvasElement, scene: THREE.Scene) {
     super(m, toile);
-    this.conduire();
     this.choses = new Choses(this.groupe, [], { couteau: [0, -60, 0], lance: [0, -60, 0], arc: [0, -60, 0] }, 0, undefined, true);
     scene.add(this.groupe);
     this.ecouter();
@@ -98,8 +97,7 @@ class Salle extends Mene {
   }
   choisir(i: number): void { this.quoi = i; this.tM = 0; const p = this.prise; p.posture = 'debout'; p.pivot = p.arret = null; if (this.angle === null) this.angle = -0.7; }
   surPince: (recul: number) => void = () => undefined;
-  protected surRecul(): void { if (this.mode === 'jouer') this.surPince(this.recul); }
-  posture(p: Posture): void { if (p !== 'assis' && p !== 'couche') super.posture(p); }
+  protected surRecul(r: number): void { this.recul = r; if (this.mode === 'jouer') this.surPince(r); }
   protected get retard(): boolean { return this.mode === 'jouer'; }
   protected autreApparence(): void { /* une seule ici */ }
   protected commandes(): Commandes {
@@ -204,7 +202,7 @@ const regler = (v: boolean) => { $('reglages').hidden = !v; if (v) $('aide').cla
 $('b-regler').onclick = () => { regler($('reglages').hidden); $('b-regler').blur(); };
 toile.addEventListener('pointerdown', () => regler(false));
 /** Les réglages du joueur restent d'une visite à l'autre, sur son appareil. */
-const CLE = 'axiome-prise-en-main-2', champs = ['r-regard', 'r-loin', 'r-cote'].map((id) => $(id) as HTMLInputElement);
+const CLE = REGLAGES, champs = ['r-regard', 'r-loin', 'r-cote'].map((id) => $(id) as HTMLInputElement);
 try { const m = JSON.parse(localStorage.getItem(CLE) ?? '{}') as Record<string, unknown>; for (const c of champs) { const v = m[c.id]; if (typeof v === 'boolean') c.checked = v; else if (typeof v === 'number') c.value = String(v); } } catch { /* rien de gardé */ }
 const appliquer = (): void => {
   // Tenu en hauteur, l'écran est étroit : l'œil se place dans son dos et plus loin, sinon le manche couvre le corps.

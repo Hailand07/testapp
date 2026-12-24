@@ -13,7 +13,7 @@ import { transposeur } from './captures.mjs';
 const [dossier, racine, styles, ohio] = process.argv.slice(2);
 /** nom ici : [fichier, images par seconde, boucle, allure mesurée] */
 const CLIPS = {
-  bras_croises: ['idle-foldarms', 12, 1], tailleur: ['meditate', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
+  bras_croises: ['idle-foldarms', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
   brasse: ['swim-fwd', 24, 1], crawl: ['swim-2', 24, 1], surplace: ['swim-idle', 15, 1],
   flotte: ['levitate-idle', 12, 1], file: ['flying-forward', 12, 1], pouvoir_debut: ['spell-simple-enter', 24, 0], pouvoir: ['spell-simple-idle', 12, 1],
   poignarde: ['dagger-stab', 24, 0], pique: ['spear-thrust', 24, 0],
@@ -85,8 +85,6 @@ capture('marche_f', { cmu: '12_01', cycle: [0.9, 1.35], droit: { buste: 1 } });
 // Les bras équilibrent les jambes : ils passent devant le corps à chaque pas, au lieu de rester derrière.
 capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1, droit: { buste: 6 }, bras: [1.7, 14] });
 capture('course', { cmu: '78_12', cycle: [0.42, 0.75], mini: 4, course: 1, ips: 40, droit: { buste: 12, tete: 2 }, ampleur: { thigh: 1.15, calf: 1.05 }, bras: [1.05, 24] });
-capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI, droit: { buste: 1 } });
-capture('marche_accroupi', { cmu: '136_09', de: 3, a: 9.3, cycle: [0.9, 1.6] });
 // Face à ce qu'il regarde, dans toutes les directions : reculer et aller de côté, au pas et en courant (100STYLE). La gauche est la droite vue dans un miroir.
 const G = -Math.PI / 2;
 capture('pas_b', { cmu: 'Neutral_BW', de: 23.5, a: 26.4, cycle: [0.85, 1.5], cap: Math.PI, sens: 1, droit: { buste: 1 }, ampleur: { thigh: 1.25, calf: 1.1 } });
@@ -143,7 +141,6 @@ const [A, L] = [D2.images[sit].p.clone().setY(0), D2.images.at(-1).p.clone().set
 garder('couche', D2.images.slice(-6), 0.2, false);
 capture('releve', { siege: [null, [3.2, 4]], cmu: '140_08', de: 0.7, a: 5.75, vite: 1.25, face: 5.75, marques: { assis: 2.95 }, ancres: [[0.7, L], [2.95, A], [5.75, new Vector3()]] });
 capture('assis', { siege: [], cmu: '82_05', de: 8, a: 18, boucle: 1, ips: 10, ancres: [[8, A], [18, A]] });
-capture('accroupi', { cmu: '114_16', de: 3.95, a: 4.1, ips: 15, face: 4 });
 capture('saut', { cmu: '16_04', de: 0.8, a: 2.6, air: 1, ips: 40, droit: { t: 0.3 } });
 capture('saut_course', { cmu: '127_21', de: 0.2, a: 1.3, air: 1, lance: 1, ips: 40 });
 capture('ramasse', { cmu: '137_27', de: 5.05, a: 7.1, droit: { t: 5.05 } });
