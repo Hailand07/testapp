@@ -3,7 +3,8 @@
  * Une matière est une suite de propriétés : sa masse, sa place, son énergie si elle se mange. Le sac n'a pas de cases : il a un volume, et un poids que l'on sent.
  */
 export type Sorte = 'bois' | 'vert' | 'buche' | 'baton' | 'pierre' | 'eclat' | 'taillant' | 'fibre' | 'corde' | 'fruit' | 'viande' | 'cuite' | 'peau' | 'planche' | 'polie' | 'terre' | 'sable' | 'argile'
-  | 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz' | 'charbon' | 'crue' | 'brique' | 'potcru' | 'pot' | 'plein' | 'cuivre' | 'etain' | 'bronze' | 'loupe' | 'fer' | 'or' | 'soufflet';
+  | 'malachite' | 'cassiterite' | 'hematite' | 'houille' | 'quartz' | 'charbon' | 'crue' | 'brique' | 'potcru' | 'pot' | 'plein' | 'cuivre' | 'etain' | 'bronze' | 'loupe' | 'fer' | 'or' | 'soufflet'
+  | 'cendre' | 'verre' | 'acier' | 'mer' | 'sel';
 export interface Matiere {
   nom: string; pluriel: string;
   /** Masse (kg) et place (L) d'un morceau. */
@@ -55,6 +56,12 @@ export const MATIERES: Record<Sorte, Matiere> = {
   fer: { nom: 'un lingot de fer', pluriel: 'lingots de fer', masse: 0.5, volume: 0.07 },
   or: { nom: 'une goutte d’or', pluriel: 'gouttes d’or', masse: 0.01, volume: 0.001 },
   soufflet: { nom: 'un soufflet', pluriel: 'soufflets', masse: 2, volume: 5 },
+  // Cinq kilos de bois n'en laissent qu'une poignée.
+  cendre: { nom: 'une poignée de cendre', pluriel: 'poignées de cendre', masse: 0.03, volume: 0.06 },
+  verre: { nom: 'un morceau de verre', pluriel: 'morceaux de verre', masse: 0.8, volume: 0.35 },
+  acier: { nom: 'un lingot d’acier', pluriel: 'lingots d’acier', masse: 0.5, volume: 0.07 },
+  mer: { nom: 'un pot d’eau de mer', pluriel: 'pots d’eau de mer', masse: 3.6, volume: 3 },
+  sel: { nom: 'une poignée de sel', pluriel: 'poignées de sel', masse: 0.03, volume: 0.03 },
 };
 export const SORTES = Object.keys(MATIERES) as Sorte[];
 

@@ -4,8 +4,9 @@
  * Ce qui pointe perce, ce qui est long pique de loin, ce qui est ramassé et lourd se lance, ce qui plie et revient propulse.
  */
 import type { P3 } from '../style/pliage';
+import type { Dessin } from './arme';
 
-export type Metal = 'cuivre' | 'bronze' | 'fer';
+export type Metal = 'cuivre' | 'bronze' | 'fer' | 'acier';
 export interface Objet {
   nom: string;
   /** Masse (kg), longueur (m). */
@@ -24,6 +25,8 @@ export interface Objet {
   dur?: number; matiere?: Metal;
   /** Combien de coups dans du bois il endure ; absent : il ne casse pas. */
   tient?: number;
+  /** Dessiné à l'armurerie : son contour, le geste que demandent ses propriétés, et l'énergie de son coup (J, soixante pour les autres). */
+  forme?: Dessin; geste?: Coup; frappe?: number; /** Quelle part de son tranchant entre dans le bois. */ fend?: number;
 }
 /** Une main fermée, ou un pied : ce qui frappe quand on ne tient rien. */
 export const POING: Objet = { nom: 'le poing', masse: 0.5, longueur: 0.1, pointe: 0, tranchant: 0, ressort: 0, air: 0.02 };
@@ -43,6 +46,7 @@ export type Coup = 'frapper' | 'creuser' | 'abattre' | 'poignarder' | 'piquer' |
 /** Ce que fait un appui bref. `traits` : ce que l'on a de fin et de pointu à propulser. */
 export function coup(o: Objet | null, traits = 0): Coup {
   if (!o) return 'frapper';
+  if (o.geste) return o.geste;
   if (o.ressort > 0) return traits > 0 ? 'tirer' : 'frapper';
   // Une pointe lourde, au bout d'un manche : elle ouvre le sol.
   if (o.pointe > 0.5 && o.masse > 1.2 && o.longueur > 0.5) return 'creuser';

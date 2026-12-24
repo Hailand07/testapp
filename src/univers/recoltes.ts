@@ -11,7 +11,7 @@ import type { Arbre } from './verdure';
  * Coordonnées de l'incarnation : x vers l'est, z vers le sud, en mètres.
  */
 /** Jusqu'où l'on dessine, et combien de morceaux au plus. */
-const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4, malachite: 7, cassiterite: 7, hematite: 7, houille: 7, quartz: 6, charbon: 5, crue: 4, brique: 6, potcru: 3, pot: 3, plein: 3, cuivre: 3, etain: 3, bronze: 3, loupe: 2, fer: 3, or: 2, soufflet: 1 };
+const LOIN = 16, PLUS: Record<Sorte, number> = { bois: 8, vert: 6, buche: 8, baton: 3, fruit: 10, pierre: 5, eclat: 4, taillant: 3, fibre: 3, corde: 3, viande: 5, cuite: 4, peau: 2, planche: 6, polie: 3, terre: 4, sable: 4, argile: 4, malachite: 7, cassiterite: 7, hematite: 7, houille: 7, quartz: 6, charbon: 5, crue: 4, brique: 6, potcru: 3, pot: 3, plein: 3, cuivre: 3, etain: 3, bronze: 3, loupe: 2, fer: 3, or: 2, soufflet: 1, cendre: 3, verre: 3, acier: 3, mer: 3, sel: 3 };
 /** Ce que l'on a pris repousse ou retombe après trente jours. */
 const RETOUR = 30 * 86400;
 const h = (i: number): number => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
@@ -85,9 +85,15 @@ function brique(q: number, c: number): Pliage {
   const p = new Pliage(), rang = (x: number, k: number): P3[] => [[x, 0.045 * k, -0.055], [x, 0.045 * k, 0.055], [x, -0.045, 0.055], [x, -0.045, -0.055]]; p.tendre([rang(-0.11, 1), rang(0.02 * (h(q) - 0.5), 0.94 + 0.08 * h(q + 1)), rang(0.11, 1)], (i, k) => nuance(c, 0.88 + 0.22 * h(q + i * 5 + k))); return p;
 }
 /** Un pot tourné à la main : ventru, un col, et de l'eau dedans s'il est plein. */
-function pot(q: number, c: number, plein = false): Pliage {
+function pot(q: number, c: number, plein: number | false = false): Pliage {
   const p = new Pliage(), n = 9, rond = (y: number, r: number): P3[] => Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI; return [Math.cos(a) * r * (1 + 0.04 * (h(k + q) - 0.5)), y, Math.sin(a) * r]; });
-  p.tendre([[[0, -0.1, 0]], rond(-0.1, 0.055), rond(-0.02, 0.1), rond(0.05, 0.088), rond(0.085, 0.05), rond(0.115, 0.062), rond(0.108, 0.05), rond(0.07, 0.04), plein ? [[0, 0.075, 0]] : [[0, -0.02, 0]]], (i, k) => (i > 6 ? (plein ? 0x4f8fb0 : 0x2a1a12) : nuance(c, 0.84 + 0.28 * h(q + i * 7 + k)))); return p;
+  p.tendre([[[0, -0.1, 0]], rond(-0.1, 0.055), rond(-0.02, 0.1), rond(0.05, 0.088), rond(0.085, 0.05), rond(0.115, 0.062), rond(0.108, 0.05), rond(0.07, 0.04), plein ? [[0, 0.075, 0]] : [[0, -0.02, 0]]], (i, k) => (i > 6 ? (plein || 0x2a1a12) : nuance(c, 0.84 + 0.28 * h(q + i * 7 + k)))); return p;
+}
+/** Un petit tas de poudre, avec ses grains autour. */
+function poignee(q: number, a: number, b: number): Pliage {
+  const p = new Pliage(), n = 9, rond = (y: number, r: number): P3[] => Array.from({ length: n }, (_, k) => { const t = (k / n) * 2 * Math.PI; return [Math.cos(t) * r * (0.84 + 0.32 * h(k + q)), y, Math.sin(t) * r * (0.84 + 0.32 * h(k + q))]; });
+  p.tendre([rond(-0.012, 0.07), rond(0.006, 0.046), [[0.006, 0.026, 0]]], (i, k) => nuance(h(i * 5 + k + q) < 0.35 ? b : a, 0.9 + 0.18 * h(k * 3 + i)));
+  for (let i = 0; i < 4; i++) { const t = i * 1.9 + q, x = Math.cos(t) * 0.085, z = Math.sin(t) * 0.085, e = 0.005 + 0.004 * h(i); p.tendre([[[x - e, -0.012, z], [x, -0.012, z - e], [x + e, -0.012, z], [x, -0.012, z + e]], [[x, -0.012 + 1.5 * e, z]]], nuance(a, 0.95)); } return p;
 }
 export function lingot(c: number, t = 1): Pliage {
   const p = new Pliage(), rang = (y: number, k: number): P3[] => [[-0.075 * k * t, y * t, -0.028 * k * t], [0.075 * k * t, y * t, -0.028 * k * t], [0.075 * k * t, y * t, 0.028 * k * t], [-0.075 * k * t, y * t, 0.028 * k * t]]; p.tendre([rang(-0.016, 1), rang(0.016, 0.82)], (i, k) => nuance(c, 0.86 + 0.32 * h(i * 3 + k))); return p;
@@ -104,10 +110,12 @@ function charbon(q: number): Pliage {
   const p = new Pliage(); for (let i = 0; i < 3; i++) { const a = i * 2.2 + q, x = 0.05 * Math.cos(a), z = 0.05 * Math.sin(a); p.membre([[x - 0.07 * Math.cos(a + 1), 0.02 * i, z - 0.07 * Math.sin(a + 1)], [x + 0.07 * Math.cos(a + 1), 0.012 + 0.02 * i, z + 0.07 * Math.sin(a + 1)]], [[0.028, 0.028], [0.022, 0.022]], (k, j) => nuance(0x1d1d21, 0.8 + 0.7 * h(k + j * 3 + i + q)), 5); } return p;
 }
 /** Les couleurs des métaux. */
-export const TEINTES = { cuivre: 0xc4703f, etain: 0xbfc3c6, bronze: 0xb08a3e, fer: 0x6d747c, loupe: 0x54463f, or: 0xe2b23c } as const;
+export const TEINTES = { cuivre: 0xc4703f, etain: 0xbfc3c6, bronze: 0xb08a3e, fer: 0x6d747c, acier: 0x9aa6b2, loupe: 0x54463f, or: 0xe2b23c } as const;
 const FAIRE: Record<Sorte, (q: number) => Pliage> = {
   malachite: (q) => minerai(q, 0x7c776c, 0x2f9a70, 0.6), cassiterite: (q) => minerai(q, 0xa59c90, 0x211d1b, 0.6, 0.088), hematite: (q) => minerai(q, 0x5a3a31, 0x9a3323, 0.65, 0.09), houille: (q) => minerai(q, 0x131418, 0x2b2d34, 0.5, 0.08), quartz: (q) => minerai(q, 0xe4ded0, 0xdba92f, 0.28, 0.085),
-  charbon, crue: (q) => brique(q, 0xa8755a), brique: (q) => brique(q, 0xb04a2c), potcru: (q) => pot(q, 0xa8755a), pot: (q) => pot(q, 0xb5532f), plein: (q) => pot(q, 0xb5532f, true),
+  charbon, crue: (q) => brique(q, 0xa8755a), brique: (q) => brique(q, 0xb04a2c), potcru: (q) => pot(q, 0xa8755a), pot: (q) => pot(q, 0xb5532f), plein: (q) => pot(q, 0xb5532f, 0x4f8fb0), mer: (q) => pot(q, 0xb5532f, 0x3f9a92),
+  cendre: (q) => poignee(q, 0xb9b4ac, 0x8b8781), sel: (q) => poignee(q, 0xf3efe6, 0xd9dde0), acier: () => lingot(TEINTES.acier),
+  verre: (q) => { const p = boulette(0.06, q, 0x9cc7bd, 0.62); p.facettes.forEach((f, i) => { f.couleur = nuance(h(i * 5 + q) < 0.3 ? 0xdff2ec : 0x86b8ae, 0.86 + 0.3 * h(i + q)); }); return p; },
   cuivre: () => lingot(TEINTES.cuivre), etain: () => lingot(TEINTES.etain, 0.6), bronze: () => lingot(TEINTES.bronze), fer: () => lingot(TEINTES.fer), loupe: (q) => minerai(q, TEINTES.loupe, 0x8a4a2a, 0.3, 0.07), or: (q) => boulette(0.018, q, TEINTES.or, 0.6), soufflet: () => soufflet(),
   terre: (q) => boulette(0.11, q, 0x7a5433, 0.75), sable: (q) => boulette(0.13, q, 0xc9a566, 0.45), argile: (q) => boulette(0.095, q, 0x9a5b3c, 0.85),
   bois: branche, vert: verte, buche, baton, fruit: (q) => boulette(0.042, q, [0xb5483a, 0xc4703a, 0xa83c44][q % 3]), pierre: (q) => boulette(0.075, q, 0x918b80, 0.72),
@@ -115,7 +123,7 @@ const FAIRE: Record<Sorte, (q: number) => Pliage> = {
 };
 /** Cette matière, pliée : la même dans le monde, dans ses mains et dans l'inventaire. */
 export const plier = (s: Sorte, q = 1): Pliage => FAIRE[s](q);
-const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026, malachite: 0.055, cassiterite: 0.05, hematite: 0.052, houille: 0.045, quartz: 0.05, charbon: 0.02, crue: 0.045, brique: 0.045, potcru: 0.1, pot: 0.1, plein: 0.1, cuivre: 0.016, etain: 0.01, bronze: 0.016, loupe: 0.04, fer: 0.016, or: 0.01, soufflet: 0.03 };
+const HAUTEUR: Record<Sorte, number> = { terre: 0.06, sable: 0.04, argile: 0.06, bois: 0.025, vert: 0.02, buche: 0.068, baton: 0.015, fruit: 0.034, pierre: 0.045, eclat: 0.01, taillant: 0.028, fibre: 0.03, corde: 0.004, viande: 0.03, cuite: 0.028, peau: 0.012, planche: 0.016, polie: 0.026, malachite: 0.055, cassiterite: 0.05, hematite: 0.052, houille: 0.045, quartz: 0.05, charbon: 0.02, crue: 0.045, brique: 0.045, potcru: 0.1, pot: 0.1, plein: 0.1, cuivre: 0.016, etain: 0.01, bronze: 0.016, loupe: 0.04, fer: 0.016, or: 0.01, soufflet: 0.03, cendre: 0.012, verre: 0.03, acier: 0.016, mer: 0.1, sel: 0.012 };
 
 interface Depouille { x: number; z: number; sac: Sac; f: Feuille }
 export class Recoltes {

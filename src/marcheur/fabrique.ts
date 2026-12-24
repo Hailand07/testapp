@@ -1,3 +1,4 @@
+import type { Dessin } from './arme';
 import { PLANS, type Batisse } from './atelier';
 import { modeler, outilMetal, type Forgeable } from './metal';
 import { ARC, COUTEAU, FLECHE, HACHE, LANCE, PIOCHE, type Metal, type Objet } from './objets';
@@ -52,6 +53,9 @@ export const NATURES: Record<Sorte, Nature> = {
   // Les métaux : leur dureté vient de `metal.ts`. En lingot, rien ne tranche encore.
   cuivre: { dur: 0.45, tranche: 0, long: 0.09, souple: 0, lie: 0 }, etain: { dur: 0.09, tranche: 0, long: 0.04, souple: 0, lie: 0 }, bronze: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, loupe: { dur: 0.5, tranche: 0, long: 0.13, souple: 0, lie: 0 }, fer: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 }, or: { dur: 0.09, tranche: 0, long: 0.01, souple: 0, lie: 0 },
   soufflet: { dur: 0.05, tranche: 0, long: 0.6, souple: 0.4, lie: 0 },
+  cendre: { dur: 0.01, tranche: 0, long: 0.05, souple: 0, lie: 0 }, sel: { dur: 0.1, tranche: 0, long: 0.03, souple: 0, lie: 0 }, mer: { dur: 0.42, tranche: 0, long: 0.2, souple: 0, lie: 0 }, acier: { dur: 0.5, tranche: 0, long: 0.09, souple: 0, lie: 0 },
+  // Il raie presque tout, mais ne supporte aucun choc.
+  verre: { dur: 0.48, tranche: 0, long: 0.12, souple: 0, lie: 0 },
 };
 export type Outil = 'couteau' | 'pioche' | 'lance' | 'hache' | 'arc' | 'fleche';
 export type Travail = 'tailler' | 'nouer' | 'frotter' | 'petrir' | 'forger';
@@ -60,7 +64,7 @@ export interface Resultat {
   /** Ce que ça use, et ce que ça donne : des matières pour le sac, un objet, ou du feu. */
   prend: Partial<Record<Sorte, number>>;
   donne: Partial<Record<Sorte, number>>;
-  outil?: Outil; feu?: boolean; /** Le métal que l'on bat. */ metal?: Metal | 'loupe';
+  outil?: Outil; /** Dessiné à l'armurerie. */ dessin?: Dessin; feu?: boolean; /** Le métal que l'on bat. */ metal?: Metal | 'loupe';
   /** Un chantier à ouvrir : ses pièces se posent ensuite une à une. */
   batisse?: Batisse;
   /** Ce que tiennent la gauche et la droite, quand cela ne se devine pas. */
@@ -103,6 +107,9 @@ export function assembler(sortes: readonly Sorte[], nombre: (s: Sorte) => number
   // Le four : des pierres pour les murs, de l'argile pour les joindre. La forge : des briques, et un soufflet qui ne quitte plus le feu.
   const bati = (b: Batisse): Resultat => ({ nom: PLANS[b].nom, prend: {}, donne: {}, batisse: b, geste: 'nouer', pourquoi: PLANS[b].permet });
   if (s.includes('argile') && s.includes('pierre') && s.length === 2) return bati('four');
+  // Une paillasse et du verre ; une table, et de quoi aiguiser.
+  if (s.length === 2 && s.includes('planche') && s.includes('verre')) return bati('laboratoire');
+  if (s.length === 2 && s.includes('planche') && s.includes('polie')) return bati('armurerie');
   if (s.includes('brique') && s.includes('soufflet')) return s.every((x) => PLANS.forge.besoin.some(([q]) => q === x)) ? bati('forge') : null;
   if (s.length === 3 && s.includes('peau') && s.includes('planche') && s.includes('corde')) return ou.etabli ? { nom: 'un soufflet', prend: { peau: 1, planche: 1, corde: 1 }, donne: { soufflet: 1 }, geste: 'nouer', mains: ['planche', 'peau'], pourquoi: 'La peau s’ouvre et se ferme entre deux planches : elle pousse dix fois plus d’air que ta bouche.' } : 'Il faut un établi pour serrer la peau sur le bois.';
   const lame = s.find((x) => N(x).tranche > 0.5), lien = s.filter((x) => N(x).lie > 0).sort((a, b) => N(b).lie - N(a).lie)[0];
@@ -171,6 +178,6 @@ export function user(o: Objet, contre: 'terre' | 'bois' | 'paille' | 'pierre' | 
   return ({ terre: 1.2, bois: 1, paille: 0.1, pierre: 6, corps: 0.4 }[contre] * Math.min(2.5, energie / 60)) / o.tient;
 }
 /** Coups pour abattre un arbre de ce rayon (m) : le bois à trancher croît comme sa section. */
-export const coupsPour = (r: number, o: Objet): number => Math.ceil((3 + 350 * r * r) / Math.max(0.2, o.tranchant));
+export const coupsPour = (r: number, o: Objet): number => Math.ceil((3 + 350 * r * r) / Math.max(0.2, o.tranchant * (o.fend ?? 1)));
 /** Un arbre à terre : ses bûches (quatre kilos) et ses branches encore vertes. Au-delà de six, on laisse le reste au sol. */
 export const debiter = (r: number, h: number): { buche: number; vert: number } => ({ buche: Math.min(6, Math.floor((Math.PI * r * r * h * 0.5 * 600) / 4)), vert: Math.min(3, 1 + Math.floor(h / 5)) });

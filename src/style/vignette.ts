@@ -15,7 +15,7 @@ export function vignette(p: Pliage, toile: HTMLCanvasElement, tour: number, leve
     const [A, B, D] = [V[f.a], V[f.b], V[f.c]], n = unite(croix(moins(B, A), moins(D, A))), k = n[2] < 0 ? -1 : 1;
     const jour = 0.46 + 0.72 * Math.max(0, k * (n[0] * lumiere[0] + n[1] * lumiere[1] + n[2] * lumiere[2]));
     x.fillStyle = x.strokeStyle = `rgb(${[16, 8, 0].map((d) => Math.min(255, Math.round(((f.couleur >> d) & 255) * jour))).join()})`;
-    x.beginPath(); for (const [i, q] of [A, B, D].entries()) { const [X, Y] = [C / 2 + q[0] * g, C / 2 - q[1] * g]; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); x.fill(); x.stroke();
+    x.beginPath(); for (const [i, q] of [A, B, D].entries()) { const [X, Y] = [C / 2 + q[0] * g, C / 2 - q[1] * g]; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); x.globalAlpha = f.clair ?? 1; x.fill(); if (!f.clair) x.stroke(); x.globalAlpha = 1;
   });
 }
 const faites = new Map<string, string>();

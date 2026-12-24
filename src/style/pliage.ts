@@ -14,8 +14,10 @@ export interface Facette {
   traits?: number;
   /** Les côtés à ne pas tracer, un bit chacun (1 : en face de a, 2 : de b, 4 : de c) : là, la feuille ne plie presque pas. */
   lisse?: number;
+  /** Ce qu'elle laisse voir à travers : 1 cache tout. Seules les vignettes le montrent. */
+  clair?: number;
 }
-export interface Teinte { c: number; m?: Matiere; n?: number }
+export interface Teinte { c: number; m?: Matiere; n?: number; clair?: number }
 type Choix = number | ((anneau: number, cote: number) => number | Teinte);
 
 export const plus = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -47,7 +49,7 @@ export class Pliage {
 
   tri(a: number, b: number, c: number, t: number | Teinte): void {
     const k = typeof t === 'number' ? { c: t } : t;
-    this.facettes.push({ a, b, c, couleur: k.c, matiere: k.m, traits: k.n });
+    this.facettes.push({ a, b, c, couleur: k.c, matiere: k.m, traits: k.n, ...(k.clair ? { clair: k.clair } : {}) });
   }
 
   /** Une facette libre, à partir de ses sommets (3 ou 4). */

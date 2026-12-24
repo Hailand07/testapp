@@ -1,4 +1,6 @@
-import type { Metal } from '../marcheur/objets';
+import { ShapeUtils, Vector2 } from 'three';
+import { juger, simple, type Arc as DessinArc, type Arme, type P2 } from '../marcheur/arme';
+import type { Metal, Objet } from '../marcheur/objets';
 import { nuance, Pliage, type P3 } from './pliage';
 
 /**
@@ -61,36 +63,59 @@ export function carquois(): Pliage {
   p.tendre([tour(0.17, 0.055, 1, 6), tour(0.21, 0.056, 1, 6)], LIEN, [false, false]);
   return p;
 }
-/** La demi-longueur de l'arc au repos (m). */
-const DEMI = 0.75;
 /** L'arc tendu de 0 à 1 : ses branches plient, la corde garde sa longueur. `forme` remplit le même pliage à chaque image. */
 export class Arc extends Pliage {
   /** Le milieu de la corde, dans son repère. */
   corde: P3 = [0, 0.15, 0];
   private demi = 0;
+  /** Sa demi-longueur au repos, ce que ses branches ont de large et d'épais, à côté de l'arc ordinaire. */
+  private long = 0.75; private large = 1; private epais = 1;
   /** Où recule la corde, pour onze tensions : de quoi retrouver la tension quand la main tire. */
-  private reculs: number[];
-  constructor() { super(); this.forme(0); this.reculs = Array.from({ length: 11 }, (_, i) => { this.forme(i / 10); return this.corde[1]; }); this.forme(0); }
+  private reculs: number[] = [];
+  constructor(d?: DessinArc) { super(); this.regler(d); }
+  /** Le même pliage prend les mesures d'un autre arc. */
+  regler(d?: DessinArc): this { [this.long, this.large, this.epais] = d ? [d.long / 2, d.large / 0.04, d.e / 0.024] : [0.75, 1, 1]; this.demi = 0; this.forme(0); this.reculs = Array.from({ length: 11 }, (_, i) => { this.forme(i / 10); return this.corde[1]; }); this.forme(0); return this; }
   /** La main tient le milieu de la corde à cette distance de la poignée (m). */
   tirer(recul: number): void { let i = 0; while (i < 9 && this.reculs[i + 1] < recul) i++; const [a, b] = [this.reculs[i], this.reculs[i + 1]]; this.forme(Math.min(1, Math.max(0, (i + (recul - a) / (b - a)) / 10))); }
   forme(tendu: number): void {
     const neuf = !this.points.length, branche = (s: number): { p: P3; r: number }[] => {
       const L = []; let [x, y, a] = [0.06, 0, 0.1 + 0.16 * tendu];
-      for (let i = 0; i <= 5; i++) { L.push({ p: [x * s, y, 0] as P3, r: 0.017 - 0.0021 * i }); const d = (DEMI - 0.06) / 5; x += d * Math.cos(a); y += d * Math.sin(a); a += 0.03 + 0.2 * tendu; }
+      for (let i = 0; i <= 5; i++) { L.push({ p: [x * s, y, 0] as P3, r: 0.017 - 0.0021 * i }); const d = (this.long - 0.06) / 5; x += d * Math.cos(a); y += d * Math.sin(a); a += 0.03 + 0.2 * tendu; }
       return L;
     };
     const [h, b] = [branche(1), branche(-1)], T = [...b.reverse(), ...h];
     // La corde ne s'allonge pas : on trouve où son milieu recule quand les pointes se rapprochent.
     const [bx, by] = h[5].p; this.demi ||= bx;
     this.corde = [0, by + Math.sqrt(Math.max(0, this.demi ** 2 - bx * bx)), 0];
-    const anneaux = T.map(({ p, r }) => [0, 1, 2, 3].map((k): P3 => { const a = (k / 4) * 2 * Math.PI + 0.785; return [p[0], p[1] + r * 0.8 * Math.sin(a), p[2] + r * 1.35 * Math.cos(a)]; }));
+    const anneaux = T.map(({ p, r }) => [0, 1, 2, 3].map((k): P3 => { const a = (k / 4) * 2 * Math.PI + 0.785; return [p[0], p[1] + r * 0.8 * this.epais * Math.sin(a), p[2] + r * 1.35 * this.large * Math.cos(a)]; }));
     const fil = [T[0].p, this.corde, T[T.length - 1].p].map((p) => [0, 1, 2].map((k): P3 => { const a = (k / 3) * 2 * Math.PI; return [p[0] + 0.0028 * Math.cos(a), p[1] + 0.0028 * Math.cos(a), p[2] + 0.0028 * Math.sin(a)]; }));
     if (neuf) { this.tendre(anneaux, (i, k) => (i === 5 ? LIEN : bois(i, k))); this.tendre(fil, 0xe6dcc4); } else [...anneaux, ...fil].flat().forEach((p, i) => { this.points[i] = p; });
   }
 }
+/** Où la main se pose, à côté du bout haut du manche : une épée par le milieu de sa poignée, une hache par le bas, une lance où elle s'équilibre. */
+export function prise(d: Arme): number { return d.manche < 0.35 ? d.manche / 2 : juger(d).geste === 'piquer' ? d.manche - juger(d).equilibre : d.manche - 0.36; }
+/** Une arme dessinée : son contour prend son épaisseur, et ses côtés aiguisés se rejoignent. `la` : où tombe son bout haut du manche. */
+export function plierArme(d: Arme, la = prise(d)): Pliage {
+  const p = new Pliage(), F = d.forme, n = F.length, c = METAL[d.m], cote = (i: number) => (i + n) % n;
+  // Une arête se creuse vers l'intérieur : jamais plus de quatre dixièmes de ce qu'il y a en face.
+  const rentre = (k: number): P2[] => F.map((b, i): P2 => {
+    const [a, q] = [F[cote(i - 1)], F[cote(i + 1)]], u = (m: P2, o: P2): P2 => { const w = Math.hypot(o[0] - m[0], o[1] - m[1]) || 1; return [(o[0] - m[0]) / w, (o[1] - m[1]) / w]; }, [e, f] = [u(a, b), u(b, q)], N: P2 = [-(e[1] + f[1]), e[0] + f[0]], w = Math.hypot(...N) || 1, v: P2 = [N[0] / w, N[1] / w], s = Math.max(0.33, Math.abs(v[0] * -e[1] + v[1] * e[0]));
+    let t = 1; for (let j = 0; j < n; j++) { if (j === i || j === cote(i - 1)) continue; const [m, o] = [F[j], F[cote(j + 1)]], g: P2 = [o[0] - m[0], o[1] - m[1]], D = v[0] * g[1] - v[1] * g[0]; if (Math.abs(D) < 1e-9) continue; const x = ((m[0] - b[0]) * g[1] - (m[1] - b[1]) * g[0]) / D, y = ((m[0] - b[0]) * v[1] - (m[1] - b[1]) * v[0]) / D; if (x > 1e-6 && y >= 0 && y <= 1) t = Math.min(t, x); }
+    const l = Math.min((k * (d.fil[i] || d.fil[cote(i - 1)] ? 0.013 : 0.004)) / s, 0.4 * t); return [b[0] + v[0] * l, b[1] + v[1] * l];
+  });
+  let k = 1, G = rentre(k); while (!simple(G) && k > 0.05) G = rentre((k *= 0.5));
+  const e = d.e / 2, bord = F.map((_, i) => (d.fil[i] && d.fil[cote(i - 1)] ? 0.0003 : d.fil[i] || d.fil[cote(i - 1)] ? e * 0.45 : e * 0.82)), T = ShapeUtils.triangulateShape(G.map(([x, y]) => new Vector2(x, y)), []), h = (i: number) => { const s = Math.sin(i * 91.7 + 3.1) * 43758.5453; return s - Math.floor(s); };
+  const I = [1, -1].map((s) => G.map(([x, y]) => p.point([x + la, y, s * e]))), B = [1, -1].map((s) => F.map(([x, y], i) => p.point([x + la, y, s * bord[i]])));
+  T.forEach(([a, b, q], i) => { p.tri(I[0][a], I[0][b], I[0][q], nuance(c, 0.94 + 0.12 * h(i))); p.tri(I[1][a], I[1][q], I[1][b], nuance(c, 0.9 + 0.12 * h(i + 3))); });
+  for (let i = 0; i < n; i++) { const j = cote(i + 1), t = nuance(c, (d.fil[i] ? 1.28 : 0.8) + 0.06 * h(i)); p.tri(I[0][i], B[0][i], B[0][j], t); p.tri(I[0][i], B[0][j], I[0][j], t); p.tri(I[1][i], B[1][j], B[1][i], t); p.tri(I[1][i], I[1][j], B[1][j], t); if (bord[i] > 0.001 || bord[j] > 0.001) { p.tri(B[0][i], B[1][i], B[1][j], t); p.tri(B[0][i], B[1][j], B[0][j], t); } }
+  const m0 = la - d.manche, court = d.manche < 0.35; p.tendre([tour(m0, d.r * 1.08), tour(m0 + 0.3 * d.manche, d.r), tour(m0 + 0.7 * d.manche, d.r * 0.96), tour(la, d.r)], bois);
+  if (court) { p.tendre([tour(m0 - 0.012, d.r * 0.9), tour(m0 - 0.006, d.r * 1.45), tour(m0 + 0.006, d.r * 1.2)], (i, q) => nuance(c, 0.78 + 0.14 * h(i + q))); for (const x of [0.28, 0.5, 0.72]) p.tendre([tour(m0 + x * d.manche - 0.006, d.r * 1.12, 1, 5, 0.4), tour(m0 + x * d.manche + 0.006, d.r * 1.12, 1, 5, 0.4)], LIEN, [false, false]); }
+  return p;
+}
 /** N'importe quel objet que l'on tient, d'après son nom : pour le montrer seul. */
-const METAL: Record<Metal, number> = { cuivre: 0xc4703f, bronze: 0xb08a3e, fer: 0x7d858e };
-export function plierObjet(o: { nom: string; matiere?: Metal }): Pliage {
+const METAL: Record<Metal, number> = { cuivre: 0xc4703f, bronze: 0xb08a3e, fer: 0x7d858e, acier: 0x9aa6b2 };
+export function plierObjet(o: Pick<Objet, 'nom' | 'matiere' | 'forme'>): Pliage {
+  if (o.forme) return o.forme.sorte === 'arc' ? new Arc(o.forme) : plierArme(o.forme);
   const p = plierNu(o); if (!o.matiere) return p;
   // Du métal à la place de la pierre, et plus de corde : le manche entre dans la tête.
   const c = METAL[o.matiere], k0 = PIERRE.map((x) => new Set([x])); for (const f of p.facettes) { const i = k0.findIndex((s) => s.has(f.couleur)); if (i >= 0) f.couleur = nuance(c, [1.02, 0.84, 1.18][i]); else if (f.couleur === LIEN && o.nom.split(' ')[1] !== 'couteau') f.couleur = nuance(c, 0.7); } return p;

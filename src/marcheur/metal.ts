@@ -12,6 +12,7 @@ export const METAUX: Record<Metal, NatureMetal> = {
   cuivre: { de: 'de cuivre', mou: 500, dur: 0.6, fil: 0.9, tient: 1.8, dit: 'Il plie au lieu de casser. Mais il s’émousse.' },
   bronze: { de: 'de bronze', mou: 650, dur: 0.78, fil: 1, tient: 3.6, dit: 'Plus dur que le cuivre, il garde son fil.' },
   fer: { de: 'de fer', mou: 900, dur: 0.95, fil: 1.05, tient: 7, dit: 'Il entre dans la roche, et ne s’y brise pas.' },
+  acier: { de: 'd’acier', mou: 900, dur: 0.97, fil: 1.1, tient: 11, dit: 'Un peu de charbon entre ses atomes : il plie, et il revient.' },
 };
 export const estMetal = (s: Sorte): s is Metal => s in METAUX;
 const MODELES = { couteau: COUTEAU, lance: LANCE, hache: HACHE, pioche: PIOCHE } as const;

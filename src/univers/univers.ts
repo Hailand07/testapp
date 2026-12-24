@@ -1,3 +1,4 @@
+import { ebullition, pressionA } from '../marcheur/chimie';
 import { assise, type Assise } from '../marcheur/assise';
 import { colonies, jeunesse, poissonsNourris } from './peuples';
 import { loisPetits, oxygeneEau } from './petits';
@@ -617,6 +618,7 @@ export class Univers {
       coloniesIci: !this.pluies ? '…' : `${fr(rond(colonies(this, l, vert)))} colonies par km²`,
       filonIci: (() => { const [f] = this.filons(l); return f && !(this.niveauEau(l) > this.altitude(l)) ? `${TERRES[f.m].nom.toLowerCase()}, à ${fr(rond(Math.max(1, Math.hypot(f.e, f.n))))} m` : 'aucun tout près'; })(),
       fourIci: this.fourLu(this.registre.valeur('oxygene') / 100),
+      boutIci: `${fr(ebullition(pressionA(Math.max(0, this.altitude(l) - this.mer), this.g)), 0)} °C`,
       flammeIci: texteFlamme(this.registre.valeur('oxygene') / 100),
       brulerIci: !this.pluies ? '…' : !vert || vert.herbe < 0.05 ? 'pas d’herbe ici' : texteFront(vitesseDuFront(debout(vert.pousse) * vert.herbe * this.paturage.base(l), eauHerbe(this, l, vert), Math.hypot(...this.vent(l)) * VENT_AU_SOL, 0, { pluie: this.pleut(l), o2: this.registre.valeur('oxygene') / 100 })),
       oxygeneIci: `${fr(oxygeneEau(this.temperatureIci(l), loisPetits(this)), 1)} mg par litre`,

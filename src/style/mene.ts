@@ -252,7 +252,7 @@ export abstract class Mene {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat) {
         const f: Record<string, () => void> = {
-          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(), KeyU: () => this.architecturer(),
+          KeyV: () => this.changerVue(), KeyE: () => this.prendreOuPoser(), KeyF: () => this.appuyer(), KeyR: () => this.quitter(), KeyG: () => this.pesanteur(), KeyJ: () => { if (this.etat === 'marcheur') this.ailleurs(); }, KeyK: () => this.dessiner(), KeyU: () => this.architecturer(), KeyH: () => this.armer(),
           KeyX: () => this.posture('assis'), KeyB: () => this.posture('couche'), KeyI: () => { if (this.sacVu) $('b-sac').click(); }, KeyN: () => this.posture('ventre'), Digit1: () => this.rapide(0), Digit2: () => this.rapide(1), Digit3: () => this.rapide(2), Digit4: () => this.rapide(3), KeyP: () => { if (this.etat !== 'esprit') $('b-posture').click(); }, KeyT: () => { if (this.etat === 'humain') this.redevenir(); else $('b-pouvoirs').click(); }, Escape: () => this.fermer(),
         };
         f[e.code]?.();
@@ -318,7 +318,7 @@ export abstract class Mene {
     T.addEventListener('pointerup', fin); T.addEventListener('pointercancel', fin);
     T.addEventListener('wheel', (e) => { if (!this.actif) return; e.preventDefault(); this.reculer(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   }
-  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac', 'v-table', 'v-maison']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
+  protected fermer(): void { for (const v of ['v-posture', 'v-pouvoirs', 'v-visages', 'v-aide', 'v-menu', 'v-sac', 'v-table', 'v-maison', 'v-arme']) $(v).hidden = true; for (const b of ['b-posture', 'b-pouvoirs', 'b-aide', 'b-menu', 'b-sac']) $(b).setAttribute('aria-expanded', 'false'); }
   private vite = false;
   /** L'œil s'écarte ou s'approche du corps, sans jamais le quitter. */
   private reculer(k: number): void { this.recul = Math.min(9, Math.max(1.8, this.recul * k)); }
@@ -373,8 +373,8 @@ export abstract class Mene {
     dessin('b-baisser', haut ? 'descendre' : p.posture === 'accroupi' ? 'debout' : 'accroupi', haut ? (eau ? 'Plonger' : 'Descendre') : p.posture === 'accroupi' ? 'Se relever' : "S'accroupir", 'C');
     dessin('b-ramper', p.posture === 'ventre' ? 'debout' : 'rampe', p.posture === 'ventre' ? 'Se relever' : 'Se mettre à plat ventre', 'N'); dessin('b-coucher', 'couche', 'Se coucher', 'B'); dessin('b-sac', 'sac', 'Le sac', 'I');
     const [d, t] = ({ frapper: ['frappe', 'Frapper'], poignarder: ['poignarde', 'Poignarder'], piquer: ['pique', 'Piquer'], abattre: ['hache', 'Abattre la hache'], creuser: ['pioche', 'Creuser'], lancer: ['lance', 'Lancer'], tirer: ['tire', 'Tirer'] } as const)[coup];
-    if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else dessin('b-frapper', d, t, 'F');
-    const quoi = pres?.o.nom ?? '', objet = quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
+    if (p.vise && p.vise.quoi === 'lancer' && coup !== 'lancer') dessin('b-frapper', coup === 'piquer' ? 'javelot' : 'lance', 'Lancer'); else if (coup === 'abattre' && choses.objet?.forme) dessin('b-frapper', this.pictoDe(choses.objet), 'Abattre', 'F'); else dessin('b-frapper', d, t, 'F');
+    const quoi = pres?.o.nom ?? '', objet = pres?.o.forme ? this.pictoDe(pres.o) : quoi.includes('pierre') ? 'pierre' : quoi.includes('couteau') ? 'couteau' : quoi.includes('lance') ? 'epieu' : quoi.includes('arc') ? 'arc' : quoi.includes('pioche') ? 'pioche' : quoi.includes('hache') ? 'hache' : quoi.includes('bâton') ? 'baton' : 'fleche';
     const { offre } = this;
     if (offre && (!pres || offre.avant)) dessin('b-prendre', offre.picto, offre.nom, 'E'); else dessin('b-prendre', pres ? objet : 'pose', pres ? `Prendre ${quoi}` : `Poser ${nom}`, 'E');
     dessin('b-garde', 'garde', 'Se protéger'); dessin('b-courir', 'court', 'Courir');
@@ -428,6 +428,9 @@ export abstract class Mene {
   protected get occupe(): boolean { return false; }
   /** La table de dessin. */
   protected architecturer(): void { /* ni de bâtiments */ }
+  /** Une arme dessinée se montre selon ce qu'elle est. */
+  protected pictoDe(o: Objet): Picto { const f = o.forme; return !f ? 'couteau' : f.sorte === 'arc' ? 'arc' : o.geste === 'creuser' ? 'pioche' : o.geste === 'piquer' ? 'epieu' : o.geste === 'poignarder' ? 'couteau' : !o.tranchant ? 'masse' : f.manche < 0.45 ? 'armurerie' : 'hache'; }
+  protected armer(): void { /* ni d'armes */ }
   protected dessiner(): void { /* le terrain d'essai n'en a pas */ }
   /** Ce qui soulève ses pieds du sol : un siège plus haut que ses genoux (m). */
   protected get souleve(): number { return 0; }
@@ -450,7 +453,7 @@ export abstract class Mene {
       const proie = this.proie(L), tronc = proie ?? (a === 'abattre' ? this.tronc(L) : null);
       for (let d = 0.35; d <= L; d += 0.08) {
         const [x, y, z] = tronc ?? [p.x + ux * d, p.y + 1.15 * p.taille, p.z + uz * d], m = proie ? 'corps' : tronc ? 'bois' : this.endroit.touche(x, y, z);
-        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? 160 : 60 * (0.4 + 0.6 * p.force), this.choses.objet ?? POING); const o = this.choses.user(this.choses.tenu, m, 60); if (o) this.brise(o); break; }
+        if (m) { this.endroit.heurte(x, y, z, m, this.etat === 'marcheur' ? Math.max(160, 2 * (this.choses.objet?.frappe ?? 0)) : (this.choses.objet?.frappe ?? 60) * (0.4 + 0.6 * p.force), this.choses.objet ?? POING); const o = this.choses.user(this.choses.tenu, m, 60); if (o) this.brise(o); break; }
       }
       this.coupPorte(ux, uz);
       // Le poing pousse les pierres qu'il rencontre.

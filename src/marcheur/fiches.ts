@@ -1,6 +1,7 @@
 import { NATURES } from './fabrique';
 import { ARC, BATON, COUTEAU, FLECHE, HACHE, LANCE, PIERRE, PIOCHE, type Objet } from './objets';
 import { METAUX } from './metal';
+import { juger, jugerArc } from './arme';
 import { MATIERES, type Sorte } from './sac';
 
 /** La fiche d'une chose : à quoi elle sert, et ses propriétés en jauges. Les jauges viennent des mêmes nombres que les lois, jamais d'un texte. Aucun affichage ici. */
@@ -13,11 +14,12 @@ const SERT: Record<Sorte, string> = {
   baton: 'Droit et lisse : un manche, un pied, ou une arme.', pierre: 'Frappée contre une autre, elle donne des lames.', eclat: 'Fin et tranchant : il coupe la peau et le bois tendre.', taillant: 'Lourde, elle fend. Il lui faut un manche.',
   fibre: 'Elle prend feu d’une braise, arrête le sang, et se tord en corde.', corde: 'Elle tient une pierre sur un manche, et un pied sous un plateau.', fruit: 'De l’eau et un peu de sucre.',
   viande: 'Crue, elle nourrit mal. Le feu la rend meilleure.', cuite: 'Ton corps en tire presque tout.', peau: 'Large, souple et solide. Une lame y découpe des liens.',
-  planche: 'Plate, elle ferme et elle porte.', polie: 'Son fil lisse ne s’écaille plus.',
+  planche: 'Plate, elle ferme et elle porte.', polie: 'Son fil lisse ne s’écaille plus. Avec des planches, elle fait une armurerie.',
   terre: 'Posée, elle fait un tas, un talus, un remblai.', sable: 'Sec, il coule : rien ne tient ses grains.', argile: 'Mouillée, elle garde la forme qu’on lui donne. Avec des pierres, elle fait un four.',
   malachite: 'Verte : du cuivre et de l’oxygène. Le charbon le lui prend, à 1 085 degrés.', cassiterite: 'Noire et lourde. Elle cache de l’étain, qui durcit le cuivre.', hematite: 'De la rouille devenue roche. Il en sort du fer, à qui sait chauffer.', houille: 'Une forêt d’il y a trois cents millions d’années. Elle brûle longtemps.', quartz: 'Un peu d’or y brille. Fondu, il s’en sépare.',
   charbon: 'Du bois sans eau ni gaz : il brûle bien plus chaud, et prend l’oxygène des minerais.', crue: 'Au four, doucement : trop vite, elle éclate.', brique: 'Elle ne craint ni le feu ni la pluie. Huit, et un soufflet, font une forge.', potcru: 'Il attend le feu.', pot: 'Remplis-le à une rivière.', plein: 'Deux litres d’eau, à emporter.',
   cuivre: 'Il se bat et se plie. Fondu avec un peu d’étain, il durcit.', etain: 'Mou, seul. Un grain pour deux lingots de cuivre, et c’est du bronze.', bronze: 'Plus dur que ce qui le compose.', loupe: 'Une éponge de fer et de scories. Il faut la battre rouge.', fer: 'Le plus dur de tes métaux.', or: 'Il ne rouille jamais. Trop mou pour un outil.', soufflet: 'Il pousse l’air sous le feu : plus d’air, plus chaud.',
+  cendre: 'Ce que le bois avait pris au sol. Elle aide le sable à fondre, et son eau défait les acides.', verre: 'Du sable fondu, figé avant d’avoir pu se ranger. Avec des planches, il fait un laboratoire.', acier: 'Du fer resté longtemps dans le charbon rouge. Trempé, il devient très dur.', mer: 'Trop salée pour toi. Au laboratoire, l’eau se sépare du sel.', sel: 'Il était dissous dans la mer.',
 };
 const maj = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function fiche(s: Sorte): Fiche {
@@ -39,8 +41,13 @@ const EMPLOI: Record<string, string> = {
 };
 /** `usure` : ce qu'il a déjà perdu de sa vie (0 à 1). */
 export function ficheObjet(o: Objet, usure: number): Fiche {
+  if (o.forme) {
+    const titre = maj(o.nom.replace(/^(l['’]|la |le )/, '')), etat = { nom: 'État', v: borne(1 - usure) }, lourd = { nom: 'Poids', v: borne(o.masse / 4), dit: poids(o.masse) };
+    if (o.forme.sorte === 'arc') { const b = jugerArc(o.forme); return { titre, texte: `Une flèche en part à ${fr(b.vitesse, 0)} m/s. ${b.dit}`, jauges: [{ nom: 'Puissance', v: borne(b.energie / 110), dit: `${fr(b.energie, 0)} J` }, { nom: 'Effort', v: borne(b.force / 400), dit: `${fr(b.force / 9.81, 0)} kg` }, { nom: 'Portée', v: borne(b.portee / 250), dit: `${fr(b.portee, 0)} m` }, lourd] }; }
+    const b = juger(o.forme); return { titre, texte: `${b.entre > 0.005 ? `D’un coup, elle entre de ${fr(b.entre * 100, 0)} cm.` : 'Rien n’entre, tout s’écrase.'} ${METAUX[o.forme.m].dit}`, jauges: [etat, { nom: 'Coup', v: borne(b.energie / 105), dit: `${fr(b.energie, 0)} J` }, ...(b.tranchant ? [{ nom: 'Tranchant', v: borne(b.tranchant) }] : []), { nom: 'Longueur', v: borne(o.longueur / 2.2), dit: `${fr(o.longueur, 2)} m` }, lourd] };
+  }
   const jauges: Jauge[] = [];
-  if (o.tient) jauges.push({ nom: 'État', v: borne(1 - usure) }, { nom: 'Résistance', v: borne(Math.sqrt(o.tient / 1900)) });
+  if (o.tient) jauges.push({ nom: 'État', v: borne(1 - usure) }, { nom: 'Résistance', v: borne(Math.sqrt(o.tient / 2900)) });
   if (o.ressort) jauges.push({ nom: 'Puissance', v: borne(o.ressort / 60) });
   if (o.tranchant > 0.05) jauges.push({ nom: 'Tranchant', v: borne(o.tranchant) });
   if (o.pointe > 0.6 && o.tranchant < 0.5) jauges.push({ nom: 'Pointe', v: borne(o.pointe) });

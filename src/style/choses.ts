@@ -59,10 +59,10 @@ export class Choses {
   }
   /** Un objet que l'on vient de fabriquer, dans la main. Un seul arc sert à la fois : le nouveau remplace l'ancien. */
   fabriquer(o: Objet, p: Prise): Chose | null {
-    const la: P3 = [p.x, p.y + 1, p.z];
+    const la: P3 = [p.x, p.y + 1, p.z], meme = (x: Chose) => x.o.nom === o.nom && JSON.stringify(x.o.forme) === JSON.stringify(o.forme);
     if (o.nom === FLECHE.nom) { for (let i = 0; i < 2; i++) { const t = this.liste.find((c) => c.o.nom === o.nom && c.etat === 'absent'); if (t) { t.o = o; t.usure = 0; t.etat = 'carquois'; } } return null; }
-    let c = this.liste.find((x) => x.etat === 'absent' && x.o.nom === o.nom) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
-    if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) this.etui.etat = 'libre'; }
+    let c = this.liste.find((x) => x.etat === 'absent' && meme(x)) ?? (o.ressort ? this.liste.find((x) => x.o.ressort) : undefined);
+    if (c) { c.o = o; c.usure = 0; if (c === this.tenu) this.tenu = null; if (o.ressort) { this.etui.etat = 'libre'; this.arc.regler(o.forme?.sorte === 'arc' ? o.forme : undefined); this.fArc.maj(this.arc, 0, 0); } }
     else c = this.ajouter(o, plierObjet(o), la, 0, 0.025);
     this.prendre(c, p); return c;
   }
@@ -151,11 +151,11 @@ export class Choses {
     if (long) axe.lerp(sens(1, 0.14, 0.05), 0.92).normalize();
     const a = p.action, k = a && a.nom === 'piquer' ? doux(Math.min(a.t / 0.16, (1 - a.t) / 0.25)) : 0;
     // Une hache se tient par le bas du manche, et son tranchant va devant.
-    const pic = c.o.pointe > 0.5 && c.o.masse > 1.2, abat = pic || c.o.tranchant * c.o.masse > 0.45;
+    const f = c.o.forme?.sorte === 'fer' ? c.o.forme : null, pic = c.o.pointe > 0.5 && c.o.masse > 1.2, abat = f ? c.o.geste === 'abattre' || c.o.geste === 'creuser' : pic || c.o.tranchant * c.o.masse > 0.45;
     // Pour piquer, les deux mains la tiennent : elle va de l'une à l'autre, et glisse vers l'avant.
     if (k > 0) { axe.lerp(G.clone().sub(D).normalize(), k).normalize(); c.p.addScaledVector(axe, 0.42 * k); }
     if (vise > 0) axe.lerp(sens(Math.cos(g.pointe), Math.sin(g.pointe), 0), vise).normalize();
-    c.q.copy(repere(axe, abat ? sens(-1, 0.25, 0) : HAUT)); if (abat) c.p.addScaledVector(axe, 0.24);
+    c.q.copy(repere(axe, abat ? sens(-1, 0.25, 0) : HAUT)); if (abat && !(f && f.manche < 0.35)) c.p.addScaledVector(axe, 0.24);
   }
   private bander(c: Chose, g: Gestes, p: Prise, D: THREE.Vector3, G: THREE.Vector3, sens: (x: number, y: number, z: number) => THREE.Vector3, vise: number): void {
     const { avance } = g, tire = !!p.vise && p.vise.quoi === 'tirer';

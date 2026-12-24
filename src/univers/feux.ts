@@ -31,6 +31,8 @@ function bucher(n: number, noir: number): Pliage {
 }
 /** Un four ou une forge qui brûle : son foyer, le haut de sa flamme, et combien il rougit (0 à 1). */
 export interface Brasier { x: number; y: number; z: number; haut: [number, number, number]; rouge: number; puissance: number; /** Large (m) : un foyer ouvert ; 0 : une bouche. */ large: number; fumee: number }
+/** Une poignée de cendre (kg). */
+export const CENDRE = 0.03;
 export class Feux {
   /** Les fours et les forges allumés, et l'étincelle sous le marteau (m ; `force` retombe). */
   brasiers: Brasier[] = []; readonly choc = { x: 0, y: 0, z: 0, force: 0, chaud: 0 };
@@ -66,6 +68,8 @@ export class Feux {
   private oter(f: Foyer): void { this.foyers.splice(this.foyers.indexOf(f), 1); const b = this.bois.get(f); if (b) this.ou.remove(b.f.groupe); this.bois.delete(f); this.danger.delete(f); }
   /** Le foyer que ses mains atteignent, tant qu'il est chaud. */
   aPortee(x: number, z: number, loin = 1.5): Foyer | null { return this.foyers.filter((f) => f.etat !== 'cendre' && Math.hypot(f.x - x, f.z - z) < loin).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] ?? null; }
+  /** Un feu mort, et assez de cendre refroidie pour en prendre une poignée. */
+  cendres(x: number, z: number): Foyer | null { return this.foyers.find((f) => f.etat === 'cendre' && f.T < 90 && f.cendre >= CENDRE && Math.hypot(f.x - x, f.z - z) < 1.4) ?? null; }
   /** L'herbe autour prendrait-elle ? */
   risque(x: number, z: number): boolean { return [[0, 0], [PAS_FEU, 0], [-PAS_FEU, 0], [0, PAS_FEU], [0, -PAS_FEU]].filter(([a, b]) => { const c = this.lieu.lire(x + a, z + b); return !!c && vitesseDuFront(c.kg, c.eau, 0, 0, this.air) > 0.03; }).length > 2; }
 
@@ -75,7 +79,7 @@ export class Feux {
     for (const f of [...this.foyers]) {
       f.souffle = Math.max(0, f.souffle - corps / 3);
       f.avancer(monde, air);
-      if (f.etat === 'cendre' && f.T < 60) { this.oter(f); continue; }
+      if (f.etat === 'cendre' && f.T < 60 && f.cendre < CENDRE) { this.oter(f); continue; }
       // Une flamme sèche l'herbe voisine, puis l'allume : plus elle est haute et le vent fort, plus c'est rapide.
       if (f.etat !== 'flamme' || Math.hypot(f.x - moi.x, f.z - moi.z) > 50) continue;
       const d = (this.danger.get(f) ?? 0) + corps * f.haut * (0.25 + 0.07 * air.vent);
