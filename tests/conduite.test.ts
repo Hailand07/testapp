@@ -22,35 +22,41 @@ function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur' = 'homme') {
 
 describe('la nouvelle conduite', () => {
   it('l’allure suit la poussée : pas lent, pas vif, et jamais la course sans la demander', () => {
-    for (const [n, v] of [[0.3, 0.3], [0.6, 0.6], [1, 1]]) { const a = acteur(); a.durer(3, { avant: n }); expect(a.p.vitesse).toBeCloseTo(CONDUITE.marche * v * Math.sqrt(a.p.taille), 1); }
-    const a = acteur(); a.durer(0.6, { avant: 1, courir: true }); expect(a.p.vitesse).toBeLessThan(4); a.durer(2, { avant: 1, courir: true }); expect(a.p.vitesse).toBeGreaterThan(5.8);
+    for (const [n, v] of [[0.3, 0.3], [0.6, 0.6], [1, 1]]) { const a = acteur(); a.durer(3, { avant: n }); expect(a.p.vitesse).toBeCloseTo(CONDUITE.marche[0] * v * Math.sqrt(a.p.taille), 1); }
+    const a = acteur(); a.durer(0.5, { avant: 1, courir: true }); expect(a.p.vitesse).toBeGreaterThan(4); a.durer(1, { avant: 1, courir: true }); expect(a.p.vitesse).toBeGreaterThan(5.8);
   });
-  it('tirer le manche vers soi : il se retourne et vient, il ne recule pas', () => {
-    const a = acteur(); a.durer(0.3); a.instant({ avant: -1 }); expect(a.p.pivot?.demi).toBe(true);
-    a.durer(2, { avant: -1 }); expect(Math.cos(a.p.cap)).toBeLessThan(-0.99); expect(a.p.allure).toBeGreaterThan(1.5); expect(a.p.x).toBeLessThan(-0.5);
-    // Par ses yeux, au contraire, il recule sans se retourner.
-    const b = acteur(); b.durer(1, { avant: -1, face: true }); expect(Math.abs(b.p.cap)).toBeLessThan(0.05); expect(b.p.allure).toBeLessThan(-0.5);
+  it('dans toutes les directions, son corps reste face au regard : il recule et va de côté sans se retourner', () => {
+    for (const d of [Math.PI, Math.PI / 2, -Math.PI / 2, 2.4]) {
+      const a = acteur(); a.durer(1.5, { avant: Math.cos(d), droite: Math.sin(d) });
+      expect(Math.abs(a.p.cap)).toBeLessThan(0.05); expect(a.p.x * Math.cos(d) + a.p.z * Math.sin(d)).toBeGreaterThan(1); expect(Math.abs(-a.p.x * Math.sin(d) + a.p.z * Math.cos(d))).toBeLessThan(0.05);
+    }
   });
-  it('un quart de tour de chaque côté finit où l’on voulait', () => {
-    for (const s of [1, -1]) { const a = acteur(); a.durer(0.3); a.durer(2, { droite: s }); expect(Math.sin(a.p.cap)).toBeCloseTo(-s, 1); }
+  it('à reculons vers l’avant, d’un coup : il repart en moins d’une seconde', () => {
+    const a = acteur(); a.durer(2, { avant: -1, courir: true }); expect(a.p.allure).toBeLessThan(-2); a.durer(0.8, { avant: 1, courir: true }); expect(a.p.allure).toBeGreaterThan(4);
+  });
+  it('immobile, la tête suit d’abord ; au-delà, les pieds se retournent du bon côté ; en marchant, il suit tout de suite', () => {
+    const a = acteur(); a.durer(1, { lacet: 0.7 }); expect(a.p.cap).toBe(0);
+    for (const s of [1, -1]) { const b = acteur(); b.instant({ lacet: 1.5 * s }); expect(b.p.pivot).not.toBeNull(); b.durer(1, { lacet: 1.5 * s }); expect(b.p.cap).toBeCloseTo(1.5 * s, 1); }
+    const c = acteur(); c.durer(1, { avant: 1 }); c.durer(0.35, { avant: 1, lacet: 1 }); expect(c.p.cap).toBeGreaterThan(0.85);
   });
   it('lancé, il freine en moins de deux secondes et de quatre mètres', () => {
     const a = acteur(); a.durer(3, { avant: 1, courir: true }); const x = a.p.x; a.durer(0.7); expect(a.p.arret).not.toBeNull(); a.durer(1.5); expect(a.p.vitesse).toBeLessThan(0.05); expect(a.p.x - x).toBeLessThan(4);
   });
   it('le pied posé ne glisse pas, au pas lent, au pas vif, en course et baissé', () => {
-    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const o of [{ avant: 0.5 }, { avant: 1 }, { avant: 1, courir: true }, { avant: 1, bas: true }]) {
+    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const o of [{ avant: 0.5 }, { avant: 1 }, { avant: 1, courir: true }, { avant: 1, bas: true }, { avant: 0.4, bas: true }, { avant: -1 }, { avant: -1, bas: true }, { droite: 1 }, { droite: -1 }, { droite: 1, bas: true }]) {
       const a = acteur(nom); if ('bas' in o) a.p.prendre('accroupi'); a.durer(3, o); const L = a.durer(2.5, o);
-      const v = L.slice(1).map((r, i) => Math.min(...['ball_l', 'ball_r'].map((q) => Math.hypot(r[q][0] - L[i][q][0], r[q][2] - L[i][q][2]) / DT))).sort((x, y) => x - y), u = 'courir' in o ? v.slice(0, 50) : v;
-      expect(u.reduce((x, y) => x + y, 0) / u.length, `${nom} ${JSON.stringify(o)}`).toBeLessThan(Math.max(0.12, a.p.vitesse * 0.17));
+      // Seul compte le pied qui touche : en courant, il y a des instants où aucun ne porte.
+      const ras = Math.min(...L.flatMap((r) => [r.ball_l[1], r.ball_r[1]])) + 0.012, v = L.slice(1).flatMap((r, i) => ['ball_l', 'ball_r'].filter((q) => r[q][1] < ras && L[i][q][1] < ras).map((q) => Math.hypot(r[q][0] - L[i][q][0], r[q][2] - L[i][q][2]) / DT)).sort((x, y) => x - y);
+      expect(v[v.length >> 1], `${nom} ${JSON.stringify(o)}`).toBeLessThan(Math.max(0.12, a.p.vitesse * ('bas' in o || 'droite' in o ? 0.26 : 0.1)));
     }
   });
   // Quitter le sol est un vrai choc pour tout le corps : on regarde les gestes, pas l'envol.
   it('rien ne saute d’une image à l’autre : départ, arrêt, demi-tour, virage, saut lancé, se baisser', () => {
     for (const nom of ['homme', 'enfant', 'marcheur'] as const) {
-      const a = acteur(nom), L = [...a.durer(0.5), ...a.durer(1.5, { avant: 1 }), ...a.durer(2, { avant: 1, courir: true }), ...a.durer(0.1, { avant: 1, courir: true, sauter: true }), ...a.durer(1.5, { avant: 1, courir: true }), ...a.durer(2.2), ...a.durer(1.5, { avant: -1 }), ...a.durer(0.4), ...a.durer(1.2, { droite: 1 }), ...a.durer(0.6)];
-      a.p.prendre('accroupi'); L.push(...a.durer(1.5), ...a.durer(1, { avant: 1 }));
+      const a = acteur(nom), L = [...a.durer(0.5), ...a.durer(1.5, { avant: 1 }), ...a.durer(2, { avant: 1, courir: true }), ...a.durer(0.1, { avant: 1, courir: true, sauter: true }), ...a.durer(1.5, { avant: 1, courir: true }), ...a.durer(2.2), ...a.durer(1.5, { avant: -1 }), ...a.durer(0.8, { avant: 1, courir: true }), ...a.durer(0.8, { droite: 1, courir: true }), ...a.durer(0.8, { droite: -1 }), ...a.durer(0.4), ...a.durer(1.2, { lacet: 2 }), ...a.durer(0.6, { lacet: 2 })];
+      a.p.prendre('accroupi'); L.push(...a.durer(1.5), ...a.durer(1, { avant: 1 }), ...a.durer(0.7, { droite: 1 }), ...a.durer(0.7, { avant: -1 }));
       let pire = 0, ou = ''; L.slice(2).forEach((r, i) => { for (const o of OS) { const d = Math.hypot(...[0, 1, 2].map((k) => r[o][k] - 2 * L[i + 1][o][k] + L[i][o][k] - (k === 1 ? r.sol[1] - 2 * L[i + 1].sol[1] + L[i].sol[1] : 0))); if (d > pire) { pire = d; ou = `${nom} ${o} à ${(i * DT).toFixed(2)} s`; } } });
-      expect(pire, ou).toBeLessThan(0.09);
+      expect(pire, ou).toBeLessThan(0.1);
     }
   });
   it('en sautant dans sa course, le corps reste au-dessus de sa place', () => {

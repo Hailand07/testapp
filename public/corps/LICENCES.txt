@@ -7,8 +7,13 @@ mouvements.bin
   Transposées sur nos corps par outils/captures.mjs.
 
   2. Animations de Quaternius (https://quaternius.com), distribués par Mesh2Motion (https://github.com/Mesh2Motion/mesh2motion-app).
-  Dont « dagger-stab » (poignarder), « spear-thrust » (piquer), et les gestes ramper, à plat ventre, se jeter au sol, cueillir, encaisser un coup, se mettre à genoux (« fixing-kneeling »), nourrir le feu (« farm-plantseed »), abattre à la hache (« chop-tree »), battre le métal (« hammering »), avancer baissé (« walk-stealth »).
+  Dont « dagger-stab » (poignarder), « spear-thrust » (piquer), et les gestes ramper, à plat ventre, se jeter au sol, cueillir, encaisser un coup, se mettre à genoux (« fixing-kneeling »), nourrir le feu (« farm-plantseed »), abattre à la hache (« chop-tree »), battre le métal (« hammering »).
   Licence CC0 1.0 (domaine public). Convertis par outils/mouvements.mjs.
+
+  3. Base 100STYLE : Ian Mason, Sebastian Starke, Taku Komura, « Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases » (2022).
+  https://zenodo.org/records/8127870, DOI 10.5281/zenodo.8127870. Licence Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Dont reculer, aller de côté, et tous les pas baissés : fichiers Neutral_BW, BR, SW, SR, ID et Crouched_FW, FR, BR, SR, ID.
+  Modifiées : coupées, transposées sur nos corps, redressées, refermées en boucle, et abaissées pour les pas baissés (outils/captures.mjs).
 
 corps.bin
   Corps tirés du maillage et des formes de MakeHuman (https://github.com/makehumancommunity/makehuman, dossier « data »).

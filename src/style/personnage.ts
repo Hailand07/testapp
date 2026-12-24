@@ -37,21 +37,31 @@ const lieu: Lieu = {
 };
 
 // --- Ce que l'on regarde : des ordres, au fil du temps ---
-type Ordre = Partial<Commandes> & { posture?: Posture };
+/** `oeil` : où il tourne la tête sans tourner le corps (rad, vers sa gauche). */
+type Ordre = Partial<Commandes> & { posture?: Posture; oeil?: number };
 interface Mouvement { nom: string; tour: number; faire: (t: number) => Ordre }
+const autour = (t: number, r: number): Ordre => ({ avant: Math.cos(t), droite: Math.sin(t), courir: r > 1 });
 const MOUVEMENTS: Mouvement[] = [
   { nom: 'Au repos', tour: 60, faire: () => ({}) },
   { nom: 'Pas lent', tour: 60, faire: () => ({ avant: 0.4 }) },
   { nom: 'Pas vif', tour: 60, faire: () => ({ avant: 1 }) },
   { nom: 'Course', tour: 60, faire: () => ({ avant: 1, courir: true }) },
+  { nom: 'Reculer', tour: 60, faire: () => ({ avant: -1 }) },
+  { nom: 'Reculer vite', tour: 60, faire: () => ({ avant: -1, courir: true }) },
+  { nom: 'De côté', tour: 6, faire: (t) => ({ droite: t < 3 ? 1 : -1 }) },
+  { nom: 'De côté vite', tour: 6, faire: (t) => ({ droite: t < 3 ? 1 : -1, courir: true }) },
+  { nom: 'Toutes directions', tour: 12, faire: (t) => autour((t * Math.PI) / 6, 1) },
+  { nom: 'Regarder derrière', tour: 7, faire: (t) => ({ avant: 1, courir: t > 1, oeil: t > 2 && t < 5 ? 2.6 : 0 }) },
+  { nom: 'Reculer puis foncer', tour: 7, faire: (t) => (t < 3 ? { avant: -1, oeil: t > 0.8 ? 1.3 : 0 } : t < 6 ? { avant: 1, courir: true, oeil: 2.6 } : {}) },
   { nom: 'Départ et arrêt', tour: 6, faire: (t) => (t > 0.8 && t < 3.4 ? { avant: 1, courir: true } : {}) },
-  { nom: 'Demi-tour', tour: 7, faire: (t) => (t > 0.8 && t < 2.6 ? { avant: 0.8 } : t > 4.2 && t < 6 ? { avant: -0.8 } : {}) },
-  { nom: 'Quart de tour', tour: 9.6, faire: (t) => { const k = Math.floor(t / 2.4), u = t % 2.4, a = (k * Math.PI) / 2; return u > 0.9 && u < 1.9 ? { avant: 0.8 * Math.cos(a), droite: 0.8 * Math.sin(a) } : {}; } },
-  { nom: 'Virages', tour: 8, faire: (t) => { const a = 1.3 * Math.sin((t * Math.PI) / 2); return { avant: Math.cos(a), droite: Math.sin(a), courir: true }; } },
+  { nom: 'Se retourner', tour: 9.6, faire: (t) => ({ lacet: [0, Math.PI / 2, -Math.PI / 2, Math.PI / 2 + 0.01][Math.floor(t / 2.4)] }) },
+  { nom: 'Virages', tour: 8, faire: (t) => ({ avant: 1, courir: true, lacet: 1.3 * Math.sin((t * Math.PI) / 2) }) },
   { nom: 'Saut', tour: 2.6, faire: (t) => ({ sauter: t > 0.5 && t < 0.6 }) },
   { nom: 'Saut en course', tour: 3, faire: (t) => ({ avant: 1, courir: true, sauter: t > 2 && t < 2.1 }) },
-  { nom: 'Se baisser', tour: 4, faire: (t) => ({ posture: t < 2.2 ? 'accroupi' : 'debout' }) },
-  { nom: 'Marcher baissé', tour: 60, faire: () => ({ posture: 'accroupi', avant: 1 }) },
+  { nom: 'Se baisser', tour: 5, faire: (t) => ({ posture: t < 3 ? 'accroupi' : 'debout' }) },
+  { nom: 'Baissé, avancer', tour: 60, faire: () => ({ posture: 'accroupi', avant: 1 }) },
+  { nom: 'Baissé, tourner', tour: 12, faire: (t) => ({ posture: 'accroupi', ...autour((t * Math.PI) / 6, 1) }) },
+  { nom: 'À plat ventre', tour: 60, faire: () => ({ posture: 'ventre' }) },
   { nom: 'Ramper', tour: 60, faire: () => ({ posture: 'ventre', avant: 1 }) },
 ];
 type Corps = 'marcheur' | Personne;
@@ -80,7 +90,7 @@ class Salle extends Mene {
     this.mode = m; this.lacher(); this.premiere = false;
     const p = this.prise; p.x = p.z = p.y = 0; if (m === 'regarder') p.x = p.z = LOIN;
     p.vx = p.vy = p.vz = 0; p.posture = 'debout'; p.milieu = 'sol'; p.cap = 0; p.pivot = p.arret = null; this.fondu = 1; this.regard.leve = -0.12;
-    this.reglages.suit = m === 'jouer' && ($('r-suit') as HTMLInputElement).checked;
+    this.regarderLibre(false);
     if (m === 'regarder') this.choisir(this.quoi); else this.regard.lacet = 0;
     this.surMode();
   }
@@ -90,10 +100,13 @@ class Salle extends Mene {
   protected autreApparence(): void { /* une seule ici */ }
   protected commandes(): Commandes {
     if (this.mode === 'jouer') return super.commandes();
-    const { posture, ...o } = MOUVEMENTS[this.quoi].faire(this.tM), p = this.prise;
+    const { posture, oeil: tourne = 0, ...o } = MOUVEMENTS[this.quoi].faire(this.tM), p = this.prise; this.cou = tourne; this.vers0 = o.lacet ?? 0;
     if (posture && p.posture !== posture && p.milieu === 'sol') p.posture = posture; else if (!posture && p.posture !== 'debout' && p.milieu === 'sol') p.posture = 'debout';
     return { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false, ...o };
   }
+  /** Quand on le regarde, sa tête suit les ordres, pas l'œil qui tourne autour de lui. */
+  private cou = 0; private vers0 = 0;
+  protected visage(): { lacet: number; leve: number } { const p = this.prise; return this.mode === 'jouer' ? super.visage() : { lacet: p.cap + Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(this.vers0 - p.cap), Math.cos(this.vers0 - p.cap)) + this.cou)), leve: 0 }; }
   protected fond(x: number, z: number): number { return pente(x, z); }
   protected vent(): P3 { return [0.5 + 0.4 * Math.sin(this.t * 0.6), 0, 0.3 * Math.sin(this.t * 0.37)]; }
   protected cadrer(oeil: THREE.Vector3, devant: THREE.Vector3, fov: number, pres: number, dt: number): void {
@@ -187,12 +200,12 @@ const regler = (v: boolean) => { $('reglages').hidden = !v; if (v) $('aide').cla
 $('b-regler').onclick = () => { regler($('reglages').hidden); $('b-regler').blur(); };
 toile.addEventListener('pointerdown', () => regler(false));
 /** Les réglages du joueur restent d'une visite à l'autre, sur son appareil. */
-const CLE = 'axiome-prise-en-main', champs = ['r-regard', 'r-loin', 'r-cote', 'r-suit'].map((id) => $(id) as HTMLInputElement);
+const CLE = 'axiome-prise-en-main-2', champs = ['r-regard', 'r-loin', 'r-cote'].map((id) => $(id) as HTMLInputElement);
 try { const m = JSON.parse(localStorage.getItem(CLE) ?? '{}') as Record<string, unknown>; for (const c of champs) { const v = m[c.id]; if (typeof v === 'boolean') c.checked = v; else if (typeof v === 'number') c.value = String(v); } } catch { /* rien de gardé */ }
 const appliquer = (): void => {
   // Tenu en hauteur, l'écran est étroit : l'œil se place dans son dos et plus loin, sinon le manche couvre le corps.
   const debout = innerHeight > innerWidth;
-  const [a, b, c, d] = champs; Object.assign(salle.reglages, { regard: +a.value, cote: salle.mode === 'jouer' && !debout ? +c.value : 0, suit: d.checked && salle.mode === 'jouer' }); salle.recul = salle.mode === 'jouer' ? +b.value * (debout ? 1.5 : 1) : 5.2;
+  const [a, b, c] = champs; Object.assign(salle.reglages, { regard: +a.value, cote: salle.mode === 'jouer' && !debout ? +c.value : 0 }); salle.recul = salle.mode === 'jouer' ? +b.value * (debout ? 1.5 : 1) : 5.2;
   try { localStorage.setItem(CLE, JSON.stringify(Object.fromEntries(champs.map((x) => [x.id, x.type === 'checkbox' ? x.checked : +x.value])))); } catch { /* tant pis */ }
 };
 champs.forEach((c) => { c.oninput = appliquer; }); salle.surMode = appliquer; addEventListener('resize', appliquer); appliquer();
@@ -202,7 +215,8 @@ marquer(); $('aide').hidden = false;
 /** Ce qu'il fait, dit en deux mots, avec son allure. */
 const dire = (): string => {
   const p = salle.prise, v = p.vitesse;
-  const quoi = p.milieu === 'air' ? 'En l’air' : p.milieu === 'vol' ? 'Il vole' : p.pivot ? 'Il se retourne' : p.arret ? 'Il freine' : p.posture === 'ventre' ? 'À plat ventre' : p.posture === 'accroupi' ? 'Baissé' : v < 0.15 ? 'Debout' : v < 1.05 ? 'Pas lent' : v < 2 ? 'Pas vif' : v < 4.2 ? 'Petite course' : 'Course';
+  const a = v > 0.15 ? Math.abs(Math.atan2(p.vx * Math.sin(p.cap) + p.vz * Math.cos(p.cap), p.allure)) : 0;
+  const quoi = p.milieu === 'air' ? 'En l’air' : p.milieu === 'vol' ? 'Il vole' : p.pivot ? 'Il se retourne' : p.arret ? 'Il freine' : p.posture === 'ventre' ? 'À plat ventre' : p.posture === 'accroupi' ? 'Baissé' : a > 2.1 ? 'Il recule' : a > 1 ? 'De côté' : v < 0.15 ? 'Debout' : v < 1.05 ? 'Pas lent' : v < 2 ? 'Pas vif' : v < 4.2 ? 'Petite course' : 'Course';
   return `${quoi}, ${v.toFixed(1).replace('.', ',')} m/s`;
 };
 const cadence = new Cadence();

@@ -12,11 +12,17 @@ for (const [c, C] of [['l', 'Left'], ['r', 'Right']]) {
   // Os dont la direction au repos diffère d'un squelette à l'autre : [bout ici, bout là-bas].
   Object.assign(BOUT, { [`upperarm_${c}`]: [`lowerarm_${c}`, `${C}ForeArm`], [`lowerarm_${c}`]: [`hand_${c}`, `${C}Hand`], [`thigh_${c}`]: [`calf_${c}`, `${C}Leg`], [`calf_${c}`]: [`foot_${c}`, `${C}Foot`] });
 }
+/** Les mêmes os, dans la base 100STYLE. */
+const STYLE = { pelvis: 'Hips', spine_01: 'Chest', spine_02: 'Chest2', spine_03: 'Chest4', neck_01: 'Neck', head: 'Head' }, BOUT_STYLE = {};
+for (const [c, C] of [['l', 'Left'], ['r', 'Right']]) {
+  Object.assign(STYLE, { [`clavicle_${c}`]: `${C}Collar`, [`upperarm_${c}`]: `${C}Shoulder`, [`lowerarm_${c}`]: `${C}Elbow`, [`hand_${c}`]: `${C}Wrist`, [`thigh_${c}`]: `${C}Hip`, [`calf_${c}`]: `${C}Knee`, [`foot_${c}`]: `${C}Ankle`, [`ball_${c}`]: `${C}Toe` });
+  Object.assign(BOUT_STYLE, { [`upperarm_${c}`]: [`lowerarm_${c}`, `${C}Elbow`], [`lowerarm_${c}`]: [`hand_${c}`, `${C}Wrist`], [`thigh_${c}`]: [`calf_${c}`, `${C}Knee`], [`calf_${c}`]: [`foot_${c}`, `${C}Ankle`] });
+}
 const HAUTEUR = new Vector3(0, 1, 0);
 const doux = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const lisser = (v, s) => v.map((_, i) => { let [a, n] = [0, 0]; for (let k = -3 * s; k <= 3 * s; k++) { const j = Math.min(v.length - 1, Math.max(0, i + k)), w = Math.exp(-k * k / (2 * s * s)); a += v[j] * w; n += w; } return a / n; });
 
-export function transposeur({ racine, OS, PARENT, repos, doigts }) {
+export function transposeur({ racine, styles, OS, PARENT, repos, doigts }) {
   const HAUT = repos.pelvis.p.y;
   const K = OS.map((o) => OS.indexOf(PARENT[o]));
   const local = OS.map((o, i) => (K[i] < 0 ? null : repos[o].p.clone().sub(repos[OS[K[i]]].p).applyQuaternion(repos[OS[K[i]]].q.clone().invert())));
@@ -79,7 +85,7 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     DROIT[`upperarm_${c}`] = rot(2, 0, -82.5 * s); DROIT[`lowerarm_${c}`] = rot(-13, -6 * s, -86 * s); DROIT[`hand_${c}`] = rot(-15, -4 * s, -86 * s);
     DROIT[`thigh_${c}`] = rot(-1, 0, 2.5 * s); DROIT[`calf_${c}`] = rot(2, 0, 1.5 * s); DROIT[`foot_${c}`] = DROIT[`ball_${c}`] = rot(0, 9 * s, 0);
   }
-  const correction = {};
+  let correction = {}; const biais = {};
   const moyenne = (L) => { const m = L[0].clone(); for (const q of L.slice(1)) { const g = m.dot(q) < 0 ? -1 : 1; m.set(m.x + q.x * g, m.y + q.y * g, m.z + q.z * g, m.w + q.w * g); } return m.normalize(); };
   /** Ce qu'une pose devient dans un miroir. */
   const refleter = (x) => ({ p: new Vector3(-x.p.x, x.p.y, x.p.z), q: OS.map((n, i) => { const j = OS.indexOf(n.replace(/_([lr])$/, (_, c) => (c === 'l' ? '_r' : '_l'))); if (!x.q[j]) return null; const d = x.q[j].clone().multiply(repos[OS[j]].q.clone().invert()); return new Quaternion(d.x, -d.y, -d.z, d.w).multiply(repos[n].q); }) });
@@ -98,24 +104,26 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
   const fichiers = {};
   /** Une pose de la capture, dans notre squelette : rotations du monde et place du bassin. */
   const capture = (id) => (fichiers[id] ??= (() => {
-    const c = lireBvh(`${racine}/${id.split('_')[0].padStart(3, '0')}/${id}.bvh`);
-    const T = c.image(0), o = c.ou;
+    // Une base de noms (« Neutral_BW ») est de 100STYLE ; un numéro, de CMU.
+    const autre = /^[A-Z]/.test(id), SOURCE_ = autre ? STYLE : SOURCE, BOUT_ = autre ? BOUT_STYLE : BOUT, corr = autre ? biais : correction;
+    const c = lireBvh(autre ? `${styles}/${id}.bvh` : `${racine}/${id.split('_')[0].padStart(3, '0')}/${id}.bvh`);
+    const T = autre ? c.neutre() : c.image(0), o = c.ou;
     const jambe = (P, h, g, t) => P[h].distanceTo(P[g]) + P[g].distanceTo(P[t]);
-    const ech = (repos.thigh_l.p.distanceTo(repos.calf_l.p) + repos.calf_l.p.distanceTo(repos.foot_l.p)) / jambe(T.P, o.LeftUpLeg, o.LeftLeg, o.LeftFoot) / HAUT;
+    const ech = (repos.thigh_l.p.distanceTo(repos.calf_l.p) + repos.calf_l.p.distanceTo(repos.foot_l.p)) / jambe(T.P, o[SOURCE_.thigh_l], o[SOURCE_.calf_l], o[SOURCE_.foot_l]) / HAUT;
     const base = {};
-    for (const [n, s] of Object.entries(SOURCE)) {
+    for (const [n, s] of Object.entries(SOURCE_)) {
       const q = repos[n].q.clone();
-      const x = BOUT[n] ?? BOUT[n.replace('hand', 'lowerarm')];
-      if (x) { const y = n.startsWith('hand') ? n.replace('hand', 'lowerarm') : n; q.premultiply(new Quaternion().setFromUnitVectors(repos[x[0]].p.clone().sub(repos[y].p).normalize(), T.P[o[x[1]]].clone().sub(T.P[o[SOURCE[y]]]).normalize())); }
+      const x = BOUT_[n] ?? BOUT_[n.replace('hand', 'lowerarm')];
+      if (x) { const y = n.startsWith('hand') ? n.replace('hand', 'lowerarm') : n; q.premultiply(new Quaternion().setFromUnitVectors(repos[x[0]].p.clone().sub(repos[y].p).normalize(), T.P[o[x[1]]].clone().sub(T.P[o[SOURCE_[y]]]).normalize())); }
       base[n] = T.Q[o[s]].clone().invert().multiply(q);
     }
-    const lire = (f) => { const { P, Q } = c.image(Math.min(c.images - 1, Math.max(1, f))); return { q: OS.map((n) => (SOURCE[n] ? Q[o[SOURCE[n]]].clone().multiply(base[n]).multiply(correction[n] ?? NEUTRE) : null)), p: P[0].clone().multiplyScalar(ech) }; };
+    const lire = (f) => { const { P, Q } = c.image(Math.min(c.images - 1, Math.max(1, f))); return { q: OS.map((n) => (SOURCE_[n] ? Q[o[SOURCE_[n]]].clone().multiply(base[n]).multiply(corr[n] ?? NEUTRE) : null)), p: P[0].clone().multiplyScalar(ech) }; };
     /** Autour de l'instant `t`, une moyenne courte : le tremblement des marqueurs disparaît. */
     const a = (t) => {
       const f = t / c.dt, R = lire(Math.round(f));
       const q = R.q.map((x) => x && x.clone()), p = R.p.clone();
       let s = 1;
-      for (const k of [-4, -2, 2, 4]) { const w = Math.abs(k) === 2 ? 0.7 : 0.25, X = lire(Math.round(f + k)); s += w; X.q.forEach((y, i) => { if (y) { const g = q[i].dot(y) < 0 ? -w : w; q[i].set(q[i].x + y.x * g, q[i].y + y.y * g, q[i].z + y.z * g, q[i].w + y.w * g); } }); p.addScaledVector(X.p, w); }
+      for (const k of autre ? [-2, -1, 1, 2] : [-4, -2, 2, 4]) { const w = Math.abs(k) === (autre ? 1 : 2) ? 0.7 : 0.25, X = lire(Math.round(f + k)); s += w; X.q.forEach((y, i) => { if (y) { const g = q[i].dot(y) < 0 ? -w : w; q[i].set(q[i].x + y.x * g, q[i].y + y.y * g, q[i].z + y.z * g, q[i].w + y.w * g); } }); p.addScaledVector(X.p, w); }
       q.forEach((x) => x && x.normalize());
       return { q, p: p.multiplyScalar(1 / s) };
     };
@@ -134,6 +142,11 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     const poses = [['77_02', 2], ['139_02', 3], ['82_08', 1], ['16_01', 0.2], ['140_06', 0.6]].map(([id, s]) => { const x = capture(id).a(s); return tourner(x, -devant(x)); });
     for (const n of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) correction[n] = moyenne(poses.map((x) => x.q[OS.indexOf(n)])).invert().multiply(DROIT[n]).multiply(repos[n].q);
     for (const k of Object.keys(fichiers)) delete fichiers[k];
+    if (styles) {
+      const debout = [12, 14, 16, 18, 20, 22].map((t) => { const x = capture('Neutral_ID').a(t); return tourner(x, -devant(x)); });
+      for (const n of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) biais[n] = moyenne(debout.map((x) => x.q[OS.indexOf(n)])).invert().multiply(DROIT[n]).multiply(repos[n].q);
+      delete fichiers.Neutral_ID;
+    }
   }
   transposer.capture = capture; transposer.tourner = tourner; transposer.devant = devant;
   return transposer;
@@ -162,7 +175,7 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     X.forEach((x) => { x.p.sub(o0); tourner(x, -sens); });
     // Les os que la capture ne connaît pas (les doigts) gardent une main au repos.
     X.forEach((x) => { OS.forEach((n, i) => { if (!x.q[i]) x.q[i] = x.q[K[i]].clone().multiply(doigts[n]); }); });
-    if (o.cycle && !o.boite) {
+    if (o.cycle && !o.boite && !o.cote) {
       // Une foulée vaut l'autre : on moyenne chaque pas avec le reflet du suivant. Personne ne boite, la tête reste au milieu.
       const n = N - 1, R = X.map(refleter);
       let [m, d] = [1e9, 0]; for (let k = Math.round(n * 0.4); k <= n * 0.6; k++) { let e = 0; for (let i = 0; i < n; i++) e += ecart(X[i], R[(i + k) % n]); if (e < m) { m = e; d = k; } }
@@ -195,6 +208,8 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
         meta.depart = +(i0 / (N - 1)).toFixed(4); meta.arrivee = +(i1 / (N - 1)).toFixed(4); meta.hauteur = +(G * T * T / 8 * bassinCorps).toFixed(3);
       } else X.forEach((x) => { x.p.y -= sol; });
     } else { const s = lisser(bas, Math.max(1, Math.round(0.06 * ips))); X.forEach((x, i) => { x.p.y -= s[i]; }); }
+    // Se baisser davantage : le bassin descend, les pieds restent où la personne les a posés, les genoux plient.
+    if (o.baisse) { const y = X.map((x) => x.p.y), m = y.reduce((a, b) => a + b, 0) / N; X.forEach((x) => { const d = x.p.y - (o.baisse + (x.p.y - m) * 0.45); x.p.y -= d; for (const c of ['l', 'r']) plier(x, [`thigh_${c}`, `calf_${c}`, `foot_${c}`], d * bassinCorps); }); }
     // `siege` : [début, fin] de la descente sur le sol, puis de la remontée (l'un ou l'autre peut manquer).
     if (o.siege) { const [v, w] = o.siege, k = (z, t) => (z ? doux(Math.min(1, Math.max(0, (t - z[0]) / (z[1] - z[0])))) : null); asseoir(X, ips, (f) => { const t = de + f * (a - de); return (k(v, t) ?? 1) * (1 - (k(w, t) ?? 0)); }); }
     // --- Passer par des lieux donnés : s'asseoir et se relever se font au même endroit ---
@@ -207,12 +222,20 @@ export function transposeur({ racine, OS, PARENT, repos, doigts }) {
     const place = (t) => X[an(t)].p.clone();
     // Le talon gauche le plus en avant : pour accorder deux allures.
     if (o.cycle) {
+      const vers = (o.miroir ? -1 : 1) * (o.cap ?? 0), [vx, vz] = o.sens ? [Math.sin(vers), Math.cos(vers)] : [0, 1];
       // L'allure est celle du sol sous le pied posé : c'est d'elle que dépend qu'il ne glisse pas.
       const plante = (x, c) => { let p = x.p.clone().multiplyScalar(bassinCorps); for (const n of ['thigh', 'calf', 'foot', 'ball']) { const i = OS.indexOf(`${n}_${c}`); p.add(lien[i].clone().applyQuaternion(x.q[K[i]])); } return p; };
+      // Le bassin rattrape ce que le pied posé glisserait : l'avance devient régulière, sans toucher aux jambes.
+      if (o.sens) for (let tour = 0; tour < 4; tour++) {
+        const T = X.map((x) => ['l', 'r'].map((c) => plante(x, c))), bas = Math.min(...T.flat().map((p) => p.y)), n = N - 1, pas = [], poids = [];
+        for (let i = 0; i < n; i++) { let [s, w] = [0, 0]; for (const k of [0, 1]) { const e = Math.exp(-(T[i][k].y + T[i + 1][k].y - 2 * bas) / 0.02); w += e; s += e * ((T[i][k].z - T[i + 1][k].z) * vz + (T[i][k].x - T[i + 1][k].x) * vx); } pas.push(s / Math.max(w, 1e-9)); poids.push(Math.min(1, w)); }
+        const V = pas.reduce((q, d, i) => q + d * poids[i], 0) / poids.reduce((q, w) => q + w, 0), Z = [0]; pas.forEach((d, i) => Z.push(Z[i] + (d - V) * poids[i]));
+        const m = Z.reduce((q, z) => q + z, 0) / (n + 1); X.forEach((x, i) => { const d = (Z[i] - m) / bassinCorps; x.p.x += d * vx; x.p.z += d * vz; });
+      }
       const T = X.map((x) => ['l', 'r'].map((c) => plante(x, c))), ras = Math.min(...T.flat().map((p) => p.y)) + 0.014, v = [];
-      for (let i = 1; i < N; i++) for (const k of [0, 1]) if (T[i][k].y < ras && T[i - 1][k].y < ras) v.push((T[i - 1][k].z - T[i][k].z) * (N - 1) / D / bassinCorps);
+      for (let i = 1; i < N; i++) for (const k of [0, 1]) if (T[i][k].y < ras && T[i - 1][k].y < ras) v.push(((T[i - 1][k].z - T[i][k].z) * vz + (T[i - 1][k].x - T[i][k].x) * vx) * (N - 1) / D / bassinCorps);
       v.sort((x, y) => x - y); meta.vitesse = +v[v.length >> 1].toFixed(4);
-      const pied = (x) => { let p = x.p.clone(); for (const n of ['thigh_l', 'calf_l', 'foot_l']) { const i = OS.indexOf(n); p.add(local[i].clone().multiplyScalar(1 / HAUT).applyQuaternion(x.q[K[i]])); } return p.z; };
+      const pied = (x) => { let p = x.p.clone(); for (const n of ['thigh_l', 'calf_l', 'foot_l']) { const i = OS.indexOf(n); p.add(local[i].clone().multiplyScalar(1 / HAUT).applyQuaternion(x.q[K[i]])); } return p.z * vz + p.x * vx; };
       let [m, j] = [-9, 0]; X.forEach((x, i) => { const z = pied(x); if (i < N - 1 && z > m) { m = z; j = i; } }); meta.phase = +(j / (N - 1)).toFixed(4);
     }
     // Pivoter ou s'arrêter : le clip garde la pose, vue de face et sur place ; à côté, de combien le corps a tourné (part du tour, 0 à 1) ou à quelle allure il va encore.

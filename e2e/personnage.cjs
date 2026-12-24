@@ -18,8 +18,16 @@ async function clavier(nav) {
   verifier('Z : il marche, il ne court pas', v > 1.3 && v < 2, v.toFixed(2));
   await page.keyboard.down('Shift'); await passer(2); verifier('Maj : il court', await lire('p.vitesse') > 5); await page.keyboard.up('Shift'); await page.keyboard.up('w'); await passer(2.5);
   verifier('il s’arrête', await lire('p.vitesse') < 0.05);
-  const c = await lire('p.cap'); await page.keyboard.down('s'); await passer(2); await page.keyboard.up('s');
-  verifier('S : il se retourne et marche vers nous', Math.cos(await lire('p.cap') - c) < -0.9); await passer(1);
+  const c = await lire('p.cap'), tourne = (d) => `Math.abs(Math.atan2(Math.sin(p.cap - ${d}), Math.cos(p.cap - ${d})))`;
+  await page.keyboard.down('s'); await passer(1.5); verifier('S : il recule sans se retourner', await lire('p.allure') < -0.9 && await lire(tourne(c)) < 0.05);
+  // À reculons, l'œil libre part à gauche ; d'un coup il fonce, en regardant derrière lui.
+  await page.keyboard.down('Alt'); await page.mouse.move(700, 300); await page.mouse.down(); await page.mouse.move(400, 300, { steps: 6 }); await passer(0.4);
+  verifier('Alt : l’œil tourne, le corps non', Math.abs(await lire('e.regard.lacet') - c) > 0.8 && await lire(tourne(c)) < 0.05 && await lire('p.allure') < -0.9);
+  await page.keyboard.up('s'); await page.keyboard.down('w'); await page.keyboard.down('Shift'); await page.mouse.move(100, 300, { steps: 6 }); await passer(0.9);
+  verifier('d’un coup il fonce, en regardant derrière', await lire('p.allure') > 3.5 && await lire(tourne(c)) < 0.08 && Math.abs(await lire('e.regard.lacet') - c) > 1.6);
+  await page.mouse.up(); await page.keyboard.up('Alt'); await passer(1); verifier('Alt lâché : la vue revient devant', Math.abs(await lire('Math.sin((e.regard.lacet - p.cap) / 2)')) < 0.03);
+  await page.keyboard.up('Shift'); await page.keyboard.up('w'); await passer(2.5);
+  const c2 = await lire('p.cap'); await page.keyboard.down('d'); await passer(1.2); verifier('D : de côté, face au regard', await lire('p.vitesse') > 1 && await lire(tourne(c2)) < 0.05); await page.keyboard.up('d'); await passer(1);
   await page.keyboard.press('v'); await passer(1); const d = await lire('p.cap'); await page.keyboard.down('s'); await passer(1); await page.keyboard.up('s');
   verifier('par ses yeux, S recule sans se retourner', await lire('p.allure') < 0 && Math.cos(await lire('p.cap') - d) > 0.99);
 }
@@ -31,20 +39,24 @@ async function doigt(nav, nom, appareil) {
   const lent = await lire('p.vitesse'); verifier(`${nom} : pousser un peu, un pas lent`, lent > 0.3 && lent < 1.1, lent.toFixed(2));
   await t('touchMove', [[x, y - 54]]); await passer(3);
   const vif = await lire('p.vitesse'); verifier(`${nom} : pousser presque à fond, un pas vif et rien de plus`, vif > lent && vif < 2, vif.toFixed(2));
-  await t('touchMove', [[x, y - 75]]); await passer(3); verifier(`${nom} : à fond vers l’avant et tenu, il court`, await lire('p.vitesse') > 5);
-  await t('touchMove', [[x, y - 26]]); await passer(3); verifier(`${nom} : relâcher un peu, il remarche`, await lire('p.vitesse') < 1.2);
-  await t('touchMove', [[x + 75, y]]); await passer(1.5); verifier(`${nom} : de côté, à fond, il ne court pas`, await lire('p.vitesse') < 2.2);
+  await t('touchMove', [[x, y - 72]]); await passer(2); verifier(`${nom} : tout au bord du cercle, il marche encore`, await lire('p.vitesse') < 2);
+  await t('touchMove', [[x, y - 92]]); await passer(0.7); verifier(`${nom} : passé le bord, il court aussitôt`, await lire('p.vitesse') > 4, (await lire('p.vitesse')).toFixed(1));
+  await t('touchMove', [[x, y - 26]]); await passer(2.5); verifier(`${nom} : revenu dans le cercle, il remarche`, await lire('p.vitesse') < 1.2);
+  const cap = await lire('p.cap'); await t('touchMove', [[x, y + 55]]); await passer(1.5); verifier(`${nom} : vers soi, il recule`, await lire('p.allure') < -0.7 && Math.abs(await lire('p.cap') - cap) < 0.05);
+  const o = await page.locator('#b-regard').boundingBox(), [ox, oy] = [o.x + o.width / 2, o.y + o.height / 2], l0 = await lire('e.regard.lacet');
+  await t('touchStart', [[x, y + 55], [ox, oy, 3]]); for (let i = 1; i < 6; i++) await t('touchMove', [[x, y + 55], [ox - i * 24, oy, 3]]); await passer(0.4);
+  verifier(`${nom} : l’œil tenu regarde autour, le corps garde sa route`, Math.abs(await lire('e.regard.lacet') - l0) > 0.8 && Math.abs(await lire('p.cap') - cap) < 0.05 && await lire('p.allure') < -0.7);
+  await t('touchEnd', [[ox - 120, oy, 3]]); await passer(1); verifier(`${nom} : l’œil lâché, la vue revient`, Math.abs(await lire('e.regard.lacet') - l0) < 0.05);
   await t('touchEnd', []); await passer(3);
-  const ecart = 'Math.abs(Math.atan2(Math.sin(e.regard.lacet - p.cap), Math.cos(e.regard.lacet - p.cap)))';
   const { width: L, height: H } = page.viewportSize(); const avant = await lire('e.regard.lacet');
   await t('touchStart', [[L * 0.6, H * 0.45, 2]]); for (let i = 1; i < 6; i++) await t('touchMove', [[L * 0.6 + i * 14, H * 0.45, 2]]); await t('touchEnd', []); await passer(0.6);
   verifier(`${nom} : un doigt à droite tourne la vue`, Math.abs(await lire('e.regard.lacet') - avant) > 0.1);
-  await t('touchStart', [[x, y]]); await t('touchMove', [[x + 38, y - 38]]); await passer(1); await t('touchMove', [[x, y - 40]]); await passer(4); verifier(`${nom} : en marchant, la vue revient derrière lui`, await lire(ecart) < 0.25, (await lire(ecart)).toFixed(2)); await t('touchEnd', []); await passer(1);
+  await page.tap('#b-oeil'); await passer(0.6); verifier(`${nom} : un bouton passe par ses yeux`, await lire('e.premiere')); await page.tap('#b-oeil'); await passer(0.6);
   await page.tap('#b-sauter'); await passer(0.3); verifier(`${nom} : le bouton saute`, await lire("p.milieu") === 'air' || await lire('p.appel') > 0); await passer(1.5);
   const petits = await page.evaluate(() => [...document.querySelectorAll('button, input')].filter((e) => e.offsetParent).filter((e) => { const r = e.getBoundingClientRect(); return e.type !== 'checkbox' && r.height < 43.5; }).map((e) => e.id || e.textContent));
   verifier(`${nom} : tout se touche`, !petits.length, petits.join(', '));
   await page.tap('[data-mode-de=regarder]');
-  const n = await page.locator('#liste button').count(); let tout = n >= 12;
+  const n = await page.locator('#liste button').count(); let tout = n >= 20;
   for (let i = 0; i < n; i++) { await page.evaluate((k) => document.querySelectorAll('#liste button')[k].click(), i); await passer(1.2); tout &&= await lire('Number.isFinite(p.x + p.z + p.cap + e.camera.position.x + e.camera.position.y)'); }
   verifier(`${nom} : les ${n} mouvements se regardent`, tout);
   await page.tap('#b-regler');

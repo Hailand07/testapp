@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 import { transposeur } from './captures.mjs';
 
-const [dossier, racine] = process.argv.slice(2);
+const [dossier, racine, styles] = process.argv.slice(2);
 /** nom ici : [fichier, images par seconde, boucle, allure mesurée] */
 const CLIPS = {
   bras_croises: ['idle-foldarms', 12, 1], tailleur: ['meditate', 12, 1], genou: ['kneel', 20, 0], chute: ['freefall', 20, 1],
@@ -19,8 +19,6 @@ const CLIPS = {
   // Au ras du sol, et la main qui cueille.
   rampe: ['crawl', 24, 1], ventre: ['pistol-prone', 12, 1], cueille: ['farm-harvest', 20, 0], touche: ['hit-chest', 24, 0],
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
-  // Avancer baissé, le buste prêt.
-  tapi: ['walk-stealth', 30, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
   // Sur un siège : s'asseoir, y rester, se relever.
@@ -70,9 +68,31 @@ const animation = async (f, ips) => {
   }) };
 };
 const main = (await animation('idle-subtle', 12)).images[0].q;
-const transposer = transposeur({ racine, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
+const transposer = transposeur({ racine, styles, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
 const capture = (nom, o) => { const c = transposer(o); garder(nom, c.images, c.duree, c.boucle, c.meta); return c; };
-for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips); garder(nom, a.images, a.duree, !!boucle); }
+// À plat ventre, le dessin écartait les jambes en grand : on ramène chaque cuisse et chaque mollet vers l'axe du corps.
+const SERRE = { ventre: [0.3, 0.3], rampe: [0.55, 0.45] };
+const serrer = (images, [cuisse, mollet], sol = 0) => {
+  const bouts = [['thigh', 'calf', cuisse], ['calf', 'foot', mollet]];
+  for (const { q, p } of images) for (const c of ['l', 'r']) for (const [os, bout, k] of bouts) {
+    const i = OS.indexOf(`${os}_${c}`), W = new Quaternion(), P = new Quaternion();
+    for (let o = `${os}_${c}`; o; o = PARENT[o]) W.premultiply(q[OS.indexOf(o)]);
+    for (let o = PARENT[`${os}_${c}`]; o; o = PARENT[o]) P.premultiply(q[OS.indexOf(o)]);
+    const b = repos[`${bout}_${c}`].p.clone().sub(repos[`${os}_${c}`].p).applyQuaternion(repos[`${os}_${c}`].q.clone().invert()).applyQuaternion(W).normalize();
+    const droit = b.clone(); droit.x *= k; droit.normalize();
+    // Au ras du sol : le genou puis la cheville se posent, aucune jambe ne reste en l'air.
+    if (sol) {
+      const [qa, pa] = [new Quaternion(), p.clone().multiplyScalar(HAUT)]; const file = []; for (let o = `${os}_${c}`; o; o = PARENT[o]) file.unshift(o);
+      file.forEach((o, n) => { if (n) pa.add(repos[o].p.clone().sub(repos[file[n - 1]].p).applyQuaternion(repos[file[n - 1]].q.clone().invert()).applyQuaternion(qa)); qa.multiply(q[OS.indexOf(o)]); });
+      const long = repos[`${bout}_${c}`].p.distanceTo(repos[`${os}_${c}`].p), y = Math.max(-0.9, Math.min(0.9, (sol - pa.y) / long)), plat = Math.hypot(droit.x, droit.z) || 1; droit.set(droit.x / plat * Math.sqrt(1 - y * y), y, droit.z / plat * Math.sqrt(1 - y * y));
+    }
+    q[i].copy(P.invert().multiply(new Quaternion().setFromUnitVectors(b, droit).multiply(W)));
+  }
+};
+for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips); if (SERRE[nom]) serrer(a.images, SERRE[nom]);
+  // Et ramper ne ramène plus le genou jusqu'à l'épaule : le bassin reste au ras du sol, chaque jambe à mi-chemin de celle qui est allongée.
+  if (nom === 'rampe') { const v = (await animation('pistol-prone', 12)).images; serrer(v, SERRE.ventre); a.images.forEach(({ q, p }) => { p.y += (v[0].p.y - p.y) * 0.85; OS.forEach((o, i) => { const k = /pelvis/.test(o) ? 0.7 : /thigh|calf|foot|ball/.test(o) ? 0.6 : /spine/.test(o) ? 0.5 : 0; if (k) q[i].slerp(v[0].q[i], k); }); }); serrer(a.images, [1, 1], 0.075); }
+  garder(nom, a.images, a.duree, !!boucle); }
 
 // Ramper : l'allure vient du même mouvement, filmé avec son déplacement. Se mettre à plat ventre : la fin d'un « burpee », de debout à la planche.
 { const a = await animation('crawl-rm', 24); clips.rampe.vitesse = +((a.images.at(-1).p.z - a.images[0].p.z) / a.duree).toFixed(4); }
@@ -90,6 +110,27 @@ capture('petite_course', { cmu: '16_35', cycle: [0.6, 0.85], course: 1, droit: {
 capture('course', { cmu: '78_12', cycle: [0.42, 0.75], mini: 4, course: 1, ips: 40, droit: { buste: 12, tete: 2 }, ampleur: { thigh: 1.15, calf: 1.05, upperarm: 1.1 } });
 capture('recule', { cmu: '136_25', de: 2, a: 12, cycle: [0.9, 1.7], recule: 1, cap: Math.PI, droit: { buste: 1 } });
 capture('marche_accroupi', { cmu: '136_09', de: 3, a: 9.3, cycle: [0.9, 1.6] });
+// Face à ce qu'il regarde, dans toutes les directions : reculer et aller de côté, au pas et en courant (100STYLE). La gauche est la droite vue dans un miroir.
+const G = -Math.PI / 2;
+capture('pas_b', { cmu: 'Neutral_BW', de: 23.5, a: 26.4, cycle: [0.85, 1.5], cap: Math.PI, sens: 1, droit: { buste: 1 }, ampleur: { thigh: 1.25, calf: 1.1 } });
+capture('course_b', { cmu: 'Neutral_BR', de: 10.6, a: 12.6, cycle: [0.45, 0.95], cap: Math.PI, sens: 1, course: 1, droit: { buste: 5 }, ampleur: { thigh: 1.35, calf: 1.15 } });
+for (const [c, miroir] of [['d', 0], ['g', 1]]) {
+  capture(`pas_${c}`, { cmu: 'Neutral_SW', de: 24.3, a: 27.8, cycle: [0.8, 1.6], cap: G, sens: 1, cote: 1, miroir, droit: { buste: 1 } });
+  capture(`course_${c}`, { cmu: 'Neutral_SR', de: 39, a: 41.4, cycle: [0.45, 0.95], cap: G, sens: 1, cote: 1, course: 1, miroir, droit: { buste: 3 } });
+}
+// Baissé, aux aguets : la même personne, ramassée sur ses jambes, le regard devant. On la descend encore : ses pieds restent où elle les a posés.
+const BAS = { sens: 1, baisse: 0.68 };
+capture('bas_pas', { cmu: 'Crouched_FW', de: 10.4, a: 14.2, cycle: [0.8, 1.5], ...BAS });
+capture('bas_vite', { cmu: 'Crouched_FR', de: 7.8, a: 10.2, cycle: [0.45, 1], ...BAS });
+capture('bas_b', { cmu: 'Crouched_BR', de: 62.2, a: 64.2, cycle: [0.45, 1.2], cap: Math.PI, ...BAS });
+for (const [c, miroir] of [['d', 0], ['g', 1]]) capture(`bas_${c}`, { cmu: 'Crouched_SR', de: 33.6, a: 36.6, cycle: [0.45, 1.1], cap: G, cote: 1, miroir, ...BAS });
+// À l'arrêt, il tient sa garde : un pied devant, l'autre prêt à pousser. Son souffle et ses petits gestes viennent de la même personne, immobile et baissée.
+{
+  const V = transposer({ cmu: 'Crouched_FR', de: 7.8, a: 10.2, cycle: [0.45, 1], ...BAS }), pose = V.images[Math.round(0.47 * (V.N - 1))];
+  const I = transposer({ cmu: 'Crouched_ID', de: 10, a: 19, boucle: 1, ips: 12, ...BAS });
+  const m = OS.map((_, i) => { const m = new Quaternion(0, 0, 0, 0); for (const { q } of I.images) { const g = q[i].dot(I.images[0].q[i]) < 0 ? -1 : 1; m.set(m.x + g * q[i].x, m.y + g * q[i].y, m.z + g * q[i].z, m.w + g * q[i].w); } return m.normalize().invert(); });
+  garder('bas', I.images.map(({ q }) => ({ q: q.map((x, i) => (/pelvis|thigh|calf|foot|ball/.test(OS[i]) ? pose.q[i].clone() : pose.q[i].clone().multiply(m[i]).multiply(x))), p: pose.p.clone() })), I.duree, true);
+}
 // S'asseoir, s'allonger, s'étendre : trois prises mises bout à bout, là où elles se ressemblent.
 const bout = (A, B, n) => {
   const d = A.images.at(-n).p.clone().sub(B.images[0].p).setY(0), k0 = A.images.length - n;
@@ -129,21 +170,6 @@ capture('noue', { cmu: '80_02', de: 0.6, a: 6, ips: 24 });
 capture('pioche', { cmu: '80_71', de: 5.35, a: 6.5, ips: 40, droit: { t: 5.4 } });
 // Pétrir : ses deux mains poussent, tournent et ramènent la pâte devant lui.
 capture('petrit', { cmu: '79_14', de: 0.2, a: 5.2, ips: 24, droit: { t: 0.02 } });
-// Un pas dessiné n'avance pas régulièrement : son pied posé glisserait. On relit ses images au rythme du pied qui porte, et le bassin rattrape le peu qui reste.
-// L'allure et l'instant où le talon gauche est le plus loin devant se lisent ensuite comme pour les captures.
-for (const [n, f] of [['tapi', 'walk-stealth']]) {
-  const a = await animation(f, 30), N = a.images.length - 1, pas = a.duree / N, pied = a.images.map(({ q, p }) => ['l', 'r'].map((c) => {
-    const M = {}; OS.forEach((o, i) => { const k = PARENT[o]; M[o] = k ? { q: M[k].q.clone().multiply(q[i]), p: M[k].p.clone().add(repos[o].p.clone().sub(repos[k].p).applyQuaternion(repos[k].q.clone().invert()).divideScalar(HAUT).applyQuaternion(M[k].q)) } : { q: q[i].clone(), p: p.clone() }; });
-    return M[`ball_${c}`].p;
-  }));
-  const avance = Array.from({ length: N }, (_, i) => { const w = [0, 1].map((k) => Math.exp(-(pied[i][k].y + pied[i + 1][k].y) / 0.016)); return [0, 1].reduce((s, k) => s + w[k] * (pied[i][k].z - pied[i + 1][k].z), 0) / (w[0] + w[1]); });
-  const V = avance.reduce((x, y) => x + y, 0) / a.duree, brut = avance.map((d) => Math.max(d / pas, 0.7 * V)), durees = brut.map((_, i) => [-2, -1, 0, 1, 2].reduce((x, k) => x + brut[(i + k + N) % N], 0) / 5), total = durees.reduce((x, y) => x + y, 0);
-  const T = [0], Z = [0]; avance.forEach((d, i) => { const dt = durees[i] / total * a.duree; T.push(T[i] + dt); Z.push(Z[i] + d - V * dt); });
-  const moyen = Z.reduce((x, y) => x + y, 0) / Z.length;
-  const images = Array.from({ length: N + 1 }, (_, m) => { const t = m * pas; let i = 0; while (i < N - 1 && T[i + 1] < t) i++; const k = Math.min(1, (t - T[i]) / (T[i + 1] - T[i])), [A, B] = [a.images[i], a.images[i + 1]], p = A.p.clone().lerp(B.p, k); p.z += Z[i] + (Z[i + 1] - Z[i]) * k - moyen; return { q: A.q.map((q, j) => q.clone().slerp(B.q[j], k)), p, z: pied[i][0].z + (pied[i + 1][0].z - pied[i][0].z) * k }; });
-  let j = 0; images.forEach((x, i) => { if (i < N && x.z > images[j].z) j = i; });
-  garder(n, images, a.duree, true, { vitesse: +V.toFixed(4), phase: +(j / N).toFixed(4) });
-}
 // Se retourner sur place : un quart de tour, puis un demi-tour, de chaque côté (l'autre est le même, vu dans un miroir). S'arrêter net en pleine course.
 for (const [c, miroir] of [['g', 0], ['d', 1]]) capture(`quart_${c}`, { cmu: '69_17', de: 0.85, a: 2.3, pivote: 1, aplomb: { buste: 1 }, miroir });
 for (const [c, miroir] of [['d', 0], ['g', 1]]) capture(`demi_${c}`, { cmu: '36_02', de: 2.8, a: 4.75, pivote: 1, aplomb: { buste: 1 }, miroir });

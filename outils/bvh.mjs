@@ -22,14 +22,16 @@ export function lireBvh(chemin) {
   const v = Float32Array.from(suite.slice(suite.indexOf('\n', suite.indexOf('Frame Time')) + 1).trim().split(/\s+/), Number);
   const ou = Object.fromEntries(os.map((x, i) => [x.nom, i]));
   /** Place (P) et rotation (Q) de chaque os dans le monde, à l'image `f`. */
-  const image = (f) => {
+  const image = (f, zero = false) => {
     const [P, Q] = [[], []];
     os.forEach((x, i) => {
       const q = new Quaternion(), d = new Vector3();
-      x.canaux.forEach((c, j) => { const a = v[f * n + x.debut + j]; if (c.endsWith('position')) d[c[0].toLowerCase()] = a; else q.multiply(new Quaternion().setFromAxisAngle(AXE[c[0]], a * Math.PI / 180)); });
+      x.canaux.forEach((c, j) => { const a = zero ? 0 : v[f * n + x.debut + j]; if (c.endsWith('position')) d[c[0].toLowerCase()] = a; else q.multiply(new Quaternion().setFromAxisAngle(AXE[c[0]], a * Math.PI / 180)); });
       if (x.parent < 0) { P[i] = d.add(x.ecart); Q[i] = q; } else { P[i] = x.ecart.clone().applyQuaternion(Q[x.parent]).add(P[x.parent]); Q[i] = Q[x.parent].clone().multiply(q); }
     });
     return { P, Q };
   };
-  return { os, ou, images, dt, image, duree: images * dt };
+  /** La pose de construction : aucun os tourné. */
+  const neutre = () => image(0, true);
+  return { os, ou, images, dt, image, neutre, duree: images * dt };
 }

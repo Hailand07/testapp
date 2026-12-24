@@ -32,6 +32,7 @@ const CORPS = {
 } satisfies Record<string, Vue>;
 const DESSINS = {
   monter: '<path d="M24 39V11M12 22l12-12 12 12"/>', descendre: '<path d="M24 9v28M12 26l12 12 12-12"/>',
+  autour: '<path d="M12 25q12-14 24 0-12 14-24 0z" stroke-width="3"/><circle cx="24" cy="25" r="3.500" fill="currentColor" stroke="none"/><path d="M9 14Q24 2 39 14M39 6v8.500h-8.500M39 36Q24 47 9 36M9 44v-8.500h8.500" stroke-width="3" fill="none"/>',
   oeil: '<path d="M5 24q19-24 38 0-19 24-38 0z" stroke-width="3"/><circle cx="24" cy="24" r="5.500" fill="currentColor" stroke="none"/>',
   epaule: '<circle cx="17" cy="16" r="6.500" fill="currentColor" stroke="none"/><path d="M6 40q0-14 11-14t11 14z" fill="currentColor" stroke="none"/><path d="M34 13h9v9M43 13l-9 9" stroke-width="2.800"/>',
   aide: '<path d="M16 17q0-9 8.500-9t8.500 8q0 5-5 7.500-3.500 2-3.500 6"/><circle cx="24.500" cy="38" r="2.800" fill="currentColor" stroke="none"/>',

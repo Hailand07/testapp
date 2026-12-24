@@ -19,8 +19,6 @@ export interface Commandes {
   /** Direction du regard (rad). Le corps ne la change jamais. */
   lacet: number;
   courir: boolean;
-  /** Nouvelle conduite : il garde le regard devant lui (première personne) au lieu de se tourner vers où il va. */
-  face?: boolean;
   /** Maintenus. */
   sauter: boolean; descendre: boolean; garde: boolean;
 }
@@ -50,8 +48,20 @@ export const SAUT = { humain: 0.4, marcheur: 1.1 } as const;
 export const APPEL = { arret: 0.3, course: 0.12 } as const;
 /** Un corps a du poids : ce que ses jambes peuvent lui donner ou lui reprendre (m/s²), et la vitesse à laquelle il se tourne (rad/s). */
 const ELAN = { part: 3.2, court: 7.5, freine: 4.5, freineCourse: 9 } as const;
-/** La nouvelle conduite (VISION §7 quinquies) : du pas lent au pas vif selon la poussée ; la course se demande, et il lui faut plus d'une seconde pour être pleine. */
-export const CONDUITE = { marche: 1.7, course: 6, accroupi: 1, part: 3, court: 4.4, freine: 5, freineCourse: 8.5, virage: 4.8, virageCourse: 3.6, /** Se retourner (s), et à partir de quel écart (rad). */ quart: 0.72, demi: 1.05, des: 1.2, demiDes: 2.15 } as const;
+/** La nouvelle conduite (VISION §7 quinquies) : le corps fait face au regard et va dans toutes les directions. Vitesses vers l'avant, de côté, en arrière (m/s). */
+export const CONDUITE = {
+  marche: [1.7, 1.25, 1.15], course: [6, 3.4, 2.4], accroupi: [2.2, 1.6, 1.45], rampe: [0.75, 0.5, 0.5],
+  /** Ce que ses jambes donnent et reprennent (m/s²) : il jaillit, puis prend les derniers mètres par seconde plus lentement. */
+  part: 5, court: 12, lance: 6.5, freine: 6.5, freineCourse: 9,
+  /** Suivre le regard (rad/s) : au pas, en courant, à plat ventre. */
+  virage: 9, virageCourse: 7, virageSol: 2.2,
+  /** Se retourner sur place (s), et l'écart que la tête et le dos prennent seuls avant que les pieds s'en mêlent (rad). */ quart: 0.55, demi: 0.8, des: 0.95, demiDes: 2.15,
+} as const;
+/** Ce que vaut une allure dans une direction (rad, 0 : droit devant) : pleine devant, moindre de côté et en arrière. */
+export const versOu = ([av, co, ar]: readonly [number, number, number], d: number): number => {
+  // Jusqu'à cinquante degrés, on va aussi vite que tout droit : le corps se tourne un peu.
+  const a = Math.min(Math.PI, Math.max(0, Math.abs(d) - 0.87) * (Math.PI / (Math.PI - 0.87))), c = Math.cos(a); return co + ((c > 0 ? av : ar) - co) * c * c;
+};
 /** Une mesure relevée sur une vraie personne, image par image, lue entre 0 et 1. */
 const suivre = (c: readonly number[], f: number): number => { const u = Math.min(1, Math.max(0, f)) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(u)); return c[i] + (c[i + 1] - c[i]) * (u - i); };
 const VIRAGE = { marche: 4.6, course: 4.4 } as const;
@@ -131,24 +141,33 @@ export class Prise {
   pivot: { angle: number; de: number; demi: boolean; f: number } | null = null;
   /** Il s'arrête en pleine course : où il en est (0 à 1). */
   arret: { f: number } | null = null;
+  private avantCourir = false;
+  /** De combien le corps se tourne vers où il va, le regard restant devant : en courant tout entier vers l'avant de biais, à demi de côté, un peu au pas, jamais en reculant. */
+  private biais(d: number): number {
+    const a = Math.abs(d), s = Math.sign(d);
+    if (this.garde || this.enJoue || this.posture === 'ventre') return 0;
+    if (this.court) return s * (a < 0.87 ? a : a < 1.85 ? 0.87 : 0);
+    return s * (a < 0.95 ? 0.35 * a : 0);
+  }
   private virer(dt: number, c: Commandes, bouge: boolean): void {
     const K = this.courbes;
     if (!K || this.milieu !== 'sol' || this.posture !== 'debout' || this.appel > 0 || this.garde || this.enJoue || this.action) { this.pivot = this.arret = null; return; }
+    // Dès qu'il veut partir, il part : ses premiers pas finissent le tour.
+    if (bouge) this.pivot = null;
     if (this.pivot) {
       const w = this.pivot, avant = this.cap;
       w.f = Math.min(1, w.f + dt / (w.demi ? CONDUITE.demi : CONDUITE.quart));
       this.cap = w.de + w.angle * suivre(w.demi ? K.demi : K.quart, w.f); this.tour = dt > 0 ? (this.cap - avant) / dt : 0;
-      // Il repart dès que ses pieds le portent, sans attendre la fin du geste.
-      if (w.f >= (bouge ? 0.82 : 1)) this.pivot = null;
+      if (w.f >= 1) this.pivot = null;
       return;
     }
-    const e = ecart(this.cap, c.face ? c.lacet : c.lacet - Math.atan2(c.droite, c.avant));
-    if ((bouge && !c.face || (c.face && !bouge)) && this.vitesse < 0.9 && Math.abs(e) > (c.face ? 0.95 : CONDUITE.des)) { this.arret = null; this.pivot = { angle: e, de: this.cap, demi: Math.abs(e) > CONDUITE.demiDes, f: 0 }; return; }
+    const e = ecart(this.cap, c.lacet);
+    if (!bouge && this.vitesse < 0.5 && Math.abs(e) > CONDUITE.des) { this.arret = null; this.pivot = { angle: e, de: this.cap, demi: Math.abs(e) > CONDUITE.demiDes, f: 0 }; return; }
     // Lancé, il ne s'arrête pas d'un coup : deux pas de freinage, le poids en arrière.
     const u = 0.95 * this.taille;
     if (bouge) this.arret = null;
     else if (this.arret) { this.arret.f += dt / K.freineDuree; if (this.arret.f >= 0.92) this.arret = null; }
-    else if (this.vitesse > 1.9 * u && this.vitesse <= 2.75 * u) { let f = 0.12; while (f < 0.6 && suivre(K.freine, f) * u > this.vitesse) f += 0.02; this.arret = { f }; }
+    else if (this.allure > 1.9 * u && Math.abs(ecart(this.cap, Math.atan2(-this.vz, this.vx))) < 0.5 && this.vitesse <= 2.75 * u) { let f = 0.12; while (f < 0.6 && suivre(K.freine, f) * u > this.vitesse) f += 0.02; this.arret = { f }; }
   }
 
   constructor(public forme: Forme = 'marcheur', public taille = 1) {}
@@ -257,10 +276,13 @@ export class Prise {
     }
 
     if (this.neuf) this.virer(dt, c, bouge);
-    const { neuf } = this, libre0 = neuf && !c.face, E = neuf ? CONDUITE : ELAN;
+    const { neuf } = this, E = neuf ? CONDUITE : ELAN, dir = bouge ? -Math.atan2(c.droite, c.avant) : 0;
+    // Demander la course relève celui qui est baissé.
+    if (neuf && c.courir && !this.avantCourir && bouge && this.posture === 'accroupi' && this.milieu === 'sol' && !this.baisse) this.posture = 'debout';
+    this.avantCourir = c.courir && bouge;
     // --- À quelle vitesse ---
     const ampleur = Math.sqrt(this.taille);
-    const veutCourir = c.courir && bouge && (libre0 || c.avant >= -0.05) && this.posture === 'debout' && this.charge < 0.33 && !this.garde && !this.enJoue && this.jambe < 0.3 && this.force > 0.35;
+    const veutCourir = c.courir && bouge && (neuf || c.avant >= -0.05) && this.posture === 'debout' && this.charge < 0.33 && !this.garde && !this.enJoue && this.jambe < 0.3 && this.force > 0.35;
     if (this.forme === 'humain') {
       if (this.souffle <= 0) this.essouffle = true;
       if (this.souffle > SOUFFLE.repart) this.essouffle = false;
@@ -270,13 +292,14 @@ export class Prise {
     if (this.forme === 'humain') this.souffle = Math.min(1, Math.max(0, this.souffle + dt * (effort ? -SOUFFLE.perte / this.force ** 2 : SOUFFLE.retour * this.force)));
     let v: number = this.milieu === 'vol' ? (this.court ? VITESSES.volRapide : VITESSES.vol)
       : this.milieu === 'eau' ? (this.court ? VITESSES.crawl : VITESSES.nage) * (this.forme === 'marcheur' ? 2 : 1)
-        : this.posture === 'accroupi' ? (neuf ? CONDUITE.accroupi : VITESSES.accroupi) : this.posture === 'ventre' ? VITESSES.rampe : this.court ? (neuf ? CONDUITE.course : VITESSES.course) : neuf ? CONDUITE.marche : VITESSES.marche;
+        : neuf ? versOu(this.posture === 'accroupi' ? CONDUITE.accroupi : this.posture === 'ventre' ? CONDUITE.rampe : this.court ? CONDUITE.course : CONDUITE.marche, dir)
+          : this.posture === 'accroupi' ? VITESSES.accroupi : this.posture === 'ventre' ? VITESSES.rampe : this.court ? VITESSES.course : VITESSES.marche;
     if (this.pivot) v = 0;
     if (this.milieu !== 'vol') v *= ampleur;
     // Un corps affaibli va moins vite ; sur une jambe cassée, il se traîne.
     if (this.forme === 'humain') v *= (0.35 + 0.65 * this.force) * (this.milieu === 'eau' ? 1 : 1 - (this.posture === 'ventre' ? 0.2 : 0.7) * this.jambe) * (1 - 0.8 * Math.min(0.8, this.charge));
     if (this.gene) v *= 0.45;
-    if (c.avant < -0.05 && !(libre0 && this.milieu === 'sol')) v *= 0.6;
+    if (c.avant < -0.05 && !(neuf && this.milieu === 'sol')) v *= 0.6;
     if (this.garde || this.enJoue) v *= 0.6;
     if (this.milieu === 'sol') {
       // Marcher dans l'eau freine d'autant plus qu'elle est haute.
@@ -289,13 +312,13 @@ export class Prise {
     const [wx, wz] = [(c.avant * cos + c.droite * sin) * k, (-c.avant * sin + c.droite * cos) * k];
     // --- Où il se tourne : vers où il va ; en reculant ou en agissant, il garde le regard devant lui ---
     const agit = !!this.action && !/ramasser|cueillir|manger|recharger/.test(this.action.nom) && !OUVRAGES.includes(this.action.nom);
-    const tout = libre0 && this.milieu === 'sol', face = (tout || c.avant >= -0.05) && !this.garde && !this.enJoue && !agit;
+    const tout = neuf && this.milieu === 'sol', face = !tout && c.avant >= -0.05 && !this.garde && !this.enJoue && !agit;
     let vise = this.cap;
-    if (bouge || this.garde || agit || this.enJoue) vise = !bouge || this.garde || this.enJoue || agit ? c.lacet : tout ? c.lacet - Math.atan2(c.droite, c.avant) : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
+    if (bouge || this.garde || agit || this.enJoue) vise = !bouge || this.garde || this.enJoue || agit ? c.lacet : tout ? c.lacet + this.biais(dir) : c.avant < -0.05 ? c.lacet + Math.atan2(c.droite, -c.avant) : c.lacet - Math.atan2(c.droite, Math.max(0, c.avant));
     const e = ecart(this.cap, vise), court = this.vitesse > 2.2;
-    const max = this.milieu === 'sol' ? (court ? (neuf ? CONDUITE.virageCourse : VIRAGE.course) : neuf ? CONDUITE.virage : VIRAGE.marche) : 5;
+    const max = this.milieu === 'sol' ? (neuf ? (this.posture === 'ventre' ? CONDUITE.virageSol : court ? CONDUITE.virageCourse : CONDUITE.virage) : court ? VIRAGE.course : VIRAGE.marche) : 5;
     if (!this.pivot) {
-      this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * 7)), dt, neuf ? 11 : 14);
+      this.tour = vers(this.tour, Math.max(-max, Math.min(max, e * (tout ? 11 : 7))), dt, tout ? 26 : 14);
       this.cap += this.tour * dt;
     }
 
@@ -306,7 +329,7 @@ export class Prise {
       if (face && bouge) { const s = Math.hypot(wx, wz) * Math.max(0, Math.cos(e)) ** 1.5; [tx, tz] = [ux * s, uz * s]; }
       const [dx, dz] = [tx - this.vx, tz - this.vz], d = Math.hypot(dx, dz);
       const [vite, veut] = [this.vitesse, Math.hypot(tx, tz)];
-      const a = (veut >= vite - 0.01 ? (veut > 2 ? E.court : E.part) : vite > 2.2 ? E.freineCourse : E.freine) * ampleur + (face ? 5 * Math.abs(-this.vx * uz + this.vz * ux) : 0);
+      const a = (veut >= vite - 0.01 ? (veut > 2 ? (neuf && vite > 3.4 ? CONDUITE.lance : E.court) : E.part) : vite > 2.2 ? E.freineCourse : E.freine) * ampleur + (face ? 5 * Math.abs(-this.vx * uz + this.vz * ux) : tout && veut > 0.01 ? 6 * Math.abs(-this.vx * tz + this.vz * tx) / veut + (this.vx * tx + this.vz * tz < 0 ? 5 : 0) : 0);
       if (this.arret && this.courbes) { const w = Math.min(vite, suivre(this.courbes.freine, this.arret.f) * 0.95 * this.taille); this.vx = ux * w; this.vz = uz * w; }
       else if (d > 1e-6) { const f = pas(0, d, a * dt) / d; this.vx += dx * f; this.vz += dz * f; }
     } else {
