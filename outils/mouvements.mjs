@@ -110,8 +110,11 @@ for (const [c, miroir] of [['d', 0], ['g', 1]]) capture(`bas_${c}`, { cmu: 'Crou
 }
 // À plat ventre : de vraies personnes qui rampent (ACCAD). Un avant-bras se plante et tire, le genou d'en face pousse, le corps roule par-dessus.
 const R = { rampe: 1, ips: 24 };
-capture('rampe', { cmu: 'Male2_A11_Crawl', de: 4, a: 10.4, cycle: [1.5, 2.3], ...R });
-capture('rampe_b', { cmu: 'Male2_A12_CrawlBackwards', de: 1.5, a: 14.5, cycle: [1.5, 3.2], mini: 0.2, cap: Math.PI, ...R });
+const DEVANT = { cmu: 'Male2_A11_Crawl', de: 4, a: 10.4, cycle: [1.5, 2.3], calme: 0.6, ...R };
+capture('rampe', DEVANT);
+// De côté, le corps garde sa direction : le même rythme, les mêmes appuis, portés sur le flanc.
+capture('rampe_g', { ...DEVANT, lateral: 0.55 }); capture('rampe_d', { ...DEVANT, lateral: -0.55 });
+capture('rampe_b', { cmu: 'Male2_A12_CrawlBackwards', de: 1.5, a: 14.5, cycle: [1.5, 3.2], mini: 0.2, cap: Math.PI, calme: 0.6, ...R });
 // S'asseoir, s'allonger, s'étendre : trois prises mises bout à bout, là où elles se ressemblent.
 const bout = (A, B, n) => {
   const d = A.images.at(-n).p.clone().sub(B.images[0].p).setY(0), k0 = A.images.length - n;

@@ -63,6 +63,8 @@ const MOUVEMENTS: Mouvement[] = [
   { nom: 'Baissé, tourner', tour: 12, faire: (t) => ({ posture: 'accroupi', ...autour((t * Math.PI) / 6, 1) }) },
   { nom: 'À plat ventre', tour: 60, faire: () => ({ posture: 'ventre' }) },
   { nom: 'Ramper', tour: 60, faire: () => ({ posture: 'ventre', avant: 1 }) },
+  { nom: 'Ramper de côté', tour: 60, faire: () => ({ posture: 'ventre', droite: 1 }) },
+  { nom: 'Ramper en arrière', tour: 60, faire: () => ({ posture: 'ventre', avant: -1 }) },
 ];
 type Corps = 'marcheur' | Personne;
 const CORPS: [Corps, string][] = [['homme', 'Homme'], ['femme', 'Femme'], ['enfant', 'Enfant'], ['marcheur', 'Marcheur']];

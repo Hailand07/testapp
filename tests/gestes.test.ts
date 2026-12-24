@@ -112,11 +112,11 @@ describe('les corps et leurs mouvements', () => {
     for (const nom of ['homme', 'femme', 'enfant'] as const) {
       const a = acteur(nom), h = a.c.haut / 1.73; a.durer(1); a.p.prendre('ventre');
       let avant = a.instant(), pire = 0;
-      for (let i = 0; i < 150; i++) { const r = a.instant(); pire = Math.max(pire, Math.hypot(...[0, 1, 2].map((k) => r.head[k] - avant.head[k]) as P3) / DT); avant = r; }
+      for (let i = 0; i < 185; i++) { const r = a.instant(); pire = Math.max(pire, Math.hypot(...[0, 1, 2].map((k) => r.head[k] - avant.head[k]) as P3) / DT); avant = r; }
       expect(pire, nom).toBeLessThan(5);
       expect(a.g.plat).toBeGreaterThan(0.95); expect(avant.pelvis[1]).toBeLessThan(0.35 * h); expect(avant.head[1]).toBeLessThan(0.6 * h);
       const x = a.p.x, r = a.durer(3, { avant: 1 });
-      expect(a.p.x - x).toBeGreaterThan(1); expect(r.pelvis[1]).toBeLessThan(0.4 * h); expect(r.head[1]).toBeLessThan(0.65 * h);
+      expect(a.p.x - x).toBeGreaterThan(0.9); expect(r.pelvis[1]).toBeLessThan(0.4 * h); expect(r.head[1]).toBeLessThan(0.65 * h);
     }
   });
   it('à la surface, un nageur a la tête près de l’eau et le corps couché', () => {

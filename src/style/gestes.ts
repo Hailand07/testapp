@@ -30,7 +30,7 @@ class Ressort {
   }
 }
 /** Se mettre à plat ventre et s'en relever (s) ; où l'on est accroupi, les mains prêtes à se poser. */
-const PLAT = { descend: 2.5, releve: 2.1, accroupi: 0.16 } as const;
+const PLAT = { descend: 2.9, releve: 2.5, accroupi: 0.16 } as const;
 /** À plat ventre, pivoter d'un radian fait faire aux coudes à peu près ce chemin (m). */
 const PIVOT = 0.45;
 /** Entre couché (0) et debout (1), la place où l'on est assis. */
@@ -89,7 +89,7 @@ export class Gestes {
   /** De 0 (allongé, au sol) à 1 (sur ses pieds) : la fin du lever. */
   leve = 1;
   /** De 0 (sur ses pieds) à 1 (à plat ventre). */
-  plat = 0; private platVu = 0; private remonte = new Ressort(); private repli = new Ressort();
+  plat = 0; private platVu = 0; private remonte = new Ressort(); private sensSol = { rampe: new Ressort(1), rampe_b: new Ressort(), rampe_g: new Ressort(), rampe_d: new Ressort() };
   private tTouche = 9; private tFroid = 0;
   /** Une jambe blessée (0 à 1) ; il se serre contre le froid. */
   boiterie = 0; serre = false;
@@ -204,7 +204,11 @@ export class Gestes {
       const avant = this.plat < this.platVu ? 'sol_haut' : 'sol', d = this.chemin(avant, this.plat) - this.chemin(avant, this.platVu); p.glisse += d * jambe;
       this.remonte.aller(this.plat < this.platVu ? 1 : this.plat > this.platVu ? 0 : this.remonte.x, dt, 12); this.platVu = this.plat;
     } else if (w.sol < 0.01) { this.platVu = 0; this.remonte = new Ressort(); }
-    this.repli.aller(recule ? 1 : 0, dt, 8);
+    // Au sol, vers où il rampe par rapport à son corps : devant ou derrière, à gauche ou à droite.
+    if (posture === 'ventre' && (v > 0.05 || w.bouge < 0.05)) {
+      const [l, t] = v > 0.05 ? [Math.cos(angle), Math.sin(angle)] : [1, 0], but = { rampe: l > 0 ? l * l : 0, rampe_b: l < 0 ? l * l : 0, rampe_g: t > 0 ? t * t : 0, rampe_d: t < 0 ? t * t : 0 };
+      for (const n of Object.keys(but) as (keyof typeof but)[]) this.sensSol[n].aller(but[n], dt, 5);
+    }
     but.sol = this.plat ? 1 : 0; but.ventre = this.plat > 0.9 && this.ventre ? 1 : 0;
     this.tTouche += dt; this.tFroid += dt;
     this.sommeil = o.dort || posture === 'couche' || (this.sommeil > 0 && this.leve < ASSIS) ? borne(1 - this.leve / ASSIS) : 0;
@@ -237,7 +241,7 @@ export class Gestes {
     this.tLibre += dt;
     if (this.libre && !clips[this.libre].boucle && this.tLibre > clips[this.libre].duree - 0.45) this.libre = null;
     if (p.action !== this.avantAction && p.action && !p.action.fait) { if (p.action.nom === 'frapper') this.poing = this.poing === 'coup_d' ? 'coup_g' : 'coup_d'; this.avantAction = p.action; }
-    for (const n of NOMS) w[n] = borne(this.poids[n].aller(but[n], dt, n === 'saut' && this.tSol < 1 ? (p.neuf && this.lance > 0.5 ? 13 : 9) : RAIDEURS[n]));
+    for (const n of NOMS) w[n] = borne(this.poids[n].aller(but[n], dt, n === 'bouge' && posture === 'ventre' ? 5 : n === 'saut' && this.tSol < 1 ? (p.neuf && this.lance > 0.5 ? 13 : 9) : RAIDEURS[n]));
     this.vert = vers(this.vert, p.milieu === 'vol' && v + Math.abs(p.vy) > 0.5 ? Math.atan2(p.vy, Math.max(v, 1)) : 0, dt, 4);
     // Le poids : il se penche pour partir, se retient pour s'arrêter, s'incline dans un virage.
     const pousse = marche && dt > 0 ? (p.allure - this.vAvant) / dt : 0; this.vAvant = p.allure;
@@ -252,10 +256,12 @@ export class Gestes {
       foulee += (entre('pas_g', 'course_g') - foulee) * w.cote; foulee += (entre('pas_b', 'course_b') - foulee) * w.arriere;
       let f = entre('bas_pas', 'bas_vite'); f += (L('bas_g') - f) * w.cote; f += (L('bas_b') - f) * w.arriere; foulee += (f - foulee) * w.bas;
     } else { foulee += (L('recule') - foulee) * w.arriere; foulee += (L('marche_accroupi') - foulee) * w.bas; }
-    foulee += (L('boite') - foulee) * w.boite; foulee += (L('rampe') + (L('rampe_b') - L('rampe')) * this.repli.x - foulee) * w.ventre;
+    foulee += (L('boite') - foulee) * w.boite; foulee += (this.reptation().reduce((s, [n, k]) => s + L(n) * k, 0) - foulee) * w.ventre;
     const chemin = u + (posture === 'ventre' ? Math.abs(p.tour) * PIVOT / jambe : 0);
     p.cycle += (sol ? (chemin / (foulee * Math.max(0.35, w.bouge))) * (!this.neuf && w.arriere > 0.5 ? -1 : 1) : p.milieu === 'eau' ? 0.4 + 0.16 * u : p.neuf && p.milieu === 'air' ? u / foulee * (1 - w.saut) : 0) * dt;
   }
+  /** Les reptations à mêler, et la part de chacune : les quatre s'accordent sur le même appui. */
+  private reptation(): [string, number][] { const l = Object.entries(this.sensSol).map(([n, r]) => [n, r.x] as [string, number]).filter((x) => x[1] > 0.001), s = l.reduce((a, x) => a + x[1], 0); return l.map(([n, k]) => [n, k / s]); }
   /** Entre accroupi et allongé : quelle part du mouvement est faite, et de combien le corps s'est porté en avant (hauteurs de bassin). */
   private couchage(n: 'sol' | 'sol_haut', plat: number): number { const f = borne((plat - PLAT.accroupi) / (1 - PLAT.accroupi)); return n === 'sol' ? f : 1 - f; }
   private chemin(n: 'sol' | 'sol_haut', plat: number): number { const c = this.mv.clips[n].courbe!, u = this.couchage(n, plat) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(u)); return c[i] + (c[i + 1] - c[i]) * (u - i); }
@@ -331,8 +337,8 @@ export class Gestes {
       const h = this.remonte.x; this.lire(h < 1 ? 'sol' : 'sol_haut', this.couchage(h < 1 ? 'sol' : 'sol_haut', this.platVu), a);
       if (h > 0 && h < 1) a.vers(this.lire('sol_haut', this.couchage('sol_haut', this.platVu)), h);
       if (w.ventre) {
-        const q = this.lire('ventre', t / clips.ventre.duree, this.q), k = this.repli.x;
-        if (w.bouge) { this.phase(k < 1 ? 'rampe' : 'rampe_b', c, this.s); if (k > 0 && k < 1) this.s.vers(this.phase('rampe_b', c), k); q.vers(this.s, w.bouge); }
+        const q = this.lire('ventre', t / clips.ventre.duree, this.q);
+        if (w.bouge) { let somme = 0; for (const [n, k] of this.reptation()) { somme += k; if (somme === k) this.phase(n, c, this.s); else this.s.vers(this.phase(n, c), k / somme); } q.vers(this.s, w.bouge); }
         // Les personnes filmées regardaient le sol devant leurs mains : ici, il regarde où il va.
         if (this.neuf) for (const [o, k] of [['spine_03', 0.14], ['neck_01', 0.43], ['head', 0.43]] as const) this.tourner(q, o, [1, 0, 0], -(0.7 - 0.18 * w.bouge) * k);
         a.vers(q, w.ventre);

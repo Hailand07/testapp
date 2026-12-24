@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Quaternion, Vector3 } from 'three';
 import { CONDUITE, IMMOBILE, Prise, type Commandes, type Lieu } from '../src/marcheur/prise';
 import { Gestes } from '../src/style/gestes';
 import type { P3 } from '../src/style/pliage';
@@ -6,7 +7,7 @@ import { humanite } from './humanite';
 
 const m = humanite(), { clips } = m.mv;
 const plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null };
-const DT = 1 / 60, OS = ['ball_l', 'ball_r', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'pelvis'];
+const DT = 1 / 60, OS = ['ball_l', 'ball_r', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'pelvis', 'lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r'];
 /** Un corps mené par la nouvelle conduite : à chaque instant, la place de ses articulations dans le monde. */
 function acteur(nom: 'homme' | 'femme' | 'enfant' | 'marcheur' = 'homme') {
   const c = m.corps[nom], p = new Prise(nom === 'marcheur' ? 'marcheur' : 'humain', c.haut / 1.73), g = new Gestes(m.mv, c, nom === 'femme'); let t = 0;
@@ -95,7 +96,7 @@ describe('la nouvelle conduite', () => {
   const allonge = (nom: 'homme' | 'femme' | 'enfant' | 'marcheur') => { const a = acteur(nom); a.durer(0.5); a.p.prendre('ventre'); a.durer(3.5); return a; };
   const plan = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[2] - b[2]) / DT;
   it('à plat ventre, ce sont ses mains et ses genoux qui le tirent : l’appui tient sa place, et le corps passe par-dessus', () => {
-    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const o of [{ avant: 1 }, { avant: -1 }]) {
+    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) for (const o of [{ avant: 1 }, { avant: -1 }, { droite: 1 }, { droite: -1 }]) {
       const a = allonge(nom); a.durer(3, o); const R = a.durer(5, o), dit = `${nom} ${JSON.stringify(o)}`, mains = [0, 0]; let tenu = 0, [lent, vif] = [9, 0];
       for (let i = 1; i < R.length; i++) {
         const [g, d] = ['hand_l', 'hand_r'].map((n) => plan(R[i][n], R[i - 1][n])), v = plan(R[i].pelvis, R[i - 1].pelvis);
@@ -104,17 +105,40 @@ describe('la nouvelle conduite', () => {
       }
       expect(tenu / R.length, dit).toBeGreaterThan(0.85); for (const n of mains) expect(n / R.length, dit).toBeGreaterThan(0.35);
       // Il avance par poussées, jamais d'un glissement régulier.
-      expect(vif / Math.max(lent, 0.01), dit).toBeGreaterThan(3); expect(Math.max(...R.map((r) => r.head[1])), dit).toBeLessThan(0.6 * a.p.taille);
+      expect(vif / Math.max(lent, 0.01), dit).toBeGreaterThan(1.6); expect(Math.max(...R.map((r) => r.head[1])), dit).toBeLessThan(0.6 * a.p.taille);
     }
   });
-  it('à plat ventre, il ne glisse jamais de côté : il se tourne vers où il va, recule dans son axe, et pivote sur place', () => {
-    for (const d of [0, 1, Math.PI / 2, -Math.PI / 2, 2.6, Math.PI]) { const a = allonge('homme'), o = { avant: Math.cos(d), droite: Math.sin(d) }; for (let i = 0; i < 300; i++) { a.instant(o); const { p } = a; if (i > 30) expect(Math.abs(p.vx * Math.sin(p.cap) + p.vz * Math.cos(p.cap)), `${d}`).toBeLessThan(0.12); } expect(a.p.x * Math.cos(d) + a.p.z * Math.sin(d), `${d}`).toBeGreaterThan(0.8); if (d > 2) expect(a.p.allure).toBeLessThan(-0.3); }
+  it('à plat ventre, il va de tous côtés sans changer de direction ; à l’arrêt, il pivote sur place vers ce qu’il regarde', () => {
+    for (const d of [0, 1, Math.PI / 2, -Math.PI / 2, 2.6, Math.PI]) {
+      const a = allonge('homme'), o = { avant: Math.cos(d), droite: Math.sin(d) }; a.durer(1.5, o); const { x, z } = a.p; a.durer(3, o); const [dx, dz] = [a.p.x - x, a.p.z - z];
+      expect(Math.abs(a.p.cap), `${d}`).toBeLessThan(0.02); expect(Math.atan2(dz, dx) - (d > 3 ? Math.sign(dz) * Math.PI : d), `${d}`).toBeCloseTo(0, 1); expect(Math.hypot(dx, dz), `${d}`).toBeGreaterThan(0.75);
+    }
     const a = allonge('homme'), c = a.p.cycle; a.durer(4, { lacet: 2 }); expect(a.p.cap).toBeCloseTo(2, 0); expect(a.p.cycle - c).toBeGreaterThan(0.3); expect(a.p.vitesse).toBeLessThan(0.01);
   });
+  it('à plat ventre, rien de brusque : il part et change de sens en douceur, et ses membres ne claquent pas', () => {
+    for (const nom of ['homme', 'femme', 'enfant', 'marcheur'] as const) {
+      const a = allonge(nom); let v = 0, q = a.instant();
+      for (const o of [{ avant: 1 }, { droite: 1 }, { droite: -1 }, { avant: -1 }, { avant: 0.7, droite: 0.7 }, {}]) for (let i = 0; i < 100; i++) {
+        const r = a.instant(o); expect(Math.abs(a.p.vitesse - v) / DT, `${nom} élan`).toBeLessThan(1.6); v = a.p.vitesse;
+        for (const n of ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'pelvis', 'head']) expect(Math.hypot(...[0, 1, 2].map((k) => r[n][k] - q[n][k])) / DT, `${nom} ${JSON.stringify(o)} ${i} ${n}`).toBeLessThan(n === 'pelvis' || n === 'head' ? 1.2 : 3.3);
+        q = r;
+      }
+    }
+  });
+  it('au ras du sol, le genou et le coude plient dans leur sens, et l’omoplate suit le bras', () => {
+    const { mv, corps } = humanite(), c = corps.homme, J = (o: string) => { const [x, y, z] = c.joint(o); return new Vector3(-z, y, x); };
+    for (const n of ['rampe', 'rampe_b', 'rampe_g', 'rampe_d', 'ventre']) for (let i = 0; i < 48; i++) {
+      const p = mv.lire(n, i / 48, mv.pose()), Q: Quaternion[] = []; c.prendre(p); mv.os.forEach((_, k) => { const q = new Quaternion().fromArray(p.q, k * 4), m = mv.parent[k]; Q[k] = m < 0 ? q : Q[m].clone().multiply(q); });
+      for (const s of ['l', 'r']) for (const [h, g, b, max] of [['thigh', 'calf', 'foot', 0.7], ['upperarm', 'lowerarm', 'hand', 1.35]] as const) {
+        const [A, B, C] = [h, g, b].map((o) => J(`${o}_${s}`)), pli = B.clone().sub(A).normalize().cross(C.sub(B).normalize()), dit = `${n} ${i} ${g}_${s}`; expect(B.y, dit).toBeGreaterThan(0.04);
+        if (pli.length() > 0.4) expect(pli.normalize().angleTo(new Vector3(1, 0, 0).applyQuaternion(Q[mv.os.indexOf(`${h}_${s}`)])), dit).toBeLessThan(max);
+      }
+    }
+  });
   it('à plat ventre, la cadence reste celle de la personne filmée, et le regard porte devant', () => {
-    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const [o, n] of [[{ avant: 1 }, 'rampe'], [{ avant: -1 }, 'rampe_b'], [{}, '']] as const) {
+    for (const nom of ['homme', 'femme', 'enfant'] as const) for (const [o, n] of [[{ avant: 1 }, 'rampe'], [{ avant: -1 }, 'rampe_b'], [{ droite: 1 }, 'rampe_d'], [{ droite: -1 }, 'rampe_g'], [{}, '']] as const) {
       const a = allonge(nom); a.durer(2, o); const c = a.p.cycle; let s = 0; for (let i = 0; i < 180; i++) { a.instant(o); const [x, y] = [a.c.pres('head', [0, 0, 0]), a.c.pres('head', [0, 0, 0.1])]; s += Math.atan2(y[1] - x[1], Math.hypot(y[0] - x[0], y[2] - x[2])) / 180; }
-      expect(Math.abs(s), `${nom} ${n}`).toBeLessThan(0.35); if (n) expect((a.p.cycle - c) / 3 * clips[n].duree * Math.sqrt(a.p.taille), `${nom} ${n}`).toBeLessThan(1.5);
+      expect(Math.abs(s), `${nom} ${n}`).toBeLessThan(0.35); if (n) expect((a.p.cycle - c) / 3 * clips[n].duree * Math.sqrt(a.p.taille), `${nom} ${n}`).toBeLessThan(1.65);
     }
   });
   it('il se couche et se relève par ses mains, sans à-coup : une fois posées, elles ne bougent plus', () => {

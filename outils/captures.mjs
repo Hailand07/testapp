@@ -78,15 +78,15 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
     }
   };
   /** Met le bout d'un membre à la place `but`, son coude (ou son genou) à la hauteur `y` : au ras du sol, il n'y a que deux façons de plier, on garde la plus proche de la sienne. */
-  const poserMembre = (x, noms, but, y, pli) => {
+  const poserMembre = (x, noms, but, y, pli, dehors) => {
     const O = places(x), [i, j, k] = noms.map((n) => OS.indexOf(n)), [a, b, c] = [O[i], O[j], O[k]], bout = x.q[k].clone();
     const l1 = a.distanceTo(b), l2 = b.distanceTo(c), u = but.clone().sub(a), d = Math.min(u.length(), (l1 + l2) * 0.998); u.normalize();
     const x1 = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x1 * x1)), m = a.clone().addScaledVector(u, x1);
     let n = pli ? pli.clone() : b.clone().sub(m); n.addScaledVector(u, -n.dot(u)).normalize();
     if (y !== undefined && h > 1e-4) {
-      // Le cercle où peut être le coude : e1 à plat, e2 vers le haut.
+      // Le cercle où peut être le coude : e1 à plat, e2 vers le haut. `dehors` : de quel côté du bras il reste, pour ne pas sauter de l'un à l'autre.
       const e1 = new Vector3(u.z, 0, -u.x).normalize(), e2 = u.clone().cross(e1); if (e2.y < 0) e2.negate();
-      const s = Math.max(-1, Math.min(1, (y - m.y) / (h * Math.max(e2.y, 1e-3)))), t = Math.sqrt(1 - s * s), g = n.dot(e1) < 0 ? -1 : 1;
+      const s = Math.max(-1, Math.min(1, (y - m.y) / (h * Math.max(e2.y, 1e-3)))), t = Math.sqrt(1 - s * s), g = dehors ? Math.sign(e1.x * dehors) || 1 : n.dot(e1) < 0 ? -1 : 1;
       n = e1.multiplyScalar(g * t).addScaledVector(e2, s);
     }
     const B = m.addScaledVector(n, h), C = a.clone().addScaledVector(u, d), tourner = (o, v0, v1) => { x.q[o] = new Quaternion().setFromUnitVectors(v0.normalize(), v1.normalize()).multiply(x.q[o]); };
@@ -110,7 +110,7 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
     const N = X.length, dx = Math.sin(cap) * V, dz = Math.cos(cap) * V, tour = V > 0;
     meta.appuis = {};
     for (const [nom, ...noms] of MEMBRES) {
-      const bras = nom.startsWith('bras'), [yj, yk] = SOUS[bras ? 'bras' : 'jambe'], [, J, K_] = noms.map((n) => OS.indexOf(n));
+      const bras = nom.startsWith('bras'), [yj, yk] = SOUS[bras ? 'bras' : 'jambe'], [, J, K_] = noms.map((n) => OS.indexOf(n)), cote = nom.endsWith('_l') ? 1 : -1;
       // Pour une jambe, c'est le genou qui pousse ; pour un bras, tout l'avant-bras.
       const suivi = X.map((x, i) => { const p = places(x)[bras ? K_ : J].clone(); p.x += dx * i; p.z += dz * i; return p; });
       const vit = suivi.map((_, i) => { const n = N - 1, u = tour ? [(i + n - 1) % n, (i + 1) % n] : [Math.max(0, i - 1), Math.min(n, i + 1)], [p, q] = u.map((k) => suivi[k].clone()); let e = u[1] - u[0]; if (tour && e < 0) { q.x += dx * n; q.z += dz * n; e += n; } return Math.hypot(q.x - p.x, q.z - p.z) / Math.max(1, e) * ips; });
@@ -133,10 +133,69 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
       const plis = P0.map((O) => { const a = O[OS.indexOf(noms[0])], u = O[K_].clone().sub(a).normalize(), n = O[J].clone().sub(a); return n.addScaledVector(u, -n.dot(u)); }), axes = ['x', 'y', 'z'].map((k) => lisser(plis.map((v) => v[k]), 4)), pli = (i) => new Vector3(axes[0][i], axes[1][i], axes[2][i]);
       X.forEach((x, i) => {
         const O = places(x), but = O[K_].clone().addScaledVector(B.d[i], B.force[i]);
-        if (bras) { but.y = yk + (Math.max(yk, but.y) - yk) * (1 - w[i]); const y = Math.max(yj, O[J].y); poserMembre(x, noms, but, o.mains ? undefined : yj + (y - yj) * (1 - wj[i]), o.mains ? pli(i) : undefined); if (wj[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, wj[i], [yj, 0.14]); }
-        else { but.y = Math.max(yk, but.y); poserMembre(x, noms, but, O[J].y < yj ? yj : undefined); if (o.cycle && A.force[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, A.force[i], [yj, 0.16]); }
+        if (bras) { but.y = yk + (Math.max(yk, but.y) - yk) * (1 - w[i]); const y = Math.max(yj, O[J].y); poserMembre(x, noms, but, o.mains ? undefined : yj + (y - yj) * (1 - wj[i]), o.mains ? pli(i) : undefined, o.cycle ? cote : 0); if (wj[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, wj[i], [yj, 0.14]); }
+        else { but.y = Math.max(yk, but.y); poserMembre(x, noms, but, O[J].y < yj ? yj : undefined, undefined, o.cycle ? cote : 0); if (o.cycle && A.force[i] > 0.01) appuyer(x, noms, O[J].clone().addScaledVector(A.d[i], A.force[i]), but, A.force[i], [yj, 0.16]); }
       });
       if (tour) X[N - 1].q = X[0].q.map((q) => q.clone());
+    }
+  };
+  /**
+   * Ramper de côté sans se tourner : la personne filmée garde son rythme et ses appuis, mais chaque avant-bras et chaque genou
+   * se porte sur le flanc au lieu d'aller devant. `k` : longueur de ce pas-là par rapport au sien ; positif vers la gauche.
+   */
+  const enTravers = (X, k) => {
+    const N = X.length, P = X.map((x) => places(x)), moy = (o) => P.slice(1).reduce((s, O) => s.add(O[o]), new Vector3()).multiplyScalar(1 / (N - 1)), b = moy(0);
+    const M = MEMBRES.map(([nom, ...noms]) => { const [, j, c] = noms.map((n) => OS.indexOf(n)), s = nom.endsWith('_l') ? 1 : -1, [mj, mc] = [moy(j), moy(c)], [zj, zc] = [mj.z, mc.z]; if (nom.startsWith('jambe')) { mj.z += (b.z - 0.4 - mj.z) * 0.45; mc.z += (b.z - 0.8 - mc.z) * 0.45; mj.x += (s * 0.19 - mj.x) * 0.4; mc.x += (s * 0.2 - mc.x) * 0.4; } else { mj.x += s * 0.06; mc.x += s * 0.07; mc.z += 0.04; } return { noms, j, c, mj, mc, zj, zc }; });
+    X.forEach((x, i) => {
+      const z = x.p.z * bassinCorps - b.z; x.p.z = b.z / bassinCorps; x.p.x += k * z / bassinCorps;
+      for (const { noms, j, c, mj, mc, zj, zc } of M) {
+        const J = new Vector3(mj.x + k * (P[i][j].z - zj), P[i][j].y, mj.z), C = new Vector3(mc.x + k * (P[i][c].z - zc), P[i][c].y, mc.z), a = places(x)[OS.indexOf(noms[0])];
+        poserMembre(x, noms, C, undefined, J.clone().sub(a.lerp(C, 0.5)));
+      }
+    });
+  };
+  /** Poser et lever un appui se fait en douceur : chaque membre est la moyenne de l'image d'avant, de celle-ci et de celle d'après. */
+  const fondreMembres = (X, membres = MEMBRES) => {
+    const n = X.length - 1, k = [[-2, 1], [-1, 4], [0, 6], [1, 4], [2, 1]];
+    for (const [, ...noms] of membres) for (const o of noms.slice(0, 2)) { const i = OS.indexOf(o), Q = X.map((_, t) => moyenne(k.flatMap(([d, w]) => Array(w).fill(X[(((t + d) % n) + n) % n].q[i])))); X.forEach((x, t) => { x.q[i] = Q[t]; }); }
+  };
+  /**
+   * Un coude et un genou ne plient que dans un sens. Quand on déplace un appui, tout le membre doit tourner avec le pli :
+   * sinon l'épaule se pince et le genou se tord. Le bras tourne à l'épaule, la jambe à la hanche.
+   */
+  const charnieres = (X, tour) => {
+    const N = X.length, n = tour ? N - 1 : N, axe = (os, w) => w.clone().applyQuaternion(DROIT[os].clone().multiply(repos[os].q).invert());
+    const fondre = (v) => v.map((_, i) => { let [a, s] = [0, 0]; for (let d = -6; d <= 6; d++) { const h = tour ? (((i + d) % n) + n) % n : Math.min(N - 1, Math.max(0, i + d)), w = Math.exp(-d * d / 12.5); a += v[h] * w; s += w; } return a / s; });
+    for (const [nom, ...noms] of MEMBRES) {
+      const bras = nom.startsWith('bras'), c = nom.endsWith('_l') ? 1 : -1, [i, j, k] = noms.map((o) => OS.indexOf(o));
+      // Debout, bras pendants, le genou plie vers l'arrière et le coude vers l'avant, un peu en dedans.
+      const pli = bras ? new Vector3(-Math.cos(0.45), 0, -c * Math.sin(0.45)) : new Vector3(1, 0, 0), H = [axe(noms[0], pli), axe(noms[1], pli)];
+      const lire = X.map((x) => { const O = places(x), u = O[j].clone().sub(O[i]).normalize(), v = O[k].clone().sub(O[j]).normalize(), m = u.clone().cross(v), s = m.length(); return { u, v, m: m.normalize(), s }; });
+      const angle = (h, m, a) => { const p = h.clone().addScaledVector(a, -h.dot(a)).normalize(); return Math.atan2(p.clone().cross(m).dot(a), p.dot(m)); };
+      const fait = X.map((x) => [i, j].map((o) => x.q[o].clone()));
+      [[i, 'u', 0.12], [j, 'v', bras ? 1.1 : 0.2]].forEach(([o, a, jeu], r) => {
+        const A = X.map((x, t) => angle(H[r].clone().applyQuaternion(fait[t][r]), lire[t].m, lire[t][a])), P = lire.map(({ s }) => s * s + 1e-4);
+        // Moyenne d'angles, pesée par le pli : un membre tendu garde le sens de celui d'avant et d'après.
+        const S = fondre(A.map((x, t) => Math.sin(x) * P[t])), C = fondre(A.map((x, t) => Math.cos(x) * P[t]));
+        X.forEach((x, t) => { const f = Math.atan2(S[t], C[t]), g = Math.sign(f) * Math.max(0, Math.abs(f) - jeu); x.q[o].premultiply(new Quaternion().setFromAxisAngle(lire[t][a], g)); });
+      });
+    }
+  };
+  /**
+   * L'omoplate suit le bras : passé 30°, elle fait un tiers du chemin (rythme de l'épaule d'une vraie personne).
+   * La clavicule filmée ne le dit pas : sans cela, le bras tendu devant sort du buste et la peau se pince.
+   */
+  const omoplates = (X) => {
+    for (const c of ['l', 'r']) {
+      const [t, k, i, j] = ['spine_03', `clavicle_${c}`, `upperarm_${c}`, `lowerarm_${c}`].map((o) => OS.indexOf(o)), droit = (o) => DROIT[o].clone().multiply(repos[o].q);
+      const u0 = lien[j].clone().applyQuaternion(droit(`upperarm_${c}`)).normalize();
+      for (const x of X) {
+        const buste = x.q[t].clone().multiply(droit('spine_03').invert()), O = places(x), u = O[j].clone().sub(O[i]).normalize().applyQuaternion(buste.clone().invert());
+        const a = u0.angleTo(u), n = u0.clone().cross(u); if (n.length() < 1e-3) continue;
+        // Au-delà d'un demi-tour, l'axe hésite : la part retombe en douceur.
+        const f = Math.min(0.6, Math.max(0, a - 0.5) * 0.36) * Math.min(1, n.length() / 0.3);
+        x.q[k] = buste.multiply(new Quaternion().setFromAxisAngle(n.normalize(), f)).multiply(droit(`clavicle_${c}`));
+      }
     }
   };
   // --- Une seule façon de se tenir droit, pour tous les mouvements ---
@@ -277,6 +336,14 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
       for (const x of X) { const d = x.q[i].clone().multiply(inv); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const v = new Vector3(d.x, d.y, d.z), an = 2 * Math.atan2(v.length(), d.w), plus = avance.clone(); if (an > 1e-4) plus.multiply(new Quaternion().setFromAxisAngle(v.normalize(), an * (k - 1))); for (const j of suite) x.q[j].premultiply(plus); }
     }
     if (o.droit) redresser(X, { ...o.droit, debout: o.droit.t === undefined ? null : ((x) => tourner(x, -devant(x)))(c.a(o.droit.t)) });
+    // Au ras du sol, le buste roule moins et les gestes se fondent : chaque os est la moyenne de ce qu'il fait juste avant et juste après.
+    if (o.calme) {
+      const n = N - 1, k = [-3, -2, -1, 0, 1, 2, 3].map((d) => [d, Math.exp(-d * d / (2 * 1.6 * 1.6))]);
+      const Y = X.map((_, i) => ({ q: OS.map((_, j) => moyenne(k.flatMap(([d, w]) => Array(Math.max(1, Math.round(w * 8))).fill(X[(((i + d) % n) + n) % n].q[j])))), p: k.reduce((s, [d, w]) => s.addScaledVector(X[(((i + d) % n) + n) % n].p, w), new Vector3()).multiplyScalar(1 / k.reduce((s, x) => s + x[1], 0)) }));
+      X = Y; X[n] = { q: X[0].q.map((q) => q.clone()), p: X[0].p.clone() };
+      for (const o_ of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'clavicle_l', 'clavicle_r']) { const j = OS.indexOf(o_), m = moyenne(X.map((x) => x.q[j])); for (const x of X) x.q[j] = m.clone().slerp(x.q[j], o.calme); }
+      const m = X.reduce((s, x) => s.add(x.p), new Vector3()).multiplyScalar(1 / N); X.forEach((x) => { x.p.x = m.x + (x.p.x - m.x) * o.calme; x.p.z = m.z + (x.p.z - m.z) * o.calme; });
+    }
     const meta = {};
     // --- Le sol ---
     const bas = X.map((x) => plusBas(x)), tri = [...bas].sort((x, y) => x - y), sol = tri[Math.floor(N * 0.06)];
@@ -291,7 +358,22 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
         meta.depart = +(i0 / (N - 1)).toFixed(4); meta.arrivee = +(i1 / (N - 1)).toFixed(4); meta.hauteur = +(G * T * T / 8 * bassinCorps).toFixed(3);
       } else X.forEach((x) => { x.p.y -= sol; });
     } else { const s = lisser(bas, Math.max(1, Math.round(0.06 * ips))); X.forEach((x, i) => { x.p.y -= s[i]; }); }
-    if (o.rampe) planter(X, o.cycle ? trajet.length() * bassinCorps / (N - 1) : 0, (o.miroir ? -1 : 1) * (o.cap ?? 0), ips, meta, o);
+    if (o.rampe) {
+      const V = o.cycle ? trajet.length() * bassinCorps / (N - 1) : 0;
+      if (o.calme) { const m = X.reduce((s, x) => s + x.p.y, 0) / N; X.forEach((x) => { x.p.y = m + (x.p.y - m) * o.calme; }); }
+      omoplates(X);
+      if (o.lateral) { enTravers(X, o.lateral); omoplates(X); }
+      planter(X, V * Math.abs(o.lateral ?? 1), o.lateral ? Math.sign(o.lateral) * Math.PI / 2 : o.cap ?? 0, ips, meta, o);
+      // L'épaule a bougé : aucun coude ni genou ne doit s'enfoncer pour autant.
+      const hors = () => { for (const [nom, ...noms] of MEMBRES) { const [, j, k] = noms.map((n) => OS.indexOf(n)), [y, z] = SOUS[nom.startsWith('bras') ? 'bras' : 'jambe']; for (const x of X) for (let t = 0; t < 2; t++) { const O = places(x); if (O[j].y < y - 1e-3 || O[k].y < z - 1e-3) poserMembre(x, noms, O[k].clone().setY(Math.max(z, O[k].y)), Math.max(y, O[j].y), undefined, o.lateral ? (nom.endsWith('_l') ? 1 : -1) : 0); } } };
+      hors();
+      if (o.cycle) {
+        if (o.lateral) for (let t = 0; t < 4; t++) fondreMembres(X, MEMBRES.slice(2));
+        fondreMembres(X); hors(); fondreMembres(X);
+        for (const [nom, ...noms] of MEMBRES) for (const x of X) { const k = OS.indexOf(noms[2]), C = places(x)[k], y = SOUS[nom.startsWith('bras') ? 'bras' : 'jambe'][1]; if (C.y < y) poserMembre(x, noms, C.clone().setY(y)); }
+      }
+      charnieres(X, !!o.cycle);
+    }
     // Se baisser davantage : le bassin descend, les pieds restent où la personne les a posés, les genoux plient.
     if (o.baisse) { const y = X.map((x) => x.p.y), m = y.reduce((a, b) => a + b, 0) / N; X.forEach((x) => { const d = x.p.y - (o.baisse + (x.p.y - m) * 0.45); x.p.y -= d; for (const c of ['l', 'r']) plier(x, [`thigh_${c}`, `calf_${c}`, `foot_${c}`], d * bassinCorps); }); }
     // `siege` : [début, fin] de la descente sur le sol, puis de la remontée (l'un ou l'autre peut manquer).
@@ -318,9 +400,11 @@ export function transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts })
       }
       const T = X.map((x) => ['l', 'r'].map((c) => plante(x, c))), ras = Math.min(...T.flat().map((p) => p.y)) + 0.014, v = [];
       for (let i = 1; i < N; i++) for (const k of [0, 1]) if (T[i][k].y < ras && T[i - 1][k].y < ras) v.push(((T[i - 1][k].z - T[i][k].z) * vz + (T[i - 1][k].x - T[i][k].x) * vx) * (N - 1) / D / bassinCorps);
-      v.sort((x, y) => x - y); meta.vitesse = o.rampe ? +(trajet.length() / D).toFixed(4) : +v[v.length >> 1].toFixed(4);
+      v.sort((x, y) => x - y); meta.vitesse = o.rampe ? +(trajet.length() * Math.abs(o.lateral ?? 1) / D).toFixed(4) : +v[v.length >> 1].toFixed(4);
       const pied = (x) => { let p = x.p.clone(); for (const n of ['thigh_l', 'calf_l', 'foot_l']) { const i = OS.indexOf(n); p.add(local[i].clone().multiplyScalar(1 / HAUT).applyQuaternion(x.q[K[i]])); } return p.z * vz + p.x * vx; };
       let [m, j] = [-9, 0]; X.forEach((x, i) => { const z = pied(x); if (i < N - 1 && z > m) { m = z; j = i; } }); meta.phase = +(j / (N - 1)).toFixed(4);
+      // Au ras du sol, toutes les directions s'accordent sur l'appui de l'avant-bras gauche.
+      if (o.rampe) { const [s, c] = meta.appuis.bras_l.slice(1).reduce(([s, c], w, i) => { const t = 2 * Math.PI * (i + 1) / (N - 1); return [s + w * Math.sin(t), c + w * Math.cos(t)]; }, [0, 0]); meta.phase = +((Math.atan2(s, c) / (2 * Math.PI) + 1) % 1).toFixed(4); }
     }
     // Pivoter ou s'arrêter : le clip garde la pose, vue de face et sur place ; à côté, de combien le corps a tourné (part du tour, 0 à 1) ou à quelle allure il va encore.
     if (o.pivote) {
