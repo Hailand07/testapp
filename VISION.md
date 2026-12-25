@@ -663,7 +663,13 @@ Commencer par le premier, avec un arbitre écrit à part, pour passer au second 
 - **En équipe** : un blessé grave peut être traîné à l'abri et soigné par un coéquipier.
 - Premier terrain : un **village en ruine** (murs minces et épais, étages, quelques arbres).
 - **Une loi change à chaque manche** : pesanteur de la Lune, vent violent, presque plus d'air (armes quasi muettes), nuit noire… 💡 Le perdant choisit la suivante.
-- 💡 Pour équilibrer le libre choix : le poids réel de l'arme et des munitions ralentit, et les armes lourdes partent avec peu de balles, d'où l'intérêt du ravitaillement.
+- **Équilibre des armes** : le poids ralentit la course, peu de balles au départ, surtout pour les armes puissantes. Le fusil à lunette : lourd, lent, cinq balles, son coup trahit sa place.
+- **Ravitaillement** : des caisses fixes **et** une caisse qui tombe du ciel.
+  - Fixes : le puits (soins, à découvert), la cave (munitions, une seule entrée), le clocher (balles de fusil à lunette, belle vue mais visible, murs qui peuvent céder).
+  - Du ciel : annoncée, au milieu de la manche, visible de tous ; une arme rare ou une charge. La loi de la manche agit sur elle : lente sur la Lune, déportée par le vent.
+  - Ouvrir prend environ trois secondes, mains occupées, avec du bruit. On fouille aussi les morts.
+- **Fin de manche** : après quatre minutes, le village s'effondre depuis ses bords et pousse vers le centre.
+- 💡 Proposé, pas encore confirmé : la loi est annoncée avant le choix des armes ; traîner un blessé occupe une main (pistolet seulement, pas lent), le blessé peut tirer et laisse une trace de sang ; cœur et cerveau ne se sauvent pas.
 
 **Préparé dès l'étape 3** 💡 : ce qui blesse ou casse passe par un **arbitre** séparé de l'affichage, sans hasard caché, pour que deux téléphones disent la même chose.
 
@@ -946,3 +952,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Style plié validé pour tous les personnages ; vêtements indépendants et jeu à plusieurs notés** (§7 quinquies partie 2, §7 sexies). Aucun code changé. À décider : la place du jeu à plusieurs dans l'ordre.
 - 2026-12-25 — **Priorité changée par le fondateur : le FPS entre amis d'abord** (§7 septies, six étapes, plan à valider). Grandes armes, son, corps abîmables, décor abîmable, se voir en ligne, partie en VS. Raccourci proposé : un terrain fermé, sans attendre la sauvegarde du monde. Aucun code changé.
 - 2026-12-25 — **Règles de la partie en VS décidées** (§7 septies) : élimination, libre choix des armes, équipes avec sauvetage, village en ruine, une loi qui change à chaque manche. Étape 1 pas encore lancée. Aucun code changé.
+- 2026-12-25 — **Ravitaillement, équilibre des armes et fin de manche décidés** (§7 septies). Aucun code changé.
