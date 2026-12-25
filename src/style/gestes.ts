@@ -1,4 +1,5 @@
 import { APPEL, ARME, ecart, FLOTTE, type Prise, type Visee, DUREES } from '../marcheur/prise';
+import { Maintien, type Etat } from './maintien';
 import { doux } from './pliage';
 import type { Corps, Mouvements, Pose } from './squelette';
 
@@ -78,6 +79,9 @@ export class Gestes {
   /** De combien l'arme se relève et rentre, à cet instant (0 à 1). */
   get secousse(): number { return this.coup; }
   assise: Assise = 'assis';
+  /** L'arme de l'atelier qu'il porte, et ce qu'il en fait ; ses pas et son souffle s'y ajoutent ici. */
+  arme: Omit<Etat, 'court' | 'marche' | 'ventre' | 'rampe' | 'bas' | 'pas' | 'air'> | null = null; private tenu: Maintien | null = null;
+  get maintien(): Maintien { return (this.tenu ??= new Maintien(this.mv, this.corps)); }
   libre: Libre | null = null;
   private dernier: Libre = 'salue';
   private tLibre = 0;
@@ -176,7 +180,7 @@ export class Gestes {
       bas: marche && posture === 'accroupi' ? 1 : 0, assis: 0, couche: 0, leve: 0, sens: this.descend ? 1 : 0, saut: 0, chute: p.milieu === 'air' ? borne((-p.vy - 6.5) / 4) : 0,
       nage: p.milieu === 'eau' ? borne(u / 0.5, 0.001) : 0, crawl: borne((u - 1.2) / 0.4),
       vol: p.milieu === 'vol' ? 1 : 0, file: borne((v - 1) / 7),
-      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0, vise: p.vise || (p.action && (p.action.nom === 'lancer' || p.action.nom === 'tirer') && p.action.t < 0.72) || (p.joue > 0 && p.action?.nom !== 'recharger') ? 1 : 0, libre: this.libre ? 1 : 0, plie: 0,
+      garde: p.garde ? 1 : 0, main: o.main ? 1 : 0, porte: o.porte ? 1 : 0, vise: this.arme ? 0 : p.vise || (p.action && (p.action.nom === 'lancer' || p.action.nom === 'tirer') && p.action.t < 0.72) || (p.joue > 0 && p.action?.nom !== 'recharger') ? 1 : 0, libre: this.libre ? 1 : 0, plie: 0,
       sol: 0, ventre: 0, boite: marche && posture === 'debout' && u < uP ? borne(this.boiterie * 1.15) : 0, froid: this.serre && marche && posture === 'debout' && v < 0.1 && !p.action && !o.porte ? 1 : 0, touche: this.tTouche < clips.touche.duree - 0.12 ? 1 : 0,
       pivot: p.pivot ? 1 : 0, freine: p.arret ? 1 : 0,
     };
@@ -416,7 +420,7 @@ export class Gestes {
       } else this.tourner(this.b, 'spine_02', [1, 0, 0], -this.pointe * 0.5);
       r.vers(this.b, k * debout); if (debout < 1) r.vers(this.b, k, this.buste);
     }
-    if (p.action && p.action.nom !== 'lancer' && p.action.nom !== 'tirer' && p.action.nom !== 'feu') {
+    if (p.action && !(this.arme && p.action.nom === 'recharger') && p.action.nom !== 'lancer' && p.action.nom !== 'tirer' && p.action.nom !== 'feu') {
       const { nom, t: f } = p.action;
       const estoc = nom === 'poignarder' || nom === 'piquer', plein = nom === 'manger' ? 0 : nom === 'frapper' || nom === 'recharger' || estoc ? debout : 1, sol = nom === 'frotter' || nom === 'souffler' || nom === 'depecer' || nom === 'monter' || nom === 'pomper';
       const s = f * DUREES[nom], k = sol ? doux(Math.min(s / 0.25, (DUREES[nom] - s) / 0.4)) : doux(Math.min(f / (nom === 'frapper' ? 0.24 : nom === 'manger' ? 0.08 : 0.2), (1 - f) / (nom === 'manger' ? 0.1 : 0.32)));
@@ -442,6 +446,7 @@ export class Gestes {
     const hausse = this.premiere ? regard.leve : Math.sign(regard.leve) * Math.max(0, Math.abs(regard.leve) - 0.4 * (1 - suit)) * (1 - 0.3 * suit) + 0.08 * suit;
     const [l, h] = [this.tete[0].aller(borne(ecart(p.cap, regard.lacet), -1.2, 1.2) * libre, dt, 9), this.tete[1].aller(borne(hausse, -0.6, 0.7) * libre, dt, 9)];
     if (Math.abs(l) + Math.abs(h) > 0.005) this.viser(r, l, h);
+    if (this.arme) this.maintien.poser(r, this.corps, { ...this.arme, court: borne(w.course * w.bouge * (1 - w.arriere)), marche: w.bouge * (1 - w.ventre), ventre: w.ventre, rampe: w.bouge, bas: w.bas, pas: c, air: this.air }, haut / this.corps.haut);
     // Les yeux arrivent les premiers, la tête suit ; puis ils sautent d'un détail à l'autre, sans jamais se figer.
     const n = Math.floor(t * 0.9 + 0.6 * Math.sin(t * 0.37)), saut = (k: number) => { const s = Math.sin(n * 12.9898 + k) * 43758.5453; return s - Math.floor(s) - 0.5; };
     const v = borne(dt * 26, 0, 1), but = [borne(ecart(p.cap, regard.lacet) * libre - l, -0.5, 0.5) + saut(1) * 0.16 * libre, borne(hausse * libre - h, -0.3, 0.3) + saut(5) * 0.07 * libre];

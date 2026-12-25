@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import type { Matiere, Objet } from '../marcheur/objets';
 import type { Commandes, Heurt, Lieu, Posture } from '../marcheur/prise';
 import { Cadence } from '../univers/cadence';
+import { assembler, type NomDessin } from './arsenal';
 import { Choses, type Endroit } from './choses';
 import { poserCommandes } from './commandes';
 import { CIEUX, Feuille, U } from './feuille';
@@ -8,6 +10,7 @@ import type { Personne } from './marcheurs';
 import { Mene, REGLAGES, vers } from './mene';
 import { pictos } from './pictos';
 import { nuance, Pliage, type P3 } from './pliage';
+import { Porteur } from './porteur';
 import { charger, type Humanite } from './squelette';
 
 /**
@@ -38,7 +41,7 @@ const lieu: Lieu = {
 
 // --- Ce que l'on regarde : des ordres, au fil du temps ---
 /** `oeil` : où il tourne la tête sans tourner le corps (rad, vers sa gauche). */
-type Ordre = Partial<Commandes> & { posture?: Posture; oeil?: number };
+type Ordre = Partial<Commandes> & { posture?: Posture; oeil?: number; /** L'arme : en joue, le doigt sur la détente, on recharge, on la range ; et où il regarde, en hauteur. */ vise?: boolean; tire?: boolean; recharge?: boolean; range?: boolean; leve?: number };
 interface Mouvement { nom: string; tour: number; faire: (t: number) => Ordre }
 const autour = (t: number, r: number): Ordre => ({ avant: Math.cos(t), droite: Math.sin(t), courir: r > 1 });
 const MOUVEMENTS: Mouvement[] = [
@@ -66,6 +69,31 @@ const MOUVEMENTS: Mouvement[] = [
   { nom: 'Ramper de côté', tour: 60, faire: () => ({ posture: 'ventre', droite: 1 }) },
   { nom: 'Ramper en arrière', tour: 60, faire: () => ({ posture: 'ventre', avant: -1 }) },
 ];
+/** Les mêmes, une arme dans les mains. */
+const ARMES: Mouvement[] = [
+  { nom: 'Arme au repos', tour: 60, faire: () => ({}) },
+  { nom: 'Marcher armé', tour: 60, faire: () => ({ avant: 1 }) },
+  { nom: 'Courir armé', tour: 60, faire: () => ({ avant: 1, courir: true }) },
+  { nom: 'Mettre en joue', tour: 4, faire: (t) => ({ vise: t > 0.8 && t < 2.8 }) },
+  { nom: 'Viser haut et bas', tour: 6, faire: (t) => ({ vise: true, leve: 0.6 * Math.sin((t * Math.PI) / 3) }) },
+  { nom: 'Tirer', tour: 5, faire: (t) => ({ vise: t < 4.4, tire: t > 0.8 && t < 3.6 && t % 1 < 0.6 }) },
+  { nom: 'Recharger', tour: 3.6, faire: (t) => ({ recharge: t > 0.4 && t < 0.6 }) },
+  { nom: 'Avancer en joue', tour: 60, faire: () => ({ vise: true, avant: 1 }) },
+  { nom: 'De côté en joue', tour: 6, faire: (t) => ({ vise: true, droite: t < 3 ? 1 : -1 }) },
+  { nom: 'Reculer en tirant', tour: 5, faire: (t) => ({ vise: true, avant: -1, tire: t % 1.2 < 0.7 }) },
+  { nom: 'Courir puis tirer', tour: 5, faire: (t) => (t < 2.2 ? { avant: 1, courir: true } : { vise: true, tire: t > 2.9 && t < 4.2 }) },
+  { nom: 'Baissé, en joue', tour: 5, faire: (t) => ({ posture: 'accroupi', vise: t > 0.8 && t < 4, tire: t > 1.8 && t < 3 }) },
+  { nom: 'Baissé, avancer armé', tour: 60, faire: () => ({ posture: 'accroupi', avant: 1 }) },
+  { nom: 'Baissé, recharger', tour: 3.6, faire: (t) => ({ posture: 'accroupi', recharge: t > 0.4 && t < 0.6 }) },
+  { nom: 'Tirer à plat ventre', tour: 5, faire: (t) => ({ posture: 'ventre', vise: t > 0.6, tire: t > 2.6 && t < 4 }) },
+  { nom: 'Ramper armé', tour: 60, faire: () => ({ posture: 'ventre', avant: 1 }) },
+  { nom: 'Ranger, reprendre', tour: 4.6, faire: (t) => ({ range: t > 0.6 && t < 2.6 }) },
+];
+/** Ce que l'on peut avoir en main ; `null` : rien. */
+const CHOIX: [NomDessin | null, string][] = [[null, 'Mains libres'], ['pistolet', 'Le pistolet'], ['barillet', 'Le barillet'], ['mitraillette', 'La mitraillette'], ['assaut', 'Le fusil d’assaut'], ['fusil', 'Le fusil'], ['precision', 'Le fusil de précision'], ['double', 'Le double canon']];
+/** Des cibles qui basculent quand on les touche. */
+const CIBLES = ([[9, -2.2], [14, 1.8], [19, -1.2], [25, 2.4], [31, -2]] as const).map(([x, z]) => ({ x, z, a: 0, v: 0, tombe: 0 }));
+const CENTRE = 1.3, RAYON = 0.34;
 type Corps = 'marcheur' | Personne;
 const CORPS: [Corps, string][] = [['homme', 'Homme'], ['femme', 'Femme'], ['enfant', 'Enfant'], ['marcheur', 'Marcheur']];
 type Lumiere = 'jour' | 'nuit' | 'axiome';
@@ -82,44 +110,63 @@ class Salle extends Mene {
     super(m, toile);
     this.choses = new Choses(this.groupe, [], { couteau: [0, -60, 0], lance: [0, -60, 0], arc: [0, -60, 0] }, 0, undefined, true);
     scene.add(this.groupe);
+    this.porteur = new Porteur({ toile: this.groupe, prise: this.prise, gestes: this.gestes, tirs: this.tirs, fracas: this.fracas, son: this.bruits, porte: () => this.porteSon, viser: () => this.tir(), secouer: (h, l) => { if (this.mode === 'regarder') return; this.regard.leve += h; this.regard.lacet += l; }, dire: (d) => this.surSouci(d) });
     this.ecouter();
     this.actif = true;
   }
   /** Changer de corps, d'une mue. */
   incarner(c: Corps): void { if (this.etat === 'humain') this.redevenir(); if (c !== 'marcheur') this.devenir(c); }
+  surSouci: (phrase: string) => void = () => undefined; surArme: () => void = () => undefined;
+  /** L'arme choisie. */
+  choisie: NomDessin | null = null;
+  choisirArme(n: NomDessin | null): void { const avant = this.choisie; this.choisie = n; this.porteur!.prendre(n); if (!avant !== !n) this.choisir(n ? 0 : 1); this.surArme(); }
+  get suite(): Mouvement[] { return this.choisie ? ARMES : MOUVEMENTS; }
+  protected rapide(i: number): void { if (CHOIX[i]) this.choisirArme(CHOIX[i][0]); }
+  protected corpsMene(dt: number): void { super.corpsMene(dt); this.porteur?.apres(dt, this.lieu.sol(this.prise.x, this.prise.z)); }
+  avancer(dt: number): void {
+    const joue = this.mode === 'jouer', c = joue ? super.commandes() : this.ordre, regard = joue ? { lacet: this.route, leve: this.regard.leve } : { lacet: this.vers0, leve: this.ordre.leve ?? 0 };
+    this.porteur!.avant(dt, regard, this.premiere, !!c.courir && !!(c.avant || c.droite)); super.avancer(dt);
+  }
+  /** Quand on le regarde, il vise droit devant lui, pas ce que voit l'œil. */
+  protected tir(): { angle: number; cap: number; v: number } { return this.mode === 'jouer' ? super.tir() : { angle: this.ordre.leve ?? 0, cap: this.prise.cap, v: 700 }; }
+  private ordre: Ordre = {};
+  protected impact(x: number, y: number, z: number, m: Matiere | 'corps', energie: number, o: Objet, vers: P3): void { super.impact(x, y, z, m, energie, o, vers); if (m === 'bois') for (const c of CIBLES) if (!c.tombe && Math.abs(x - c.x) < 0.5 && Math.hypot(y - CENTRE, z - c.z) < RAYON + 0.1) { c.tombe = 2.4; c.v = 2 + Math.min(5, energie / 500); } }
   changerDeMode(m: 'jouer' | 'regarder'): void {
-    this.mode = m; this.lacher(); this.premiere = false;
+    this.mode = m; this.porteur!.grossit = m === 'jouer'; this.lacher(); this.premiere = false; if (this.choisie) this.porteur!.prendre(this.choisie);
     const p = this.prise; p.x = p.z = p.y = 0; if (m === 'regarder') p.x = p.z = LOIN;
     p.vx = p.vy = p.vz = 0; p.posture = 'debout'; p.milieu = 'sol'; p.cap = 0; p.pivot = p.arret = null; this.fondu = 1; this.regard.leve = -0.12;
     this.regarderLibre(false);
     if (m === 'regarder') this.choisir(this.quoi); else this.regard.lacet = 0;
     this.surMode();
   }
-  choisir(i: number): void { this.quoi = i; this.tM = 0; const p = this.prise; p.posture = 'debout'; p.pivot = p.arret = null; if (this.angle === null) this.angle = -0.7; }
+  choisir(i: number): void { if (!this.suite[i]) i = 0; this.quoi = i; this.tM = 0; const p = this.prise; p.posture = 'debout'; p.pivot = p.arret = null; if (this.angle === null) this.angle = -0.7; }
   surPince: (recul: number) => void = () => undefined;
   protected surRecul(r: number): void { this.recul = r; if (this.mode === 'jouer') this.surPince(r); }
   protected get retard(): boolean { return this.mode === 'jouer'; }
   protected autreApparence(): void { /* une seule ici */ }
   protected commandes(): Commandes {
     if (this.mode === 'jouer') return super.commandes();
-    const { posture, oeil: tourne = 0, ...o } = MOUVEMENTS[this.quoi].faire(this.tM), p = this.prise; this.cou = tourne; this.vers0 = o.lacet ?? 0;
+    const { posture, oeil: tourne = 0, vise: _v, tire: _t, recharge: _r, range: _g, leve: _l, ...o } = this.ordre, p = this.prise; this.cou = tourne; this.vers0 = o.lacet ?? 0;
     if (posture && p.posture !== posture && p.milieu === 'sol') p.posture = posture; else if (!posture && p.posture !== 'debout' && p.milieu === 'sol') p.posture = 'debout';
     return { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false, ...o };
   }
   /** Quand on le regarde, sa tête suit les ordres, pas l'œil qui tourne autour de lui. */
   private cou = 0; private vers0 = 0;
   protected visage(): { lacet: number; leve: number } { const p = this.prise; return this.mode === 'jouer' ? super.visage() : { lacet: p.cap + Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(this.vers0 - p.cap), Math.cos(this.vers0 - p.cap)) + this.cou)), leve: 0 }; }
+  fumer(dt: number): void { const p = this.prise, q = this.place; this.fracas.montrer(dt, [p.x, p.y, p.z], [q.x, q.y, q.z], this.tirs.la, { jour: 1 - U.nuit.value, axiome: U.axiome.value, finesse: 1 }); }
   protected fond(x: number, z: number): number { return pente(x, z); }
   protected vent(): P3 { return [0.5 + 0.4 * Math.sin(this.t * 0.6), 0, 0.3 * Math.sin(this.t * 0.37)]; }
   protected cadrer(oeil: THREE.Vector3, devant: THREE.Vector3, fov: number, pres: number, dt: number): void {
     const C = this.camera; C.position.copy(oeil); C.lookAt(oeil.clone().add(devant)); C.fov = vers(C.fov, fov, this.dtVue || dt, 5); C.near = 0.05; C.updateProjectionMatrix(); U.pres.value = pres;
   }
   protected vivre(): void { this.prise.souffle = 1; }
-  protected readonly endroit: Endroit = { g: 9.81, sol: lieu.sol, eau: lieu.eau, touche: (x, y, z) => (y < lieu.sol(x, z) ? 'terre' : null), heurte: () => undefined };
+  protected readonly endroit: Endroit = { g: 9.81, sol: lieu.sol, eau: lieu.eau, touche: (x, y, z) => (y < lieu.sol(x, z) ? 'terre' : CIBLES.some((c) => !c.tombe && Math.abs(x - c.x) < 0.07 && Math.hypot(y - CENTRE, z - c.z) < RAYON) ? 'bois' : null), heurte: () => undefined };
   vivreImage(dt: number): void {
     const regarde = this.mode === 'regarder', d = dt * (regarde ? this.vitesse : 1); this.dtVue = dt;
     if (regarde) {
-      this.tM += d; if (this.tM >= MOUVEMENTS[this.quoi].tour) this.tM %= MOUVEMENTS[this.quoi].tour;
+      const M = this.suite[this.quoi] ?? this.suite[0]; this.tM += d; if (this.tM >= M.tour) { this.tM %= M.tour; if (this.porteur!.arme) this.porteur!.arme.M.restent = this.porteur!.arme.M.tir.coups; }
+      const o = (this.ordre = M.faire(this.tM)), P = this.porteur!;
+      if (this.choisie) { const n = o.range ? null : this.choisie; if (P.voulue !== n) P.prendre(n); P.epaule = !!o.vise; if (o.tire && !P.detente) P.appuyer(); else if (!o.tire) P.relacher(); if (o.recharge && P.arme && P.recharge < 0 && P.sortie >= 1) { P.arme.M.restent = Math.min(1, P.arme.M.tir.coups - 1); P.recharger(); } }
       if (this.angle !== null) { const but = this.angle, l = this.regard.lacet; this.regard.lacet += Math.atan2(Math.sin(but - l), Math.cos(but - l)) * (1 - Math.exp(-dt * 6)); }
     }
     this.avancer(d);
@@ -171,6 +218,22 @@ scene.add(voute);
   const f = new Feuille(t, null, { ou: scene }); f.maj(t, 0, 0);
 }
 
+/** Les cibles : des planches rondes, clouées sur un pied. */
+const cibles = CIBLES.map((c, i) => {
+  const t = new Pliage(), N = 14, P = (x: number, r: number, k: number): P3 => { const a = ((k % N) / N) * 2 * Math.PI; return [x, CENTRE + r * Math.sin(a), r * Math.cos(a)]; }, R = [0, 0.09, 0.18, 0.26, RAYON], T = [0x9c4f2c, 0xe9dcbb, 0x9c4f2c, 0xe9dcbb];
+  for (let k = 0; k < N; k++) for (let j = 0; j < 4; j++) t.pan(j ? [P(-0.03, R[j], k), P(-0.03, R[j + 1], k), P(-0.03, R[j + 1], k + 1), P(-0.03, R[j], k + 1)] : [P(-0.03, 0, 0), P(-0.03, R[1], k), P(-0.03, R[1], k + 1)], nuance(T[j], 0.95 + 0.1 * h(k * 3 + j + i)));
+  for (let k = 0; k < N; k++) { t.pan([P(-0.03, RAYON, k), P(0.03, RAYON, k), P(0.03, RAYON, k + 1), P(-0.03, RAYON, k + 1)], 0x8b5f41); t.pan([P(0.03, 0, 0), P(0.03, RAYON, k + 1), P(0.03, RAYON, k)], 0xa9866a); }
+  const b = 0.045, bas = CENTRE - RAYON + 0.04; for (const f of [[[0.03, 0, -b], [0.03, 0, b], [0.03, bas, b], [0.03, bas, -b]], [[0.09, 0, b], [0.09, 0, -b], [0.09, bas, -b], [0.09, bas, b]], [[0.03, 0, b], [0.09, 0, b], [0.09, bas, b], [0.03, bas, b]], [[0.09, 0, -b], [0.03, 0, -b], [0.03, bas, -b], [0.09, bas, -b]]] as P3[][]) t.pan(f, 0x8b5f41);
+  const f = new Feuille(t, null, { ou: scene }); f.maj(t, 0, 0); f.groupe.position.set(c.x, 0, c.z); return f;
+});
+/** Touchée, elle part en arrière, attend, puis se redresse. */
+function vivreCibles(dt: number): void {
+  CIBLES.forEach((c, i) => {
+    if (c.tombe) { c.v += 9 * dt; c.a = Math.min(1.45, c.a + c.v * dt); if (c.a >= 1.45) c.v *= -0.25; c.tombe = Math.max(0, c.tombe - dt); if (!c.tombe) c.v = 0; } else c.a = vers(c.a, 0, dt, 5);
+    cibles[i].groupe.rotation.z = -c.a;
+  });
+}
+
 // --- La page ---
 poserCommandes($('commandes'), { pouvoirs: '<button id="b-main" type="button" class="rond"></button><button id="b-visages" type="button" class="rond"></button><button id="b-rang" type="button" class="rond"></button>' });
 const humanite = await charger().catch((e: unknown) => { $('allure').textContent = "Le corps n'a pas pu être chargé. Recharge la page."; throw e; });
@@ -182,13 +245,32 @@ let lumiere: Lumiere = 'jour', corps: Corps = 'homme';
 salle.incarner(corps);
 $('b-regler').innerHTML = pictos(humanite)('menu');
 
+/** L'arme de profil, en un seul ton : son vrai contour. */
+function profil(n: NomDessin): string {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, S = 132; c.width = c.height = S; g.fillStyle = g.strokeStyle = '#f6f1e6'; g.lineWidth = 0.004;
+  const F = assembler(n).pieces.map((p) => p.forme), X = F.flatMap((f) => f.points.map((q) => q[0])), [a, b] = [Math.min(...X), Math.max(...X)], k = (S * 0.98) / Math.max(0.3, b - a);
+  g.translate(S / 2, S / 2); g.rotate(-0.5); g.scale(k, -k); g.translate(-(a + b) / 2, -0.03);
+  for (const f of F) for (const t of f.facettes) { g.beginPath(); for (const i of [t.a, t.b, t.c]) g.lineTo(f.points[i][0], f.points[i][1]); g.closePath(); g.fill(); g.stroke(); }
+  return c.toDataURL();
+}
 const marques: (() => void)[] = [];
 const groupe = <V,>(id: string, l: [V, string][], lire: () => V, poser: (v: V) => void, classe = ''): void => l.forEach(([v, nom]) => {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = nom; b.className = classe; b.onclick = () => { poser(v); marquer(); b.blur(); };
   marques.push(() => b.setAttribute('aria-pressed', String(lire() === v))); $(id).append(b);
 });
 const marquer = (): void => marques.forEach((f) => f());
-groupe('liste', MOUVEMENTS.map((m, i) => [i, m.nom]), () => salle.quoi, (i) => salle.choisir(i), 'puce');
+CHOIX.forEach(([n, nom], i) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'rond'; b.title = `${nom} (${i + 1})`; b.setAttribute('aria-label', nom); b.innerHTML = n ? `<img alt="" src="${profil(n)}">` : pictos(humanite)('salue'); b.onclick = () => { salle.choisirArme(n); marquer(); b.blur(); };
+  marques.push(() => b.setAttribute('aria-pressed', String(salle.choisie === n))); $("armes").append(b);
+});
+/** Les mouvements à regarder changent avec ce qu'il a en main. */
+let listeDe: Mouvement[] | null = null;
+const lister = (): void => {
+  if (listeDe !== salle.suite) { listeDe = salle.suite; $('liste').replaceChildren(...listeDe.map((m, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'puce'; b.textContent = m.nom; b.onclick = () => { salle.choisir(i); marquer(); b.blur(); }; return b; })); $('liste').scrollLeft = 0; }
+  [...$('liste').children].forEach((b, i) => b.setAttribute('aria-pressed', String(salle.quoi === i)));
+};
+marques.push(lister, () => document.body.toggleAttribute('data-arme', !!salle.choisie)); salle.surArme = () => marquer();
+let souciT = 0; salle.surSouci = (d) => { $('souci').textContent = d; $('souci').hidden = false; souciT = 3; };
 groupe('angles', [[Math.PI, 'Face'], [-Math.PI / 2, 'Profil'], [0, 'Dos']], () => salle.angle ?? 99, (a) => { salle.angle = a; });
 groupe('corps', CORPS, () => corps, (c) => { corps = c; salle.incarner(c); });
 groupe('vues', [[false, 'Derrière lui'], [true, 'Par ses yeux']], () => salle.premiere, (v) => { if (v !== salle.premiere) salle.changerVue(); });
@@ -231,7 +313,7 @@ function dessiner(dt: number): void {
   if (cle !== taille) { taille = cle; rendu.setPixelRatio(r); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   // Le panneau couvre le bas : le corps remonte d'autant.
   const bas = salle.mode === 'regarder' ? $('regarder').offsetHeight * 0.5 : 0; if (bas) camera.setViewOffset(innerWidth, innerHeight, 0, bas, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
-  salle.vivreImage(dt);
+  salle.vivreImage(dt); vivreCibles(dt); salle.fumer(dt); if (souciT > 0 && (souciT -= dt) <= 0) $('souci').hidden = true;
   const p = salle.prise; plaine.position.set(Math.round(p.x / TUILE) * TUILE, 0, Math.round(p.z / TUILE) * TUILE); loin.position.set(p.x, 0, p.z); voute.position.copy(camera.position);
   document.body.toggleAttribute('data-bas', p.posture !== 'debout'); if (p.vitesse > 1) $('aide').classList.add('parti');
   const d = dire(); if ($('allure').textContent !== d) $('allure').textContent = d;
@@ -240,4 +322,4 @@ function dessiner(dt: number): void {
 let avant = 0;
 function image(t: number): void { const ms = t - avant; avant = t; if (ms < 250) cadence.mesurer(ms); dessiner(Math.min(0.05, ms / 1000)); requestAnimationFrame(image); }
 requestAnimationFrame((t) => { avant = t; image(t); });
-Object.assign(window, { __personnage: { salle, dessiner } });
+Object.assign(window, { __personnage: { salle, dessiner, cibles: CIBLES } });

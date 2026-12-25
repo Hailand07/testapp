@@ -16,12 +16,12 @@
     button:focus-visible, input:focus-visible { outline: 2px solid #f6f1e6; outline-offset: 2px; }
     [hidden] { display: none !important; }
     /* Ce que cette page ne montre pas : mains libres, ni pouvoirs, ni sac, ni poses. */
-    #haut, #gauche #b-poses, #v-aide, #v-menu, #v-posture, #v-pouvoirs, #v-visages, #rapides, #b-frapper, #b-garde, #b-prendre, #b-recharger { display: none !important; }
-    #b-baisser { right: 14px !important; bottom: 90px !important; --t: 58px !important; } #b-ramper { right: 88px !important; bottom: 10px !important; --t: 54px !important; }
+    #haut, #gauche #b-poses, #v-aide, #v-menu, #v-posture, #v-pouvoirs, #v-visages, #rapides, #b-prendre, body:not([data-arme]) :is(#b-frapper, #b-garde, #b-recharger) { display: none !important; }
+    body:not([data-arme]) #b-baisser { right: 14px !important; bottom: 90px !important; --t: 58px !important; } body:not([data-arme]) #b-ramper { right: 88px !important; bottom: 10px !important; --t: 54px !important; }
     body:not([data-bas]) #b-ramper { display: none; }
     #manche { width: 148px; height: 148px; } #manche i { left: 46px; top: 46px; }
     /* Dans le cercle, il marche ; passé le bord, il court : un second anneau, à peine visible, montre où. */
-    #b-regard { --t: 58px !important; right: 84px !important; bottom: 84px !important; } #b-oeil { right: 20px !important; bottom: 160px !important; --t: 46px !important; } #b-regard[aria-pressed=true] { transform: none; }
+    body:not([data-arme]) #b-regard { --t: 58px !important; right: 84px !important; bottom: 84px !important; } body:not([data-arme]) #b-oeil { right: 20px !important; bottom: 160px !important; --t: 46px !important; } #b-regard[aria-pressed=true] { transform: none; }
     #gauche { left: calc(var(--d) + 48px) !important; bottom: calc(var(--b) + 162px) !important; }
     #barre { position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
     #barre > * { pointer-events: auto; }
@@ -45,6 +45,15 @@
     #reglages label { display: grid; grid-template-columns: 112px 1fr; align-items: center; font-size: 15px; } #reglages label.coche { grid-template-columns: 1fr auto; min-height: 44px; } #reglages input[type=checkbox] { width: 24px; height: 24px; accent-color: #f6f1e6; }
     #aide { position: fixed; z-index: 2; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(100vw - 32px, 420px); padding: 9px 16px; border-radius: 18px; background: #14161fa8; font-size: 15px; text-align: center; text-wrap: balance; pointer-events: none; transition: opacity .5s; }
     #aide.parti { opacity: 0; } #aide b { font-weight: 700; }
+    /* Ce qu'il a en main : une rangée de ronds, chacun le profil de son arme. */
+    #armes { position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; } #armes .rond { --t: 46px; flex: none; } #armes img { width: 80%; height: 80%; pointer-events: none; }
+    #armes .rond[aria-pressed=true] { background: #14161fd9; color: #f6f1e6; border-color: #ffffffd9; }
+    #souci { position: fixed; z-index: 4; left: 50%; bottom: 26%; transform: translateX(-50%); max-width: calc(100vw - 40px); padding: 9px 16px; border-radius: 18px; background: #14161fc4; font-size: 15px; font-weight: 600; text-align: center; }
+    @media (max-width: 1100px) { #armes { top: calc(max(12px, env(safe-area-inset-top)) + 60px); } }
+    @media (max-width: 1100px) and (orientation: landscape) { #armes { top: max(12px, env(safe-area-inset-top)); left: calc(max(14px, env(safe-area-inset-left)) + 184px); transform: none; gap: 4px; } #allure { visibility: hidden; } }
+    @media (pointer: coarse) and (orientation: landscape) { #aide { top: calc(max(12px, env(safe-area-inset-top)) + 58px) !important; left: 0 !important; right: 0 !important; margin: auto; transform: none !important; width: max-content !important; max-width: 420px !important; } }
+    @media (max-width: 720px) and (orientation: landscape) { #armes { gap: 1px; } #armes .rond { --t: 44px; } }
+    @media (max-width: 460px) { #armes { gap: 1px; } #armes .rond { --t: 44px; } #aide { top: calc(max(12px, env(safe-area-inset-top)) + 122px) !important; bottom: auto !important; } }
     [data-mode=regarder] :is(#commandes, #aide) { display: none; } [data-mode=jouer] #regarder { display: none; }
     @media (pointer: fine) { #aide { max-width: calc(100vw - 32px); } }
     @media (pointer: coarse) { #aide { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 62px); } }
@@ -60,7 +69,9 @@
     <div id="allure" aria-live="off">Son corps arrive…</div>
     <button id="b-regler" type="button" class="rond" aria-label="Réglages" aria-expanded="false" title="Réglages"></button>
   </div>
-  <p id="aide" hidden><span class="souris"><b>ZQSD</b> aller, <b>Maj</b> courir, <b>Alt</b> regarder autour, <b>Espace</b> sauter, <b>C</b> se baisser, <b>N</b> à plat ventre, <b>V</b> changer de vue</span><span class="doigt">Dans le cercle, il marche. Glisse au-delà du bord&nbsp;: il court. Tiens l'œil et glisse pour regarder autour.</span></p>
+  <p id="aide" hidden><span class="souris"><b>ZQSD</b> aller, <b>Maj</b> courir, <b>Alt</b> regarder autour, <b>Espace</b> sauter, <b>C</b> se baisser, <b>N</b> à plat ventre, <b>V</b> changer de vue<span class="arme">. <b>Clic droit</b> viser, <b>F</b> tirer, <b>R</b> recharger, <b>1</b> à <b>8</b> changer d'arme</span></span><span class="doigt">Dans le cercle, il marche. Glisse au-delà du bord&nbsp;: il court. Tiens l'œil et glisse pour regarder autour.<span class="arme"> En haut, choisis une arme.</span></span></p>
+  <div id="armes" role="group" aria-label="Ce qu'il a en main"></div>
+  <div id="souci" role="status" hidden></div>
   <section id="regarder" aria-label="Regarder un mouvement">
     <div id="liste" role="group" aria-label="Mouvement"></div>
     <div id="temps"><label for="r-temps"><output id="o-temps">Vitesse 100 %</output><input id="r-temps" type="range" min="5" max="100" step="5" value="100"></label><div class="choix" id="angles" role="group" aria-label="Angle"></div></div>

@@ -22,6 +22,9 @@ const CLIPS = {
   refuse: ['reject', 20, 0], perplexe: ['confused', 20, 0], danse: ['dance-simple', 20, 1], applaudit: ['clapping', 24, 1], prie: ['pray', 12, 1],
   // Le feu et le bois : à genoux, les mains au sol ; poser devant soi ; abattre d'un bras.
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
+  // L'arme en main : longue, à l'épaule ou en travers du corps ; courte, à deux mains ; celle que l'on prend dans son dos.
+  arme_tient: ['rifle-idle', 12, 1], arme_marche: ['rifle-walk', 20, 1], arme_court: ['rifle-run', 24, 1], arme_tire: ['rifle-fire', 30, 0], arme_recharge: ['rifle-reload', 24, 0],
+  poing_tire: ['pistol-fire', 30, 0], poing_recharge: ['pistol-reload', 24, 0], poing_ventre: ['pistol-prone', 4, 1], arme_sort: ['weapon-draw', 24, 0],
   // Sur un siège : s'asseoir, y rester, se relever.
   siege_entre: ['sitting-enter', 24, 0], siege: ['sitting-idle', 12, 1], siege_sort: ['sitting-exit', 24, 0],
 };
@@ -71,7 +74,11 @@ const animation = async (f, ips) => {
 const main = (await animation('idle-subtle', 12)).images[0].q;
 const transposer = transposeur({ racine, styles, ohio, OS, PARENT, repos, doigts: Object.fromEntries(OS.map((o, i) => [o, main[i]])) });
 const capture = (nom, o) => { const c = transposer(o); garder(nom, c.images, c.duree, c.boucle, c.meta); return c; };
-for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) { const a = await animation(f, ips);  garder(nom, a.images, a.duree, !!boucle); }
+for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) {
+  const a = await animation(f, ips);
+  // Cette course ne finit pas où elle commence : l'écart se répartit sur tout le tour.
+  if (nom === 'arme_court') { const N = a.images.length - 1, [d, e] = [a.images[0], a.images[N]], R = d.q.map((q, k) => q.clone().multiply(e.q[k].clone().invert())), v = d.p.clone().sub(e.p); for (const r of R) if (r.w < 0) r.set(-r.x, -r.y, -r.z, -r.w); a.images.forEach((im, i) => { im.q.forEach((q, k) => q.premultiply(new Quaternion().slerp(R[k], i / N))); im.p.addScaledVector(v, i / N); }); }
+  garder(nom, a.images, a.duree, !!boucle); }
 
 
 // Les poings fermés : en garde, puis le bras tendu devant.

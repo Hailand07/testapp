@@ -216,6 +216,8 @@ export class Corps {
     const [u, v, n] = [2 * (b * z - c * y), 2 * (c * x - a * z), 2 * (a * y - b * x)];
     return this.suivre(i, J[0] + x + w * u + b * n - c * v, J[1] + y + w * v + c * u - a * n, J[2] + z + w * n + a * v - b * u);
   }
+  /** L'œil droit, au repos (repère des os) : celui qui vise. */
+  get oeilDroit(): P3 { const y = this.yeux_.find((q) => q[0] < 0) ?? this.yeux_[0]; return [y[0], y[1], y[2]]; }
   repos(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.joints[t], this.joints[t + 1], this.joints[t + 2]]; }
 
   /** Un pliage vide aux facettes de ce corps ; `sommets` le remplit ensuite à chaque image. */

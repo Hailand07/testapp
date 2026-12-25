@@ -133,7 +133,7 @@ async function doigts(nav) {
   }
 }
 (async () => {
-  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore', detached: true });
+  const serveur = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: path.join(__dirname, '..'), stdio: 'ignore', detached: true });
   let nav;
   try {
     for (let i = 0; i < 50; i++) { if (await fetch(`http://localhost:${PORT}/marcheur.html`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 200)); }

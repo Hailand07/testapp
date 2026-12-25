@@ -484,7 +484,17 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 
 ### Partie 2 : mener une arme
 - ✅ Gestes militaires, debout et accroupi : tenue, visée, recharge, dans l'esprit d'un FPS. Sources libres seulement (Quaternius, CMU ; pas Mixamo, dont les fichiers ne se redistribuent pas).
-- ⚠️ Constaté : l'arme se tient avec la pose de l'archer et se recharge avec le geste de nouer. Les clips de fusil et de pistolet de Quaternius ne sont pas encore branchés ; aucun clip libre trouvé pour le fusil accroupi.
+- **Le personnage armé, premier essai** (artefact, à valider ; `personnage.html`) : les sept armes de l'atelier dans ses mains.
+  - *Les gestes* : porter, marcher, courir, tirer, recharger et prendre son arme viennent des animations de Quaternius (CC0) ; les jambes gardent les pas déjà validés.
+  - *En joue* : la crosse à l'épaule, la joue sur le bois, l'œil derrière la mire, le canon là où il regarde, vers le haut comme vers le bas. Debout, baissé, à plat ventre, en marchant.
+  - *Le coup* : l'arme rentre dans l'épaule et se relève, puis il la ramène. À plat ventre elle bouge moins et tire plus serré ; en marchant, plus large. La culasse à verrou se manœuvre à la main entre deux coups.
+  - *Recharger* : le chargeur sort, un autre entre, la culasse s'arme ; le barillet et le double canon s'ouvrent. Vide, il recharge tout seul.
+  - *La porter* : courir baisse l'arme ; en rampant, il la tient couchée dans la main droite ; rangée, une longue pend dans son dos, une courte à sa hanche.
+  - *Par ses yeux* : viser met l'œil dans la mire ; le fusil à lunette ouvre un rond qui grossit, et le regard tourne alors moins vite.
+  - *Commandes* : souris : clic droit viser ; F tirer ; R recharger ; 1 à 8 changer d'arme. Au doigt : un bouton pour viser (un toucher, puis un autre pour quitter), un pour tirer, un pour recharger, son arc montre ce qui reste.
+- ⚠️ Aucune capture libre d'un tireur baissé ou couché n'a été trouvée : le bas du corps vient de vraies personnes filmées, les bras de la capture debout, et un calcul pose les mains sur l'arme et la crosse à l'épaule.
+- ⚠️ À la souris, rien ne montre encore les coups qui restent. Un enfant n'a pas été réglé pour ces armes.
+- ⚠️ Pas encore dans le monde : l'arme s'y tient toujours avec la pose de l'archer.
 
 ### Partie 3 : les armes, faites de pièces
 - ✅ Dessin très proche des vraies armes, épuré, où le bois et le métal se distinguent au premier regard.
@@ -495,7 +505,7 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **Le dessin, premier essai** (artefact, à valider) : `armes.html`, sept armes de 9 à 16 pièces — pistolet, barillet, mitraillette, fusil d'assaut, fusil, fusil à lunette, double canon (il remplacerait le tromblon). On les tourne, un curseur les ouvre, on touche une pièce pour savoir à quoi elle sert. Métal, bois et usure au choix.
 - 💡 Le métal renvoie le ciel et la lampe, facette par facette ; le bois reste mat et se plie en triangles. Oublié, le fer rouille, le cuivre verdit, l'éclat s'en va.
 - ✅ Dessin validé le 2026-12-25.
-- **L'atelier, premier essai** (même artefact, à valider ; règles dans `src/marcheur/assemblage.ts`) :
+- **L'atelier** (même artefact, ✅ validé le 2026-12-25, à améliorer plus tard ; règles dans `src/marcheur/assemblage.ts`) :
   - on ôte et l'on remet chaque pièce à la main, dans un ordre possible ; ce qui gêne se dit et se montre. Oublier une pièce est permis ;
   - sans ressort : un coup, puis la culasse reste en arrière ; sans détente : rien ; sans visée : elle tire à côté ; sans crosse : elle recule fort ;
   - chaque coup salit et use : la suie finit par enrayer, le ressort cède le premier (1 500 coups), un canon de métal faible s'use bien plus vite. Une pièce sortie se nettoie ou se remplace ;
@@ -773,3 +783,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-24 — **Le personnage entre dans le monde, avec son lit** (à valider). L'ancienne conduite est retirée partout (`neuf`, `ELAN`, `VIRAGE`), avec la position assise par terre, le bouton « se coucher » et quatre mouvements devenus inutiles. Premier lit abordé par le bout : le corps glissait d'un mètre sur le dos pour atteindre l'oreiller ; il s'assoit maintenant au bord et pivote autour de ses hanches.
 - 2026-12-25 — **Dessin des armes, premier essai** (§7 quinquies, partie 3, à valider) : sept armes originales faites de pièces, `src/style/arsenal.ts` et `armes.html`.
 - 2026-12-25 — **Dessin des armes validé ; l'atelier des armes, premier essai** (à valider) : démonter, remonter, entretenir, voir au travers, essayer.
+- 2026-12-25 — **L'atelier des armes validé ; le personnage armé, premier essai** (§7 quinquies, partie 2, à valider). `maintien.ts` (où est l'arme, où vont les mains et l'œil), `enmain.ts` (l'arme que l'on voit), `porteur.ts` (sortir, viser, tirer, recharger, ranger). Trouvé en mesurant les paumes : couché, le bras gauche n'atteignait pas le bois ; la main se rapproche. Les hausses de la mitraillette et du fusil d'assaut étaient pleines : un cran et un guidon, pour voir au travers.

@@ -32,5 +32,5 @@ export function poserCommandes(ou: HTMLElement, o: { pouvoirs: string; touches?:
     <p class="doigt">Glisse le doigt à droite pour regarder.</p>${o.aide ?? ''}
   </div>
   <div id="manche"><i></i></div>
-  <div id="viseur" hidden></div>`;
+  <div id="viseur" hidden></div><div id="lunette" hidden></div>`;
 }

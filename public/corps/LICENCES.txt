@@ -7,7 +7,7 @@ mouvements.bin
   Transposées sur nos corps par outils/captures.mjs.
 
   2. Animations de Quaternius (https://quaternius.com), distribués par Mesh2Motion (https://github.com/Mesh2Motion/mesh2motion-app).
-  Dont « dagger-stab » (poignarder), « spear-thrust » (piquer), et les gestes cueillir, encaisser un coup, se mettre à genoux (« fixing-kneeling »), nourrir le feu (« farm-plantseed »), abattre à la hache (« chop-tree »), battre le métal (« hammering »).
+  Dont « dagger-stab » (poignarder), « spear-thrust » (piquer), et les gestes cueillir, encaisser un coup, se mettre à genoux (« fixing-kneeling »), nourrir le feu (« farm-plantseed »), abattre à la hache (« chop-tree »), battre le métal (« hammering »), et tenir une arme : au repos, marcher, courir, tirer, recharger (« rifle-idle », « rifle-walk », « rifle-run », « rifle-fire », « rifle-reload »), le pistolet (« pistol-fire », « pistol-reload », « pistol-prone ») et prendre son arme (« weapon-draw »).
   Licence CC0 1.0 (domaine public). Convertis par outils/mouvements.mjs.
 
   3. Base 100STYLE : Ian Mason, Sebastian Starke, Taku Komura, « Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases » (2022).
