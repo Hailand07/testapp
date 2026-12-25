@@ -669,6 +669,10 @@ Commencer par le premier, avec un arbitre écrit à part, pour passer au second 
   - Du ciel : annoncée, au milieu de la manche, visible de tous ; une arme rare ou une charge. La loi de la manche agit sur elle : lente sur la Lune, déportée par le vent.
   - Ouvrir prend environ trois secondes, mains occupées, avec du bruit. On fouille aussi les morts.
 - **Fin de manche** : après quatre minutes, le village s'effondre depuis ses bords et pousse vers le centre.
+- ⏳ **Choix laissé pour plus tard par le fondateur : que fait-on une fois mort ?**
+  - Soit regarder par les yeux de ses coéquipiers.
+  - Soit devenir le Marcheur, invisible des vivants, libre dans le village, qui voit les lois agir (conseillé). Avec, en option, un petit pouvoir par manche (rafale, pesanteur plus faible une seconde, poussière) qui ne tue jamais directement ; et rien dans le jeu pour dire à son équipe où est l'ennemi.
+- 💡 Proposé, pas encore confirmé : revoir le tir décisif au ralenti en fin de manche, avec le trajet de la balle et ce qu'elle a traversé.
 - 💡 Proposé, pas encore confirmé : la loi est annoncée avant le choix des armes ; traîner un blessé occupe une main (pistolet seulement, pas lent), le blessé peut tirer et laisse une trace de sang ; cœur et cerveau ne se sauvent pas.
 
 **Préparé dès l'étape 3** 💡 : ce qui blesse ou casse passe par un **arbitre** séparé de l'affichage, sans hasard caché, pour que deux téléphones disent la même chose.
