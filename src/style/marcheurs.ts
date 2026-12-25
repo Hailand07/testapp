@@ -42,7 +42,7 @@ export class Etre {
   /** Combien de points avant les étoffes. */
   private nus: number;
   /** De combien le corps a été remonté pour poser sur le sol. */
-  private monte = 0;
+  /** De combien il est remonté pour que ses pieds se posent sur le sol. */ monte = 0;
   /** Les étoffes qu'il porte ; leurs points suivent ceux du corps. */
   private etoffes: Etoffe[];
   /** Où il est et ce qui l'entoure : l'étoffe y prend son élan, le vent, l'eau. */

@@ -704,6 +704,8 @@ export abstract class Mene {
     e.monde = this.autour(p.x, p.y, p.z, p.cap);
     f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
     f.maj(e.plier(g.pose(p, this.t, this.visage(), e.haut), this.t, { pouvoir: g.part.main, sommeil: g.sommeil }, g.sommeil > 0.5 ? 0 : clin(this.t) * (1 - 0.55 * g.lourd), p.milieu === 'sol', g.oeil), this.t, g.sommeil);
+    // Le corps se pose sur ses pieds : ce qu'il tient monte avec lui.
+    if (g.arme) g.maintien.hausser(e.monte);
     this.yeux = e.ou('head', [0, 0.075, 0]);
     f.eveil.value = 1 - g.sommeil;
     f.groupe.quaternion.setFromAxisAngle(HAUT, p.cap); this.coucher(f.groupe, 1 - Math.min(1, Math.max(g.part.bouge, g.leve)));

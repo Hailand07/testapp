@@ -24,7 +24,7 @@ const CLIPS = {
   a_genoux: ['fixing-kneeling', 20, 0], nourrit: ['farm-plantseed', 20, 0], abat: ['chop-tree', 30, 0], bat: ['hammering', 30, 1],
   // L'arme en main : longue, à l'épaule ou en travers du corps ; courte, à deux mains ; celle que l'on prend dans son dos.
   arme_tient: ['rifle-idle', 12, 1], arme_marche: ['rifle-walk', 20, 1], arme_court: ['rifle-run', 24, 1], arme_tire: ['rifle-fire', 30, 0], arme_recharge: ['rifle-reload', 24, 0],
-  poing_tire: ['pistol-fire', 30, 0], poing_recharge: ['pistol-reload', 24, 0], poing_ventre: ['pistol-prone', 4, 1], arme_sort: ['weapon-draw', 24, 0],
+  poing_pret: ['pistol-idle-aim', 12, 1], poing_joue: ['pistol-idle', 12, 1], poing_recharge: ['pistol-reload-2', 30, 0], arme_sort: ['weapon-draw', 24, 0],
   // Sur un siège : s'asseoir, y rester, se relever.
   siege_entre: ['sitting-enter', 24, 0], siege: ['sitting-idle', 12, 1], siege_sort: ['sitting-exit', 24, 0],
 };
@@ -85,6 +85,8 @@ for (const [nom, [f, ips, boucle]] of Object.entries(CLIPS)) {
 { const a = await animation('punch-cross', 30), n = a.images.length - 1; garder('poing', [a.images[0], a.images[Math.round(0.72 * n)]], 1, false); }
 
 // --- Vraies personnes ---
+// Dégainer : une personne filmée (« Pulling a Gun »), la main qui va à la hanche et en revient.
+capture('degaine', { cmu: '139_05', de: 0.6, a: 1.25, ips: 30 });
 capture('repos', { droit: { tout: 1 }, cmu: '77_02', de: 0.5, a: 7, boucle: 1, ips: 15 });
 // Marcher et trottiner viennent de la même personne ; la course, d'un vrai sprint, un peu ouvert.
 capture('marche', { cmu: '16_31', cycle: [0.9, 1.3], droit: { buste: 2 } });

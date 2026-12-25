@@ -16,8 +16,12 @@ import type { Son } from './son';
  * Il ne lit ni clavier ni doigt : on lui dit `epaule` et `detente`.
  */
 /** Combien de temps pour la sortir et la ranger (s). */
-const SORTIR = { longue: 1.15, courte: 0.55 }, RANGER = { longue: 0.85, courte: 0.45 }, RECHARGER = { longue: 2.6, courte: 2.1 }, DEGAGER = 0.9;
+const SORTIR = { longue: 1.15, courte: 0.75 }, RANGER = { longue: 0.85, courte: 0.7 }, RECHARGER = { longue: 2.6, courte: 2.1 }, DEGAGER = 0.9;
+/** Après avoir visé ou tiré, il reste prêt un moment, l'arme courte à deux mains ; puis son bras retombe (s). */
+const ALERTE = 3.5;
 const aller = (a: number, b: number, dt: number, v: number) => { const x = a + (b - a) * (1 - Math.exp(-dt * v)); return Math.abs(x - b) < 1e-3 ? b : x; };
+/** Avance d'un pas régulier vers 0 ou 1, en tant de secondes. */
+const rampe = (x: number, oui: boolean, dt: number, T: number): number => Math.min(1, Math.max(0, x + (oui ? dt : -dt) / T));
 export interface Lieu { toile: THREE.Object3D; presse?: Presse; prise: Prise; gestes: Gestes; tirs: Tirs; fracas: Fracas; son: Son; porte: () => number; /** Par où part la balle pour toucher ce que voit l'œil. */ viser: () => { angle: number; cap: number; v: number }; /** Le regard monte d'autant. */ secouer: (leve: number, lacet: number) => void; dire: (phrase: string) => void }
 
 export class Porteur {
@@ -27,7 +31,7 @@ export class Porteur {
   /** Il veut viser ; son doigt est sur la détente. */
   epaule = false; detente = false; private demande = false;
   /** L'œil peut passer dans la lunette. */ grossit = true;
-  sortie = 0; joue = 0; mire = 0; private secousse = 0; private yeux = 0; private recul = 0; private degage = -1; private n = 0;
+  sortie = 0; joue = 0; mire = 0; private ensuite = false; private secousse = 0; private choc = 0; private yeux = 0; private recul = 0; private garde = 0; private releve = 0; private monte = 0; private alerte = 0; private degage = -1; private n = 0;
   constructor(private l: Lieu) {}
   /** Elle est dans ses mains, et répond. */
   get enMain(): boolean { return !!this.arme && this.voulue === this.arme.n; }
@@ -42,7 +46,8 @@ export class Porteur {
   recharger(): void {
     const a = this.arme; if (!a || this.sortie < 1 || a.recharge >= 0 || this.degage >= 0) return;
     if (a.M.coincee) { this.degage = 0; return; }
-    if (a.phase < 0 && a.M.restent < a.M.tir.coups) a.recharge = 0;
+    // Demandé pendant que le coup finit : il recharge juste après.
+    if (a.M.restent < a.M.tir.coups) { if (a.phase < 0) a.recharge = 0; else this.ensuite = true; }
   }
   private get cote(): 'longue' | 'courte' { return TENUES[this.arme!.n].longue ? 'longue' : 'courte'; }
 
@@ -53,7 +58,7 @@ export class Porteur {
     if (this.arme && (!this.enMain || !libre)) { this.arme.recharge = -1; this.sortie = Math.max(0, this.sortie - dt / RANGER[this.cote]); if (!this.sortie && this.voulue && !this.enMain) { this.arme.jeter(); this.arme = null; } }
     else if (!this.arme && this.voulue && libre) { this.arme = new EnMain(this.l.toile, this.voulue, undefined, this.l.presse); this.sortie = 0; }
     else if (this.arme) this.sortie = Math.min(1, this.sortie + dt / SORTIR[this.cote]);
-    const a = this.arme; if (!a) { g.arme = null; if (p.vise?.quoi === 'feu') p.vise = null; this.joue = this.mire = 0; return; }
+    const a = this.arme; if (!a) { g.arme = null; if (p.vise?.quoi === 'feu') p.vise = null; this.joue = this.mire = this.monte = this.releve = 0; return; }
     if (!this.occupe) { if (p.vise?.quoi === 'feu') p.vise = null; this.epaule = this.detente = false; }
     if (this.sortie < 1) this.demande = false;
     // Courir baisse l'arme ; tirer la relève.
@@ -63,19 +68,24 @@ export class Porteur {
     if (tire) p.joue = EN_JOUE;
     this.yeux = aller(this.yeux, yeux ? 1 : 0, dt, 12);
     const enJoue = vise || tire || p.joue > 0, pose = p.posture === 'ventre' && p.vitesse < 0.12, haute = yeux && !(court && p.vitesse > 2.5);
-    this.joue = aller(this.joue, this.sortie < 0.75 ? 0 : enJoue || pose || haute ? 1 : 0, dt, enJoue ? 15 : 8);
+    // Une arme courte se lève d'un geste qui part et s'arrête en douceur ; de plus bas, il faut un peu plus longtemps.
+    const monte = this.sortie >= 0.75 && (enJoue || pose || haute);
+    if (this.cote === 'courte') { this.monte = rampe(this.monte, monte, dt, monte ? 0.4 - 0.14 * this.garde : 0.42); this.joue = doux(this.monte); } else this.joue = aller(this.joue, monte ? 1 : 0, dt, enJoue ? 15 : 8);
+    if (enJoue || a.recharge >= 0 || this.sortie < 1 || p.posture !== 'debout') this.alerte = ALERTE; else this.alerte -= dt * (p.vitesse > 0.3 ? 1.6 : 1);
+    this.releve = rampe(this.releve, this.alerte > 0 && !(court && p.vitesse > 2), dt, 0.55); this.garde = doux(this.releve);
     // De derrière, l'arme est toujours bien épaulée ; par ses yeux, viser l'amène devant l'œil.
     this.mire = aller(this.mire, a.recharge >= 0 ? 0 : vise ? 1 : 0, dt, 13);
     // --- Le coup ---
     if ((this.demande || (this.detente && a.M.tir.rafale)) && !occupe && this.degage < 0 && a.prete && this.joue > 0.93) this.tirer(yeux);
     else if (this.demande && a.M.coincee && this.degage < 0) { this.demande = false; this.l.dire('Enrayée. Recharge pour la dégager.'); }
     if (this.degage >= 0 && (this.degage += dt / DEGAGER) >= 1) { this.degage = -1; a.M.coincee = false; a.phase = -1; }
+    if (this.ensuite && (a.phase < 0 || this.sortie < 1)) { this.ensuite = false; this.recharger(); }
     if (a.recharge >= 0) { const f = a.recharge; a.recharge += dt / RECHARGER[this.cote]; if (f < 0.55 && a.recharge >= 0.55) a.M.recharger(); if (a.recharge >= 1) a.recharge = -1; }
-    this.secousse *= Math.exp(-dt * (a.M.tir.rafale ? 17 : 10));
+    this.secousse *= Math.exp(-dt * (a.M.tir.rafale ? 17 : this.cote === 'courte' ? 7 : 10)); this.choc = aller(this.choc, this.secousse, dt, 45);
     // Le canon monte d'un coup, puis il le ramène presque où il était.
     if (this.recul > 1e-4) { const r = this.recul * (1 - Math.exp(-dt * 7)); this.recul -= r; this.l.secouer(-0.7 * r, 0); }
     g.longue = this.cote === 'longue';
-    g.arme = { n: a.n, sortie: this.sortie, joue: this.joue, mire: Math.max(this.mire, 1 - this.yeux), secousse: this.secousse, phase: a.phase, recharge: a.recharge >= 0 ? a.recharge : -1, lacet: Math.max(-1, Math.min(1, ecart(p.cap, regard.lacet))), leve: Math.max(-1.1, Math.min(1.1, regard.leve)), yeux: this.yeux };
+    g.arme = { n: a.n, sortie: this.sortie, joue: this.joue, mire: Math.max(this.mire, 1 - this.yeux), secousse: this.choc, phase: a.phase, recharge: a.recharge >= 0 ? a.recharge : -1, lacet: Math.max(-1, Math.min(1, ecart(p.cap, regard.lacet))), leve: Math.max(-1.1, Math.min(1.1, regard.leve)), yeux: this.yeux, garde: this.garde };
   }
   private tirer(yeux: boolean): void {
     const a = this.arme!, { prise: p, tirs, fracas, son, porte, viser, secouer, dire } = this.l, v = a.M.verdict(), c = a.tirer(); this.demande = false;

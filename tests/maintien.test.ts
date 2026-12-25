@@ -4,6 +4,7 @@ import { IMMOBILE, Prise, type Commandes, type Lieu, type Posture } from '../src
 import { DESSINES } from '../src/style/arsenal';
 import { Gestes } from '../src/style/gestes';
 import { TENUES, type Etat } from '../src/style/maintien';
+import { doux } from '../src/style/pliage';
 import { humanite } from './humanite';
 
 const m = humanite(), plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null }, DT = 1 / 30;
@@ -40,13 +41,32 @@ describe('tenir une arme', () => {
     }
   });
   it('rien n’est brusque : ni la sortir, ni l’épauler, ni la recharger', () => {
-    for (const n of ['assaut', 'pistolet', 'fusil'] as const) for (const [quoi, duree] of [['sortie', TENUES[n].longue ? 1.15 : 0.55], ['joue', 0.25], ['recharge', TENUES[n].longue ? 2.6 : 2.1]] as const) {
+    for (const n of ['assaut', 'pistolet', 'fusil'] as const) for (const [quoi, duree] of [['sortie', TENUES[n].longue ? 1.15 : 0.55], ['joue', TENUES[n].longue ? 0.25 : 0.4], ['recharge', TENUES[n].longue ? 2.6 : 2.1]] as const) {
       const e: Nu = { ...PRET, n, [quoi]: 0 }, a = porteur('homme', 'debout', e), main = () => new Vector3(...a.c.joint('hand_l')); let p = a.T.p.clone(), l = main(), pire = 0, pireL = 0; const N = Math.round(duree / DT);
-      for (let i = 1; i <= N; i++) { e[quoi] = i / N; a.pas(); pire = Math.max(pire, a.T.p.distanceTo(p) / DT); pireL = Math.max(pireL, main().distanceTo(l) / DT); p = a.T.p.clone(); l = main(); }
+      for (let i = 1; i <= N; i++) { e[quoi] = quoi === 'joue' ? doux(i / N) : i / N; a.pas(); pire = Math.max(pire, a.T.p.distanceTo(p) / DT); pireL = Math.max(pireL, main().distanceTo(l) / DT); p = a.T.p.clone(); l = main(); }
       expect(pire, `${n} ${quoi}`).toBeLessThan(6); expect(pireL, `${n} ${quoi} : main gauche`).toBeLessThan(6);
     }
   });
   it('rangée, une longue est dans son dos, une courte à sa hanche', () => {
     for (const n of DESSINES) { const { T, c } = porteur('homme', 'debout', { ...PRET, n, sortie: 0 }), dos = c.joint('spine_03'), hanche = c.joint('pelvis'); if (TENUES[n].longue) expect(T.p.x, n).toBeLessThan(dos[0] - 0.08); else { expect(Math.abs(T.p.y - hanche[1]), n).toBeLessThan(0.15); expect(T.p.z, n).toBeGreaterThan(0.12); } }
+  });
+  it('une arme courte : coudes, poignets et avant-bras restent ceux d’un corps humain, à chaque instant de chaque geste', () => {
+    const J = (c: ReturnType<typeof porteur>['c'], o: string) => new Vector3(...c.joint(o)), pire: Record<string, [number, string]> = {}, note = (k: string, v: number, ou: string) => { if (!(k in pire) || v > pire[k][0]) pire[k] = [v, ou]; };
+    for (const nom of ADULTES) for (const n of nom === 'homme' ? (['pistolet', 'barillet'] as const) : (['pistolet'] as const)) for (const [posture, o] of [['debout', {}], ['debout', { avant: 1 }], ['accroupi', {}], ['ventre', {}]] as const) for (const quoi of ['sortie', 'joue', 'garde', 'recharge', 'leve', 'lacet', 'secousse'] as const) {
+      const e: Nu = { ...PRET, n, garde: quoi === 'garde' ? 0 : 1, joue: +['leve', 'lacet', 'secousse'].includes(quoi), [quoi]: 0 }, a = porteur(nom, posture, e, o, 1), ou = `${nom} ${n} ${posture} ${JSON.stringify(o)} ${quoi}`; let avant: Vector3[] | null = null;
+      const T = quoi === 'recharge' ? 2.1 : quoi === 'sortie' ? 0.75   : 0.6, N = Math.round(T / DT);
+      for (let i = 0; i <= N; i++) {
+        const x = i / N; e[quoi] = quoi === 'leve' ? (posture === 'ventre' ? 0.15 : 0.7) * Math.sin(x * 2 * Math.PI) : quoi === 'lacet' ? 0.7 * Math.sin(x * 2 * Math.PI) : quoi === 'joue' || quoi === 'garde' ? doux(x) : x; a.pas(); const { c } = a, la = `${ou} ${x.toFixed(2)}`, points: Vector3[] = [];
+        for (const s of ['l', 'r'] as const) {
+          const [H, B, M, D, I, P] = ['upperarm', 'lowerarm', 'hand', 'middle_01', 'index_01', 'pinky_01'].map((k) => J(c, `${k}_${s}`)), av = M.clone().sub(B).normalize(), main = D.clone().sub(M).normalize();
+          note(`coude ${s}`, (B.clone().sub(H).angleTo(av) * 180) / Math.PI, la); note(`poignet ${s}`, (av.angleTo(main) * 180) / Math.PI, la); expect(I.distanceTo(P)).toBeGreaterThan(0.02);
+          // Les coudes ne passent ni dans le buste ni derrière la tête.
+          const S = J(c, 'spine_02'); note(`coude dans le buste ${s}`, 0.11 - Math.hypot(B.x - S.x, B.z - S.z), la); points.push(B, M);
+        }
+        if (avant && posture !== 'ventre') points.forEach((p, k) => note(`vitesse ${k % 2 ? 'main' : 'coude'}`, p.distanceTo(avant![k]) / DT, la)); avant = points;
+      }
+    }
+    const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(145); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(65); }
+    expect(pire['vitesse main'][0], dit).toBeLessThan(6.5); expect(pire['vitesse coude'][0], dit).toBeLessThan(5);
   });
 });

@@ -484,7 +484,14 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 
 ### Partie 2 : mener une arme
 - ✅ Gestes militaires, debout et accroupi : tenue, visée, recharge, dans l'esprit d'un FPS. Sources libres seulement (Quaternius, CMU ; pas Mixamo, dont les fichiers ne se redistribuent pas).
-- **Le personnage armé, premier essai** (artefact, à valider ; `personnage.html`) : les sept armes de l'atelier dans ses mains.
+- **Le personnage armé, deuxième essai : les armes courtes** (artefact, à valider). Le fondateur a refusé le premier (« ses mouvements ne sont pas du tout naturels… avec le pistolet ses bras sont complètement tordus ») et demandé du réalisme dans tout, étape par étape. Ici le pistolet et le barillet ; les longues suivent.
+  - *Ce qui était faux* : l'arme était posée dans l'air, puis un calcul tordait les bras pour l'atteindre. Maintenant les bras restent ceux de la capture, l'arme est dans la main droite, et le calcul ne règle que les derniers centimètres. L'arme était aussi deux centimètres trop bas sous le corps.
+  - *La prise* : chaque doigt se ferme jusqu'à toucher la poignée ; la gauche enveloppe la droite ; l'index reste le long de l'arme, et ne va sur la détente qu'en joue.
+  - *La porter* : à une main, canon vers le sol ; prête, à deux mains, basse, tant qu'il reste sur ses gardes (3,5 s) ; en courant, une main, le bras balance.
+  - *Dégainer* : une vraie personne qui sort une arme (CMU 139_05) ; un étui de cuir à la hanche droite, une poche à chargeurs à gauche.
+  - *Recharger* : il baisse les yeux sur ses mains ; le chargeur vide tombe, la gauche en prend un à la ceinture, le glisse dans la poignée, le pousse, puis coiffe la culasse, la tire et la lâche. Le barillet s'ouvre. Demandé pendant un coup, il recharge juste après. Par ses yeux, l'arme se tient assez haut pour tout voir.
+  - *Mesuré à chaque image* de chaque geste, sur chaque corps : coude sous 145°, poignet sous 65°, coudes hors du buste, mains sous 6,5 m/s.
+- **Premier essai, encore valable pour les longues seulement** (refusé, à refaire ; `personnage.html#longues`) : les sept armes de l'atelier dans ses mains.
   - *Les gestes* : porter, marcher, courir, tirer, recharger et prendre son arme viennent des animations de Quaternius (CC0) ; les jambes gardent les pas déjà validés.
   - *En joue* : la crosse à l'épaule, la joue sur le bois, l'œil derrière la mire, le canon là où il regarde, vers le haut comme vers le bas. Debout, baissé, à plat ventre, en marchant.
   - *Le coup* : l'arme rentre dans l'épaule et se relève, puis il la ramène. À plat ventre elle bouge moins et tire plus serré ; en marchant, plus large. La culasse à verrou se manœuvre à la main entre deux coups.
@@ -784,3 +791,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Dessin des armes, premier essai** (§7 quinquies, partie 3, à valider) : sept armes originales faites de pièces, `src/style/arsenal.ts` et `armes.html`.
 - 2026-12-25 — **Dessin des armes validé ; l'atelier des armes, premier essai** (à valider) : démonter, remonter, entretenir, voir au travers, essayer.
 - 2026-12-25 — **L'atelier des armes validé ; le personnage armé, premier essai** (§7 quinquies, partie 2, à valider). `maintien.ts` (où est l'arme, où vont les mains et l'œil), `enmain.ts` (l'arme que l'on voit), `porteur.ts` (sortir, viser, tirer, recharger, ranger). Trouvé en mesurant les paumes : couché, le bras gauche n'atteignait pas le bois ; la main se rapproche. Les hausses de la mitraillette et du fusil d'assaut étaient pleines : un cran et un guidon, pour voir au travers.
+- 2026-12-25 — **Le personnage armé : premier essai refusé, les armes courtes refaites** (§7 quinquies, partie 2, à valider). Bras capturés gardés tels quels, doigts fermés au contact, étui et poche à la ceinture, dégainé d'une vraie personne, recharge complète. Leçon : vérifier les paumes et des images espacées ne suffit pas ; il faut regarder le geste entier, image par image, de près, des deux points de vue, et mesurer les articulations.

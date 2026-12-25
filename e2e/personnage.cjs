@@ -5,10 +5,10 @@ const { chromium, devices } = require('playwright');
 const PORT = Number(process.env.PORT ?? 4177);
 const verifs = [], erreurs = [];
 const verifier = (nom, ok, detail = '') => { verifs.push(!!ok); console.log(`${ok ? '✓' : '✗'} ${nom}${detail ? ` (${detail})` : ''}`); };
-async function ouvrir(nav, options) {
+async function ouvrir(nav, options, ancre = '') {
   const page = await (await nav.newContext(options)).newPage();
   page.on('pageerror', (e) => erreurs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
-  await page.goto(`http://localhost:${PORT}/personnage.html`); await page.waitForFunction(() => window.__personnage, null, { timeout: 60000 });
+  await page.goto(`http://localhost:${PORT}/personnage.html${ancre}`); await page.waitForFunction(() => window.__personnage, null, { timeout: 60000 });
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; }); await page.waitForTimeout(150);
   return { page, passer: (s) => page.evaluate((x) => { for (let i = 0; i < x * 50; i++) window.__personnage.salle.vivreImage(0.02); }, s), lire: (f) => page.evaluate(`(() => { const e = __personnage.salle, p = e.prise; return ${f}; })()`) };
 }
@@ -42,7 +42,7 @@ async function clavier(nav) {
 }
 /** Une arme en main, au clavier et à la souris. */
 async function arme(nav) {
-  const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } }), P = 'e.porteur', touche = async (k, s = 0.1) => { await page.keyboard.down(k); await passer(s); await page.keyboard.up(k); };
+  const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } }, '#longues'), P = 'e.porteur', touche = async (k, s = 0.1) => { await page.keyboard.down(k); await passer(s); await page.keyboard.up(k); };
   verifier('arme : mains libres au départ', await lire(`!${P}.arme`));
   await page.click('#armes [aria-label="Le fusil d’assaut"]'); await passer(1.5); verifier('arme : elle est dans ses mains', await lire(`${P}.enMain && ${P}.sortie === 1`));
   await page.mouse.move(600, 400); await page.mouse.down({ button: 'right' }); await passer(0.6); verifier('arme : clic droit, il met en joue', await lire(`${P}.joue === 1 && ${P}.mire === 1`));
@@ -56,7 +56,7 @@ async function arme(nav) {
   await touche('n'); await passer(2.5); await page.mouse.down({ button: 'right' }); await passer(0.6); const c0 = await lire(`${P}.arme.M.restent`); await touche('f'); verifier('arme : il tire à plat ventre', await lire('p.posture') === 'ventre' && await lire(`${P}.arme.M.restent`) < c0); await page.mouse.up({ button: 'right' }); await touche('n'); await passer(2.5);
   await touche('7'); await passer(3); await page.mouse.down({ button: 'right' }); await passer(0.8); const l = await lire(`[${P}.arme.n, Math.round(e.camera.fov), ${P}.lunette, !document.getElementById('lunette').hidden, p.posture]`); verifier('arme : la lunette grossit', l[0] === 'precision' && l[1] < 20 && l[3], l.join(' ')); await page.mouse.up({ button: 'right' }); await passer(0.8); verifier('arme : lunette quittée', await lire('e.camera.fov') > 40 && await lire(`document.getElementById('lunette').hidden`));
   await touche('1'); await passer(2); verifier('arme : rangée, elle pend dans son dos', await lire(`!${P}.enMain && !!${P}.arme && ${P}.sortie === 0`) && !(await page.evaluate(() => document.body.hasAttribute('data-arme'))));
-  const sept = ['pistolet', 'barillet', 'mitraillette', 'assaut', 'fusil', 'precision', 'double']; for (let i = 2; i < 9; i++) { await touche(String(i)); await passer(2.6); const k = await lire(`${P}.arme.M.restent`); await touche('f', 0.4); await passer(0.2); verifier(`arme ${i - 1} : prise, elle tire`, await lire(`${P}.arme.n`) === sept[i - 2] && await lire(`${P}.enMain && ${P}.arme.M.restent`) < k); }
+  const sept = ['pistolet', 'barillet', 'mitraillette', 'assaut', 'fusil', 'precision', 'double']; for (let i = 2; i < 9; i++) { await touche(String(i)); await passer(2.6); const k = await lire(`${P}.arme.M.restent`); await touche('f', 0.4); await passer(i < 4 ? 0.5 : 0.2); verifier(`arme ${i - 1} : prise, elle tire`, await lire(`${P}.arme.n`) === sept[i - 2] && await lire(`${P}.enMain && ${P}.arme.M.restent`) < k); }
 }
 async function doigt(nav, nom, appareil) {
   const { page, passer, lire } = await ouvrir(nav, devices[appareil]);
@@ -85,6 +85,7 @@ async function doigt(nav, nom, appareil) {
   await page.tap('#b-sauter'); await passer(0.3); verifier(`${nom} : le bouton saute`, await lire("p.milieu") === 'air' || await lire('p.appel') > 0); await passer(1.5);
   const petits = await page.evaluate(() => [...document.querySelectorAll('button, input')].filter((e) => e.offsetParent).filter((e) => { const r = e.getBoundingClientRect(); return e.type !== 'checkbox' && r.height < 43.5; }).map((e) => e.id || e.textContent));
   verifier(`${nom} : tout se touche`, !petits.length, petits.join(', '));
+  verifier(`${nom} : deux armes courtes à essayer`, await page.locator('#armes button').count() === 3);
   await page.tap('#armes [aria-label="Le pistolet"]'); await passer(1.2); await page.tap('#b-garde'); await passer(0.6); verifier(`${nom} : armé, un bouton met en joue`, await page.isVisible('#b-frapper') && await lire('e.porteur.mire') === 1);
   const k0 = await lire('e.porteur.arme.M.restent'); { const f = await page.locator('#b-frapper').boundingBox(); await t('touchStart', [[f.x + f.width / 2, f.y + f.height / 2, 5]]); await passer(0.2); await t('touchEnd', []); await passer(0.2); } verifier(`${nom} : armé, un bouton tire`, await lire('e.porteur.arme.M.restent') === k0 - 1);
   const gene = await page.evaluate(() => { const B = [...document.querySelectorAll('button, #manche')].filter((e) => e.offsetParent && e.id !== 'viseur').map((e) => [e.id || e.title || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width), out = []; B.forEach(([n, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(n + ' dehors'); B.slice(i + 1).forEach(([o, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3 && Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2) < (a.width + b.width) / 2 - 2) out.push(`${n} / ${o}`); }); }); return out; });

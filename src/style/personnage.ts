@@ -3,6 +3,7 @@ import type { Matiere, Objet } from '../marcheur/objets';
 import type { Commandes, Heurt, Lieu, Posture } from '../marcheur/prise';
 import { Cadence } from '../univers/cadence';
 import { assembler, type NomDessin } from './arsenal';
+import { TENUES } from './maintien';
 import { Choses, type Endroit } from './choses';
 import { poserCommandes } from './commandes';
 import { CIEUX, Feuille, U } from './feuille';
@@ -90,7 +91,8 @@ const ARMES: Mouvement[] = [
   { nom: 'Ranger, reprendre', tour: 4.6, faire: (t) => ({ range: t > 0.6 && t < 2.6 }) },
 ];
 /** Ce que l'on peut avoir en main ; `null` : rien. */
-const CHOIX: [NomDessin | null, string][] = [[null, 'Mains libres'], ['pistolet', 'Le pistolet'], ['barillet', 'Le barillet'], ['mitraillette', 'La mitraillette'], ['assaut', 'Le fusil d’assaut'], ['fusil', 'Le fusil'], ['precision', 'Le fusil de précision'], ['double', 'Le double canon']];
+/** Les armes longues se refont à l'étape suivante : en attendant, `#longues` seulement (les essais s'en servent). */
+const CHOIX = ([[null, 'Mains libres'], ['pistolet', 'Le pistolet'], ['barillet', 'Le barillet'], ['mitraillette', 'La mitraillette'], ['assaut', 'Le fusil d’assaut'], ['fusil', 'Le fusil'], ['precision', 'Le fusil de précision'], ['double', 'Le double canon']] as [NomDessin | null, string][]).filter(([n]) => !n || !TENUES[n].longue || location.hash === '#longues');
 /** Des cibles qui basculent quand on les touche. */
 const CIBLES = ([[9, -2.2], [14, 1.8], [19, -1.2], [25, 2.4], [31, -2]] as const).map(([x, z]) => ({ x, z, a: 0, v: 0, tombe: 0 }));
 const CENTRE = 1.3, RAYON = 0.34;
