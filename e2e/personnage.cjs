@@ -12,6 +12,16 @@ async function ouvrir(nav, options, ancre = '') {
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; }); await page.waitForTimeout(150);
   return { page, passer: (s) => page.evaluate((x) => { for (let i = 0; i < x * 50; i++) window.__personnage.salle.vivreImage(0.02); }, s), lire: (f) => page.evaluate(`(() => { const e = __personnage.salle, p = e.prise; return ${f}; })()`) };
 }
+/** En pleine course, puis l'arme encore à l'étui : du doigt sur la détente au départ du coup, et ce que fait la main pendant ce temps. */
+async function vite(nav) {
+  const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } });
+  const tirer = () => page.evaluate(() => { const e = __personnage.salle, P = e.porteur, k = P.arme?.M.restent, DT = 0.01, V = []; let t = 0, a = null; P.appuyer(); while (t < 2 && !(P.arme && P.arme.M.restent < (k ?? P.arme.M.tir.coups))) { e.vivreImage(DT); t += DT; const p = P.arme?.p.clone().sub(e.prise); if (p && a) V.push(p.distanceTo(a) / DT); a = p; } P.relacher(); let saut = 0; for (let i = 1; i < V.length; i++) saut = Math.max(saut, Math.abs(V[i] - V[i - 1])); return { t, v: Math.max(...V), saut }; });
+  const dit = (x) => `${x.t.toFixed(2)} s, main ${x.v.toFixed(1)} m/s, saut ${x.saut.toFixed(1)} m/s`;
+  await page.click('#armes [aria-label="Le pistolet"]'); await passer(1); await page.keyboard.down('w'); await page.keyboard.down('Shift'); await passer(2);
+  const c = await tirer(), v = await lire('p.vitesse'); verifier('en pleine course, le coup part en moins de 0,3 s, sans à-coup', v > 4 && c.t < 0.3 && c.v < 8 && c.saut < 2, dit(c));
+  await page.keyboard.up('w'); await page.keyboard.up('Shift'); await passer(2); await page.evaluate(() => __personnage.salle.porteur.prendre(null)); await passer(1.5);
+  await page.evaluate(() => __personnage.salle.porteur.prendre('pistolet')); await passer(0.04); const d = await tirer(); verifier('dégainer et tirer, d’un seul geste, en moins de 0,6 s', d.t < 0.6 && d.v < 8 && d.saut < 2, dit(d));
+}
 async function clavier(nav) {
   const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } });
   await page.keyboard.down('w'); await passer(1.5); const v = await lire('p.vitesse');
@@ -106,7 +116,7 @@ async function doigt(nav, nom, appareil) {
   let nav; try {
     for (let i = 0; i < 160; i++) { try { await fetch(`http://localhost:${PORT}/`); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
     nav = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-    await Promise.all([clavier(nav), arme(nav), doigt(nav, 'paysage', 'iPhone 13 landscape'), doigt(nav, 'hauteur', 'iPhone 13')]);
+    await Promise.all([clavier(nav).then(() => vite(nav)), arme(nav), doigt(nav, 'paysage', 'iPhone 13 landscape'), doigt(nav, 'hauteur', 'iPhone 13')]);
   } catch (e) { erreurs.push(e.message); } finally { await nav?.close(); try { process.kill(-s.pid); } catch { /* déjà fini */ } }
   if (erreurs.length) console.log('Erreurs :', erreurs); const ko = verifs.filter((v) => !v).length + erreurs.length; console.log(ko ? `${ko} échec(s)` : `Tout passe (${verifs.length})`); process.exit(ko ? 1 : 0);
 })();

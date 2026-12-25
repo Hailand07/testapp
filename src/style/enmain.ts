@@ -4,6 +4,7 @@ import { assembler, Forme, NEUVE, ORAGE_VIF, PILES, type Finition, type NomDessi
 import { Feuille, type Presse } from './feuille';
 import { RECHARGE, TENUES, type Maintien } from './maintien';
 import { chambres, type Courte } from './maniement';
+import { culasse, J, PUITS } from './recharge';
 import { FEU, glissee, mouvement, rechargement, REPOS, type Pose } from './mecanisme';
 import type { P3 } from './pliage';
 
@@ -30,7 +31,7 @@ export class EnMain {
   private eclat: Feuille; private etuis: { f: Feuille; p: THREE.Vector3; v: THREE.Vector3; t: number; r: number }[] = []; private prochain = 0; private aEjecter = false;
   /** Où elle est dans le monde. */
   readonly p = new THREE.Vector3(); readonly q = new THREE.Quaternion();
-  constructor(private ou: THREE.Object3D, readonly n: NomDessin, fin: Finition = NEUVE, presse?: Presse) {
+  constructor(private ou: THREE.Object3D, readonly n: NomDessin, fin: Finition = NEUVE, private presse?: Presse) {
     const a = assembler(n, fin), rangs = new Map<string, number>(), fixe = new Forme(fin); this.nom = a.nom; this.M = new Montage(n, a.pieces.map((p) => p.nom), fin.metal);
     this.cartouches = a.pieces.find((p) => p.nom === 'les cartouches')?.forme.facettes.length ?? 0; const faire = (f: Forme) => new Feuille(f, null, { ou, presse });
     for (const p of a.pieces) {
@@ -50,7 +51,7 @@ export class EnMain {
   }
   private get tout(): Feuille[] { return [...this.parties.map((p) => p.f), this.eclat, this.balle, ...this.etuis.map((e) => e.f), ...this.cuirs.map((x) => x.f)]; }
   montrer(oui: boolean): void { for (const p of this.parties) p.f.groupe.visible = oui; for (const x of this.cuirs) x.f.groupe.visible = oui; if (!oui) this.eclat.groupe.visible = this.balle.groupe.visible = false; }
-  jeter(): void { for (const f of this.tout) { this.ou.remove(f.groupe); f.groupe.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); } }
+  jeter(): void { if (this.vieux) for (const f of this.vieux.groupes) this.defaire(f); this.vieux = null; for (const f of this.tout) { this.ou.remove(f.groupe); f.groupe.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); } }
 
   /** Entre deux coups : ce que dure le geste. Une arme lente laisse le temps de tirer sa culasse. */
   get duree(): number { return Math.max(this.M.tir.cadence, 0.1); }
@@ -61,6 +62,7 @@ export class EnMain {
     return { part: c.part, dit: c.souci?.dit };
   }
   avancer(dt: number, sol: number): void {
+    this.chute(dt, sol);
     if (this.phase >= 0) {
       this.phase += dt / this.duree; if (this.aEjecter && this.phase >= (this.M.tir.cadence > 0.8 ? 0.5 : 0.33)) { this.aEjecter = false; this.ejecter(); }
       if (this.M.coincee && this.phase > 0.34) this.phase = 0.34; else if (this.phase >= 1) this.phase = -1;
@@ -108,6 +110,36 @@ export class EnMain {
   }
   /** Une arme courte : la culasse, le chargeur et le barillet bougent comme ils ont été animés, avec la main qui les mène. */
   private avantI = -1;
+  /** Le chargeur vide qui tombe : d'abord dans son puits, puis libre, jusqu'au sol où il rebondit et reste un moment. */
+  private vieux: { groupes: Feuille[]; t: number; s: number; vs: number; libre: boolean; p: THREE.Vector3; q: THREE.Quaternion; v: THREE.Vector3; w: THREE.Vector3; k: number } | null = null;
+  private avantJ = -1;
+  private lacher(): void {
+    if (this.vieux) for (const f of this.vieux.groupes) this.defaire(f);
+    const pieces = assembler(this.n, NEUVE).pieces, groupes = ['le chargeur', ...(this.M.restent > 0 ? ['les cartouches'] : [])].map((x) => new Feuille(pieces.find((p) => p.nom === x)!.forme, null, { ou: this.ou, presse: this.presse }));
+    if (groupes[1]) { const P = PILES[this.n as keyof typeof PILES], k = Math.min(P.n, this.M.restent), pas = (pieces.find((p) => p.nom === 'les cartouches')!.forme.facettes.length / P.n) * 3; for (const x of groupes[1].groupe.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * pas); groupes[1].groupe.userData.u = P.n - k; }
+    this.vieux = { groupes, t: 0, s: 0, vs: 0.35, libre: false, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), k: 0 };
+  }
+  private defaire(f: Feuille): void { this.ou.remove(f.groupe); f.groupe.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
+  private chute(dt: number, sol: number): void {
+    const o = this.vieux; if (!o) return; o.t += dt; if (o.t > 9) { for (const f of o.groupes) this.defaire(f); this.vieux = null; return; }
+    const axe = PUITS.clone().applyQuaternion(this.q), centre = new THREE.Vector3(-0.0195, -0.025, 0);
+    if (!o.libre) {
+      // Dans le puits, il glisse : seule la part de la pesanteur qui suit l'axe le tire.
+      o.vs = Math.max(0.12, o.vs + 9.81 * Math.max(0, -axe.y) * dt); o.s += o.vs * dt; const p = centre.clone().addScaledVector(PUITS, o.s).applyQuaternion(this.q).add(this.p); if (o.t > dt * 1.5 && dt > 0) o.v.copy(p).sub(o.p).divideScalar(dt); o.p.copy(p); o.q.copy(this.q);
+      if (o.s > 0.1) { o.libre = true; o.v.clampLength(0, 3); o.w.set(0.6, 0.4, 2.2).applyQuaternion(this.q); }
+    } else if (o.k < 5) {
+      for (let r = Math.max(1, Math.ceil(dt / 0.008)), h = dt / r; r > 0; r--) {
+        o.v.y -= 9.81 * h; o.p.addScaledVector(o.v, h); const a = o.w.length(); if (a > 1e-4) o.q.premultiply(new THREE.Quaternion().setFromAxisAngle(o.w.clone().divideScalar(a), a * h));
+        // Le coin le plus bas touche le sol : il rebondit un peu et fait tourner le reste.
+        let bas = new THREE.Vector3(0, 9, 0); for (const x of [-0.026, 0.026]) for (const y of [-0.06, 0.055]) for (const z of [-0.011, 0.011]) { const c = new THREE.Vector3(x - (y < 0 ? 0.008 : -0.008), y, z).applyQuaternion(o.q); if (c.y < bas.y) bas = c; }
+        const f = sol + 0.002 - (o.p.y + bas.y); if (f <= 0) continue; o.p.y += f; const vc = o.v.clone().add(o.w.clone().cross(bas)); if (vc.y < 0) {
+          const I = 0.0011, n = new THREE.Vector3(0, 1, 0), rn = bas.clone().cross(n), j = (-(1 + (vc.y < -0.5 ? 0.28 : 0)) * vc.y) / (1 + rn.lengthSq() / I); o.v.addScaledVector(n, j); o.w.addScaledVector(rn, j / I); const g = new THREE.Vector3(vc.x, 0, vc.z), l = g.length(); if (l > 1e-4) { g.divideScalar(-l); const rg = bas.clone().cross(g), jg = Math.min(0.45 * j, l / (1 + rg.lengthSq() / I)); o.v.addScaledVector(g, jg); o.w.addScaledVector(rg, jg / I); } }
+        o.w.multiplyScalar(1 - 1.5 * h);
+      }
+      if (o.v.length() < 0.09 && o.w.length() < 0.9 && o.p.y < sol + 0.045) o.k += dt * 12; else o.k = 0;
+    }
+    for (const f of o.groupes) { const u = (f.groupe.userData.u as number) ?? 0, P = PILES.pistolet; f.groupe.quaternion.copy(o.q); f.groupe.position.copy(centre).negate().add(new THREE.Vector3(-u * P.x, -u * P.y, 0)).applyQuaternion(o.q).add(o.p); f.bas.value = sol; }
+  }
   private courte(m: Maintien, C: THREE.Quaternion, la: THREE.Vector3, sol: number): void {
     const n = this.n as Courte, { M } = this, { geste, i } = m.courte, [P0, P1] = geste.pieces, R = i >= 0, ch = chambres(i), pose = (f: Feuille, p: Pose, d?: { p: THREE.Vector3; q: THREE.Quaternion }) => {
       const G = f.groupe, c = p.axe === 'z' ? new THREE.Vector3(p.c[0], p.c[1], 0) : new THREE.Vector3(0, p.c[0], p.c[1]); G.quaternion.setFromAxisAngle(AXES[p.axe], p.a); G.position.copy(c).applyQuaternion(G.quaternion).negate().add(c).add(new THREE.Vector3(p.d[0] + p.s0 * (1 - p.s), p.d[1], p.d[2])); G.scale.x = p.s;
@@ -115,16 +147,17 @@ export class EnMain {
       G.position.applyQuaternion(this.q).add(this.p); G.quaternion.premultiply(this.q); f.bas.value = sol; G.visible = true;
     };
     // La culasse reste ouverte sur un chargeur vide ; au rechargement, elle suit la main qui la tire.
-    const vide = n === 'pistolet' && !M.coincee && M.tires > 0, tir = this.phase >= 0 && this.plein, arriere = Math.min(1, Math.max(0, -P0.p.x / 0.0592)), ouverte = R ? (this.aVide ? (i > 20 && i < 87 ? arriere : 1) : 0) : vide && M.restent === 0 ? 1 : 0;
+    const vide = n === 'pistolet' && !M.coincee && M.tires > 0, tir = this.phase >= 0 && this.plein, j = m.courte.j, ouverte = R ? (this.aVide ? culasse(j) : 0) : vide && M.restent === 0 ? 1 : 0;
     // Le barillet s'ouvre à gauche, autour de sa charnière.
     const an = R && n === 'barillet' ? 2 * Math.atan2(P0.q.x, P0.q.w) : 0, q = new THREE.Quaternion().setFromAxisAngle(AXES.x, Math.atan2(Math.sin(an), Math.cos(an))), pivot = new THREE.Vector3(0, 0.0405, -0.008), charniere = { q, p: pivot.clone().sub(pivot.clone().applyQuaternion(q)) };
+    if (n === 'pistolet' && R && this.avantI >= 0 && this.avantI < i && j >= J.lache && this.avantJ < J.lache) this.lacher(); this.avantJ = j;
     if (n === 'barillet' && R && ch.tombes && this.avantI >= 0 && this.avantI < i && !chambres(this.avantI).tombes) this.vider(this.manquaient);
     for (const { nom, rang, f, pas } of this.parties) {
       let p: Pose = nom ? mouvement(n, nom, tir ? this.phase : 0, tir ? this.avant : M.tires, rang) : REPOS, d: { p: THREE.Vector3; q: THREE.Quaternion } | undefined;
-      if (n === 'pistolet') { if (nom && ouverte && (!tir || this.phase > 0.35)) p = glissee(nom, ouverte) ?? p; if (R && (nom === 'le chargeur' || nom === 'les cartouches')) d = { q: P1.q, p: P1.p.clone().add(m.courte.suit.p.clone().applyQuaternion(m.q.clone().invert())) }; } else if (['le barillet', 'l’axe', 'les cartouches'].includes(nom)) { d = charniere; if (nom === 'l’axe' && R) p = { ...p, d: [P1.p.x - P0.p.x < -0.004 ? Math.max(-0.022, P1.p.x) : 0, 0, 0] }; }
-      pose(f, p, d); const G = f.groupe;
+      if (n === 'pistolet') { if (nom && ouverte && (!tir || this.phase > 0.35)) p = glissee(nom, ouverte) ?? p; if (R && (nom === 'le chargeur' || nom === 'les cartouches')) d = j >= J.lache ? m.courte.neuf : undefined; } else if (['le barillet', 'l’axe', 'les cartouches'].includes(nom)) { d = charniere; if (nom === 'l’axe' && R) p = { ...p, d: [P1.p.x - P0.p.x < -0.004 ? Math.max(-0.022, P1.p.x) : 0, 0, 0] }; }
+      pose(f, p, d); const G = f.groupe; if (d === m.courte.neuf && j < J.touche) G.visible = false;
       if (n === 'barillet' && nom === 'les cartouches') { const un = (this.cartouches / 6) * 3, neuf = Math.min(ch.neuves, this.manquaient); if (R) { const k = ch.tombes ? 6 - this.manquaient + neuf : 6; for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * un); G.visible = k > 0; } else for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, Infinity); }
-      if (pas) { const P = PILES[n as keyof typeof PILES], k = R && i > (this.aVide ? 38 : 121) ? P.n : Math.min(P.n, M.restent), u = P.n - k; for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * pas); G.position.add(new THREE.Vector3(-u * P.x, -u * P.y, 0).applyQuaternion(d ? this.q.clone().multiply(d.q) : this.q)); }
+      if (pas) { const P = PILES[n as keyof typeof PILES], k = R && j >= J.lache ? P.n : Math.min(P.n, M.restent), u = P.n - k; for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * pas); G.position.add(new THREE.Vector3(-u * P.x, -u * P.y, 0).applyQuaternion(d ? this.q.clone().multiply(d.q) : this.q)); }
     }
     const B = this.balle.groupe; B.visible = n === 'barillet' && R && ch.doigts && ch.neuves < this.manquaient; if (B.visible) { B.position.copy(m.courte.pince).applyQuaternion(C).add(la); B.quaternion.copy(this.q); this.balle.bas.value = sol; } this.avantI = i;
   }

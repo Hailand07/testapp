@@ -105,10 +105,53 @@ def forme(cibles):
 
 # --- Le dessin, posé une fois pour toutes sur le corps moyen ---
 MOYEN = forme([(f'{o}-{s}-young', 1 / 6) for o in ('african', 'asian', 'caucasian') for s in ('male', 'female')] + [(f'universal-{s}-young-averagemuscle-averageweight', 0.5) for s in ('male', 'female')])
-def joints(V): return {k: V[i].mean(0) for k, i in rig['joints'].items()}
-JM = joints(MOYEN); JUMEAU = dessin.jumeaux(V0 * 0.1, BASE)
+# --- Les vraies jointures de la main ---
+# MakeHuman pose la première jointure de chaque doigt là où la peau se sépare. Dans une vraie main elle est plus en arrière, dans la paume : c'est la bosse du poing.
+# On la remet à sa place d'après la longueur des os (Buryanov et Kotiuk 2010) : la première phalange vaut tant de fois la deuxième ; pour le pouce, le métacarpien vaut 1,45 fois la phalange qui suit.
+PREMIERE = {2: 1.78, 3: 1.695, 4: 1.61, 5: 1.81}
+def tete(o): return rig['bones'][o]['head']
+def joints(V):
+    J = {k: V[i].mean(0) for k, i in rig['joints'].items()}
+    for c in 'LR':
+        w, j = J[tete(f'wrist.{c}')], {(d, k): J[tete(f'finger{d}-{k}.{c}')] for d in range(1, 6) for k in (1, 2, 3)}
+        l = unite(j[3, 1] - w); large = j[2, 1] - j[5, 1]; dos = unite(np.cross(l, large)) * (1 if c == 'R' else -1); cote = unite(large - (large @ l) * l); L = np.linalg.norm(j[3, 1] - w)
+        for d, r in PREMIERE.items():
+            # Vers la base de son métacarpien, dans le poignet, juste sous le dos de la main.
+            base = w + 0.3 * L * l + cote * {2: 0.12, 3: 0.02, 4: -0.08, 5: -0.17}[d] * L; u = unite(base - j[d, 1]); x = j[d, 1] - j[d, 2]; vise = r * 0.94 * np.linalg.norm(j[d, 3] - j[d, 2]); b_ = u @ x
+            J[tete(f'finger{d}-1.{c}')] = j[d, 1] + u * (-b_ + np.sqrt(max(0, b_ * b_ - x @ x + vise * vise)))
+        # Le pouce : sa première jointure est au poignet, la deuxième là où il se détache.
+        p2 = j[1, 2] + 0.1 * (j[1, 3] - j[1, 2]); J[tete(f'finger1-2.{c}')] = p2; u = unite(w + 0.17 * L * l + cote * 0.17 * L - dos * 0.0 * L - p2); J[tete(f'finger1-1.{c}')] = p2 + u * 1.4 * np.linalg.norm(j[1, 3] - p2)
+    return J
+JM = joints(MOYEN)
+def tenir_mains():
+    """La peau suit les jointures remises en place : elle plie sur la bosse au dos de la main, un peu plus loin côté paume, et la chair entre deux doigts se partage."""
+    V = MOYEN; aretes = {}
+    for f in G['body']:
+        for q in range(4): aretes.setdefault(f[q], set()).update((f[q - 1], f[(q + 1) % 4]))
+    for c in 'LR':
+        s = '_' + c.lower(); w = JM[tete(f'wrist.{c}')]; j = {(d, k): JM[tete(f'finger{d}-{k}.{c}')] for d in range(1, 6) for k in (1, 2, 3)}; H_ = I['hand' + s]
+        noms = {2: 'index', 3: 'middle', 4: 'ring', 5: 'pinky'}; cols = {(d, k): I[f'{n}_0{k}{s}'] for d, n in noms.items() for k in (1, 2, 3)}
+        l = unite(j[3, 1] - w); large = j[2, 1] - j[5, 1]; dos = unite(np.cross(l, large)) * (1 if c == 'R' else -1); L = np.linalg.norm(j[3, 1] - w)
+        ici = [i for i in BASE if W0[i, H_] + sum(W0[i, x] for x in cols.values()) > 0.02 and (V[i] - w) @ l > 0.5 * L]; A = W0.copy()
+        for i in ici:
+            libre = W0[i, H_] + sum(W0[i, cols[d, 1]] for d in noms); mh = {d: sum(W0[i, cols[d, k]] for k in (1, 2, 3)) for d in noms}; tot = sum(mh.values()); q = {}; pli = {}
+            for d in noms:
+                u = unite(j[d, 2] - j[d, 1]); x = V[i] - j[d, 1]; lat = unite(np.cross(u, dos)); q[d] = np.exp(-((x @ lat) / (0.085 * L)) ** 2); haut = lisse(-0.06 * L, 0.06 * L, x @ dos); pli[d] = lisse(-0.09 * L + 0.05 * L * (1 - haut), 0.1 * L + 0.09 * L * (1 - haut), x @ u)
+            n = sum(q.values()) or 1; pris = 0
+            for d in noms: a = (q[d] / n) * (1 - min(1, tot)) + (mh[d] / tot * min(1, tot) if tot else 0); A[i, cols[d, 1]] = libre * a * pli[d]; pris += A[i, cols[d, 1]]
+            A[i, H_] = libre - pris
+        S_ = set(ici)
+        for _ in range(2):
+            B_ = A.copy()
+            for i in ici:
+                v = [x for x in aretes[i] if x in S_]
+                if v and max(W0[i, cols[d, k]] for d in noms for k in (2, 3)) < 0.5: B_[i] = 0.5 * A[i] + 0.5 * A[v].mean(0)
+            A = B_
+        W0[:] = A
+tenir_mains()
+JUMEAU = dessin.jumeaux(V0 * 0.1, BASE)
 DESSIN = dessin.Dessin(MOYEN, G['body'], JUMEAU, lambda o, q='head': JM[rig['bones'][o][q]], normales(MOYEN, PEAU_),
-                       {o[:-2]: np.bincount([i for i, _ in l], [w for _, w in l], len(V0)) for o, l in poids.items() if o.endswith('.L')}, {o[:-2]: (JM[b_['head']], JM[b_['tail']]) for o, b_ in rig['bones'].items() if o.endswith('.L')})
+                       {o[:-2]: np.bincount([i for i, _ in l], [w for _, w in l], len(V0)) for o, l in poids.items() if o.endswith('.L')} | {f'finger{d}-{k}': W0[:, I[vers(f'finger{d}-{k}.L')]] for d in range(1, 6) for k in (1, 2, 3)}, {o[:-2]: (JM[b_['head']], JM[b_['tail']]) for o, b_ in rig['bones'].items() if o.endswith('.L')})
 FACES = [(k, [f[0], f[j], f[j + 1]]) for k, f in zip(DESSIN.K, DESSIN.F) for j in range(1, len(f) - 1)]
 SOMMETS = sorted({i for _, f in FACES for i in f}); RANG = {v: i for i, v in enumerate(SOMMETS)}
 

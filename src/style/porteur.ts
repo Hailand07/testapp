@@ -17,10 +17,14 @@ import type { Son } from './son';
  * Il ne lit ni clavier ni doigt : on lui dit `epaule` et `detente`.
  */
 /** Combien de temps pour la sortir et la ranger (s). */
-const SORTIR = { longue: 1.15, courte: 0.75 }, RANGER = { longue: 0.85, courte: 0.7 }, RECHARGER = 2.6, DEGAGER = 0.9;
+const SORTIR = { longue: 1.15, courte: 0.55 }, RANGER = { longue: 0.85, courte: 0.5 }, RECHARGER = 2.6, DEGAGER = 0.9;
 /** Après avoir visé ou tiré, il reste prêt un moment, l'arme courte à deux mains ; puis son bras retombe (s). */
 const ALERTE = 3.5;
 const aller = (a: number, b: number, dt: number, v: number) => { const x = a + (b - a) * (1 - Math.exp(-dt * v)); return Math.abs(x - b) < 1e-3 ? b : x; };
+/** Les bras qui tiennent une arme courte : un ressort amorti, qui part vite, se pose sans rebond et peut changer d'avis en route sans à-coup. Sa raideur (1/s) : en joue pour tirer ou viser ; par les yeux ou couché ; retour ; à deux mains. */
+const BRAS = { tirer: 20, lever: 13, baisser: 8, garde: 10 };
+interface Ressort { x: number; v: number }
+const tendre = (r: Ressort, but: number, w: number, dt: number): number => { const e = r.x - but, c = (r.v + w * e) * dt, k = Math.exp(-w * dt); r.x = but + (e + c) * k; r.v = (r.v - w * c) * k; if (Math.abs(r.x - but) < 1e-3 && Math.abs(r.v) < 0.02) { r.x = but; r.v = 0; } return Math.min(1, Math.max(0, r.x)); };
 /** Avance d'un pas régulier vers 0 ou 1, en tant de secondes. */
 const rampe = (x: number, oui: boolean, dt: number, T: number): number => Math.min(1, Math.max(0, x + (oui ? dt : -dt) / T));
 export interface Lieu { toile: THREE.Object3D; presse?: Presse; prise: Prise; gestes: Gestes; tirs: Tirs; fracas: Fracas; son: Son; porte: () => number; /** Par où part la balle pour toucher ce que voit l'œil. */ viser: () => { angle: number; cap: number; v: number }; /** Le regard monte d'autant. */ secouer: (leve: number, lacet: number) => void; dire: (phrase: string) => void }
@@ -32,7 +36,7 @@ export class Porteur {
   /** Il veut viser ; son doigt est sur la détente. */
   epaule = false; detente = false; private demande = false;
   /** L'œil peut passer dans la lunette. */ grossit = true;
-  sortie = 0; joue = 0; mire = 0; private ensuite = false; private secousse = 0; private choc = 0; private yeux = 0; private recul = 0; private garde = 0; private releve = 0; private monte = 0; private alerte = 0; private degage = -1; private n = 0; /** Depuis combien de temps le dernier coup est parti (s). */ private depuis = -1;
+  sortie = 0; joue = 0; mire = 0; private ensuite = false; private secousse = 0; private choc = 0; private yeux = 0; private recul = 0; private garde = 0; private releve = 0; private bras: Ressort = { x: 0, v: 0 }; private deux: Ressort = { x: 0, v: 0 }; private alerte = 0; private degage = -1; private n = 0; /** Depuis combien de temps le dernier coup est parti (s). */ private depuis = -1;
   constructor(private l: Lieu) {}
   /** Elle est dans ses mains, et répond. */
   get enMain(): boolean { return !!this.arme && this.voulue === this.arme.n; }
@@ -45,7 +49,7 @@ export class Porteur {
   appuyer(): void { this.detente = this.demande = true; }
   relacher(): void { this.detente = false; }
   recharger(): void {
-    const a = this.arme; if (!a || this.sortie < 1 || a.recharge >= 0 || this.degage >= 0) return;
+    const a = this.arme; if (!a || a.recharge >= 0 || this.degage >= 0) return; if (this.sortie < 1) { this.ensuite = !!this.enMain; return; }
     if (a.M.coincee) { this.degage = 0; return; }
     // Demandé pendant que le coup finit : il recharge juste après.
     if (a.M.restent < a.M.tir.coups) { if (a.phase < 0) a.commencer(); else this.ensuite = true; }
@@ -59,21 +63,21 @@ export class Porteur {
     if (this.arme && (!this.enMain || !libre)) { this.arme.recharge = -1; this.sortie = Math.max(0, this.sortie - dt / RANGER[this.cote]); if (!this.sortie && this.voulue && !this.enMain) { this.arme.jeter(); this.arme = null; } }
     else if (!this.arme && this.voulue && libre) { this.arme = new EnMain(this.l.toile, this.voulue, undefined, this.l.presse); this.sortie = 0; }
     else if (this.arme) this.sortie = Math.min(1, this.sortie + dt / SORTIR[this.cote]);
-    const a = this.arme; if (!a) { g.arme = null; if (p.vise?.quoi === 'feu') p.vise = null; this.joue = this.mire = this.monte = this.releve = 0; return; }
+    const a = this.arme; if (!a) { g.arme = null; if (p.vise?.quoi === 'feu') p.vise = null; this.joue = this.mire = this.releve = 0; this.bras = { x: 0, v: 0 }; this.deux = { x: 0, v: 0 }; return; }
     if (!this.occupe) { if (p.vise?.quoi === 'feu') p.vise = null; this.epaule = this.detente = false; }
-    if (this.sortie < 1) this.demande = false;
+    // Un appui pendant qu'il dégaine une arme courte compte : le coup part dès qu'elle est en ligne.
+    const courte = this.cote === 'courte', sortie = this.sortie >= (courte ? 0.6 : 1); if (!sortie && !(courte && this.enMain)) this.demande = false;
     // Courir baisse l'arme ; tirer la relève.
     if (court && !this.detente && p.posture === 'debout') this.epaule = false;
-    const occupe = a.recharge >= 0 || this.sortie < 1, vise = this.epaule && this.sortie >= 0.8, tire = this.sortie >= 1 && (this.detente || this.demande);
+    const occupe = a.recharge >= 0 || this.sortie < 1, vise = this.epaule && this.sortie >= (courte ? 0.6 : 0.8), tire = sortie && (this.detente || this.demande);
     if (vise || tire) { if (!p.vise) p.vise = { quoi: 'feu', pret: 1, lache: false }; } else if (p.vise?.quoi === 'feu') { p.vise = null; if (!court) p.joue = EN_JOUE; }
     if (tire) p.joue = EN_JOUE;
     this.yeux = aller(this.yeux, yeux ? 1 : 0, dt, 12);
     const enJoue = vise || tire || p.joue > 0, pose = p.posture === 'ventre' && p.vitesse < 0.12, haute = yeux && !(court && p.vitesse > 2.5);
-    // Une arme courte se lève d'un geste qui part et s'arrête en douceur ; de plus bas, il faut un peu plus longtemps.
-    const monte = this.sortie >= 0.75 && (enJoue || pose || haute);
-    if (this.cote === 'courte') { this.monte = rampe(this.monte, monte, dt, monte ? 0.4 - 0.14 * this.garde : 0.42); this.joue = doux(this.monte); } else this.joue = aller(this.joue, monte ? 1 : 0, dt, enJoue ? 15 : 8);
+    const monte = this.sortie >= (courte ? 0.6 : 0.75) && (enJoue || pose || haute);
+    this.joue = courte ? tendre(this.bras, monte ? 1 : 0, !monte ? BRAS.baisser : enJoue ? BRAS.tirer : BRAS.lever, dt) : aller(this.joue, monte ? 1 : 0, dt, enJoue ? 15 : 8);
     if (enJoue || a.recharge >= 0 || this.sortie < 1 || p.posture !== 'debout') this.alerte = ALERTE; else this.alerte -= dt * (p.vitesse > 0.3 ? 1.6 : 1);
-    this.releve = rampe(this.releve, this.alerte > 0 && !(court && p.vitesse > 2), dt, 0.55); this.garde = doux(this.releve);
+    const pret = this.alerte > 0 && !(court && p.vitesse > 2); if (courte) this.garde = tendre(this.deux, pret ? 1 : 0, BRAS.garde, dt); else { this.releve = rampe(this.releve, pret, dt, 0.55); this.garde = doux(this.releve); }
     // De derrière, l'arme est toujours bien épaulée ; par ses yeux, viser l'amène devant l'œil.
     this.mire = aller(this.mire, a.recharge >= 0 ? 0 : vise ? 1 : 0, dt, 13);
     // --- Le coup ---

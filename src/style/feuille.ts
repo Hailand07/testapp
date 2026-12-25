@@ -35,15 +35,16 @@ export const CIEUX = /* glsl */ `
 `;
 const SOMMET = /* glsl */ `
   attribute vec3 bar; attribute vec3 peint; attribute float genre;
-  varying vec3 vP; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
-  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vBar = bar; fC = peint; fG = genre; gl_Position = projectionMatrix * viewMatrix * p; }`;
+  varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
+  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vD = p.xyz - cameraPosition; vBar = bar; fC = peint; fG = genre; gl_Position = projectionMatrix * viewMatrix * p; }`;
 const FRAGMENT = /* glsl */ `
   uniform float axiome; uniform float nuit; uniform float eveil; uniform vec3 soleil; uniform float sol; uniform float pres; uniform float alpha;
-  varying vec3 vP; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
+  varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
   ${CIEUX}
   void main() {
     if (sol < 0.5 && distance(vP, cameraPosition) < pres) discard;
-    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    // Mesurée depuis l'œil : en coordonnées du monde, les petites facettes vues de près tremblaient.
+    vec3 n = normalize(cross(dFdx(vD), dFdy(vD)));
     vec3 vue = normalize(vP - cameraPosition);
     vec3 fw = max(fwidth(vBar), 1e-6);
     vec3 e = vBar / fw;

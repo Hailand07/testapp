@@ -15,7 +15,7 @@ const CALE: Record<Courte, [number, number, number]> = { pistolet: [-0.002, -0.0
 /** Notre poignée est un peu plus épaisse, ou plus fine : de combien les mains s'écartent (m) */
 const EPAIS: Record<Courte, number> = { pistolet: 0.0035, barillet: -0.003 };
 /** Le rechargement : ses morceaux, en images ; à quelle allure il se joue ; pour le barillet, l'aller-retour de la main pour chaque cartouche, et l'instant où elle est au fond de sa chambre. */
-const VIDE: [number, number] = [15, 87], RESTE: [number, number] = [99, 150], OUVRE: [number, number] = [15, 50], FERME: [number, number] = [190, 222], CARTOUCHES = [50, 73, 97, 120, 143, 165, 190], AU_FOND = [63, 87, 110, 133, 155, 178], CHASSE = 34, ALLURE: Record<Courte, number> = { pistolet: 1, barillet: 1.2 };
+const VIDE: [number, number] = [15, 87], RESTE: [number, number] = [99, 150], OUVRE: [number, number] = [15, 50], FERME: [number, number] = [190, 222], CARTOUCHES = [50, 73, 97, 120, 143, 165, 190], AU_FOND = [63, 87, 110, 133, 155, 178], CHASSE = 34, ALLURE: Record<Courte, number> = { pistolet: 1.15, barillet: 1.35 };
 export const morceaux = (n: Courte, vide: boolean, manque: number): [number, number][] => (n === 'pistolet' ? [vide ? VIDE : RESTE] : [OUVRE, [CARTOUCHES[0], CARTOUCHES[Math.max(1, Math.min(6, manque))]], FERME]);
 /** Combien de temps il dure (s). */
 export const dureeRecharge = (n: Courte, vide: boolean, manque: number): number => morceaux(n, vide, manque).reduce((s, [a, b]) => s + b - a, 0) / 30 / ALLURE[n];

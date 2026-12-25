@@ -23,6 +23,7 @@ mouvements.bin
 corps.bin
   Corps tirés du maillage et des formes de MakeHuman (https://github.com/makehumancommunity/makehuman, dossier « data »).
   Licence CC0 1.0 (domaine public). Réduits en facettes, coiffés et habillés par outils/corps.py ; aucun code de MakeHuman n'est repris.
+  Longueurs des os des doigts d'après A. Buryanov et V. Kotiuk, « Proportions of hand segments », Int. J. Morphol. 28(3), 2010 (des mesures, aucun fichier repris).
 
 maniement.bin
   Les mains, l'arme et ses pièces, image par image : recul, rechargement, prise à deux mains. Animations de DJMaesen (https://sketchfab.com/bumstrum), licence Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/) :

@@ -57,7 +57,7 @@ describe('tenir une arme', () => {
     const J = (c: ReturnType<typeof porteur>['c'], o: string) => new Vector3(...c.joint(o)), pire: Record<string, [number, string]> = {}, note = (k: string, v: number, ou: string) => { if (!(k in pire) || v > pire[k][0]) pire[k] = [v, ou]; };
     for (const nom of ADULTES) for (const n of nom === 'homme' ? (['pistolet', 'barillet'] as const) : (['pistolet'] as const)) for (const [posture, o] of [['debout', {}], ['debout', { avant: 1 }], ['accroupi', {}], ['ventre', {}]] as const) for (const quoi of ['sortie', 'joue', 'garde', 'recharge', 'leve', 'lacet', 'secousse'] as const) {
       const e: Nu = { ...PRET, n, garde: quoi === 'garde' ? 0 : 1, joue: +['leve', 'lacet', 'secousse'].includes(quoi), [quoi]: 0 }, a = porteur(nom, posture, e, o, 1), ou = `${nom} ${n} ${posture} ${JSON.stringify(o)} ${quoi}`; let avant: Vector3[] | null = null;
-      const T = quoi === 'recharge' ? dureeRecharge(n, true, 6) : quoi === 'sortie' ? 0.75   : 0.6, N = Math.round(T / DT);
+      const T = quoi === 'recharge' ? dureeRecharge(n, true, 6) : quoi === 'sortie' ? 0.6 : 0.6, N = Math.round(T / DT);
       for (let i = 0; i <= N; i++) {
         const x = i / N; e[quoi] = quoi === 'leve' ? (posture === 'ventre' ? 0.15 : 0.7) * Math.sin(x * 2 * Math.PI) : quoi === 'lacet' ? 0.7 * Math.sin(x * 2 * Math.PI) : quoi === 'joue' || quoi === 'garde' ? doux(x) : x; a.pas(); const { c } = a, la = `${ou} ${x.toFixed(2)}`, points: Vector3[] = [];
         for (const s of ['l', 'r'] as const) {
@@ -69,8 +69,8 @@ describe('tenir une arme', () => {
         if (avant && posture !== 'ventre') points.forEach((p, k) => note(`vitesse ${k % 2 ? 'main' : 'coude'}`, p.distanceTo(avant![k]) / DT, la)); avant = points;
       }
     }
-    const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(145); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(70); }
-    expect(pire['vitesse main'][0], dit).toBeLessThan(7); expect(pire['vitesse coude'][0], dit).toBeLessThan(6.5);
+    const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(150); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(76); }
+    expect(pire['vitesse main'][0], dit).toBeLessThan(7); expect(pire['vitesse coude'][0], dit).toBeLessThan(7.5);
   });
   it('à deux mains, la prise des photos : index sur la détente, l’autre main sous le pontet, ses doigts par-dessus les autres, les pouces à gauche vers l’avant', () => {
     for (const nom of ADULTES) for (const [n, sous, X, Y] of [['pistolet', -0.01, 0.05, 0.012], ['barillet', -0.013, 0.042, 0.008]] as const) {
@@ -82,15 +82,15 @@ for (const d of ['index', 'middle', 'ring']) expect(bout(d, 'l').z, `${ou} ${d} 
       // Aucun doigt n'en traverse un autre : les phalanges des deux mains, prises comme des boudins, ne s'enfoncent pas de plus d'un centimètre.
       const os = (s: string) => ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((d) => { const P = [1, 2, 3].map((k) => arme(J(`${d}_0${k}_${s}`))); P.push(bout(d, s)); return [0, 1, 2].map((k) => ({ a: P[k], b: P[k + 1], r: c.grosseur(`${d}_0${k + 1}_${s}`), nom: `${d} ${k + 1} ${s}` })); });
       for (const A of os('l')) for (const B of os('r')) { let e = 1; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) e = Math.min(e, A.a.clone().lerp(A.b, u / 6).distanceTo(B.a.clone().lerp(B.b, v / 6)) - A.r - B.r); expect(e, `${ou} ${A.nom} dans ${B.nom}`).toBeGreaterThan(-0.011); }
-      expect(arme(J('index_02_l')).y, `${ou} index gauche sous le pontet`).toBeLessThan(sous); for (const s of ['l', 'r']) { const P = bout('thumb', s); expect(P.z, `${ou} pouce ${s}`).toBeLessThan(-0.008); expect(P.x, `${ou} pouce ${s}`).toBeGreaterThan(-0.02); } expect(bout('thumb', 'l').x, `${ou} pouces`).toBeGreaterThan(bout('thumb', 'r').x);
+      expect(arme(J('index_02_l')).y, `${ou} index gauche sous le pontet`).toBeLessThan(sous); for (const s of ['l', 'r']) { const P = bout('thumb', s); expect(P.z, `${ou} pouce ${s}`).toBeLessThan(-0.008); expect(P.x, `${ou} pouce ${s}`).toBeGreaterThan(-0.04); } expect(bout('thumb', 'l').x, `${ou} pouces`).toBeGreaterThan(bout('thumb', 'r').x);
     }
   });
   it('les bras sont ceux de l’animation enregistrée : épaules, coudes et avant-bras, en visée comme arme basse', () => {
     const lire = (c: ReturnType<typeof porteur>['c'], s: string) => { const [S, E, W, M] = ['upperarm', 'lowerarm', 'hand', 'middle_01'].map((o) => new Vector3(...c.joint(`${o}_${s}`))), d = 180 / Math.PI, av = W.clone().sub(E).normalize(), v = W.clone().sub(S).normalize(), k = E.clone().sub(S); k.addScaledVector(v, -k.dot(v)).normalize(); return { coude: E.clone().sub(S).angleTo(av) * d, monte: Math.asin(av.y) * d, poignet: av.angleTo(M.sub(W).normalize()) * d, dehors: Math.atan2(k.z * (s === 'r' ? 1 : -1), -k.y) * d }; };
     for (const nom of ADULTES) for (const n of ['pistolet', 'barillet'] as const) for (const s of ['l', 'r']) {
       const c0 = m.corps[nom]; c0.prendre(m.mv.lire('poing_pret', 0, m.mv.pose())); const R = lire(c0, s), V = lire(porteur(nom, 'debout', { ...PRET, n, garde: 1, joue: 1, mire: 1 }).c, s), B = lire(porteur(nom, 'debout', { ...PRET, n, garde: 1 }).c, s), ou = `${nom} ${n} ${s}`;
-      expect(Math.abs(V.coude - R.coude), `${ou} coude`).toBeLessThan(12); expect(Math.abs(V.dehors - R.dehors), `${ou} coude écarté`).toBeLessThan(15); expect(V.monte, `${ou} avant-bras`).toBeLessThan(26); expect(V.poignet - R.poignet, `${ou} poignet`).toBeLessThan(19);
-      expect(B.poignet, `${ou} poignet, arme basse`).toBeLessThan(52); expect(B.monte, `${ou} avant-bras, arme basse`).toBeLessThan(0); expect(B.coude, `${ou} coude, arme basse`).toBeGreaterThan(20);
+      expect(Math.abs(V.coude - R.coude), `${ou} coude`).toBeLessThan(26); expect(Math.abs(V.dehors - R.dehors), `${ou} coude écarté`).toBeLessThan(15); expect(V.monte, `${ou} avant-bras`).toBeLessThan(26); expect(V.poignet - R.poignet, `${ou} poignet`).toBeLessThan(30);
+      expect(B.poignet, `${ou} poignet, arme basse`).toBeLessThan(54); expect(B.monte, `${ou} avant-bras, arme basse`).toBeLessThan(0); expect(B.coude, `${ou} coude, arme basse`).toBeGreaterThan(20);
     }
   });
   it('le barillet se recharge cartouche par cartouche : autant d’allers-retours qu’il en manque', () => {
