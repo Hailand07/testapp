@@ -657,6 +657,14 @@ Commencer par le premier, avec un arbitre écrit à part, pour passer au second 
 - 6c. Les manches : un contre un, puis équipes ; un tir juste décidé par l'arbitre ; le décor et les corps repartent neufs à chaque manche. Première règle proposée : pas de retour avant la fin de la manche, premier à cinq.
 - 6d. Seul, un adversaire simple pour s'entraîner et régler le jeu.
 
+**Décidé pour la partie** ✅ (2026-12-25)
+- But : **élimination**.
+- Armes : **libre choix** au départ.
+- **En équipe** : un blessé grave peut être traîné à l'abri et soigné par un coéquipier.
+- Premier terrain : un **village en ruine** (murs minces et épais, étages, quelques arbres).
+- **Une loi change à chaque manche** : pesanteur de la Lune, vent violent, presque plus d'air (armes quasi muettes), nuit noire… 💡 Le perdant choisit la suivante.
+- 💡 Pour équilibrer le libre choix : le poids réel de l'arme et des munitions ralentit, et les armes lourdes partent avec peu de balles, d'où l'intérêt du ravitaillement.
+
 **Préparé dès l'étape 3** 💡 : ce qui blesse ou casse passe par un **arbitre** séparé de l'affichage, sans hasard caché, pour que deux téléphones disent la même chose.
 
 **Risques** ⚠️ : fluidité sur téléphone quand sang, trous et débris s'ajoutent (nombre limité, les plus anciens s'effacent) ; certaines connexions d'amis ne passent pas sans relais, qui peut être payant ; la visée au doigt contre une souris n'est pas égale, à régler après essai.
@@ -937,3 +945,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Essai d'un personnage tout fait, le barbu de Microsoft Rocketbox** (§7 quinquies, partie 2, à juger). `outils/blender/rocketbox.py`, `barbu.bin`, `barbu.webp`, `Lisse` avec images, `Mene.autre` et `Mene.plie`, `personnage.html#barbu`. Leçons : un personnage du commerce se branche en renommant ses os et en ramenant son repos au nôtre, sans refaire un seul mouvement ; des habits épais repoussent l'étui et le chemin de l'arme ; une photo ramenée à une couleur par facette s'accorde au papier plié.
 - 2026-12-25 — **Style plié validé pour tous les personnages ; vêtements indépendants et jeu à plusieurs notés** (§7 quinquies partie 2, §7 sexies). Aucun code changé. À décider : la place du jeu à plusieurs dans l'ordre.
 - 2026-12-25 — **Priorité changée par le fondateur : le FPS entre amis d'abord** (§7 septies, six étapes, plan à valider). Grandes armes, son, corps abîmables, décor abîmable, se voir en ligne, partie en VS. Raccourci proposé : un terrain fermé, sans attendre la sauvegarde du monde. Aucun code changé.
+- 2026-12-25 — **Règles de la partie en VS décidées** (§7 septies) : élimination, libre choix des armes, équipes avec sauvetage, village en ruine, une loi qui change à chaque manche. Étape 1 pas encore lancée. Aucun code changé.
