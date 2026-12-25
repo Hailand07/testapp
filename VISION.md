@@ -568,6 +568,8 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 
 ## 7 sexies. Jouer à plusieurs (idée du fondateur, 2026-12-25)
 
+**Ordre remplacé** ✅ : la partie en VS passe d'abord (§7 septies) ; ce qui suit vaut pour le monde ouvert.
+
 ✅ **Demande** : ajouter des amis, être ensemble dans le monde, tout essayer ensemble, se combattre en FPS. Rien n'est construit.
 
 ### Ce qui s'y prête déjà
@@ -601,6 +603,63 @@ Commencer par le premier, avec un arbitre écrit à part, pour passer au second 
 5. **Le serveur**, si les essais plaisent.
 
 **Quand** 💡 : étapes 1 et 2 juste après l'entrée des personnages et des armes dans le monde, avant l'étape 7 (électricité, machines). Plus on attend, plus il y a de choses à rendre partageables.
+
+## 7 septies. Le chemin du FPS entre amis (priorité du fondateur, 2026-12-25)
+
+✅ **But** : pouvoir vite essayer le jeu en FPS avec ses amis. Ce chemin passe **avant** la suite des vêtements, l'étape 7 et l'ordre du §7 sexies.
+✅ **Demandé, dans cet ordre** : les grandes armes en main ; un vrai son des armes ; des corps abîmables (peau, chair, sang, os, organes) avec du gore ; un décor abîmable selon sa matière et la force du coup ; une partie en VS avec des lieux de ravitaillement. Tout suit les lois.
+
+**Le raccourci** 💡 : une partie se joue sur un **terrain fermé**, à part du grand monde. Il n'y a donc besoin ni de sauvegarde, ni de bêtes, ni de temps partagé, ni de lois à se disputer. Le monde ouvert à plusieurs viendra après, avec le même arbitre.
+
+**Une seule loi pour tout ce qu'une balle touche** 💡 : elle part avec une énergie (½ m v²). Chaque matière en prend une part par centimètre. S'il en reste, elle ressort de l'autre côté, plus lente et déviée ; sinon elle s'arrête. Peau, os, planche, brique, tronc : seuls les nombres changent. Aujourd'hui, une balle s'arrête au premier corps ou mur touché (`tirs.ts`).
+
+**Étape 1. Les grandes armes en main** (artefact)
+- 1a. Mitraillette et fusil d'assaut ; 1b. fusil et fusil à lunette ; 1c. double canon.
+- Pour chacune : prise calculée sur la vraie peau, porter, épauler, viser, tirer, recul, recharger, courir, baissé, à plat ventre, changer d'arme ; de dehors et par ses yeux. Moins de 4 mm de traversée, comme le pistolet.
+- Fait sur le barbu plié. Repris : la main gauche à 4 cm du bois quand il est couché.
+
+**Étape 2. Le son des armes** (artefact)
+- 2a. Un coup en couches : claquement, souffle, corps grave, mécanisme, étui qui tombe. Propre à chaque arme. De vrais enregistrements libres s'il en existe d'assez bons, sinon mieux calculés.
+- 2b. Le lieu : distance, retard (340 m/s), écho d'un mur ou d'une colline, son étouffé derrière un obstacle, claquement d'une balle qui passe près de l'oreille, direction gauche ou droite.
+- 2c. Impacts selon la matière, pas, recharge : on entend où est l'autre.
+
+**Étape 3. Les corps abîmables** (artefact)
+- 3a. **La loi** : la balle traverse peau, chair, os, organes ; chaque couche garde son état. Un os plie, se fêle, casse.
+- 3b. **Les conséquences** : voir le tableau.
+- 3c. **Ce que l'on voit** : trou d'entrée, sortie plus large, vêtement percé, sang selon la plaie, os à nu, membre arraché avec son moignon, corps qui tombe avec son élan.
+- 3d. **Se soigner** : bandage (le sang s'arrête), attelle (on marche mieux, sans courir). Un membre arraché ne revient pas avant la manche suivante.
+
+| Touché | Ce qui se passe 💡 |
+|---|---|
+| Cerveau | mort immédiate |
+| Cœur | il s'effondre en quelques secondes |
+| Poumon | souffle court, il ne court plus, puis il faiblit |
+| Ventre | il tient debout, plié, et se vide peu à peu ; soigné à temps, il vit |
+| Genou, tibia, cuisse | l'os casse : il boite ou tombe, et peut ramper ; une grosse artère ouverte tue vite |
+| Bras, main | il lâche l'arme ou vise mal ; il lui reste l'autre main et une arme courte |
+| Plusieurs coups au même endroit | la chair et l'os qui restent ne portent plus : le membre s'arrache |
+| Fusil à lunette | assez d'énergie pour arracher en un coup, ou traverser quelqu'un |
+
+- ⚠️ Honnêteté : en vrai, un pistolet arrache rarement une jambe. Les nombres seront choisis pour que quelques balles au même endroit suffisent, et dits comme tels ; ils se changent dans l'œil des lois. Les temps de saignement seront raccourcis pour une partie, et dits aussi.
+- Adultes seulement : aucun enfant dans une partie, aucune plaie d'enfant montrée.
+
+**Étape 4. Le décor abîmable** (artefact)
+- 4a. Terre, sable, bois, brique, pierre, métal : profondeur, traversée, ricochet sur ce qui est dur et rasant, éclats et poussière.
+- 4b. Les trous restent et s'ajoutent : un mur mince cède sous des tirs répétés, un tronc entamé tombe, une planche se fend. L'effondrement existant décide de la chute.
+- 4c. S'abriter a donc un sens : une planche cache, un mur de brique arrête le pistolet, un gros mur ou un talus arrête aussi le fusil à lunette.
+
+**Étape 5. Se voir à deux, en ligne** (petit essai)
+- Un lien envoyé à un ami, deux personnages sur le terrain, mouvements et tirs vus des deux côtés. Mesurer le retard sur deux vrais appareils. À faire avant la partie : c'est le point le plus incertain.
+
+**Étape 6. La partie en VS**
+- 6a. Le terrain : fermé, symétrique, avec murs, arbres, hauteurs, bâtiment à étage.
+- 6b. Le ravitaillement : munitions, soins, armes. Lieux connus, à découvert ; ils se vident et se remplissent après un délai annoncé. Il faut prendre un risque pour y aller.
+- 6c. Les manches : un contre un, puis équipes ; un tir juste décidé par l'arbitre ; le décor et les corps repartent neufs à chaque manche. Première règle proposée : pas de retour avant la fin de la manche, premier à cinq.
+- 6d. Seul, un adversaire simple pour s'entraîner et régler le jeu.
+
+**Préparé dès l'étape 3** 💡 : ce qui blesse ou casse passe par un **arbitre** séparé de l'affichage, sans hasard caché, pour que deux téléphones disent la même chose.
+
+**Risques** ⚠️ : fluidité sur téléphone quand sang, trous et débris s'ajoutent (nombre limité, les plus anciens s'effacent) ; certaines connexions d'amis ne passent pas sans relais, qui peut être payant ; la visée au doigt contre une souris n'est pas égale, à régler après essai.
 
 ## 8. La prise en main 💡
 
@@ -877,3 +936,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Essai Blender : un corps lisse et ses gestes au pistolet** (§7 quinquies, partie 2, à juger). `outils/blender/`, `lisse.ts`, `courbes.ts`, `corps-lisse.bin`, `gestes-blender.json` ; comparaison côte à côte dans `personnage.html#blender`. Le jeu garde l'ancien corps tant que le fondateur n'a pas tranché. Leçons : un geste par ses yeux se regarde aussi (l'œil passait dans l'épaule pendant le dégainé) ; vérifier l'heure d'une image avant de la juger.
 - 2026-12-25 — **Essai d'un personnage tout fait, le barbu de Microsoft Rocketbox** (§7 quinquies, partie 2, à juger). `outils/blender/rocketbox.py`, `barbu.bin`, `barbu.webp`, `Lisse` avec images, `Mene.autre` et `Mene.plie`, `personnage.html#barbu`. Leçons : un personnage du commerce se branche en renommant ses os et en ramenant son repos au nôtre, sans refaire un seul mouvement ; des habits épais repoussent l'étui et le chemin de l'arme ; une photo ramenée à une couleur par facette s'accorde au papier plié.
 - 2026-12-25 — **Style plié validé pour tous les personnages ; vêtements indépendants et jeu à plusieurs notés** (§7 quinquies partie 2, §7 sexies). Aucun code changé. À décider : la place du jeu à plusieurs dans l'ordre.
+- 2026-12-25 — **Priorité changée par le fondateur : le FPS entre amis d'abord** (§7 septies, six étapes, plan à valider). Grandes armes, son, corps abîmables, décor abîmable, se voir en ligne, partie en VS. Raccourci proposé : un terrain fermé, sans attendre la sauvegarde du monde. Aucun code changé.
