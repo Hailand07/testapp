@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import type { Presse } from './feuille';
-import type { Corps } from './squelette';
+import { BLANC, ouvrirAutre, PEAU, type Corps, type Humanite } from './squelette';
 import type { P3, Pliage } from './pliage';
+
+/** Les images d'un personnage tout fait : ses couleurs, son relief ; `fond` : ce que l'on voit par le col quand la tête est cachée. */
+const IMAGES = new Map<string, { carte: THREE.Texture; relief: THREE.Texture; fond: number }>();
+export async function chargerAutre(h: Humanite, nom: string, fond: number, base = './corps/'): Promise<void> {
+  const l = new THREE.TextureLoader(), [b, carte, relief] = await Promise.all([fetch(`${base}${nom}.bin`).then((r) => { if (!r.ok) throw new Error(`${nom}.bin : ${r.status}`); return r.arrayBuffer(); }), l.loadAsync(`${base}${nom}.webp`), l.loadAsync(`${base}${nom}-relief.webp`)]);
+  carte.colorSpace = THREE.SRGBColorSpace; for (const t of [carte, relief]) { t.flipY = false; t.anisotropy = 4; }
+  IMAGES.set(nom, { carte, relief, fond }); ouvrirAutre(h, b);
+}
 
 /**
  * Un corps lisse à l'écran : la lumière glisse d'une facette à l'autre au lieu de se casser sur chaque pli. Même usage que `Feuille`.
@@ -18,7 +26,7 @@ export class Lisse {
   /** L'étoffe affinée : chaque point ajouté est une moyenne de points du pliage (qui, de combien). */
   private fin: { qui: Uint32Array; poids: Float32Array; n0: number } | null = null; private Q: P3[] = [];
   constructor(p0: Pliage, c: Corps, o: { ou?: THREE.Object3D; presse: Presse; tete: boolean[] }) {
-    const p = this.affiner(p0, c.p.length / 3, o), F = p.facettes, peau = c.oeil0, P = p.points.length, k = new THREE.Color(), cles = new Map<string, number>(), de: number[] = [], teinte: number[][] = [], ombre: number[] = [], ici: number[][] = [];
+    const p = this.affiner(p0, c.p.length / 3, o), F = p.facettes, peau = c.oeil0, P = p.points.length, k = new THREE.Color(), cles = new Map<string, number>(), de: number[] = [], teinte: number[][] = [], ombre: number[] = [], ici: number[][] = [], im = c.images, lit: number[] = [], sorte: number[] = [];
     // La tête en dernier : pour la cacher, on s'arrête avant elle.
     this.ordre = Uint32Array.from(F.map((_, i) => i).sort((a, b) => +o.tete[a] - +o.tete[b] || a - b)); this.corps = o.tete.filter((x) => !x).length * 3;
     const index = new Uint32Array(F.length * 3);
@@ -26,8 +34,8 @@ export class Lisse {
       const f = F[i]; k.set(f.couleur);
       [f.a, f.b, f.c].forEach((s, j) => {
         // Sur la peau, les teintes se fondent d'un point à l'autre ; ailleurs (yeux, cheveux, étoffe) la limite reste nette.
-        const cle = s < peau ? `${s}` : `${s},${f.couleur}`; let q = cles.get(cle);
-        if (q === undefined) { q = de.length; cles.set(cle, q); de.push(s); teinte.push([0, 0, 0, 0]); ombre.push(c.creux && s < c.creux.length ? c.creux[s] / 255 : 1); ici.push([]); }
+        const cle = im ? `${s},${im[i * 6 + j * 2]},${im[i * 6 + j * 2 + 1]}` : s < peau ? `${s}` : `${s},${f.couleur}`; let q = cles.get(cle);
+        if (q === undefined) { q = de.length; cles.set(cle, q); de.push(s); teinte.push([0, 0, 0, 0]); ombre.push(c.creux && s < c.creux.length ? c.creux[s] / 255 : 1); ici.push([]); if (im) { lit.push(im[i * 6 + j * 2] / 65535, im[i * 6 + j * 2 + 1] / 65535); sorte.push(c.genres[i] === PEAU || c.genres[i] === BLANC ? 0.1 : 0); } }
         const t = teinte[q]; t[0] += k.r; t[1] += k.g; t[2] += k.b; t[3]++; index[r * 3 + j] = q; ici[q].push(i);
       });
     });
@@ -36,13 +44,14 @@ export class Lisse {
     this.pos = A(3); this.nor = A(3); this.peint = A(3); this.bases = new Float32Array(teinte.flatMap((t) => [t[0] / t[3], t[1] / t[3], t[2] / t[3]])); (this.peint.array as Float32Array).set(this.bases);
     g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setAttribute('peint', this.peint); g.setAttribute('creux', new THREE.BufferAttribute(Float32Array.from(ombre), 1));
     // Ce qui est de la peau ou de l'œil prend un léger éclat ; l'étoffe et les cheveux, non.
-    g.setAttribute('genre', new THREE.BufferAttribute(Float32Array.from(de, (s) => (s < c.peau ? 0.1 : 0)), 1));
+    g.setAttribute('genre', new THREE.BufferAttribute(im ? Float32Array.from(sorte) : Float32Array.from(de, (s) => (s < c.peau ? 0.1 : 0)), 1));
+    const I = im ? IMAGES.get(c.nom) : undefined; if (I) g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(lit), 2));
     g.setIndex(new THREE.BufferAttribute(index, 1));
-    const m = o.presse.matiere(0, this.eveil); m.defines = { LISSE: 1 };
+    const m = o.presse.matiere(0, this.eveil); m.defines = I ? { LISSE: 1, IMAGES: 1 } : { LISSE: 1 }; if (I) Object.assign(m.uniforms, { carte: { value: I.carte }, relief: { value: I.relief } });
     this.vus = new THREE.Mesh(g.clone(), m); for (const a in g.attributes) this.vus.geometry.setAttribute(a, g.getAttribute(a)); this.vus.geometry.setIndex(g.index);
     const s = new THREE.Mesh(g, o.presse.ombre(this.bas)); this.vus.renderOrder = 1; s.renderOrder = 2;
     for (const x of [this.vus, s]) { x.frustumCulled = false; this.groupe.add(x); }
-    this.fermer(p, o.tete, o.presse); this.maj(p0); o.ou?.add(this.groupe);
+    this.fermer(p, o.tete, o.presse, I?.fond); this.maj(p0); o.ou?.add(this.groupe);
   }
   /** L'étoffe se courbe entre ses fils (subdivision de Loop, celle des surfaces lisses de Blender). Le corps, déjà fin, ne change pas. */
   private affiner(p: Pliage, nus: number, o: { tete: boolean[] }): { points: P3[]; facettes: { a: number; b: number; c: number; couleur: number }[] } {
@@ -73,11 +82,11 @@ export class Lisse {
     for (let i = n0, k = 0; i < Q.length; i++, k += max) { let x = 0, y = 0, z = 0; for (let j = k; j < k + max && poids[j]; j++) { const a = P[qui[j]], w = poids[j]; x += a[0] * w; y += a[1] * w; z += a[2] * w; } const q = Q[i]; q[0] = x; q[1] = y; q[2] = z; }
   }
   /** Là où la tête manque, le col est fermé. */
-  private fermer(p: { facettes: { a: number; b: number; c: number; couleur: number }[] }, tete: boolean[], presse: Presse): void {
+  private fermer(p: { facettes: { a: number; b: number; c: number; couleur: number }[] }, tete: boolean[], presse: Presse, fond?: number): void {
     const vu = new Map<string, number>(), bord: [number, number][] = [];
     p.facettes.forEach((f, i) => { for (const [a, b] of [[f.a, f.b], [f.b, f.c], [f.c, f.a]]) { const k = a < b ? `${a},${b}` : `${b},${a}`, c = vu.get(k); if (c === undefined) vu.set(k, i); else if (tete[i] !== tete[c]) bord.push([a, b]); } });
     if (!bord.length) return;
-    const n = bord.length * 3, g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(new Float32Array(n * 3), 3), k = new THREE.Color(p.facettes.find((_, i) => !tete[i])!.couleur);
+    const n = bord.length * 3, g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(new Float32Array(n * 3), 3), k = new THREE.Color(fond ?? p.facettes.find((_, i) => !tete[i])!.couleur);
     g.setAttribute('position', a); g.setAttribute('bar', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('peint', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [k.r, k.g, k.b][i % 3]), 3)); g.setAttribute('genre', new THREE.BufferAttribute(new Float32Array(n), 1));
     const m = new THREE.Mesh(g, presse.matiere(0, this.eveil)); m.frustumCulled = false; m.visible = false; m.renderOrder = 1; this.groupe.add(m); this.bouchon = { m, bord, a };
   }

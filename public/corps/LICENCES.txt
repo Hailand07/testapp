@@ -33,3 +33,29 @@ maniement.bin
 corps-lisse.bin
   Corps lisse (essai) : anatomie reprise de « Human Base Meshes » 1.4.1, Blender Studio (https://download.blender.org/demo/asset-bundles/human-base-meshes/). Licence CC0 1.0 (domaine public).
   Ajustée à notre corps tiré de MakeHuman (CC0), habillée et coiffée par outils/blender/anatomie.py et outils/blender/corps_lisse.py.
+
+barbu.bin, barbu.webp, barbu-relief.webp
+  Personnage tout fait (essai) : « Male_Adult_05 » de Microsoft Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox). Licence MIT, reproduite ci-dessous.
+  Modifié : attaché à notre squelette, ceinturon ajouté, images réduites et réunies, une couleur moyenne par facette (outils/blender/rocketbox.py). Ses animations ne sont pas reprises.
+
+  MIT License
+
+  Copyright (c) 2020 Microsoft
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

@@ -172,5 +172,6 @@ En ligne : **https://axiome-univers.vercel.app** — suit la branche de travail 
 - Les mains sur une arme courte (recul, rechargement) : « heavy pistol animated » et « revolver animated » de [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. Refaire le fichier : `node outils/maniement.mjs <dossier des .glb>`.
 - Corps : maillage et formes de [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Refaire le fichier : `python -I outils/corps.py <dossier makehuman/data>` (demande `numpy` seulement ; `outils/tete.py` et `outils/dessin.py` portent le dessin des facettes, fait à la main).
 - Corps lisse (essai) : [Human Base Meshes](https://download.blender.org/demo/asset-bundles/human-base-meshes/) de Blender Studio, CC0. Outils dans `outils/blender/` (demandent `bpy`).
+- Personnage tout fait (essai) : « Male_Adult_05 » de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), licence MIT (texte dans `public/corps/LICENCES.txt`). Outil : `outils/blender/rocketbox.py`.
 
 Détail dans `public/corps/LICENCES.txt`.

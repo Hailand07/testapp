@@ -12,13 +12,13 @@ import { assembler, NEUVE } from '../src/style/arsenal';
 import { glissee } from '../src/style/mecanisme';
 import { PUITS, RESTE_DEHORS } from '../src/style/recharge';
 import { Gestes } from '../src/style/gestes';
-import { ONGLE, ouvrir, ouvrirLisses, type Corps } from '../src/style/squelette';
+import { ONGLE, ouvrir, ouvrirAutre, ouvrirLisses, type Corps } from '../src/style/squelette';
 import { Champ, DOIGTS, facettes, osDe, Saisie, type Cote, type MainPlate, type Pose } from './saisie';
 
 const lire = (f: string): ArrayBuffer => { const b = readFileSync(`public/corps/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-const H = ouvrir(lire('mouvements.bin'), lire('corps.bin'), lire('maniement.bin')); ouvrirLisses(H, lire('corps-lisse.bin'));
+const H = ouvrir(lire('mouvements.bin'), lire('corps.bin'), lire('maniement.bin')); ouvrirLisses(H, lire('corps-lisse.bin')); ouvrirAutre(H, lire('barbu.bin'));
 /** Tous les corps ; ceux de peau fine sont à part. */
-const TOUS: [string, Corps][] = [...Object.values(H.corps).map((c): [string, Corps] => [c.nom, c]), ...Object.values(H.lisses!).map((c): [string, Corps] => [`${c.nom} lisse`, c])];
+const TOUS: [string, Corps][] = [...Object.values(H.corps).map((c): [string, Corps] => [c.nom, c]), ...Object.values(H.lisses!).map((c): [string, Corps] => [`${c.nom} lisse`, c]), ...Object.values(H.autres!).map((c): [string, Corps] => [`${c.nom} lisse`, c])];
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /** La vraie main de ce corps, à plat, le poignet à l'origine. */

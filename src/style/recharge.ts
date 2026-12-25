@@ -48,5 +48,5 @@ export function mainGauche(j: number, vide: boolean, poche: Place, M: Mains<Plac
   if (!vide) return va(M.pousse, 'pousse', M.arme, 'arme', J.quitte, J.finReste, new Vector3(0, -0.07, -0.09), new Vector3(0, -0.095, -0.06), 0, M.ouverte.q);
   if (j < J.culasse) return va(M.pousse, 'pousse', M.culasse, 'culasse', J.quitte, J.culasse, new Vector3(-0.03, -0.08, -0.16), new Vector3(-0.07, 0.12, -0.12), 0.6, M.ouverte.q);
   if (j < J.lacheCulasse) return { ou: { p: M.culasse.p.clone().add(new Vector3(-OUVERTE * (culasse(j) - 1), 0, 0)), q: M.culasse.q.clone() }, a: 'culasse', b: 'culasse', k: 1, ouvre: 0.6 * (1 - d(j, J.culasse, J.tire)) };
-  return va({ p: M.culasse.p.clone().add(new Vector3(-OUVERTE * 0.07, 0, 0)), q: M.culasse.q }, 'culasse', M.arme, 'arme', J.lacheCulasse, 85, new Vector3(-0.09, 0.09, -0.11), new Vector3(0, -0.105, -0.065), 0, M.ouverte.q);
+  return va({ p: M.culasse.p.clone().add(new Vector3(-OUVERTE * 0.07, 0, 0)), q: M.culasse.q }, 'culasse', M.arme, 'arme', J.lacheCulasse, 85, new Vector3(-0.09, 0.09, -0.11), new Vector3(0, -0.13, -0.04), 0, M.ouverte.q);
 }

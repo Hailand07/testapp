@@ -37,7 +37,14 @@ const SOMMET = /* glsl */ `
 #ifdef LISSE
   attribute vec3 peint; attribute float genre; attribute float creux;
   varying vec3 vP; varying vec3 vN; varying vec3 fC; varying float fG; varying float vO;
-  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vN = mat3(modelMatrix) * normal; fC = peint; fG = genre; vO = creux; gl_Position = projectionMatrix * viewMatrix * p; }
+#ifdef IMAGES
+  varying vec2 vU;
+#endif
+  void main() {
+#ifdef IMAGES
+    vU = uv;
+#endif
+    vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vN = mat3(modelMatrix) * normal; fC = peint; fG = genre; vO = creux; gl_Position = projectionMatrix * viewMatrix * p; }
 #else
   attribute vec3 bar; attribute vec3 peint; attribute float genre;
   varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
@@ -48,6 +55,9 @@ const FRAGMENT = /* glsl */ `
   uniform float axiome; uniform float nuit; uniform float eveil; uniform vec3 soleil; uniform float sol; uniform float pres; uniform float alpha;
 #ifdef LISSE
   varying vec3 vP; varying vec3 vN; varying vec3 fC; varying float fG; varying float vO;
+#ifdef IMAGES
+  varying vec2 vU; uniform sampler2D carte; uniform sampler2D relief;
+#endif
 #else
   varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
 #endif
@@ -55,11 +65,21 @@ const FRAGMENT = /* glsl */ `
   void main() {
     if (sol < 0.5 && distance(vP, cameraPosition) < pres) discard;
 #ifdef LISSE
-    vec3 vue = normalize(vP - cameraPosition), n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    vec3 vue = normalize(vP - cameraPosition), n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0), teint = fC;
+#ifdef IMAGES
+    // Sa peau et ses habits sont des images ; le relief des plis et du visage vient d'une seconde image.
+    vec4 im = texture2D(carte, vU);
+    if (vU.x > 0.6667 && vU.y > 0.5 && im.a < 0.4) discard;
+    teint *= im.rgb;
+    vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vU), uy = dFdy(vU);
+    vec3 r = texture2D(relief, vU).xyz * 2.0 - 1.0, a = cross(dy, n), b = cross(n, dx), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
+    float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); n = normalize(T * (k * r.x) + B * (k * r.y) + n * max(r.z, 0.2));
+#endif
     // En Axiome, un corps lisse n'a pas de plis : on trace son contour.
     float pli = axiome * smoothstep(0.72, 0.9, 1.0 - abs(dot(n, vue)));
 #else
     // Mesurée depuis l'œil : en coordonnées du monde, les petites facettes vues de près tremblaient.
+    vec3 teint = fC;
     vec3 n = normalize(cross(dFdx(vD), dFdy(vD)));
     vec3 vue = normalize(vP - cameraPosition);
     vec3 fw = max(fwidth(vBar), 1e-6);
@@ -75,16 +95,16 @@ const FRAGMENT = /* glsl */ `
 #else
     float l = max(0.0, dot(n, soleil)), o = 1.0;
 #endif
-    vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * o * vec3(0.86, 0.94, 1.06));
+    vec3 jour = teint * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * o * vec3(0.86, 0.94, 1.06));
 #ifdef LISSE
     if (fG > 0.05) jour += vec3(0.055, 0.052, 0.046) * o * (pow(max(0.0, dot(reflect(vue, n), soleil)), 9.0) + 0.5 * pow(1.0 - abs(dot(n, vue)), 3.0) * (0.6 + 0.4 * n.y));
 #endif
     if (fG > 0.2 && fG < 0.5) {
       // Le métal renvoie ce qui l'entoure : le ciel en haut, la table en bas, et la lampe en nappe large.
       vec3 r = reflect(vue, n);
-      jour = fC * (0.3 + 0.95 * smoothstep(-0.35, 0.95, r.y) + 0.25 * l) + mix(vec3(1.0), fC, 0.45) * 0.42 * smoothstep(0.55, 1.0, dot(r, soleil));
+      jour = teint * (0.3 + 0.95 * smoothstep(-0.35, 0.95, r.y) + 0.25 * l) + mix(vec3(1.0), teint, 0.45) * 0.42 * smoothstep(0.55, 1.0, dot(r, soleil));
     }
-    vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * o * vec3(0.7, 0.85, 1.25));
+    vec3 lune = teint * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * o * vec3(0.7, 0.85, 1.25));
     vec3 c = mix(jour, lune, nuit);
     vec3 encre = mix(min(vec3(0.10, 0.08, 0.07), c * 0.42), c * 1.9 + 0.01, nuit);
     c = mix(c, encre, pli * mix(0.42, 0.22, sol));

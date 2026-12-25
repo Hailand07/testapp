@@ -45,7 +45,7 @@ export class Courte {
   /** Entre son pouce et son index gauches (m). */ readonly pince = new Vector3();
   /** De combien la ceinture attire sa main gauche, et ce qu'elle tient, hors du geste relevé (m, repère du corps). */ readonly suit = { p: new Vector3() };
   /** Où est le chargeur neuf, vu de l'arme (m) ; l'image du geste, comptée comme si le chargeur était vide. */ readonly neuf: Place = { p: new Vector3(), q: new Quaternion() }; j = -1;
-  /** De combien il rapproche l'arme pour que son bras gauche y arrive. */ private pres = 0;
+  /** De combien il rapproche l'arme pour que son bras gauche y arrive. */ private pres = -1;
   private naturel: Pose; private a: Pose; private b: Pose; private doigts: Pose; private g: Pose; /** Les bras de l'animation à cet instant, et sa paume droite depuis le milieu des épaules (en bras tendus). */ private modele!: Record<Cote, Bras> & { p: Vector3; buste: Quaternion }; private masque: Record<Cote, Float32Array>; private bras: Record<Cote, Float32Array>; private rang: number[]; /** Tout sauf les bras. */ private tronc: Float32Array;
   constructor(private M: Maintien) {
     const { mv } = M; this.a = mv.pose(); this.b = mv.pose(); this.doigts = mv.pose(); this.g = mv.pose(); this.naturel = mv.lire('repos', 0, mv.pose()); this.geste = mv.maniement.lire('pistolet', 0);
@@ -133,6 +133,7 @@ export class Courte {
   poser(r: Pose, c: Corps, e: Etat, ech: number): void {
     const { M, a, b } = this, { mv } = M, n = e.n as Nom, T = TENUES[n], m = 1 / ech, u = c.haut / 1.75, f = e.recharge, V = (v: readonly number[], k: number) => new Vector3(v[0], v[1], v[2]).multiplyScalar(k);
     const charge = f < 0 ? 0 : Math.min(entre(f, 0, 0.14), 1 - entre(f, 0.88, 1)), rampe = e.ventre * e.rampe, B = c.creux && n === 'pistolet' && e.sortie < 1 ? degaine(e.sortie) : null, sort = B ? entre(e.sortie, 0.3, 0.95) : entre(e.sortie, 0.5, 1), joue = e.joue * (1 - rampe), deux = Math.max(e.garde ?? 0, joue, f < 0 ? 0 : 1) * (1 - rampe) * (1 - e.court * (1 - Math.max(joue, charge))), k = deux * sort, yeux = e.yeux;
+    if (this.pres < 0) this.pres = c.images ? 0.02 * u : 0;
     this.i = f < 0 ? -1 : image(n, f, e.vide ?? true, e.manque ?? 6); this.j = this.i < 0 || n !== 'pistolet' ? -1 : e.vide ?? true ? this.i : this.i - 84; const tir = e.tir ?? -1, G = (this.geste = mv.maniement.lire(n, this.i >= 0 ? this.i : 0)), R = tir >= 0 && tir < 0.5 && this.i < 0 ? mv.maniement.lire(n, tir * 30).arme : G.arme;
     const plus = c.creux && this.j >= 0 ? recharge(this.j) : null, calme = (1 - e.ventre) * (1 - 0.7 * e.court);
     // --- Les jambes de quelqu'un qui tire, le buste face à la cible, un peu penché vers elle ---
@@ -182,7 +183,7 @@ export class Courte {
     const fini = B ? entre(e.sortie, 0.62, 0.98) : 1; let geste = 1;
     if (B) {
       // Dégainer : l'arme suit sa courbe, de l'étui à la poitrine, puis rejoint la visée ; la main va la chercher, le coude droit derrière.
-      c.prendre(r); const [pE, qE] = M.etui(c), dans = entre(e.sortie, 0.4, 0.66), centre = M.place(c, 'upperarm_l').add(M.place(c, 'upperarm_r')).multiplyScalar(0.5), pW = B.etui.p.clone().multiplyScalar(u).applyQuaternion(qE).add(pE).lerp(B.arme.p.clone().multiplyScalar(u).applyQuaternion(cap).add(centre), dans), qW = qE.multiply(B.etui.q).slerp(cap.clone().multiply(B.arme.q), dans);
+      c.prendre(r); const [pE, qE] = M.etui(c), dans = entre(e.sortie, 0.4, 0.66), centre = M.place(c, 'upperarm_l').add(M.place(c, 'upperarm_r')).multiplyScalar(0.5), pW = B.etui.p.clone().multiplyScalar(u).applyQuaternion(qE).add(pE).lerp(B.arme.p.clone().multiplyScalar(u).add(new Vector3(0.5, 0, 1).multiplyScalar(c.large * (1 - fini))).applyQuaternion(cap).add(centre), dans), qW = qE.multiply(B.etui.q).slerp(cap.clone().multiply(B.arme.q), dans);
       P.copy(pW.lerp(P, fini)); Q.copy(qW.slerp(Q, fini));
       const ou = P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q)), q = Q.clone().multiply(D.q), x = B.approche; if (x < 1) { ou.lerp(this.creux(c, 'r'), 1 - x).add(new Vector3(-0.02, 0.05, 0.06).multiplyScalar(u * 4 * x * (1 - x))); q.slerp(M.tour(c, 'hand_r'), 1 - x); }
       geste = entre(x, 0, 0.35) * (1 - fini + fini * k); this.vient.r = { v: B.coude.r, k: 1 - fini }; a.copier(r); this.tendre(a, c, 'r', ou, q, 0, suit * fini, 0.5); this.vient.r.k = 0; r.vers(a, geste, this.bras.r);

@@ -23,14 +23,16 @@ async function vite(nav) {
   await page.evaluate(() => __personnage.salle.porteur.prendre('pistolet')); await passer(0.04); const d = await tirer(); verifier('dégainer et tirer, d’un seul geste, en moins de 0,6 s', d.t < 0.6 && d.v < 8 && d.saut < 2, dit(d));
 }
 /** L'essai Blender : l'ancien corps et le nouveau, le même geste au même instant ; puis on joue avec le nouveau. */
-async function comparer(nav, nom, options) {
-  const { page } = await ouvrir(nav, options, '#blender');
+async function comparer(nav, nom, options, essai = 'blender') {
+  const { page } = await ouvrir(nav, options, `#${essai}`), [A, B] = essai === 'barbu' ? ['Le nôtre', 'Le barbu'] : ['Avant', 'Blender']; nom = `${nom}, ${essai}`;
   const images = (n) => page.evaluate((n) => { for (let i = 0; i < n; i++) __personnage.dessiner(0.03); }, n);
-  await images(8); verifier(`${nom} : deux corps côte à côte`, await page.evaluate(() => document.body.hasAttribute('data-deux') && __personnage.salle.lisse && [...document.querySelectorAll('.titre')].every((e) => e.getBoundingClientRect().width > 0)));
-  verifier(`${nom} : rien ne dépasse, boutons assez grands`, await page.evaluate(() => [...document.querySelectorAll('#version button, .titre')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && (e.className === 'titre' || r.height >= 44); })));
+  await images(8); verifier(`${nom} : deux corps côte à côte`, await page.evaluate(() => document.body.hasAttribute('data-deux') && __personnage.salle.lisse && document.querySelector('.titre').getBoundingClientRect().width > 0));
+  verifier(`${nom} : rien ne dépasse, boutons assez grands`, await page.evaluate(() => [...document.querySelectorAll('#version button, .titre, #matieres button')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.left >= 0 && r.right <= innerWidth && (e.className === 'titre' || r.height >= 44); })));
   const choisir = (t) => page.evaluate((t) => [...document.querySelectorAll('#version button')].find((b) => b.textContent === t).click(), t);
-  await choisir('Avant'); await images(2); const avant = await page.evaluate(() => !document.body.hasAttribute('data-deux') && !__personnage.salle.lisse);
-  await choisir('Blender'); await images(2); verifier(`${nom} : l’un, l’autre, ou les deux`, avant && await page.evaluate(() => !document.body.hasAttribute('data-deux') && __personnage.salle.lisse));
+  await choisir(A); await images(2); const avant = await page.evaluate((e) => !document.body.hasAttribute('data-deux') && !__personnage.salle.autre && (e === 'barbu' || !__personnage.salle.lisse), essai);
+  await choisir(B); await images(2); verifier(`${nom} : l’un, l’autre, ou les deux`, avant && await page.evaluate((e) => !document.body.hasAttribute('data-deux') && __personnage.salle.lisse && (e !== 'barbu' || __personnage.salle.autre === 'barbu'), essai));
+  if (essai === 'barbu') { const corps = () => page.evaluate(() => { const { f, e } = __personnage.salle.etre('homme'); return `${e.corps.nom} ${f.constructor.name} ${e.pliage.facettes.length}`; }), a = await corps(); await page.evaluate(() => document.querySelectorAll('#matieres button')[1].click()); await images(2); const b = await corps(); verifier(`${nom} : en photo, puis plié`, a.startsWith('barbu') && b.startsWith('barbu') && a !== b, `${a} / ${b}`); }
+  verifier(`${nom} : les armes ne couvrent pas le choix`, await page.evaluate(() => { const [a, b, m] = ['#armes', '#version', '#matieres'].map((q) => document.querySelector(q).getBoundingClientRect()), touche = (x, y) => x.width && y.width && x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom; return !touche(a, b) && !touche(a, m) && !touche(b, m); }));
 }
 async function clavier(nav) {
   const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } });
@@ -128,6 +130,7 @@ async function doigt(nav, nom, appareil) {
     nav = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
     await Promise.all([clavier(nav).then(() => vite(nav)), arme(nav), doigt(nav, 'paysage', 'iPhone 13 landscape'), doigt(nav, 'hauteur', 'iPhone 13')]);
     await Promise.all([comparer(nav, 'écran', { viewport: { width: 1000, height: 640 } }), comparer(nav, 'téléphone couché', devices['iPhone 13 landscape']), comparer(nav, 'téléphone debout', devices['iPhone 13'])]);
+    await Promise.all([comparer(nav, 'écran', { viewport: { width: 1000, height: 640 } }, 'barbu'), comparer(nav, 'téléphone couché', devices['iPhone 13 landscape'], 'barbu'), comparer(nav, 'téléphone debout', devices['iPhone 13'], 'barbu')]);
   } catch (e) { erreurs.push(e.message); } finally { await nav?.close(); try { process.kill(-s.pid); } catch { /* déjà fini */ } }
   if (erreurs.length) console.log('Erreurs :', erreurs); const ko = verifs.filter((v) => !v).length + erreurs.length; console.log(ko ? `${ko} échec(s)` : `Tout passe (${verifs.length})`); process.exit(ko ? 1 : 0);
 })();

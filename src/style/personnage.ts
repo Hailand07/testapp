@@ -12,6 +12,7 @@ import { Mene, REGLAGES, vers } from './mene';
 import { pictos } from './pictos';
 import { nuance, Pliage, type P3 } from './pliage';
 import { Porteur } from './porteur';
+import { chargerAutre } from './lisse';
 import { charger, chargerLisses, type Humanite } from './squelette';
 
 /**
@@ -251,9 +252,10 @@ function vivreCibles(dt: number): void {
 // --- La page ---
 poserCommandes($('commandes'), { pouvoirs: '<button id="b-main" type="button" class="rond"></button><button id="b-visages" type="button" class="rond"></button><button id="b-rang" type="button" class="rond"></button>' });
 const humanite = await charger().catch((e: unknown) => { $('allure').textContent = "Le corps n'a pas pu être chargé. Recharge la page."; throw e; });
-/** L'essai du corps lissé et animé dans Blender, à côté de l'actuel : `#blender`. */
-const ESSAI = document.body.dataset.essai === 'blender' || location.hash === '#blender';
-if (ESSAI) await chargerLisses(humanite).catch(() => undefined);
+/** Les essais, côte à côte : `#blender`, l'ancien corps et le corps lissé dans Blender ; `#barbu`, le corps lissé et un personnage tout fait (Microsoft Rocketbox). */
+const essai = document.body.dataset.essai ?? location.hash.slice(1), BARBU = essai === 'barbu', ESSAI = BARBU || essai === 'blender';
+if (ESSAI) await Promise.all([chargerLisses(humanite), BARBU && chargerAutre(humanite, 'barbu', 0x1d2a1c)]).catch(() => undefined);
+const NOMS = BARBU ? ['Le nôtre', 'Le barbu'] : ['Avant', 'Blender'];
 const toile = $('toile') as HTMLCanvasElement;
 const rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, stencil: true });
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 400);
@@ -261,7 +263,8 @@ const salle = new Salle(humanite, camera, toile, scene);
 let lumiere: Lumiere = 'jour', corps: Corps = 'homme';
 salle.incarner(corps);
 type Version = 'avant' | 'blender' | 'deux';
-let version: Version = ESSAI && humanite.lisses ? 'deux' : 'avant'; const jumeau = version === 'deux' ? new Salle(humanite, camera, toile, scene, true) : null; if (jumeau) { jumeau.incarner(corps); jumeau.voir(false); jumeau.bruits.muet = true; }
+let version: Version = ESSAI && humanite.lisses && (!BARBU || humanite.autres) ? 'deux' : 'avant'; const jumeau = version === 'deux' ? new Salle(humanite, camera, toile, scene, true) : null; if (jumeau) { jumeau.incarner(corps); jumeau.voir(false); jumeau.bruits.muet = true; jumeau.lisse = BARBU; }
+document.querySelectorAll('.titre').forEach((t, i) => { t.textContent = NOMS[i]; });
 /** Côte à côte seulement quand on regarde ; quand on joue, un seul corps. */
 const aDeux = (): boolean => !!jumeau && version === 'deux' && salle.mode === 'regarder';
 $('b-regler').innerHTML = pictos(humanite)('menu');
@@ -295,7 +298,8 @@ let souciT = 0; salle.surSouci = (d) => { $('souci').textContent = d; $('souci')
 groupe('angles', [[Math.PI, 'Face'], [-Math.PI / 2, 'Profil'], [0, 'Dos']], () => salle.angle ?? 99, (a) => { salle.angle = a; });
 groupe('corps', jumeau ? CORPS.slice(0, 1) : CORPS, () => corps, (c) => { corps = c; salle.incarner(c); });
 groupe('vues', [[false, 'Derrière lui'], [true, 'Par ses yeux']], () => salle.premiere, (v) => { if (v !== salle.premiere) salle.changerVue(); });
-if (jumeau) { $('version').hidden = false; groupe('version', [['avant', 'Avant'], ['blender', 'Blender'], ['deux', 'Les deux']], () => (version === 'deux' && salle.mode === 'jouer' ? 'blender' : version), (v) => { version = v as Version; appliquer(); }); }
+if (jumeau) { $('version').hidden = false; groupe('version', [['avant', NOMS[0]], ['blender', NOMS[1]], ['deux', 'Les deux']], () => (version === 'deux' && salle.mode === 'jouer' ? 'blender' : version), (v) => { version = v as Version; appliquer(); }); }
+if (BARBU && jumeau) { $('matieres').hidden = false; groupe('matieres', [[false, 'Photo'], [true, 'Plié']], () => salle.plie, (v) => { salle.plie = v; }); }
 groupe('lumieres', [['jour', 'Jour'], ['nuit', 'Nuit'], ['axiome', 'Axiome']], () => lumiere, (l) => { lumiere = l as Lumiere; });
 document.querySelectorAll<HTMLElement>('[data-mode-de]').forEach((b) => {
   const m = b.dataset.modeDe as 'jouer' | 'regarder';
@@ -332,7 +336,7 @@ const cadence = new Cadence();
 let taille = '';
 function dessiner(dt: number): void {
   U.nuit.value = vers(U.nuit.value, lumiere === 'nuit' ? 1 : 0, dt, 5); U.axiome.value = vers(U.axiome.value, lumiere === 'axiome' ? 1 : 0, dt, 5);
-  const deux = aDeux(), large = deux ? innerWidth / 2 : innerWidth; salle.lisse = version !== 'avant'; document.body.toggleAttribute('data-deux', deux);
+  const deux = aDeux(), large = deux ? innerWidth / 2 : innerWidth; salle.lisse = BARBU || version !== 'avant'; salle.autre = BARBU && version !== 'avant' ? 'barbu' : null; document.body.toggleAttribute('data-deux', deux); document.body.toggleAttribute('data-seul', version === 'avant');
   const r = Math.min(2, devicePixelRatio) * cadence.part, cle = `${innerWidth} ${innerHeight} ${r} ${deux}`;
   if (cle !== taille) { taille = cle; rendu.setPixelRatio(r); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = large / innerHeight; camera.updateProjectionMatrix(); }
   // Le panneau couvre le bas : le corps remonte d'autant.

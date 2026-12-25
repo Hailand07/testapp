@@ -681,13 +681,13 @@ export abstract class Mene {
     return { angle: hausse(loin, but.y - de.y, plein, this.lieu.g).angle, cap: Math.atan2(-(but.z - de.z), but.x - de.x), v: arme?.ressort ? depart(arme, FLECHE, this.choses.tension) : plein };
   }
 
-  /** Montrer les corps lisses, quand ils existent (essai). */ lisse = false;
+  /** Montrer les corps lisses, quand ils existent (essai). */ lisse = false; /** Un personnage tout fait à la place du sien (essai). */ autre: string | null = null; /** Le montrer en papier plié. */ plie = false;
   protected etre(nom: string): { f: Montree; e: Etre } {
-    const cle = this.lisse && this.humanite.lisses?.[nom] ? `${nom} lisse` : nom; let c = this.corps.get(cle);
+    const autre = this.autre ? this.humanite.autres?.[this.autre] : undefined, cle = autre ? autre.nom + (this.plie ? ' plié' : '') : this.lisse && this.humanite.lisses?.[nom] ? `${nom} lisse` : nom; let c = this.corps.get(cle);
     if (!c) {
       const a = APPARENCES.find((x) => x.nom === nom);
-      const e = a ? a.faire(this.humanite) : personne(this.humanite, nom as Personne, undefined, undefined, undefined, cle !== nom);
-      c = { f: e.corps.creux ? new Lisse(e.pliage, e.corps, { ou: this.groupe, presse: this.presseDe, tete: e.tete }) : new Feuille(e.pliage, e.rendus, { ou: this.groupe, presse: this.presseDe, tete: e.tete }), e };
+      const e = a ? a.faire(this.humanite) : personne(this.humanite, nom as Personne, undefined, undefined, undefined, autre ?? cle !== nom, this.plie);
+      c = { f: e.corps.creux && !(autre && this.plie) ? new Lisse(e.pliage, e.corps, { ou: this.groupe, presse: this.presseDe, tete: e.tete }) : new Feuille(e.pliage, e.rendus, { ou: this.groupe, presse: this.presseDe, tete: e.tete }), e };
       this.corps.set(cle, c);
     }
     return c;

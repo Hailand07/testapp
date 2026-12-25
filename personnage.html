@@ -60,10 +60,12 @@
     @media (pointer: coarse) and (orientation: landscape) { #aide { top: max(12px, env(safe-area-inset-top)); left: calc(max(14px, env(safe-area-inset-left)) + 186px); right: calc(max(14px, env(safe-area-inset-right)) + 58px); width: auto; max-width: none; min-height: 46px; padding: 4px 14px; font-size: 14px; line-height: 1.3; transform: none; display: grid; place-items: center; } #allure { transition: opacity .3s .5s; } body:has(#aide:not(.parti)) #allure { opacity: 0; transition: none; } }
     /* L'essai Blender : l'ancien corps à gauche, le nouveau à droite. */
     .titre { position: fixed; z-index: 2; top: calc(max(12px, env(safe-area-inset-top)) + 62px); margin: 0; padding: 5px 14px; border-radius: 16px; background: #14161f8c; font-size: 15px; font-weight: 600; } body:not([data-deux]) .titre { display: none; }
+    /* Le barbu en photo ou en papier plié : le choix est au-dessus de lui. */
+    #matieres { position: fixed; z-index: 2; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 14px; } [data-deux] #matieres { left: calc(50% + 14px); } body[data-mode="jouer"] #matieres, body[data-seul] #matieres { display: none; } #matieres:not([hidden]) { display: flex; } body:has(#matieres:not([hidden])) .titre + .titre { display: none; }
     [data-deux] #armes { display: none; }
-    #version:not([hidden]) ~ #allure { display: none; } #barre:has(#version:not([hidden])) #b-regler { margin-left: auto; } body:has(#version:not([hidden])) #armes { top: max(12px, env(safe-area-inset-top)); left: calc(max(14px, env(safe-area-inset-left)) + 446px); transform: none; }
+    #version:not([hidden]) ~ #allure { display: none; } #barre:has(#version:not([hidden])) #b-regler { margin-left: auto; } body:has(#version:not([hidden])) #armes { top: max(12px, env(safe-area-inset-top)); left: calc(max(14px, env(safe-area-inset-left)) + 490px); transform: none; }
     @media (max-width: 560px) { body:has(#version:not([hidden])) #armes { top: calc(max(12px, env(safe-area-inset-top)) + 124px); left: 14px; } body:has(#version:not([hidden])) #aide { top: calc(max(12px, env(safe-area-inset-top)) + 180px) !important; } }
-    @media (max-width: 560px) { #version:not([hidden]) ~ #allure { display: none; } #barre:has(#version:not([hidden])) { flex-wrap: wrap; } #barre:has(#version:not([hidden])) #b-regler { order: 1; margin-left: auto; } #barre:has(#version:not([hidden])) #version { order: 2; } .titre { top: calc(max(12px, env(safe-area-inset-top)) + 118px); } }
+    @media (max-width: 560px) { #version:not([hidden]) ~ #allure { display: none; } #barre:has(#version:not([hidden])) { flex-wrap: wrap; } #barre:has(#version:not([hidden])) #b-regler { order: 1; margin-left: auto; } #barre:has(#version:not([hidden])) #version { order: 2; } .titre { top: calc(max(12px, env(safe-area-inset-top)) + 118px); } #matieres { top: calc(max(12px, env(safe-area-inset-top)) + 180px); } [data-deux] #matieres { top: calc(max(12px, env(safe-area-inset-top)) + 118px); } }
     @media (max-width: 560px) { .choix button { padding: 0 12px; } #allure span { display: none; } }
   </style>
 </head>
@@ -80,6 +82,7 @@
   <div id="armes" role="group" aria-label="Ce qu'il a en main"></div>
   <div id="souci" role="status" hidden></div>
   <p class="titre" style="left:14px">Avant</p><p class="titre" style="left:calc(50% + 14px)">Blender</p>
+  <div class="choix" id="matieres" role="group" aria-label="Matière du barbu" hidden></div>
   <section id="regarder" aria-label="Regarder un mouvement">
     <div id="liste" role="group" aria-label="Mouvement"></div>
     <div id="temps"><label for="r-temps"><output id="o-temps">Vitesse 100 %</output><input id="r-temps" type="range" min="5" max="100" step="5" value="100"></label><div class="choix" id="angles" role="group" aria-label="Angle"></div></div>
