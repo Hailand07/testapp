@@ -519,11 +519,20 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
   - 📏 Dégainé : 0,55 s. Peau et arme se recouvrent d'au plus 1,3 mm au dégainé et 2,9 mm à la recharge (limite fixée : 4 mm).
   - ⚠️ Aucune capture libre d'un dégainé de face avec recharge complète n'a été trouvée : ces courbes sont dessinées, pas filmées.
   - ⚠️ Les neuf autres corps, le barillet et les armes longues n'y sont pas. Le monde n'a pas changé.
-- **Essai d'un personnage tout fait : le barbu** (artefact « [le barbu](https://claude.ai/artifact/289SYYq3zS4kYtAGbn6PjC) », à juger). Demande : « on ramasse le meilleur d'un peu partout et on fusionne », puis « le 4, vas-y ».
+- **Essai d'un personnage tout fait : le barbu** (artefact « [le barbu](https://claude.ai/artifact/289SYYq3zS4kYtAGbn6PjC) », ✅ style **plié** validé le 2026-12-25 : « c'est parfait comme ça »). Demande : « on ramasse le meilleur d'un peu partout et on fusionne », puis « le 4, vas-y ».
   - `Male_Adult_05` de Microsoft Rocketbox (MIT) : sa peau, ses habits et ses poids d'os ; nos mouvements, notre dégainé, notre recharge ; la prise du pistolet et du barillet calculée pour ses mains ; un ceinturon par-dessus le gilet pour porter l'étui et la poche.
-  - Deux matières : **photo** (ses images et leur relief) ou **plié** (une seule couleur par facette, tirée de ses photos, avec le rendu du monde). Le plié garde l'homme reconnaissable et l'accorde au décor : c'est la voie proposée.
+  - Deux matières : **photo** (ses images et leur relief) ou **plié** (une seule couleur par facette, tirée de ses photos, avec le rendu du monde). Le plié garde l'homme reconnaissable et l'accorde au décor : c'est la voie retenue pour tous.
   - Mesuré : moins de 4 mm de traversée au dégainé et à la recharge ; 1,1 ms par image contre 4,5 pour notre corps lisse, faute d'étoffe à calculer ; environ 930 Ko.
   - Limites : ses habits ne s'enlèvent pas et ne volent pas au vent ; il ne fait que l'homme ; au barillet, les gestes sont encore les anciens ; rien n'est dans le monde.
+- **La suite des personnages** (demande du 2026-12-25)
+  - ✅ Tous les personnages de la planche entrent peu à peu, en style plié.
+  - ✅ **Vêtements et corps restent indépendants**, comme avant. Un vêtement serré bouge peu avec le corps et le vent ; un vêtement large bouge davantage.
+  - 💡 *Une seule règle* : l'**aisance**, l'écart entre l'étoffe et la peau, mesurée en chaque endroit. Presque nulle (pull ajusté, chaussette), l'étoffe suit la peau et ne fait que des plis. Moyenne (gilet, pantalon droit), elle suit avec un léger retard. Grande (manteau ouvert, cape, robe), elle est libre : elle pèse, se balance, prend le vent. Un même habit peut être serré à la taille et large en bas.
+  - 💡 *La matière compte aussi* : poids, raideur, prise au vent, eau bue. Un cuir large bouge moins qu'une toile large ; mouillée, une étoffe s'alourdit et colle.
+  - 💡 *Le découpage* : visage, cheveux et mains du personnage tout fait ; un corps neutre dessous, toujours en sous-vêtements ; chaque habit devient une pièce à part, à mettre, ôter, échanger entre personnages, porter en couches, abîmer, et qui tient chaud selon son épaisseur.
+  - ⚠️ *Le travail à faire* : ces personnages sont livrés en une seule peau, sans rien sous les habits. Il faut découper chaque habit, refermer ses bords, compléter ce qui était caché, l'ajuster aux autres corps.
+  - ⚠️ *Le prix* : calculer l'étoffe coûte. Seules les parties larges sont calculées, et seulement près de l'œil ; à mesurer sur un vrai téléphone.
+  - *Premier essai proposé* : le barbu, gilet ouvert et ample, pull ajusté, pantalon, chaque pièce s'ôtant ; un curseur de vent et un d'aisance.
 - **Premier essai, encore valable pour les longues seulement** (refusé, à refaire ; `personnage.html#longues`) : les sept armes de l'atelier dans ses mains.
   - *Les gestes* : porter, marcher, courir, tirer, recharger et prendre son arme viennent des animations de Quaternius (CC0) ; les jambes gardent les pas déjà validés.
   - *En joue* : la crosse à l'épaule, la joue sur le bois, l'œil derrière la mire, le canon là où il regarde, vers le haut comme vers le bas. Debout, baissé, à plat ventre, en marchant.
@@ -556,6 +565,42 @@ Au doigt : des ronds avec un dessin, sans mot. Le dessin est tracé depuis la vr
 - **À plat ventre, refait** (cinquième essai, à valider) : ramper, reculer, se tenir accoudé, se coucher et se relever viennent de vraies personnes filmées à l'université d'Ohio (ACCAD, CC BY 3.0). L'avant-bras se plante et tire, le genou d'en face pousse, le corps avance par poussées. Chaque appui garde sa place au sol (`planter`, `outils/captures.mjs`). Couché, on n'avance que dans l'axe de son corps : pour aller de côté, il se tourne ; pour regarder derrière, il pivote sur ses coudes. Allures : 0,55 m/s devant, 0,42 à reculons, proches de celles des personnes filmées.
 - ✅ Retour sur le cinquième essai : « pas mal », mais un souci aux épaules et aux genoux quand il bouge, un mouvement un peu trop brusque, et il ne peut pas aller de côté sans changer de direction.
 - **À plat ventre, corrigé** (sixième essai, à valider ; l'emporte sur les lignes du cinquième qui disent le contraire) : il garde sa direction et rampe devant, derrière, de côté et de biais. L'omoplate suit le bras au-delà de 30°, coudes et genoux plient dans leur sens et ne changent plus de côté d'un coup. Le buste roule moins. Allures : 0,46 m/s devant, 0,38 au plus à reculons, environ 0,35 de côté. Aucune capture libre de reptation de côté n'a été trouvée : elle est tirée de la personne filmée en avant (même rythme, mêmes appuis, portés sur le flanc).
+
+## 7 sexies. Jouer à plusieurs (idée du fondateur, 2026-12-25)
+
+✅ **Demande** : ajouter des amis, être ensemble dans le monde, tout essayer ensemble, se combattre en FPS. Rien n'est construit.
+
+### Ce qui s'y prête déjà
+- Le relief, les filons et les arbres naissent de calculs fixes : chacun les refait chez lui, à l'identique. On n'envoie que ce qui a changé : trous, bâtiments, objets, êtres, lois.
+- Le combat a ses bases : balles qui volent, blessures par organe, armes, explosions.
+
+### Ce qui manque ⚠️
+- **La sauvegarde** : trous, ateliers et bâtiments s'effacent quand on recharge. Un monde qui ne se garde pas ne se partage pas : c'est le premier pas.
+- **Le monde n'est écrit que pour un seul regard** : le détail (bêtes, creusement, météo) se calcule autour d'un seul joueur. Il faudra plusieurs centres.
+- **Un arbitre** : une seule machine décide de ce qui est vrai (qui est touché, qui a pris la pierre). Les autres affichent sans attendre, puis se corrigent.
+
+### Règles proposées 💡
+- **Le temps** est commun : l'accélérer demande l'accord de tous. **Les lois** aussi : celui qui a ouvert le monde décide qui peut les changer.
+- **Entrer** par un lien d'invitation. Pas d'inconnus au début, donc pas de modération à tenir.
+- **Combattre** : permis ou non, au choix du monde. Un coup se juge à l'endroit où le tireur voyait sa cible, dans une limite courte, sinon le retard du réseau rend le tir injuste.
+
+### Deux façons de relier les joueurs 💡
+| | L'un des amis sert d'arbitre | Un serveur sert d'arbitre |
+|---|---|---|
+| Pour | essayer, 2 à 4 amis | combats justes, davantage de joueurs, monde toujours ouvert |
+| Prix | presque rien | un abonnement, à chiffrer |
+| Limites | le monde s'arrête quand il part ; il pourrait tricher ; certaines connexions ne passent pas sans relais ; les adresses réseau sont visibles entre amis | plus long à construire, à surveiller |
+
+Commencer par le premier, avec un arbitre écrit à part, pour passer au second sans tout refaire. **Jamais la base Supabase de Hailand** : s'il faut une base, elle sera propre à AXIOME.
+
+### Les étapes 💡
+1. **Garder son monde** : tout ce que l'on change est noté, puis relu. Utile même seul.
+2. **Se voir** : un lien, deux personnages au même endroit, leurs mouvements.
+3. **Agir ensemble** : creuser, bâtir, se donner des objets, monter un mur à deux, partager bêtes, temps et lois.
+4. **Se combattre** : tirs, blessures et mort jugés par l'arbitre ; un terrain d'essai, puis des équipes et des manches.
+5. **Le serveur**, si les essais plaisent.
+
+**Quand** 💡 : étapes 1 et 2 juste après l'entrée des personnages et des armes dans le monde, avant l'étape 7 (électricité, machines). Plus on attend, plus il y a de choses à rendre partageables.
 
 ## 8. La prise en main 💡
 
@@ -831,3 +876,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Le personnage armé : cinquième essai repris, règle « deux corps ne se traversent pas »** (§7 quinquies, partie 2, à valider). `outils/saisie.ts`, `outils/prises.ts`, `prises.json`, `recharge.ts`, ressorts de `porteur.ts`, normales de `feuille.ts`. Leçons : une prise se calcule contre la vraie peau, pas contre un profil ; repartir de plusieurs poses, sinon le calcul se bloque (un pouce levé) ; une main en route n'impose pas son poignet au coude ; regarder les dix corps, pas un seul.
 - 2026-12-25 — **Essai Blender : un corps lisse et ses gestes au pistolet** (§7 quinquies, partie 2, à juger). `outils/blender/`, `lisse.ts`, `courbes.ts`, `corps-lisse.bin`, `gestes-blender.json` ; comparaison côte à côte dans `personnage.html#blender`. Le jeu garde l'ancien corps tant que le fondateur n'a pas tranché. Leçons : un geste par ses yeux se regarde aussi (l'œil passait dans l'épaule pendant le dégainé) ; vérifier l'heure d'une image avant de la juger.
 - 2026-12-25 — **Essai d'un personnage tout fait, le barbu de Microsoft Rocketbox** (§7 quinquies, partie 2, à juger). `outils/blender/rocketbox.py`, `barbu.bin`, `barbu.webp`, `Lisse` avec images, `Mene.autre` et `Mene.plie`, `personnage.html#barbu`. Leçons : un personnage du commerce se branche en renommant ses os et en ramenant son repos au nôtre, sans refaire un seul mouvement ; des habits épais repoussent l'étui et le chemin de l'arme ; une photo ramenée à une couleur par facette s'accorde au papier plié.
+- 2026-12-25 — **Style plié validé pour tous les personnages ; vêtements indépendants et jeu à plusieurs notés** (§7 quinquies partie 2, §7 sexies). Aucun code changé. À décider : la place du jeu à plusieurs dans l'ordre.
