@@ -5,11 +5,12 @@ Chaque sommet est un sommet de la peau de MakeHuman : un seul dessin sert à tou
 from collections import defaultdict
 from itertools import combinations
 import numpy as np
-import tete
+import mains, tete
 from tete import PEAU, CREUX
 
 F = []
-LINGE_HAUT, LINGE_BAS = 15, 16
+LINGE_HAUT, LINGE_BAS, ONGLE = 15, 16, 20
+FACETTES_MAIN = 1000
 def f(*l, k=PEAU): F.extend((k, x) for x in l)
 ORDRE_COU = ['N0', 7509, 7630, 7486, 7473, 7535, 7541, 7547, 'N7']
 BASE_COU = [1524, 8200, 8197, 8203, 8171, 8164, 8156, 8153, 1467]
@@ -43,17 +44,8 @@ f([4323, 10954, 10969, 4341], [10954, 10960, 10975, 10969], [10960, 10916, 10934
   [4370, 10997, 11003, 4372], [10997, 12992, 11003], [4372, 11003, 10896, 4267], [11003, 12992, 11044, 10896], k=LINGE_BAS)
 CUISSE = [10945, 11035, 11047, 11024, 11022, 11020, 10894, 11044, 12992, 11041]
 EPAULE = [8276, 8048, 10423, 8123, 8098, 8337, 8338, 10448, 8291, 8277]
-# Main.
+# Main : tout ce qui est au-delà de cet anneau vient de mains.py.
 POIGNET = [10219, 10223, 10227, 10225, 10228, 10233, 10534, 10231, 10222, 10220]
-f([10219, 10223, 9890, 9884], [9884, 9890, 9863, 9885], [9885, 9863, 9847], [10223, 10227, 9896, 9890], [10227, 10225, 9898, 9896], [10225, 10228, 9900, 9898], [10228, 10233, 9901, 9900],
-  [9890, 9896, 9843, 9863], [9896, 9898, 9907, 9843], [9898, 9900, 9887, 9907], [9900, 9901, 9838, 9887],
-  [9847, 9863, 9825], [9863, 9803, 9825], [9863, 9843, 9500, 9803], [9843, 9809, 9500], [9843, 9907, 9539, 9809], [9907, 9815, 9539], [9907, 9887, 8963, 9815], [9887, 9183, 8963], [9887, 9838, 9155, 9183],
-  [10233, 10534, 10493, 9901], [10534, 10231, 10497, 10493], [10231, 10222, 10501, 10497], [10222, 10220, 9869, 10501], [10220, 10219, 9884, 9839], [10220, 9839, 9860, 9869],
-  [9901, 10493, 10327, 9838], [10493, 10497, 10318, 10327], [10497, 10501, 10318], [10501, 9869, 9872, 10318], [9869, 9860, 9878, 9872], [9872, 9878, 9847, 9805],
-  [9838, 10327, 9737], [10327, 9188, 9737], [9838, 9737, 9155], [10327, 9698, 9188], [10327, 10318, 8996, 9698], [10318, 9659, 8996], [10318, 8804, 9659], [10318, 9872, 9620, 8804], [9872, 8612, 9620], [9872, 9805, 8612], [9847, 9825, 9805])
-DOIGTS = [([9884, 9885, 9847, 9878, 9860, 9839], 'finger1-2', (0.6, 0.98), 'finger1-3', (0.46, 0.76)),
-          ([9825, 9803, 9500, 9620, 8612, 9805], 'finger2-1', (0.96,), 'finger2-2', (1.0,)), ([9500, 9809, 9539, 9659, 8804, 9620], 'finger3-1', (1.0,), 'finger3-2', (1.0,)),
-          ([9539, 9815, 8963, 9698, 8996, 9659], 'finger4-1', (0.98,), 'finger4-2', (0.99,)), ([8963, 9183, 9155, 9737, 9188, 9698], 'finger5-1', (0.95,), 'finger5-2', (0.96,))]
 # Pied.
 A = CHEVILLE = [12967, 13029, 12971, 12976, 12972, 12974, 12885, 12969, 12966]
 S1 = [12818, 12816, 12855, 12890, 12888, 12870, 12825, 12824]
@@ -73,8 +65,8 @@ def jumeaux(V, corps):
     return r
 
 class Dessin:
-    """Le dessin posé sur la peau moyenne `V` (faces `quads`), avec le reflet `jum` de chaque sommet et les os `B(nom, bout)`."""
-    def __init__(s, V, quads, jum, B, normales):
+    """Le dessin posé sur la peau moyenne `V` (faces `quads`), avec le reflet `jum` de chaque sommet et les os `B(nom, bout)` ; `W`, `J` : ce que tient chaque os de gauche, et ses deux bouts."""
+    def __init__(s, V, quads, jum, B, normales, W, J):
         s.V, s.Q = V, quads; s.VO, s.FV = defaultdict(set), defaultdict(list); s.sommets = np.unique(np.array(quads)); s.B = B
         for q, g in enumerate(quads):
             for j in range(4): s.VO[g[j]] |= {g[j - 1], g[(j + 1) % 4]}; s.FV[g[j]].append(q)
@@ -96,8 +88,7 @@ class Dessin:
         souder(a, POIGNET)
         a = membre(CUISSE, [('upperleg01.L', 'lowerleg01.L', (0.42, 0.57, 0.73, 0.9, 1.0), 0.14), ('lowerleg01.L', 'foot.L', (0.1, 0.22, 0.41, 0.65, 0.84), 0.1)])
         souder(a, CHEVILLE); souder(S1, S2); souder(S2, [T[2], T[1], T[0], U[0], U[1], U[2], U[3], U[4], U[5], T[5], T[4], T[3]])
-        for base, o1, t1, o2, t2 in DOIGTS:
-            a = membre(base, [(o1 + '.L', None, t1, 0.016), (o2 + '.L', None, t2, 0.016)] + ([(o2[:-1] + '3.L', None, (0.6,), 0.016)] if o2.endswith('2') else [])); L.append((PEAU, a))
+        L += s.main(W, J)
         for base, o, ts in ORTEILS:
             a = membre(base, [(o + '.L', o[:4] + ('-2' if o[3] == '1' else '-3') + '.L', ts, 0.02)]); L.append((PEAU, a))
         s.F, s.K = [], []
@@ -110,6 +101,17 @@ class Dessin:
                 if e[1] > e[0]: l = l[1:] + l[:1]
             r = [int(jum[i]) for i in l]
             s.F += [l, [r[0]] + r[:0:-1]] if len(l) == 4 else [l, [int(jum[i]) for i in l][::-1]]; s.K += [k, k]
+    def main(s, W, J):
+        """La main gauche : la peau fine au-delà du poignet, repliée en facettes ; le poignet garde les dix sommets qui le cousent au bras."""
+        V = s.V; mur = next(l for n in s.VO[POIGNET[0]] for l in [s.boucle(POIGNET[0], n)] if l and POIGNET[6] in l); vu, q = set(mur), [9884]; dedans = set()
+        while q:
+            i = q.pop()
+            if i not in vu: vu.add(i); dedans.add(i); q += s.VO[i]
+        Q = [g for g in s.Q if dedans & set(g)]; ici = sorted({i for g in Q for i in g}); R = {v: k for k, v in enumerate(ici)}; O = mains.ongles(V, Q, J); n = len(mur)
+        bord = {R[i]: R[next(mur[(k + e) % n] for e in (1, -1, 2, -2, 3, -3) if mur[(k + e) % n] in POIGNET)] for k, i in enumerate(mur) if i not in POIGNET}
+        T = [[R[i] for i in t] for g in Q for t in ([g[0], g[1], g[2]], [g[0], g[2], g[3]])]; genre = [ONGLE if k in {x for o in O for x in o} else PEAU for k in range(len(Q)) for _ in (0, 1)]
+        F, g = mains.simplifier([V[ici] * 100, mains.fermer(V, W, J, ici) * 100], T, {R[i] for i in POIGNET}, bord, FACETTES_MAIN, genre)
+        return [(k, [ici[i] for i in f]) for k, f in zip(g, F)]
     def suite(s, a, b):
         if len(s.VO[b]) != 4: return None
         pr = {i for q in s.FV[b] if a in s.Q[q] for i in s.Q[q]}; r = [x for x in s.VO[b] if x not in pr]; return r[0] if len(r) == 1 else None

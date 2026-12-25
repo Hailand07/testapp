@@ -16,7 +16,8 @@ OS, PARENT = Q['os'], Q['parent']
 QP = np.array([r[:3] for r in Q['repos']])
 I = {o: i for i, o in enumerate(OS)}
 # Des aides, après les vrais os : l'épaule tourne à mi-chemin entre la clavicule et le bras, l'avant-bras prend la moitié de la torsion du poignet.
-AIDES = ['epaule_l', 'epaule_r', 'torsion_l', 'torsion_r']
+# Le haut du bras suit le bras, mais presque pas quand il tourne sur lui-même : la peau de l'épaule ne se tord pas comme un linge.
+AIDES = ['epaule_l', 'epaule_r', 'torsion_l', 'torsion_r', 'haut_l', 'haut_r']
 NB = len(OS) + len(AIDES)
 for k, a in enumerate(AIDES): I[a] = len(OS) + k
 
@@ -38,7 +39,7 @@ def vers(nom):
     else: base, c = nom, ''
     if base.startswith('finger'):
         d, k = base[6:].split('-'); return f"{['thumb', 'index', 'middle', 'ring', 'pinky'][int(d) - 1]}_0{k}{c}"
-    for debut, o in [('wrist', 'hand'), ('metacarpal', 'hand'), ('toe', 'ball'), ('foot', 'foot'), ('lowerleg', 'calf'), ('upperleg', 'thigh'), ('lowerarm02', 'torsion'), ('lowerarm', 'lowerarm'), ('upperarm', 'upperarm'), ('clavicle', 'clavicle'), ('shoulder', 'epaule')]:
+    for debut, o in [('wrist', 'hand'), ('metacarpal', 'hand'), ('toe', 'ball'), ('foot', 'foot'), ('lowerleg', 'calf'), ('upperleg', 'thigh'), ('lowerarm02', 'torsion'), ('lowerarm', 'lowerarm'), ('upperarm01', 'haut'), ('upperarm', 'upperarm'), ('clavicle', 'clavicle'), ('shoulder', 'epaule')]:
         if base.startswith(debut): return o + c
     for debut, o in [('breast', 'spine_03'), ('pelvis', 'pelvis'), ('root', 'pelvis'), ('spine05', 'spine_01'), ('spine04', 'spine_01'), ('spine03', 'spine_02'), ('spine02', 'spine_03'), ('spine01', 'spine_03'), ('neck', 'neck_01')]:
         if base.startswith(debut): return o
@@ -106,7 +107,8 @@ def forme(cibles):
 MOYEN = forme([(f'{o}-{s}-young', 1 / 6) for o in ('african', 'asian', 'caucasian') for s in ('male', 'female')] + [(f'universal-{s}-young-averagemuscle-averageweight', 0.5) for s in ('male', 'female')])
 def joints(V): return {k: V[i].mean(0) for k, i in rig['joints'].items()}
 JM = joints(MOYEN); JUMEAU = dessin.jumeaux(V0 * 0.1, BASE)
-DESSIN = dessin.Dessin(MOYEN, G['body'], JUMEAU, lambda o, q='head': JM[rig['bones'][o][q]], normales(MOYEN, PEAU_))
+DESSIN = dessin.Dessin(MOYEN, G['body'], JUMEAU, lambda o, q='head': JM[rig['bones'][o][q]], normales(MOYEN, PEAU_),
+                       {o[:-2]: np.bincount([i for i, _ in l], [w for _, w in l], len(V0)) for o, l in poids.items() if o.endswith('.L')}, {o[:-2]: (JM[b_['head']], JM[b_['tail']]) for o, b_ in rig['bones'].items() if o.endswith('.L')})
 FACES = [(k, [f[0], f[j], f[j + 1]]) for k, f in zip(DESSIN.K, DESSIN.F) for j in range(1, len(f) - 1)]
 SOMMETS = sorted({i for _, f in FACES for i in f}); RANG = {v: i for i, v in enumerate(SOMMETS)}
 

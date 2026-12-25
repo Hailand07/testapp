@@ -3,6 +3,7 @@
  * Aucun affichage ici. Repère des fichiers : y vers le haut, il regarde vers +z ; à la sortie, il regarde vers +x comme tout ce qui est plié.
  * Mouvements : captures de vraies personnes (base CMU, usage libre) et animations de Quaternius (CC0, par Mesh2Motion). Corps : MakeHuman (CC0), pliés par `outils/corps.py`.
  */
+import { Maniement } from './maniement';
 import { Pliage, type P3 } from './pliage';
 
 export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number; /** Où il est assis ; où il quitte le sol et le retrouve (0 à 1) ; de combien il recule en s'asseyant. */ assis?: number; depart?: number; arrivee?: number; recul?: number; /** Se retourner : de combien (rad, vers sa gauche), et la part du tour faite à chaque image. S'arrêter : l'allure qui reste (hauteurs de bassin par seconde). */ angle?: number; courbe?: number[] }
@@ -13,7 +14,7 @@ interface Def { nom: string; haut: number; plus: number; facettes: number; yeux:
 interface Commun { sommets: number; facettes: number; clin: number[][]; oeil: [number, number, number]; o: number; w: number; t: number; g: number }
 
 /** Ce que porte une facette : la peau, l'œil, l'habit… La couleur vient de la personne. */
-export const PEAU = 0, LEVRES = 1, BLANC = 2, IRIS = 3, SOURCIL = 4, CHEVEUX = 5, TISSU = 6, BORD = 7, CEINTURE = 8, PARURE = 9, PUPILLE = 10, CIL = 11, NARINE = 12, BOUCHE = 13, CREUX = 14, LINGE_HAUT = 15, LINGE_BAS = 16, REFLET = 17, CAPE = 18, GALON = 19;
+export const PEAU = 0, LEVRES = 1, BLANC = 2, IRIS = 3, SOURCIL = 4, CHEVEUX = 5, TISSU = 6, BORD = 7, CEINTURE = 8, PARURE = 9, PUPILLE = 10, CIL = 11, NARINE = 12, BOUCHE = 13, CREUX = 14, LINGE_HAUT = 15, LINGE_BAS = 16, REFLET = 17, CAPE = 18, GALON = 19, ONGLE = 20;
 
 const lire = <T>(b: ArrayBuffer): { tete: T; debut: number } => {
   const n = new DataView(b).getUint32(0, true);
@@ -51,6 +52,7 @@ export class Mouvements {
   /** Rotation de chaque os au repos, dans le monde. */
   readonly repos: Float32Array;
   private data: Int16Array;
+  /** Les mains sur une arme courte. */ maniement!: Maniement;
   constructor(b: ArrayBuffer) {
     const { tete, debut } = lire<Tete>(b);
     this.os = tete.os; this.parent = tete.parent; this.clips = tete.clips;
@@ -121,8 +123,8 @@ export class Corps {
   private joints: Float32Array;
   /** Ce qui sépare le repos de ce corps (bras à demi baissés) de celui du squelette (bras en croix). */
   private pli: Float32Array;
-  /** Après les os, des aides : l'épaule, à mi-chemin entre clavicule et bras ; l'avant-bras, qui prend la moitié de la torsion du poignet. */
-  private aides: { a: number; b: number; axe?: P3 }[];
+  /** Après les os, des aides : l'épaule, à mi-chemin entre clavicule et bras ; l'avant-bras, qui prend la moitié de la torsion du poignet ; le haut du bras, qui suit le bras mais presque pas quand il tourne sur lui-même. `part` : ce qu'il garde de cette torsion. */
+  private aides: { sorte: 'epaule' | 'torsion' | 'haut'; part: number; a: number; b: number; axe: P3 }[];
   /** Rotation et place de chaque os dans la pose courante, puis ce qui mène du repos à la pose. */
   readonly tourne: Float32Array; readonly ou: Float32Array;
   private m: Float32Array; private delta: Float32Array;
@@ -143,11 +145,9 @@ export class Corps {
     this.clin = new Float32Array(c.clin.flat()); this.oeil = c.oeil; this.yeux_ = d.yeux;
     this.joints = new Float32Array(d.os.flatMap((x) => x.slice(0, 3))); this.pli = new Float32Array(d.os.flatMap((x) => x.slice(3)));
     const os = (n: string) => mv.os.indexOf(n), J = (n: string) => this.repos(n);
-    this.aides = [
-      ...['l', 'r'].map((c) => ({ a: os(`clavicle_${c}`), b: os(`upperarm_${c}`) })),
-      ...['l', 'r'].map((c) => { const [x, y] = [J(`lowerarm_${c}`), J(`hand_${c}`)], v = [y[0] - x[0], y[1] - x[1], y[2] - x[2]], l = Math.hypot(v[0], v[1], v[2]); return { a: os(`lowerarm_${c}`), b: os(`hand_${c}`), axe: [v[0] / l, v[1] / l, v[2] / l] as P3 }; }),
-    ];
-    this.porteur = new Uint8Array(c.facettes + d.facettes).map((_, i) => { const q = this.o[this.tris[i * 3] * 4]; return q < N ? q : this.aides[q - N].axe ? this.aides[q - N].a : this.aides[q - N].b; });
+    const aide = (sorte: 'epaule' | 'torsion' | 'haut', a: string, b: string, bout: string, part: number) => ['l', 'r'].map((c) => { const [x, y] = [J(`${sorte === 'torsion' ? a : b}_${c}`), J(`${bout}_${c}`)], v = [y[0] - x[0], y[1] - x[1], y[2] - x[2]], l = Math.hypot(v[0], v[1], v[2]); return { sorte, part, a: os(`${a}_${c}`), b: os(`${b}_${c}`), axe: [v[0] / l, v[1] / l, v[2] / l] as P3 }; });
+    this.aides = [...aide('epaule', 'clavicle', 'upperarm', 'lowerarm', 0), ...aide('torsion', 'lowerarm', 'hand', 'hand', 0.5), ...aide('haut', 'clavicle', 'upperarm', 'lowerarm', 0.3)];
+    this.porteur = new Uint8Array(c.facettes + d.facettes).map((_, i) => { const q = this.o[this.tris[i * 3] * 4]; if (q < N) return q; const x = this.aides[q - N]; return x.sorte === 'torsion' ? x.a : x.b; });
     this.tourne = new Float32Array(N * 4); this.ou = new Float32Array(N * 3); this.m = new Float32Array((N + this.aides.length) * 12); this.delta = new Float32Array(N * 4);
   }
   /** Les os prennent la pose. */
@@ -175,20 +175,16 @@ export class Corps {
       mul(d, 0, this.pli, a, D, a);
       matrice(k, D[a], D[a + 1], D[a + 2], D[a + 3], t, t);
     }
-    this.aides.forEach(({ a, b, axe }, i) => {
+    this.aides.forEach(({ a, b, axe, part, sorte }, i) => {
       const [A, B, k] = [a * 4, b * 4, (parent.length + i) * 12];
-      if (!axe) {
-        const s = D[A] * D[B] + D[A + 1] * D[B + 1] + D[A + 2] * D[B + 2] + D[A + 3] * D[B + 3] < 0 ? -1 : 1;
-        for (let c = 0; c < 4; c++) d[c] = D[A + c] + s * D[B + c];
-      } else {
-        for (let s = 0; s < 3; s++) inv[s] = -D[A + s];
-        inv[3] = D[A + 3]; mul(inv, 0, D, B, d, 0);
-        // De la rotation du poignet, seule la part autour de l'avant-bras, et la moitié de son angle.
-        const v = d[0] * axe[0] + d[1] * axe[1] + d[2] * axe[2], an = Math.atan2(d[3] < 0 ? -v : v, Math.abs(d[3])) / 2, s = Math.sin(an);
-        inv[0] = axe[0] * s; inv[1] = axe[1] * s; inv[2] = axe[2] * s; inv[3] = Math.cos(an);
-        mul(D, A, inv, 0, d, 0);
-      }
-      const l = 1 / Math.hypot(d[0], d[1], d[2], d[3]), j = (axe ? a : b) * 3;
+      for (let s = 0; s < 3; s++) inv[s] = -D[A + s];
+      inv[3] = D[A + 3]; mul(inv, 0, D, B, d, 0);
+      // Combien l'os tourne sur lui-même par rapport à celui qui le porte. L'avant-bras en prend une part ; le haut du bras et l'épaule s'en défont.
+      const v = d[0] * axe[0] + d[1] * axe[1] + d[2] * axe[2], an = Math.atan2(d[3] < 0 ? -v : v, Math.abs(d[3])) * (sorte === 'torsion' ? part : part - 1), s = Math.sin(an);
+      inv[0] = axe[0] * s; inv[1] = axe[1] * s; inv[2] = axe[2] * s; inv[3] = Math.cos(an);
+      mul(D, sorte === 'torsion' ? A : B, inv, 0, d, 0);
+      if (sorte === 'epaule') { const s = D[A] * d[0] + D[A + 1] * d[1] + D[A + 2] * d[2] + D[A + 3] * d[3] < 0 ? -1 : 1; for (let c = 0; c < 4; c++) d[c] = D[A + c] + s * d[c]; }
+      const l = 1 / Math.hypot(d[0], d[1], d[2], d[3]), j = (sorte === 'torsion' ? a : b) * 3;
       matrice(k, d[0] * l, d[1] * l, d[2] * l, d[3] * l, j, j);
     });
   }
@@ -273,12 +269,12 @@ export class Corps {
 }
 
 export interface Humanite { mv: Mouvements; corps: Record<string, Corps> }
-export function ouvrir(mouvements: ArrayBuffer, corps: ArrayBuffer): Humanite {
-  const mv = new Mouvements(mouvements);
+export function ouvrir(mouvements: ArrayBuffer, corps: ArrayBuffer, maniement: ArrayBuffer): Humanite {
+  const mv = new Mouvements(mouvements); mv.maniement = new Maniement(maniement);
   const { tete, debut } = lire<{ commun: Commun; gens: Def[] }>(corps);
   return { mv, corps: Object.fromEntries(tete.gens.map((d) => [d.nom, new Corps(mv, corps, debut, tete.commun, d)])) };
 }
 export async function charger(base = './corps/'): Promise<Humanite> {
-  const [m, c] = await Promise.all(['mouvements.bin', 'corps.bin'].map((f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f} : ${r.status}`); return r.arrayBuffer(); })));
-  return ouvrir(m, c);
+  const [m, c, a] = await Promise.all(['mouvements.bin', 'corps.bin', 'maniement.bin'].map((f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f} : ${r.status}`); return r.arrayBuffer(); })));
+  return ouvrir(m, c, a);
 }

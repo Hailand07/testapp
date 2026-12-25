@@ -27,6 +27,11 @@ export function mouvement(n: NomDessin, nom: string, f: number, tires = 0, rang 
   if (n === 'double' && tires % 2 && BASCULE.includes(nom)) return tourne(-0.42 * aller(f, 0.35, 0.55, 0.75, 0.95), 0.124, 0.036);
   return REPOS;
 }
+/** Les pièces d'un pistolet dont la glissière est en arrière de tant (0 à 1) : rien pour celles qui ne la suivent pas. */
+export function glissee(nom: string, r: number): Pose | null {
+  if (nom === 'la glissière' || nom === 'la visée') return glisse(-0.042 * r); if (nom === 'le ressort') return serre(1 - 0.42 * r, 0.036); if (nom === 'le canon') return glisse(-0.005 * r, -0.002 * r);
+  if (nom === 'le chien') { const [x, y, a] = CHIEN.pistolet!; return tourne(a * Math.min(1, 2 * r), x, y); } return null;
+}
 export function rechargement(n: NomDessin, nom: string, f: number, tires = 0): Pose {
   const o = aller(f, 0, 0.35, 0.55, 0.95);
   if (n === 'fusil') return nom === 'les cartouches' ? glisse(0, 0.09 * aller(f, 0.2, 0.4, 0.5, 0.72)) : verrou(nom, aller(f, 0, 0.12, 0.88, 1), aller(f, 0.12, 0.28, 0.74, 0.88), 0.0732);

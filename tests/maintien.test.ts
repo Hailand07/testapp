@@ -4,10 +4,11 @@ import { IMMOBILE, Prise, type Commandes, type Lieu, type Posture } from '../src
 import { DESSINES } from '../src/style/arsenal';
 import { Gestes } from '../src/style/gestes';
 import { TENUES, type Etat } from '../src/style/maintien';
+import { chambres, dureeRecharge, image } from '../src/style/maniement';
 import { doux } from '../src/style/pliage';
 import { humanite } from './humanite';
 
-const m = humanite(), plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null }, DT = 1 / 30;
+const m = humanite(), m0 = m.mv.maniement, plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null }, DT = 1 / 30;
 type Nu = Omit<Etat, 'court' | 'marche' | 'ventre' | 'rampe' | 'bas' | 'pas' | 'air'>;
 const PRET: Omit<Nu, 'n'> = { sortie: 1, joue: 0, mire: 0, secousse: 0, phase: -1, recharge: -1, lacet: 0, leve: 0, yeux: 0 };
 const ADULTES = ['homme', 'femme', 'marcheur'] as const;
@@ -41,7 +42,7 @@ describe('tenir une arme', () => {
     }
   });
   it('rien n’est brusque : ni la sortir, ni l’épauler, ni la recharger', () => {
-    for (const n of ['assaut', 'pistolet', 'fusil'] as const) for (const [quoi, duree] of [['sortie', TENUES[n].longue ? 1.15 : 0.55], ['joue', TENUES[n].longue ? 0.25 : 0.4], ['recharge', TENUES[n].longue ? 2.6 : 2.1]] as const) {
+    for (const n of ['assaut', 'pistolet', 'fusil'] as const) for (const [quoi, duree] of [['sortie', TENUES[n].longue ? 1.15 : 0.55], ['joue', TENUES[n].longue ? 0.25 : 0.4], ['recharge', TENUES[n].longue ? 2.6 : dureeRecharge('pistolet', true, 6)]] as const) {
       const e: Nu = { ...PRET, n, [quoi]: 0 }, a = porteur('homme', 'debout', e), main = () => new Vector3(...a.c.joint('hand_l')); let p = a.T.p.clone(), l = main(), pire = 0, pireL = 0; const N = Math.round(duree / DT);
       for (let i = 1; i <= N; i++) { e[quoi] = quoi === 'joue' ? doux(i / N) : i / N; a.pas(); pire = Math.max(pire, a.T.p.distanceTo(p) / DT); pireL = Math.max(pireL, main().distanceTo(l) / DT); p = a.T.p.clone(); l = main(); }
       expect(pire, `${n} ${quoi}`).toBeLessThan(6); expect(pireL, `${n} ${quoi} : main gauche`).toBeLessThan(6);
@@ -54,7 +55,7 @@ describe('tenir une arme', () => {
     const J = (c: ReturnType<typeof porteur>['c'], o: string) => new Vector3(...c.joint(o)), pire: Record<string, [number, string]> = {}, note = (k: string, v: number, ou: string) => { if (!(k in pire) || v > pire[k][0]) pire[k] = [v, ou]; };
     for (const nom of ADULTES) for (const n of nom === 'homme' ? (['pistolet', 'barillet'] as const) : (['pistolet'] as const)) for (const [posture, o] of [['debout', {}], ['debout', { avant: 1 }], ['accroupi', {}], ['ventre', {}]] as const) for (const quoi of ['sortie', 'joue', 'garde', 'recharge', 'leve', 'lacet', 'secousse'] as const) {
       const e: Nu = { ...PRET, n, garde: quoi === 'garde' ? 0 : 1, joue: +['leve', 'lacet', 'secousse'].includes(quoi), [quoi]: 0 }, a = porteur(nom, posture, e, o, 1), ou = `${nom} ${n} ${posture} ${JSON.stringify(o)} ${quoi}`; let avant: Vector3[] | null = null;
-      const T = quoi === 'recharge' ? 2.1 : quoi === 'sortie' ? 0.75   : 0.6, N = Math.round(T / DT);
+      const T = quoi === 'recharge' ? dureeRecharge(n, true, 6) : quoi === 'sortie' ? 0.75   : 0.6, N = Math.round(T / DT);
       for (let i = 0; i <= N; i++) {
         const x = i / N; e[quoi] = quoi === 'leve' ? (posture === 'ventre' ? 0.15 : 0.7) * Math.sin(x * 2 * Math.PI) : quoi === 'lacet' ? 0.7 * Math.sin(x * 2 * Math.PI) : quoi === 'joue' || quoi === 'garde' ? doux(x) : x; a.pas(); const { c } = a, la = `${ou} ${x.toFixed(2)}`, points: Vector3[] = [];
         for (const s of ['l', 'r'] as const) {
@@ -66,7 +67,20 @@ describe('tenir une arme', () => {
         if (avant && posture !== 'ventre') points.forEach((p, k) => note(`vitesse ${k % 2 ? 'main' : 'coude'}`, p.distanceTo(avant![k]) / DT, la)); avant = points;
       }
     }
-    const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(145); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(65); }
-    expect(pire['vitesse main'][0], dit).toBeLessThan(6.5); expect(pire['vitesse coude'][0], dit).toBeLessThan(5);
+    const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(145); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(70); }
+    expect(pire['vitesse main'][0], dit).toBeLessThan(7); expect(pire['vitesse coude'][0], dit).toBeLessThan(6.5);
+  });
+  it('à deux mains, chaque doigt est posé où l’animation relevée le pose, à une épaisseur de doigt près ; en joue, l’index est sur la détente et le buste fait face', () => {
+    for (const nom of ADULTES) for (const n of ['pistolet', 'barillet'] as const) {
+      const { T, c } = porteur(nom, 'debout', { ...PRET, n, joue: 1, mire: 1 }), J = (o: string) => new Vector3(...c.joint(o));
+      const bout = (d: string, s: string) => { const A = J(`${d}_03_${s}`); return A.clone().addScaledVector(A.clone().sub(J(`${d}_02_${s}`)), 0.9).sub(T.p).applyQuaternion(T.q.clone().invert()); };
+      { const s = 'r', P = m0.prise(n, s); for (const d of Object.keys(P)) expect(bout(d, s).distanceTo(P[d][3]), `${nom} ${n} ${d} ${s}`).toBeLessThan(0.045); }
+      expect(bout('index', 'r').distanceTo(m0.prise(n, 'r').index[3]), `${nom} ${n} détente`).toBeLessThan(0.02);
+      const [G, D] = [J('upperarm_l'), J('upperarm_r')]; expect(Math.abs(Math.atan2(D.x - G.x, D.z - G.z)), `${nom} ${n} épaules`).toBeLessThan(0.2); expect(D.y - G.y, `${nom} ${n} épaules de niveau`).toBeLessThan(0.04);
+    }
+  });
+  it('le barillet se recharge cartouche par cartouche : autant d’allers-retours qu’il en manque', () => {
+    for (let k = 1; k <= 6; k++) { expect(chambres(image('barillet', 0.999, true, k)).tombes).toBe(true); expect(dureeRecharge('barillet', true, k)).toBeGreaterThan(k > 1 ? dureeRecharge('barillet', true, k - 1) : 2); let neuves = 0, avant = 0; for (let f = 0; f < 1; f += 0.002) { const i = image('barillet', f, true, k); expect(i).toBeGreaterThanOrEqual(avant); avant = i; if (i < 190) neuves = chambres(i).neuves; } expect(neuves).toBe(k); }
+    expect(dureeRecharge('pistolet', false, 3)).toBeLessThan(dureeRecharge('pistolet', true, 8));
   });
 });

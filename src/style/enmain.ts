@@ -3,7 +3,8 @@ import { Montage } from '../marcheur/assemblage';
 import { assembler, Forme, NEUVE, ORAGE_VIF, PILES, type Finition, type NomDessin } from './arsenal';
 import { Feuille, type Presse } from './feuille';
 import { RECHARGE, TENUES, type Maintien } from './maintien';
-import { FEU, mouvement, rechargement, REPOS, type Pose } from './mecanisme';
+import { chambres, type Courte } from './maniement';
+import { FEU, glissee, mouvement, rechargement, REPOS, type Pose } from './mecanisme';
 import type { P3 } from './pliage';
 
 /** Une arme de l'atelier, tenue par quelqu'un (VISION §7 quinquies) : ses pièces mobiles bougent, le chargeur suit la main, l'étui saute. */
@@ -25,12 +26,13 @@ export class EnMain {
   phase = -1; recharge = -1; private avant = 0; private plein = false;
   private parties: Partie[] = [];
   private cuirs: { ou: 'etui' | 'poche'; f: Feuille }[] = [];
+  /** La cartouche entre ses doigts, quand il en glisse une dans le barillet. */ private balle: Feuille;
   private eclat: Feuille; private etuis: { f: Feuille; p: THREE.Vector3; v: THREE.Vector3; t: number; r: number }[] = []; private prochain = 0; private aEjecter = false;
   /** Où elle est dans le monde. */
   readonly p = new THREE.Vector3(); readonly q = new THREE.Quaternion();
   constructor(private ou: THREE.Object3D, readonly n: NomDessin, fin: Finition = NEUVE, presse?: Presse) {
     const a = assembler(n, fin), rangs = new Map<string, number>(), fixe = new Forme(fin); this.nom = a.nom; this.M = new Montage(n, a.pieces.map((p) => p.nom), fin.metal);
-    const faire = (f: Forme) => new Feuille(f, null, { ou, presse });
+    this.cartouches = a.pieces.find((p) => p.nom === 'les cartouches')?.forme.facettes.length ?? 0; const faire = (f: Forme) => new Feuille(f, null, { ou, presse });
     for (const p of a.pieces) {
       const rang = rangs.get(p.nom) ?? 0; rangs.set(p.nom, rang + 1);
       if (mobile(n, p.nom)) this.parties.push({ nom: p.nom, rang, f: faire(p.forme), pas: p.nom === 'les cartouches' && n in PILES ? (p.forme.facettes.length / PILES[n as keyof typeof PILES].n) * 3 : 0 }); else fixe.ajouter(p.forme);
@@ -43,10 +45,11 @@ export class EnMain {
     }
     const e = new Forme(NEUVE); for (let k = 0; k < 7; k++) { const a = (k / 7) * 2 * Math.PI, b = a + 0.28, L = 0.09 + 0.06 * (k % 3), r = (q: number): P3 => [0, 0.008 * Math.sin(q), 0.008 * Math.cos(q)]; e.tendre([[r(a), r(b), [0, 0, 0]], [[L, L * 0.42 * Math.sin(a), L * 0.42 * Math.cos(a)]]], ORAGE_VIF[k % 3]); } this.eclat = new Feuille(e, null, { ou, presse });
     this.etuis = Array.from({ length: 6 }, () => ({ f: faire(new Forme(NEUVE).tourner([[-0.014, 0.005], [0.01, 0.005], [0.014, 0.004]], 0, 'laiton', { n: 6, ame: 0.8 })), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 9, r: 0 }));
+    this.balle = faire(new Forme(NEUVE).tourner([[-0.017, 0.0055], [0.008, 0.0055]], 0, 'laiton', { n: 6 }).tourner([[0.008, 0.005], [0.014, 0.0035], [0.017, 0.001]], 0, 'sombre', { n: 6 })); this.balle.groupe.visible = false;
     this.eclat.groupe.visible = false; for (const x of this.etuis) x.f.groupe.visible = false;
   }
-  private get tout(): Feuille[] { return [...this.parties.map((p) => p.f), this.eclat, ...this.etuis.map((e) => e.f), ...this.cuirs.map((x) => x.f)]; }
-  montrer(oui: boolean): void { for (const p of this.parties) p.f.groupe.visible = oui; for (const x of this.cuirs) x.f.groupe.visible = oui; if (!oui) this.eclat.groupe.visible = false; }
+  private get tout(): Feuille[] { return [...this.parties.map((p) => p.f), this.eclat, this.balle, ...this.etuis.map((e) => e.f), ...this.cuirs.map((x) => x.f)]; }
+  montrer(oui: boolean): void { for (const p of this.parties) p.f.groupe.visible = oui; for (const x of this.cuirs) x.f.groupe.visible = oui; if (!oui) this.eclat.groupe.visible = this.balle.groupe.visible = false; }
   jeter(): void { for (const f of this.tout) { this.ou.remove(f.groupe); f.groupe.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); } }
 
   /** Entre deux coups : ce que dure le geste. Une arme lente laisse le temps de tirer sa culasse. */
@@ -69,6 +72,8 @@ export class EnMain {
       e.f.groupe.position.copy(e.p); e.f.bas.value = sol;
     }
   }
+  /** Le barillet bascule, il pousse la tige : tous les étuis vides tombent. */
+  private vider(n: number): void { for (let k = 0; k < n; k++) { const e = this.etuis[k], a = (k / 6) * 2 * Math.PI; e.t = -0.02 * k; e.p.set(0.012, 0.04 + 0.012 * Math.cos(a), -0.03 + 0.012 * Math.sin(a)).applyQuaternion(this.q).add(this.p); e.v.set(-0.75 - 0.1 * Math.sin(k * 5), 0.1, -0.12 * Math.sin(k * 3)).applyQuaternion(this.q); } }
   private ejecter(): void { const e = this.etuis[this.prochain++ % this.etuis.length]; e.t = 0; e.p.set(EJECTE[this.n]!, 0.09, 0.02).applyQuaternion(this.q).add(this.p); e.v.set(-0.4, 1.7, 1.5 + 0.5 * Math.sin(this.prochain * 7)).applyQuaternion(this.q); }
   /** Un point de l'arme, dans le monde. */
   point(x: number, y: number, z = 0): THREE.Vector3 { return new THREE.Vector3(x, y, z).applyQuaternion(this.q).add(this.p); }
@@ -79,6 +84,7 @@ export class EnMain {
     const { n, M } = this, C = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), cap), g = new THREE.Vector3(), f = this.recharge, R = RECHARGE[TENUES[n].longue ? 'longue' : 'courte'];
     this.p.copy(m.p).applyQuaternion(C).add(la); this.q.copy(m.q).premultiply(C);
     for (const x of this.cuirs) { const G = x.f.groupe, k = m.ceinture[x.ou]; G.position.copy(k.p).applyQuaternion(C).add(la); G.quaternion.copy(k.q).premultiply(C); x.f.bas.value = sol; }
+    if (!TENUES[n].longue) { this.courte(m, C, la, sol); return this.flamme(); }
     for (const { nom, rang, f: feuille, pas } of this.parties) {
       const G = feuille.groupe, chargeur = TENUES[n].chargeur && (nom === 'le chargeur' || (nom === 'les cartouches' && n !== 'barillet'));
       let p: Pose = nom ? mouvement(n, nom, this.phase >= 0 && this.plein ? this.phase : 0, this.phase >= 0 ? this.avant : M.tires, rang) : REPOS;
@@ -89,11 +95,40 @@ export class EnMain {
       if (pas) { const P = PILES[n as keyof typeof PILES], k = f >= 0 && f > R.sort ? P.n : Math.min(P.n, M.restent), u = P.n - k; for (const q of G.children) (q as THREE.Mesh).geometry.setDrawRange(0, k * pas); G.position.x -= u * P.x; G.position.y -= u * P.y; }
       G.position.applyQuaternion(this.q).add(this.p); G.quaternion.premultiply(this.q); feuille.bas.value = sol;
       if (chargeur && f >= 0 && !R.prend && f > R.sort && f < R.entre - 0.24 && G.position.y < sol + 0.05) G.visible = false;
-      if (chargeur && m.enMain && !TENUES[n].longue) { G.position.copy(m.chargeur.p).applyQuaternion(C).add(la); G.quaternion.copy(m.chargeur.q).premultiply(C); } else if (chargeur && m.enMain) {
+      if (chargeur && m.enMain) {
         // Dans la main gauche, le chargeur garde l'inclinaison de l'arme, et la suit jusqu'à son logement.
         const [x, y, z] = TENUES[n].charge, k = Math.max(0, 1 - Math.min(Math.abs(f - R.entre), R.prend ? Math.abs(f - R.sort) : 9) / 0.06), prise = m.gauche.clone().applyQuaternion(C).add(la).sub(new THREE.Vector3(x, y, z).applyQuaternion(this.q)); G.position.lerp(prise.add(G.position).sub(this.p), 1 - k);
       }
     }
+    this.flamme();
+  }
+  private flamme(): void {
+    const { n } = this;
     const vf = this.plein && this.phase >= FEU && this.phase * this.duree < FEU * this.duree + 0.05, E = this.eclat.groupe; E.visible = vf; if (vf) { E.position.copy(this.bouche); E.quaternion.copy(this.q).multiply(new THREE.Quaternion().setFromAxisAngle(AXES.x, this.avant * 1.7)); E.scale.setScalar((TENUES[n].longue ? 1.3 : 0.9) * (0.8 + 0.4 * ((this.avant * 0.37) % 1))); }
   }
+  /** Une arme courte : la culasse, le chargeur et le barillet bougent comme ils ont été animés, avec la main qui les mène. */
+  private avantI = -1;
+  private courte(m: Maintien, C: THREE.Quaternion, la: THREE.Vector3, sol: number): void {
+    const n = this.n as Courte, { M } = this, { geste, i } = m.courte, [P0, P1] = geste.pieces, R = i >= 0, ch = chambres(i), pose = (f: Feuille, p: Pose, d?: { p: THREE.Vector3; q: THREE.Quaternion }) => {
+      const G = f.groupe, c = p.axe === 'z' ? new THREE.Vector3(p.c[0], p.c[1], 0) : new THREE.Vector3(0, p.c[0], p.c[1]); G.quaternion.setFromAxisAngle(AXES[p.axe], p.a); G.position.copy(c).applyQuaternion(G.quaternion).negate().add(c).add(new THREE.Vector3(p.d[0] + p.s0 * (1 - p.s), p.d[1], p.d[2])); G.scale.x = p.s;
+      if (d) { G.position.applyQuaternion(d.q).add(d.p); G.quaternion.premultiply(d.q); }
+      G.position.applyQuaternion(this.q).add(this.p); G.quaternion.premultiply(this.q); f.bas.value = sol; G.visible = true;
+    };
+    // La culasse reste ouverte sur un chargeur vide ; au rechargement, elle suit la main qui la tire.
+    const vide = n === 'pistolet' && !M.coincee && M.tires > 0, tir = this.phase >= 0 && this.plein, arriere = Math.min(1, Math.max(0, -P0.p.x / 0.0592)), ouverte = R ? (this.aVide ? (i > 20 && i < 87 ? arriere : 1) : 0) : vide && M.restent === 0 ? 1 : 0;
+    // Le barillet s'ouvre à gauche, autour de sa charnière.
+    const an = R && n === 'barillet' ? 2 * Math.atan2(P0.q.x, P0.q.w) : 0, q = new THREE.Quaternion().setFromAxisAngle(AXES.x, Math.atan2(Math.sin(an), Math.cos(an))), pivot = new THREE.Vector3(0, 0.0405, -0.008), charniere = { q, p: pivot.clone().sub(pivot.clone().applyQuaternion(q)) };
+    if (n === 'barillet' && R && ch.tombes && this.avantI >= 0 && this.avantI < i && !chambres(this.avantI).tombes) this.vider(this.manquaient);
+    for (const { nom, rang, f, pas } of this.parties) {
+      let p: Pose = nom ? mouvement(n, nom, tir ? this.phase : 0, tir ? this.avant : M.tires, rang) : REPOS, d: { p: THREE.Vector3; q: THREE.Quaternion } | undefined;
+      if (n === 'pistolet') { if (nom && ouverte && (!tir || this.phase > 0.35)) p = glissee(nom, ouverte) ?? p; if (R && (nom === 'le chargeur' || nom === 'les cartouches')) d = { q: P1.q, p: P1.p.clone().add(m.courte.suit.p.clone().applyQuaternion(m.q.clone().invert())) }; } else if (['le barillet', 'l’axe', 'les cartouches'].includes(nom)) { d = charniere; if (nom === 'l’axe' && R) p = { ...p, d: [P1.p.x - P0.p.x < -0.004 ? Math.max(-0.022, P1.p.x) : 0, 0, 0] }; }
+      pose(f, p, d); const G = f.groupe;
+      if (n === 'barillet' && nom === 'les cartouches') { const un = (this.cartouches / 6) * 3, neuf = Math.min(ch.neuves, this.manquaient); if (R) { const k = ch.tombes ? 6 - this.manquaient + neuf : 6; for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * un); G.visible = k > 0; } else for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, Infinity); }
+      if (pas) { const P = PILES[n as keyof typeof PILES], k = R && i > (this.aVide ? 38 : 121) ? P.n : Math.min(P.n, M.restent), u = P.n - k; for (const x of G.children) (x as THREE.Mesh).geometry.setDrawRange(0, k * pas); G.position.add(new THREE.Vector3(-u * P.x, -u * P.y, 0).applyQuaternion(d ? this.q.clone().multiply(d.q) : this.q)); }
+    }
+    const B = this.balle.groupe; B.visible = n === 'barillet' && R && ch.doigts && ch.neuves < this.manquaient; if (B.visible) { B.position.copy(m.courte.pince).applyQuaternion(C).add(la); B.quaternion.copy(this.q); this.balle.bas.value = sol; } this.avantI = i;
+  }
+  /** Ce que valait l'arme quand il a commencé à la recharger. */
+  aVide = false; manquaient = 0; private cartouches = 0;
+  commencer(): void { this.aVide = this.M.restent <= 0; this.manquaient = this.M.tir.coups - this.M.restent; this.recharge = 0; }
 }

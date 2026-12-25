@@ -169,6 +169,7 @@ En ligne : **https://axiome-univers.vercel.app** — suit la branche de travail 
 
 - Mouvements (marcher, courir, sauter, s'asseoir, se coucher, se relever, ramasser, lancer, frapper, saluer) : captures de vraies personnes, base CMU, usage libre. « The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. » Lues dans la copie [una-dinosauria/cmu-mocap](https://github.com/una-dinosauria/cmu-mocap).
 - Autres mouvements (nager, voler, danser, applaudir…) : [Quaternius](https://quaternius.com), par [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0. Refaire le fichier : `node outils/mouvements.mjs <dossier static/assets/human> <cmu-mocap/data>`.
+- Les mains sur une arme courte (recul, rechargement) : « heavy pistol animated » et « revolver animated » de [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. Refaire le fichier : `node outils/maniement.mjs <dossier des .glb>`.
 - Corps : maillage et formes de [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Refaire le fichier : `python -I outils/corps.py <dossier makehuman/data>` (demande `numpy` seulement ; `outils/tete.py` et `outils/dessin.py` portent le dessin des facettes, fait à la main).
 
 Détail dans `public/corps/LICENCES.txt`.

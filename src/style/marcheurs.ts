@@ -1,4 +1,4 @@
-import { BLANC, BORD, BOUCHE, CAPE, CEINTURE, CHEVEUX, CIL, CREUX, GALON, IRIS, LEVRES, LINGE_BAS, LINGE_HAUT, NARINE, PARURE, PEAU, PUPILLE, REFLET, SOURCIL, TISSU, type Corps, type Humanite, type Pose } from './squelette';
+import { BLANC, BORD, BOUCHE, CAPE, CEINTURE, CHEVEUX, CIL, CREUX, GALON, IRIS, LEVRES, LINGE_BAS, LINGE_HAUT, NARINE, ONGLE, PARURE, PEAU, PUPILLE, REFLET, SOURCIL, TISSU, type Corps, type Humanite, type Pose } from './squelette';
 import { CALME, Etoffe, type Habit, type Monde } from './tissu';
 import { croix, entre, moins, nuance, Pliage, plus, souffle, unite, type P3 } from './pliage';
 
@@ -23,7 +23,7 @@ const fondre = (a: number, b: number, k: number): number => [16, 8, 0].reduce((r
 /** Les couleurs d'une personne, matière par matière. */
 export interface Teintes { peau: number; cheveux: number; habit: number; bord: number; iris?: number; cape?: number; /** Le linge toujours porté sous les habits : un bandeau de poitrine, ou une chemise entière. */ dessous?: 'bandeau' | 'chemise' }
 export const couleurDe = (t: Teintes) => (genre: number): number => ({
-  [PEAU]: t.peau, [LEVRES]: fondre(nuance(t.peau, 0.8), 0x7d3230, 0.42), [BLANC]: 0xe2dacb, [IRIS]: t.iris ?? 0x3a2314, [PUPILLE]: 0x0b0806, [REFLET]: 0xffffff,
+  [PEAU]: t.peau, [ONGLE]: fondre(nuance(t.peau, 1.12), 0xe9b9a4, 0.38), [LEVRES]: fondre(nuance(t.peau, 0.8), 0x7d3230, 0.42), [BLANC]: 0xe2dacb, [IRIS]: t.iris ?? 0x3a2314, [PUPILLE]: 0x0b0806, [REFLET]: 0xffffff,
   [SOURCIL]: fondre(t.cheveux, t.peau, 0.3), [CIL]: fondre(t.peau, 0x140c08, 0.6), [NARINE]: nuance(t.peau, 0.3), [BOUCHE]: fondre(nuance(t.peau, 0.35), 0x3a1412, 0.5), [CREUX]: nuance(t.peau, 0.84),
   [LINGE_BAS]: nuance(t.bord, 0.8), [LINGE_HAUT]: t.dessous ? nuance(t.bord, 0.8) : t.peau, [CHEVEUX]: t.cheveux, [TISSU]: t.habit, [BORD]: t.bord, [CEINTURE]: nuance(t.bord, 0.7), [PARURE]: 0xe4d3a8, [CAPE]: t.cape ?? t.bord, [GALON]: nuance(t.cape ?? t.bord, 0.62),
 }[genre] ?? t.peau);
