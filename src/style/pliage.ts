@@ -16,6 +16,8 @@ export interface Facette {
   lisse?: number;
   /** Ce qu'elle laisse voir à travers : 1 cache tout. Seules les vignettes le montrent. */
   clair?: number;
+  /** Du métal poli : la facette renvoie le ciel et la lampe. */
+  brille?: boolean;
 }
 export interface Teinte { c: number; m?: Matiere; n?: number; clair?: number }
 type Choix = number | ((anneau: number, cote: number) => number | Teinte);

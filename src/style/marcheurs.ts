@@ -8,7 +8,7 @@ import { croix, entre, moins, nuance, Pliage, plus, souffle, unite, type P3 } fr
  */
 export type Nom = 'ciel' | 'inacheve' | 'eclats' | 'astrolabe' | 'sylvestre';
 /** Comment montrer une facette : peinte, ouverte sur le ciel, ou réduite à ses traits. */
-export const PEINTE = 0, CIEL = 1, TRAITS = 2;
+export const PEINTE = 0, METAL = 0.3, CIEL = 1, TRAITS = 2;
 /** `retrait` : la facette rétrécit autour de son centre ; `pousse` : elle s'écarte du corps (m). */
 export interface Rendu { genre: number; retrait: number; pousse: number }
 /** Ce qu'il fait, de 0 à 1. */

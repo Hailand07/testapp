@@ -64,3 +64,4 @@ Projet sans lien avec l'écosystème Hailand : ne pas toucher à la base Supabas
 - Avant de pousser : `npm run lint`, `npm test`, `npm run test:e2e` (univers, puis atelier).
 - À chaque étape terminée : mettre à jour l'état dans `README.md` et le journal de `VISION.md`.
 - Une dépendance installée avec npm passe par `.npmrc` (`legacy-peer-deps=true`, contourne une erreur de npm sur les dépendances facultatives de Vitest).
+- **Le dessin des armes** (`src/style/arsenal.ts`, page `armes.html`, `src/style/vitrine.ts`, à valider) : une arme est une liste de pièces (`assembler`), chacune une `Forme` (`plaque`, `tourner`, `galbe`, `ressort`) avec son rôle et l'endroit où elle part (`ecart`). Une facette `brille` est rendue en métal (`METAL`, `feuille.ts`). Modèles originaux, sans marque ni cote réelle. Tests : `tests/arsenal.test.ts`, `e2e/armes.cjs`.

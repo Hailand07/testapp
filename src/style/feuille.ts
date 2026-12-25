@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CIEL, normale, PEINTE, type Rendu } from './marcheurs';
+import { CIEL, METAL, normale, PEINTE, type Rendu } from './marcheurs';
 import type { P3, Pliage } from './pliage';
 
 /** Le papier plié à l'écran : une lumière, une encre, trois regards (jour, nuit, Axiome), et l'ombre de chacun sur le sol. */
@@ -53,6 +53,11 @@ const FRAGMENT = /* glsl */ `
     float pli = trait * place;
     float l = max(0.0, dot(n, soleil));
     vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * vec3(0.86, 0.94, 1.06));
+    if (fG > 0.2 && fG < 0.5) {
+      // Le métal renvoie ce qui l'entoure : le ciel en haut, la table en bas, et la lampe en nappe large.
+      vec3 r = reflect(vue, n);
+      jour = fC * (0.3 + 0.95 * smoothstep(-0.35, 0.95, r.y) + 0.25 * l) + mix(vec3(1.0), fC, 0.45) * 0.42 * smoothstep(0.55, 1.0, dot(r, soleil));
+    }
     vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * vec3(0.7, 0.85, 1.25));
     vec3 c = mix(jour, lune, nuit);
     vec3 encre = mix(min(vec3(0.10, 0.08, 0.07), c * 0.42), c * 1.9 + 0.01, nuit);
@@ -123,7 +128,7 @@ export class Feuille {
         bar.set(BAR, o * 9);
         const doux = p.facettes[i].lisse ?? 0;
         for (let j = 0; j < 3; j++) if (doux & (1 << j)) for (let s = 0; s < 3; s++) bar[o * 9 + s * 3 + j] = 1;
-        for (let j = 0; j < 3; j++) { peint.set([k.r, k.g, k.b], o * 9 + j * 3); genre[o * 3 + j] = rendus?.[i].genre ?? PEINTE; }
+        for (let j = 0; j < 3; j++) { peint.set([k.r, k.g, k.b], o * 9 + j * 3); genre[o * 3 + j] = rendus?.[i].genre ?? (p.facettes[i].brille ? METAL : PEINTE); }
       });
       g.setAttribute('position', pos); g.setAttribute('bar', new THREE.BufferAttribute(bar, 3)); g.setAttribute('peint', new THREE.BufferAttribute(peint, 3)); g.setAttribute('genre', new THREE.BufferAttribute(genre, 1));
       this.pos.push(pos); this.lots.push(lot); this.peints.push({ a: g.getAttribute('peint') as THREE.BufferAttribute, de: peint.slice() });
