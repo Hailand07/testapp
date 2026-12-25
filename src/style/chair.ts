@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Feuille, type Presse } from './feuille';
+import { Feuille, type Montree, type Presse } from './feuille';
 import type { Etre } from './marcheurs';
 import { nuance, Pliage, type P3 } from './pliage';
 import { LEVRES, PEAU } from './squelette';
@@ -18,7 +18,7 @@ export interface Mine { pale: number; bleu: number; rouge: number; mouille: numb
 const coulee = (x: number, y: number, z: number): number => 0.5 + 0.22 * Math.sin(31 * x + 9 * y + 1.3) + 0.17 * Math.sin(27 * z - 13 * y + 4.1) + 0.11 * Math.sin(47 * (x + z) + 6 * y);
 
 /** Peint son état sur une feuille faite de ce corps. */
-export function peindre(f: Feuille, e: Etre, m: Mine): void {
+export function peindre(f: Montree, e: Etre, m: Mine): void {
   const { genres, porteur, mv, tris, p: repos } = e.corps, { pliage: p } = e;
   const plaies = Object.entries(m.sang).filter(([, q]) => q > 0).map(([os, q]) => ({ i: mv.os.indexOf(os), q, la: e.ou(os) }));
   f.repeindre((i, c) => {
@@ -113,7 +113,7 @@ export class Traces {
     this.os.groupe.position.set(...la).applyQuaternion(corps.quaternion).add(corps.position);
   }
   /** Son corps reste où il est tombé. */
-  laisser(f: Feuille, e: Etre, m: Mine): void {
+  laisser(f: Montree, e: Etre, m: Mine): void {
     const p = new Pliage(); p.points.push(...e.pliage.points.map((q): P3 => [...q])); p.facettes.push(...e.pliage.facettes);
     const d = new Feuille(p, null, { ou: this.ou, presse: this.presse });
     d.groupe.position.copy(f.groupe.position); d.groupe.quaternion.copy(f.groupe.quaternion); d.bas.value = f.bas.value;

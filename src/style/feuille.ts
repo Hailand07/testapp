@@ -34,15 +34,31 @@ export const CIEUX = /* glsl */ `
   vec3 cielJour(vec3 d) { return mix(vec3(0.80, 0.80, 0.74), vec3(0.30, 0.52, 0.72), smoothstep(-0.05, 0.55, d.y)); }
 `;
 const SOMMET = /* glsl */ `
+#ifdef LISSE
+  attribute vec3 peint; attribute float genre; attribute float creux;
+  varying vec3 vP; varying vec3 vN; varying vec3 fC; varying float fG; varying float vO;
+  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vN = mat3(modelMatrix) * normal; fC = peint; fG = genre; vO = creux; gl_Position = projectionMatrix * viewMatrix * p; }
+#else
   attribute vec3 bar; attribute vec3 peint; attribute float genre;
   varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
-  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vD = p.xyz - cameraPosition; vBar = bar; fC = peint; fG = genre; gl_Position = projectionMatrix * viewMatrix * p; }`;
+  void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vD = p.xyz - cameraPosition; vBar = bar; fC = peint; fG = genre; gl_Position = projectionMatrix * viewMatrix * p; }
+#endif
+`;
 const FRAGMENT = /* glsl */ `
   uniform float axiome; uniform float nuit; uniform float eveil; uniform vec3 soleil; uniform float sol; uniform float pres; uniform float alpha;
+#ifdef LISSE
+  varying vec3 vP; varying vec3 vN; varying vec3 fC; varying float fG; varying float vO;
+#else
   varying vec3 vP; varying vec3 vD; varying vec3 vBar; flat varying vec3 fC; flat varying float fG;
+#endif
   ${CIEUX}
   void main() {
     if (sol < 0.5 && distance(vP, cameraPosition) < pres) discard;
+#ifdef LISSE
+    vec3 vue = normalize(vP - cameraPosition), n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    // En Axiome, un corps lisse n'a pas de plis : on trace son contour.
+    float pli = axiome * smoothstep(0.72, 0.9, 1.0 - abs(dot(n, vue)));
+#else
     // Mesurée depuis l'œil : en coordonnées du monde, les petites facettes vues de près tremblaient.
     vec3 n = normalize(cross(dFdx(vD), dFdy(vD)));
     vec3 vue = normalize(vP - cameraPosition);
@@ -52,14 +68,23 @@ const FRAGMENT = /* glsl */ `
     // Un pli trop serré à l'écran s'efface.
     float place = 1.0 - smoothstep(0.10, 0.42, max(fw.x, max(fw.y, fw.z)));
     float pli = trait * place;
-    float l = max(0.0, dot(n, soleil));
-    vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * vec3(0.86, 0.94, 1.06));
+#endif
+#ifdef LISSE
+    // La lumière tourne un peu autour d'une chair, et n'entre pas dans les creux.
+    float l = max(0.0, (dot(n, soleil) + 0.18) / 1.18) * mix(0.6, 1.0, vO), o = vO;
+#else
+    float l = max(0.0, dot(n, soleil)), o = 1.0;
+#endif
+    vec3 jour = fC * (l * vec3(1.12, 1.04, 0.92) + (0.42 + 0.2 * n.y) * o * vec3(0.86, 0.94, 1.06));
+#ifdef LISSE
+    if (fG > 0.05) jour += vec3(0.055, 0.052, 0.046) * o * (pow(max(0.0, dot(reflect(vue, n), soleil)), 9.0) + 0.5 * pow(1.0 - abs(dot(n, vue)), 3.0) * (0.6 + 0.4 * n.y));
+#endif
     if (fG > 0.2 && fG < 0.5) {
       // Le métal renvoie ce qui l'entoure : le ciel en haut, la table en bas, et la lampe en nappe large.
       vec3 r = reflect(vue, n);
       jour = fC * (0.3 + 0.95 * smoothstep(-0.35, 0.95, r.y) + 0.25 * l) + mix(vec3(1.0), fC, 0.45) * 0.42 * smoothstep(0.55, 1.0, dot(r, soleil));
     }
-    vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * vec3(0.7, 0.85, 1.25));
+    vec3 lune = fC * (l * vec3(0.30, 0.36, 0.50) + (0.15 + 0.07 * n.y) * o * vec3(0.7, 0.85, 1.25));
     vec3 c = mix(jour, lune, nuit);
     vec3 encre = mix(min(vec3(0.10, 0.08, 0.07), c * 0.42), c * 1.9 + 0.01, nuit);
     c = mix(c, encre, pli * mix(0.42, 0.22, sol));
@@ -96,6 +121,8 @@ export const ombre = (bas = { value: 0 }) => new THREE.ShaderMaterial({
   fragmentShader: 'uniform float axiome; uniform float nuit; void main() { gl_FragColor = vec4(0.03, 0.03, 0.06, mix(0.34, 0.4, nuit) * (1.0 - axiome)); }',
 });
 
+/** Un corps affiché, plié (`Feuille`) ou lisse (`Lisse`). */
+export interface Montree { groupe: THREE.Group; eveil: { value: number }; bas: { value: number }; entier: number; montrer(v: 'entier' | 'sans tete' | 'ombre'): void; repeindre(f: (i: number, c: THREE.Color) => void): void; maj(p: Pliage, t: number, dispersion: number): void }
 /** Avec quoi une feuille se montre : la lumière de la planche, ou celle du monde. */
 export interface Presse { matiere: typeof matiere; ombre: typeof ombre }
 export const PLANCHE: Presse = { matiere, ombre };

@@ -221,8 +221,8 @@ export const PERSONNES: Record<Personne, { forme: Forme; nom: string; haut: numb
   femme4: { forme: 'femme', nom: 'Vieille femme', haut: 1.6, habits: ['robe'], teintes: { peau: 0xa3714f, cheveux: 0xc9c2b6, habit: 0x6d5a78, bord: 0x44384d, dessous: 'bandeau' } },
   enfant: { forme: 'enfant', nom: 'Enfant', haut: 1.24, habits: ['tunique'], teintes: { peau: 0x7f4e34, cheveux: 0x2a1f19, habit: 0xa3763f, bord: 0x5f4a2c, dessous: 'chemise' } },
 };
-export const personne = (m: Humanite, p: Personne, teintes = PERSONNES[p].teintes, haut = PERSONNES[p].haut, habits = PERSONNES[p].habits): Etre => {
-  const c = m.corps[p], k = couleurDe(teintes), buste = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map((o) => c.mv.os.indexOf(o));
+export const personne = (m: Humanite, p: Personne, teintes = PERSONNES[p].teintes, haut = PERSONNES[p].haut, habits = PERSONNES[p].habits, lisse = false): Etre => {
+  const c = (lisse ? m.lisses?.[p] : undefined) ?? m.corps[p], k = couleurDe(teintes), buste = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map((o) => c.mv.os.indexOf(o));
   return new Etre(c, haut, (g, i) => k(g === PEAU && teintes.dessous === 'chemise' && buste.includes(c.porteur[i]) ? LINGE_HAUT : g), { habits });
 };
 /** Taille de référence d'un adulte (m) : `Prise.taille` vaut 1 pour elle. */

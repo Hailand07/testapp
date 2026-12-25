@@ -22,6 +22,16 @@ async function vite(nav) {
   await page.keyboard.up('w'); await page.keyboard.up('Shift'); await passer(2); await page.evaluate(() => __personnage.salle.porteur.prendre(null)); await passer(1.5);
   await page.evaluate(() => __personnage.salle.porteur.prendre('pistolet')); await passer(0.04); const d = await tirer(); verifier('dégainer et tirer, d’un seul geste, en moins de 0,6 s', d.t < 0.6 && d.v < 8 && d.saut < 2, dit(d));
 }
+/** L'essai Blender : l'ancien corps et le nouveau, le même geste au même instant ; puis on joue avec le nouveau. */
+async function comparer(nav, nom, options) {
+  const { page } = await ouvrir(nav, options, '#blender');
+  const images = (n) => page.evaluate((n) => { for (let i = 0; i < n; i++) __personnage.dessiner(0.03); }, n);
+  await images(8); verifier(`${nom} : deux corps côte à côte`, await page.evaluate(() => document.body.hasAttribute('data-deux') && __personnage.salle.lisse && [...document.querySelectorAll('.titre')].every((e) => e.getBoundingClientRect().width > 0)));
+  verifier(`${nom} : rien ne dépasse, boutons assez grands`, await page.evaluate(() => [...document.querySelectorAll('#version button, .titre')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && (e.className === 'titre' || r.height >= 44); })));
+  const choisir = (t) => page.evaluate((t) => [...document.querySelectorAll('#version button')].find((b) => b.textContent === t).click(), t);
+  await choisir('Avant'); await images(2); const avant = await page.evaluate(() => !document.body.hasAttribute('data-deux') && !__personnage.salle.lisse);
+  await choisir('Blender'); await images(2); verifier(`${nom} : l’un, l’autre, ou les deux`, avant && await page.evaluate(() => !document.body.hasAttribute('data-deux') && __personnage.salle.lisse));
+}
 async function clavier(nav) {
   const { page, passer, lire } = await ouvrir(nav, { viewport: { width: 1000, height: 640 } });
   await page.keyboard.down('w'); await passer(1.5); const v = await lire('p.vitesse');
@@ -100,7 +110,7 @@ async function doigt(nav, nom, appareil) {
   const k0 = await lire('e.porteur.arme.M.restent'); { const f = await page.locator('#b-frapper').boundingBox(); await t('touchStart', [[f.x + f.width / 2, f.y + f.height / 2, 5]]); await passer(0.2); await t('touchEnd', []); await passer(0.2); } verifier(`${nom} : armé, un bouton tire`, await lire('e.porteur.arme.M.restent') === k0 - 1);
   const gene = await page.evaluate(() => { const B = [...document.querySelectorAll('button, #manche')].filter((e) => e.offsetParent && e.id !== 'viseur').map((e) => [e.id || e.title || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width), out = []; B.forEach(([n, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(n + ' dehors'); B.slice(i + 1).forEach(([o, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3 && Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2) < (a.width + b.width) / 2 - 2) out.push(`${n} / ${o}`); }); }); return out; });
   verifier(`${nom} : armé, aucun bouton n’en couvre un autre`, !gene.length, gene.join(', ')); if (process.env.IMAGES) { await page.evaluate(() => __personnage.dessiner(0.02)); await page.screenshot({ path: `${process.env.IMAGES}/${nom}.png` }); }
-  await page.tap('[data-mode-de=regarder]'); const na = await page.locator('#liste button').count(); let armes = na === 17;
+  await page.tap('[data-mode-de=regarder]'); const na = await page.locator('#liste button').count(); let armes = na === 19;
   for (let i = 0; i < na; i++) { await page.evaluate((k) => document.querySelectorAll('#liste button')[k].click(), i); await passer(1.2); armes &&= await lire('Number.isFinite(p.x + e.porteur.arme.bouche.x + e.camera.position.y)'); } verifier(`${nom} : les ${na} mouvements armés`, armes);
   await page.evaluate(() => document.querySelector('#armes button').click()); await passer(1);
   const n = await page.locator('#liste button').count(); let tout = n >= 20;
@@ -117,6 +127,7 @@ async function doigt(nav, nom, appareil) {
     for (let i = 0; i < 160; i++) { try { await fetch(`http://localhost:${PORT}/`); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
     nav = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
     await Promise.all([clavier(nav).then(() => vite(nav)), arme(nav), doigt(nav, 'paysage', 'iPhone 13 landscape'), doigt(nav, 'hauteur', 'iPhone 13')]);
+    await Promise.all([comparer(nav, 'écran', { viewport: { width: 1000, height: 640 } }), comparer(nav, 'téléphone couché', devices['iPhone 13 landscape']), comparer(nav, 'téléphone debout', devices['iPhone 13'])]);
   } catch (e) { erreurs.push(e.message); } finally { await nav?.close(); try { process.kill(-s.pid); } catch { /* déjà fini */ } }
   if (erreurs.length) console.log('Erreurs :', erreurs); const ko = verifs.filter((v) => !v).length + erreurs.length; console.log(ko ? `${ko} échec(s)` : `Tout passe (${verifs.length})`); process.exit(ko ? 1 : 0);
 })();

@@ -8,7 +8,8 @@ import { Fracas } from './fracas';
 import { Son } from './son';
 import type { Chose, Choses, Endroit } from './choses';
 import type { Porteur } from './porteur';
-import { Feuille, PLANCHE, type Presse } from './feuille';
+import { Feuille, PLANCHE, type Montree, type Presse } from './feuille';
+import { Lisse } from './lisse';
 import { clin, Gestes, type Assise, type Libre } from './gestes';
 import { ADULTE, APPARENCES, personne, PERSONNES, type Etre, type Personne } from './marcheurs';
 import { pictos, type Picto } from './pictos';
@@ -44,7 +45,7 @@ export abstract class Mene {
   recul = 3.2;
   readonly esprit = new THREE.Vector3();
   readonly groupe = new THREE.Group();
-  private corps = new Map<string, { f: Feuille; e: Etre }>();
+  private corps = new Map<string, { f: Montree; e: Etre }>();
   protected apparence = 0;
   protected mue = 1;
   protected avant: string | null = null;
@@ -64,7 +65,7 @@ export abstract class Mene {
   protected get porteSon(): number { return 1; }
   /** Les explosions dont le bruit n'est pas encore arrivé (s, puis force). */
   private ondes: { t: number; force: number; energie: number; d: number }[] = [];
-  private serre = 0;
+  private serre = 0; /** L'œil ne se rapproche pas quand il vise (comparer deux corps). */ protected fixe = false;
   /** Les armes de l'atelier, là où le lieu en donne. */
   protected porteur: Porteur | null = null;
   private get arme(): boolean { return !!this.porteur?.enMain; }
@@ -680,13 +681,14 @@ export abstract class Mene {
     return { angle: hausse(loin, but.y - de.y, plein, this.lieu.g).angle, cap: Math.atan2(-(but.z - de.z), but.x - de.x), v: arme?.ressort ? depart(arme, FLECHE, this.choses.tension) : plein };
   }
 
-  protected etre(nom: string): { f: Feuille; e: Etre } {
-    let c = this.corps.get(nom);
+  /** Montrer les corps lisses, quand ils existent (essai). */ lisse = false;
+  protected etre(nom: string): { f: Montree; e: Etre } {
+    const cle = this.lisse && this.humanite.lisses?.[nom] ? `${nom} lisse` : nom; let c = this.corps.get(cle);
     if (!c) {
       const a = APPARENCES.find((x) => x.nom === nom);
-      const e = a ? a.faire(this.humanite) : personne(this.humanite, nom as Personne);
-      c = { f: new Feuille(e.pliage, e.rendus, { ou: this.groupe, presse: this.presseDe, tete: e.tete }), e };
-      this.corps.set(nom, c);
+      const e = a ? a.faire(this.humanite) : personne(this.humanite, nom as Personne, undefined, undefined, undefined, cle !== nom);
+      c = { f: e.corps.creux ? new Lisse(e.pliage, e.corps, { ou: this.groupe, presse: this.presseDe, tete: e.tete }) : new Feuille(e.pliage, e.rendus, { ou: this.groupe, presse: this.presseDe, tete: e.tete }), e };
+      this.corps.set(cle, c);
     }
     return c;
   }
@@ -698,8 +700,8 @@ export abstract class Mene {
     const p = this.prise, g = this.gestes;
     this.mue = Math.min(1, this.mue + dt / 0.9);
     const lance = this.mue < 0.5 && this.avant ? this.avant : this.nomCorps;
-    for (const [n, c] of this.corps) c.f.groupe.visible = n === lance;
     const { f, e } = this.etre(lance);
+    for (const [, c] of this.corps) c.f.groupe.visible = c.f === f;
     g.vetir(e.corps, PERSONNES[lance as Personne]?.forme === 'femme');
     e.monde = this.autour(p.x, p.y, p.z, p.cap);
     f.entier = Math.max(0.02, doux(Math.abs(this.mue - 0.5) * 2));
@@ -738,7 +740,7 @@ export abstract class Mene {
     const vise = new THREE.Vector3();
     const H = p.taille;
     const feu = p.vise?.quoi === 'feu' || p.joue > 0; this.ecart = vers(this.ecart, feu && this.gestes.longue ? 1 : 0, dt, 5);
-    this.serre = vers(this.serre, p.vise || (p.action && (p.action.nom === 'tirer' || p.action.nom === 'lancer') && p.action.t < 0.7) ? 1 : 0, dt, 6);
+    this.serre = vers(this.serre, this.fixe ? 0 : p.vise || (p.action && (p.action.nom === 'tirer' || p.action.nom === 'lancer') && p.action.t < 0.7) ? 1 : 0, dt, 6);
     if (esprit) vise.copy(this.esprit);
     else if (premiere) {
       // L'œil est dans la tête, où que le geste la mène ; le balancement du pas est adouci, pour ne pas donner le mal de mer.

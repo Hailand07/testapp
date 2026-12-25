@@ -29,3 +29,7 @@ maniement.bin
   Les mains, l'arme et ses pièces, image par image : recul, rechargement, prise à deux mains. Animations de DJMaesen (https://sketchfab.com/bumstrum), licence Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/) :
   « heavy pistol animated » (https://sketchfab.com/3d-models/b7c78c533ced40cd986c44594b778ed6) et « revolver animated » (https://sketchfab.com/3d-models/a34b6d0ddc774744bc3567d6afc0878f), pris dans Objaverse.
   Modifiées : seuls les mouvements sont repris, transposés sur nos mains et calés sur nos armes (outils/maniement.mjs) ; ni leurs modèles ni leurs images ne sont distribués.
+
+corps-lisse.bin
+  Corps lisse (essai) : anatomie reprise de « Human Base Meshes » 1.4.1, Blender Studio (https://download.blender.org/demo/asset-bundles/human-base-meshes/). Licence CC0 1.0 (domaine public).
+  Ajustée à notre corps tiré de MakeHuman (CC0), habillée et coiffée par outils/blender/anatomie.py et outils/blender/corps_lisse.py.

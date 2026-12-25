@@ -12,11 +12,14 @@ import { assembler, NEUVE } from '../src/style/arsenal';
 import { glissee } from '../src/style/mecanisme';
 import { PUITS, RESTE_DEHORS } from '../src/style/recharge';
 import { Gestes } from '../src/style/gestes';
-import { ONGLE, ouvrir, type Corps } from '../src/style/squelette';
+import { ONGLE, ouvrir, ouvrirLisses, type Corps } from '../src/style/squelette';
 import { Champ, DOIGTS, facettes, osDe, Saisie, type Cote, type MainPlate, type Pose } from './saisie';
 
 const lire = (f: string): ArrayBuffer => { const b = readFileSync(`public/corps/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-const H = ouvrir(lire('mouvements.bin'), lire('corps.bin'), lire('maniement.bin')), V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const H = ouvrir(lire('mouvements.bin'), lire('corps.bin'), lire('maniement.bin')); ouvrirLisses(H, lire('corps-lisse.bin'));
+/** Tous les corps ; ceux de peau fine sont à part. */
+const TOUS: [string, Corps][] = [...Object.values(H.corps).map((c): [string, Corps] => [c.nom, c]), ...Object.values(H.lisses!).map((c): [string, Corps] => [`${c.nom} lisse`, c])];
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /** La vraie main de ce corps, à plat, le poignet à l'origine. */
 export function mainDe(c: Corps, s: Cote): MainPlate {
@@ -91,8 +94,8 @@ function recharge(c: Corps, G: Saisie, T: MainPlate['T'], peau: Vector3[], note:
 }
 type Tout = Record<string, Record<string, Record<string, number[]>>>;
 if (process.argv[1]?.includes('prises')) {
-  const F = 'src/style/prises.json', [, , corps, armes] = process.argv, r4 = (x: number) => Math.round(x * 1e4) / 1e4, noms = Object.values(H.corps).map((c) => c.nom).filter((n) => !corps || corps === 'tous' || corps.split(',').includes(n)), A = (armes?.split(',') ?? ['pistolet', 'barillet']) as ('pistolet' | 'barillet')[];
-  if (process.send) { const tout: Tout = {}; for (const n of A) { const C = solide(n); for (const c of Object.values(H.corps)) if (noms.includes(c.nom)) (tout[c.nom] ??= {})[n] = Object.fromEntries(Object.entries(prises(c, n, C)).map(([k, p]) => [k, [...p.p.toArray(), ...p.q.flatMap((q) => q.toArray())].map(r4)])); } process.send(tout); }
+  const F = 'src/style/prises.json', [, , corps, armes] = process.argv, r4 = (x: number) => Math.round(x * 1e4) / 1e4, noms = TOUS.map(([n]) => n).filter((n) => !corps || corps === 'tous' || corps.split(',').includes(n)), A = (armes?.split(',') ?? ['pistolet', 'barillet']) as ('pistolet' | 'barillet')[];
+  if (process.send) { const tout: Tout = {}; for (const n of A) { const C = solide(n); for (const [nom, c] of TOUS) if (noms.includes(nom)) (tout[nom] ??= {})[n] = Object.fromEntries(Object.entries(prises(c, n, C)).map(([k, p]) => [k, [...p.p.toArray(), ...p.q.flatMap((q) => q.toArray())].map(r4)])); } process.send(tout); }
   // Chaque processeur prend sa part des corps.
   else { const tout: Tout = existsSync(F) ? JSON.parse(readFileSync(F, 'utf8')) : {}, travaux = A.flatMap((a) => noms.map((n) => [n, a])); await Promise.all(Array.from({ length: Math.max(1, cpus().length - 1) }, async () => { for (let t = travaux.shift(); t; t = travaux.shift()) await new Promise<void>((fin, non) => { const e = fork(process.argv[1], t!); e.on('message', (m: Tout) => { for (const [c, x] of Object.entries(m)) Object.assign((tout[c] ??= {}), x); }); e.on('exit', (k) => (k ? non(new Error(String(t))) : fin())); }); })); writeFileSync(F, JSON.stringify(tout) + '\n'); }
 }

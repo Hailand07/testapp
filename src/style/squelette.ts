@@ -9,7 +9,7 @@ import { Pliage, type P3 } from './pliage';
 export interface Clip { duree: number; images: number; boucle: boolean; os: number[]; bassin: number; vitesse?: number; phase?: number; /** Où il est assis ; où il quitte le sol et le retrouve (0 à 1) ; de combien il recule en s'asseyant. */ assis?: number; depart?: number; arrivee?: number; recul?: number; /** Se retourner : de combien (rad, vers sa gauche), et la part du tour faite à chaque image. S'arrêter : l'allure qui reste (hauteurs de bassin par seconde). */ angle?: number; courbe?: number[] }
 interface Tete { os: string[]; parent: number[]; haut: number; repos: number[][]; clips: Record<string, Clip> }
 /** Une personne : la place de ses sommets, ses os, le centre et le rayon de ses yeux ; en plus, ses cheveux. */
-interface Def { nom: string; haut: number; plus: number; facettes: number; yeux: number[][]; os: number[][]; p: number; o: number; w: number; t: number; g: number }
+interface Def { nom: string; haut: number; plus: number; facettes: number; yeux: number[][]; os: number[][]; p: number; o: number; w: number; t: number; g: number; /** Un corps lisse : l'ombre douce de chaque creux. */ c?: number }
 /** Ce que tous partagent : le dessin des facettes, qui tient quoi, comment les paupières se ferment (`clin`), où sont les yeux parmi les sommets (`oeil` : début, combien chacun, combien tournent). */
 interface Commun { sommets: number; facettes: number; clin: number[][]; oeil: [number, number, number]; o: number; w: number; t: number; g: number }
 
@@ -130,6 +130,7 @@ export class Corps {
   private m: Float32Array; private delta: Float32Array;
   /** Combien de sommets et de facettes font le corps ; ce qui suit est sa coiffure. */
   readonly peau: number; readonly facettes: number;
+  /** Un corps lisse : pour chaque point de la peau, la lumière qui entre (255 : tout) ; et où commencent les yeux. */ readonly creux: Uint8Array | null = null; readonly oeil0: number;
   /** Place des sommets au repos, puis la même, paupières et regard compris. */
   private base: Float32Array;
   private clin: Float32Array; private oeil: [number, number, number]; private yeux_: number[][];
@@ -137,7 +138,7 @@ export class Corps {
     const N = mv.os.length;
     this.nom = d.nom; this.haut = d.haut; this.bassin = d.os[0][1];
     const n = c.sommets + d.plus;
-    this.peau = c.sommets; this.facettes = c.facettes;
+    this.peau = c.sommets; this.facettes = c.facettes; this.oeil0 = c.oeil[0]; if (d.c !== undefined) this.creux = new Uint8Array(b.slice(debut + d.c, debut + d.c + c.sommets + d.plus));
     this.p = Float32Array.from(new Int16Array(b.slice(debut + d.p, debut + d.p + n * 6)), (v) => (v * 2) / 32767); this.base = this.p.slice();
     const suite = (x: number, l: number, y: number, m: number) => { const r = new Uint8Array(l + m); r.set(new Uint8Array(b, debut + x, l)); r.set(new Uint8Array(b, debut + y, m), l); return r; };
     this.o = suite(c.o, c.sommets * 4, d.o, d.plus * 4); this.w = suite(c.w, c.sommets * 4, d.w, d.plus * 4);
@@ -273,12 +274,16 @@ export class Corps {
   }
 }
 
-export interface Humanite { mv: Mouvements; corps: Record<string, Corps> }
+export interface Humanite { mv: Mouvements; corps: Record<string, Corps>; /** Les mêmes personnes, en corps lisse (essai). */ lisses?: Record<string, Corps> }
+const gens = (mv: Mouvements, b: ArrayBuffer): Record<string, Corps> => { const { tete, debut } = lire<{ commun: Commun; gens: Def[] }>(b); return Object.fromEntries(tete.gens.map((d) => [d.nom, new Corps(mv, b, debut, tete.commun, d)])); };
 export function ouvrir(mouvements: ArrayBuffer, corps: ArrayBuffer, maniement: ArrayBuffer): Humanite {
   const mv = new Mouvements(mouvements); mv.maniement = new Maniement(maniement);
-  const { tete, debut } = lire<{ commun: Commun; gens: Def[] }>(corps);
-  return { mv, corps: Object.fromEntries(tete.gens.map((d) => [d.nom, new Corps(mv, corps, debut, tete.commun, d)])) };
+  return { mv, corps: gens(mv, corps) };
 }
+/** Les corps lisses, à part : ils sont plus lourds et encore à l'essai. */
+/** Les mêmes personnes, la peau fine (`outils/blender/corps_lisse.py`). */
+export const ouvrirLisses = (h: Humanite, b: ArrayBuffer): void => { h.lisses = gens(h.mv, b); };
+export async function chargerLisses(h: Humanite, base = './corps/'): Promise<void> { const r = await fetch(base + 'corps-lisse.bin'); if (!r.ok) throw new Error(`corps-lisse.bin : ${r.status}`); ouvrirLisses(h, await r.arrayBuffer()); }
 export async function charger(base = './corps/'): Promise<Humanite> {
   const [m, c, a] = await Promise.all(['mouvements.bin', 'corps.bin', 'maniement.bin'].map((f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f} : ${r.status}`); return r.arrayBuffer(); })));
   return ouvrir(m, c, a);

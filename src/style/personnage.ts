@@ -12,7 +12,7 @@ import { Mene, REGLAGES, vers } from './mene';
 import { pictos } from './pictos';
 import { nuance, Pliage, type P3 } from './pliage';
 import { Porteur } from './porteur';
-import { charger, type Humanite } from './squelette';
+import { charger, chargerLisses, type Humanite } from './squelette';
 
 /**
  * La page d'essai du personnage (VISION §7 quinquies) : on le mène sur un parcours, ou on regarde chaque mouvement seul, au ralenti et sous tous les angles.
@@ -42,7 +42,7 @@ const lieu: Lieu = {
 
 // --- Ce que l'on regarde : des ordres, au fil du temps ---
 /** `oeil` : où il tourne la tête sans tourner le corps (rad, vers sa gauche). */
-type Ordre = Partial<Commandes> & { posture?: Posture; oeil?: number; /** L'arme : en joue, le doigt sur la détente, on recharge, on la range ; et où il regarde, en hauteur. */ vise?: boolean; tire?: boolean; recharge?: boolean; range?: boolean; leve?: number };
+type Ordre = Partial<Commandes> & { posture?: Posture; oeil?: number; /** L'arme : en joue, le doigt sur la détente, on recharge, on la range ; et où il regarde, en hauteur. */ vise?: boolean; tire?: boolean; recharge?: boolean; /** Il a tout tiré : la culasse est restée ouverte. */ vide?: boolean; range?: boolean; leve?: number };
 interface Mouvement { nom: string; tour: number; faire: (t: number) => Ordre }
 const autour = (t: number, r: number): Ordre => ({ avant: Math.cos(t), droite: Math.sin(t), courir: r > 1 });
 const MOUVEMENTS: Mouvement[] = [
@@ -72,6 +72,8 @@ const MOUVEMENTS: Mouvement[] = [
 ];
 /** Les mêmes, une arme dans les mains. */
 const ARMES: Mouvement[] = [
+  { nom: 'Dégainer', tour: 3.4, faire: (t) => ({ range: t < 0.7 || t > 2.6, vise: t > 0.8 && t < 2.6 }) },
+  { nom: 'Recharger à vide', tour: 3.9, faire: (t) => ({ recharge: t > 0.4 && t < 0.6, vide: true }) },
   { nom: 'Arme au repos', tour: 60, faire: () => ({}) },
   { nom: 'Marcher armé', tour: 60, faire: () => ({ avant: 1 }) },
   { nom: 'Courir armé', tour: 60, faire: () => ({ avant: 1, courir: true }) },
@@ -108,14 +110,24 @@ class Salle extends Mene {
   quoi = 1; tM = 0; vitesse = 1;
   /** Où l'œil se place pour un angle demandé, par rapport au corps ; `null` : le joueur tourne autour lui-même. */
   angle: number | null = null;
-  constructor(m: Humanite, private camera: THREE.PerspectiveCamera, toile: HTMLCanvasElement, scene: THREE.Scene) {
+  constructor(m: Humanite, private camera: THREE.PerspectiveCamera, toile: HTMLCanvasElement, scene: THREE.Scene, /** Le second corps d'une comparaison : il ne reçoit aucun ordre du joueur. */ second = false) {
     super(m, toile);
     this.choses = new Choses(this.groupe, [], { couteau: [0, -60, 0], lance: [0, -60, 0], arc: [0, -60, 0] }, 0, undefined, true);
     scene.add(this.groupe);
     this.porteur = new Porteur({ toile: this.groupe, prise: this.prise, gestes: this.gestes, tirs: this.tirs, fracas: this.fracas, son: this.bruits, porte: () => this.porteSon, viser: () => this.tir(), secouer: (h, l) => { if (this.mode === 'regarder') return; this.regard.leve += h; this.regard.lacet += l; }, dire: (d) => this.surSouci(d) });
-    this.ecouter();
+    if (!second) this.ecouter();
     this.actif = true;
   }
+  /** Montrer ou cacher tout ce qui lui appartient. */
+  voir(v: boolean): void { this.groupe.visible = v; }
+  /** Faire exactement comme l'autre, vu du même endroit. */
+  imiter(s: Salle): void {
+    if (this.nomCorps !== s.nomCorps) { if (this.etat === 'humain') this.redevenir(); if (s.nomCorps !== 'marcheur') this.devenir(s.nomCorps as Personne); }
+    if (this.mode !== s.mode || this.choisie !== s.choisie || this.quoi !== s.quoi || Math.abs(this.tM - s.tM) > 0.3) { if (this.mode !== s.mode) this.changerDeMode(s.mode); if (this.choisie !== s.choisie) this.choisirArme(s.choisie); this.choisir(s.quoi); this.tM = s.tM; }
+    this.vitesse = s.vitesse; this.angle = s.angle; this.recul = s.recul; this.regard.lacet = s.regard.lacet; this.regard.leve = s.regard.leve; this.reglages.cote = s.reglages.cote; this.fixe = s.fixe;
+  }
+  /** Un cadre qui ne bouge pas, centré sur lui. */
+  figer(v: boolean): void { this.fixe = v; }
   /** Changer de corps, d'une mue. */
   incarner(c: Corps): void { if (this.etat === 'humain') this.redevenir(); if (c !== 'marcheur') this.devenir(c); }
   surSouci: (phrase: string) => void = () => undefined; surArme: () => void = () => undefined;
@@ -148,7 +160,7 @@ class Salle extends Mene {
   protected autreApparence(): void { /* une seule ici */ }
   protected commandes(): Commandes {
     if (this.mode === 'jouer') return super.commandes();
-    const { posture, oeil: tourne = 0, vise: _v, tire: _t, recharge: _r, range: _g, leve: _l, ...o } = this.ordre, p = this.prise; this.cou = tourne; this.vers0 = o.lacet ?? 0;
+    const { posture, oeil: tourne = 0, vise: _v, tire: _t, recharge: _r, range: _g, leve: _l, vide: _0, ...o } = this.ordre, p = this.prise; this.cou = tourne; this.vers0 = o.lacet ?? 0;
     if (posture && p.posture !== posture && p.milieu === 'sol') p.posture = posture; else if (!posture && p.posture !== 'debout' && p.milieu === 'sol') p.posture = 'debout';
     return { avant: 0, droite: 0, lacet: 0, courir: false, sauter: false, descendre: false, garde: false, ...o };
   }
@@ -168,7 +180,7 @@ class Salle extends Mene {
     if (regarde) {
       const M = this.suite[this.quoi] ?? this.suite[0]; this.tM += d; if (this.tM >= M.tour) { this.tM %= M.tour; if (this.porteur!.arme) this.porteur!.arme.M.restent = this.porteur!.arme.M.tir.coups; }
       const o = (this.ordre = M.faire(this.tM)), P = this.porteur!;
-      if (this.choisie) { const n = o.range ? null : this.choisie; if (P.voulue !== n) P.prendre(n); P.epaule = !!o.vise; if (o.tire && !P.detente) P.appuyer(); else if (!o.tire) P.relacher(); if (o.recharge && P.arme && P.recharge < 0 && P.sortie >= 1) { P.arme.M.restent = Math.min(1, P.arme.M.tir.coups - 1); P.recharger(); } }
+      if (this.choisie) { const n = o.range ? null : this.choisie; if (P.voulue !== n) P.prendre(n); P.epaule = !!o.vise; if (o.tire && !P.detente) P.appuyer(); else if (!o.tire) P.relacher(); if (o.recharge && P.arme && P.recharge < 0 && P.sortie >= 1) { P.arme.M.restent = o.vide ? 0 : Math.min(1, P.arme.M.tir.coups - 1); P.recharger(); } }
       if (this.angle !== null) { const but = this.angle, l = this.regard.lacet; this.regard.lacet += Math.atan2(Math.sin(but - l), Math.cos(but - l)) * (1 - Math.exp(-dt * 6)); }
     }
     this.avancer(d);
@@ -239,12 +251,19 @@ function vivreCibles(dt: number): void {
 // --- La page ---
 poserCommandes($('commandes'), { pouvoirs: '<button id="b-main" type="button" class="rond"></button><button id="b-visages" type="button" class="rond"></button><button id="b-rang" type="button" class="rond"></button>' });
 const humanite = await charger().catch((e: unknown) => { $('allure').textContent = "Le corps n'a pas pu être chargé. Recharge la page."; throw e; });
+/** L'essai du corps lissé et animé dans Blender, à côté de l'actuel : `#blender`. */
+const ESSAI = document.body.dataset.essai === 'blender' || location.hash === '#blender';
+if (ESSAI) await chargerLisses(humanite).catch(() => undefined);
 const toile = $('toile') as HTMLCanvasElement;
 const rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true, stencil: true });
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 400);
 const salle = new Salle(humanite, camera, toile, scene);
 let lumiere: Lumiere = 'jour', corps: Corps = 'homme';
 salle.incarner(corps);
+type Version = 'avant' | 'blender' | 'deux';
+let version: Version = ESSAI && humanite.lisses ? 'deux' : 'avant'; const jumeau = version === 'deux' ? new Salle(humanite, camera, toile, scene, true) : null; if (jumeau) { jumeau.incarner(corps); jumeau.voir(false); jumeau.bruits.muet = true; }
+/** Côte à côte seulement quand on regarde ; quand on joue, un seul corps. */
+const aDeux = (): boolean => !!jumeau && version === 'deux' && salle.mode === 'regarder';
 $('b-regler').innerHTML = pictos(humanite)('menu');
 
 /** L'arme de profil, en un seul ton : son vrai contour. */
@@ -274,8 +293,9 @@ const lister = (): void => {
 marques.push(lister, () => document.body.toggleAttribute('data-arme', !!salle.choisie)); salle.surArme = () => marquer();
 let souciT = 0; salle.surSouci = (d) => { $('souci').textContent = d; $('souci').hidden = false; souciT = 3; };
 groupe('angles', [[Math.PI, 'Face'], [-Math.PI / 2, 'Profil'], [0, 'Dos']], () => salle.angle ?? 99, (a) => { salle.angle = a; });
-groupe('corps', CORPS, () => corps, (c) => { corps = c; salle.incarner(c); });
+groupe('corps', jumeau ? CORPS.slice(0, 1) : CORPS, () => corps, (c) => { corps = c; salle.incarner(c); });
 groupe('vues', [[false, 'Derrière lui'], [true, 'Par ses yeux']], () => salle.premiere, (v) => { if (v !== salle.premiere) salle.changerVue(); });
+if (jumeau) { $('version').hidden = false; groupe('version', [['avant', 'Avant'], ['blender', 'Blender'], ['deux', 'Les deux']], () => (version === 'deux' && salle.mode === 'jouer' ? 'blender' : version), (v) => { version = v as Version; appliquer(); }); }
 groupe('lumieres', [['jour', 'Jour'], ['nuit', 'Nuit'], ['axiome', 'Axiome']], () => lumiere, (l) => { lumiere = l as Lumiere; });
 document.querySelectorAll<HTMLElement>('[data-mode-de]').forEach((b) => {
   const m = b.dataset.modeDe as 'jouer' | 'regarder';
@@ -291,13 +311,14 @@ try { const m = JSON.parse(localStorage.getItem(CLE) ?? '{}') as Record<string, 
 const appliquer = (): void => {
   // Tenu en hauteur, l'écran est étroit : l'œil se place dans son dos et plus loin, sinon le manche couvre le corps.
   const debout = innerHeight > innerWidth;
-  const [a, b, c] = champs; Object.assign(salle.reglages, { regard: +a.value, cote: salle.mode === 'jouer' && !debout ? +c.value : 0 }); salle.recul = salle.mode === 'jouer' ? +b.value * (debout ? 1.5 : 1) : 5.2;
+  const [a, b, c] = champs; Object.assign(salle.reglages, { regard: +a.value, cote: salle.mode === 'jouer' && !debout ? +c.value : 0 }); salle.recul = salle.mode === 'jouer' ? +b.value * (debout ? 1.5 : 1) : jumeau ? (debout ? 4.6 : 3.3) : 5.2; salle.figer(!!jumeau && salle.mode === 'regarder');
   try { localStorage.setItem(CLE, JSON.stringify(Object.fromEntries(champs.map((x) => [x.id, x.type === 'checkbox' ? x.checked : +x.value])))); } catch { /* tant pis */ }
 };
 // Rapprocher ou éloigner l'œil avec deux doigts ou la molette, c'est régler la distance : elle reste.
 salle.surPince = (r) => { champs[1].value = String(r / (innerHeight > innerWidth ? 1.5 : 1)); appliquer(); };
 champs.forEach((c) => { c.oninput = appliquer; }); salle.surMode = appliquer; addEventListener('resize', appliquer); appliquer();
 $('r-temps').oninput = () => { salle.vitesse = +($('r-temps') as HTMLInputElement).value / 100; $('o-temps').textContent = `Vitesse ${Math.round(salle.vitesse * 100)} %`; };
+if (jumeau) { document.body.dataset.mode = 'regarder'; salle.choisirArme('pistolet'); salle.changerDeMode('regarder'); salle.choisir(0); salle.angle = 2.4; salle.vitesse = 0.5; ($('r-temps') as HTMLInputElement).value = '50'; $('o-temps').textContent = 'Vitesse 50 %'; }
 marquer(); $('aide').hidden = false;
 
 /** Ce qu'il fait, dit en deux mots, avec son allure. */
@@ -311,12 +332,21 @@ const cadence = new Cadence();
 let taille = '';
 function dessiner(dt: number): void {
   U.nuit.value = vers(U.nuit.value, lumiere === 'nuit' ? 1 : 0, dt, 5); U.axiome.value = vers(U.axiome.value, lumiere === 'axiome' ? 1 : 0, dt, 5);
-  const r = Math.min(2, devicePixelRatio) * cadence.part, cle = `${innerWidth} ${innerHeight} ${r}`;
-  if (cle !== taille) { taille = cle; rendu.setPixelRatio(r); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+  const deux = aDeux(), large = deux ? innerWidth / 2 : innerWidth; salle.lisse = version !== 'avant'; document.body.toggleAttribute('data-deux', deux);
+  const r = Math.min(2, devicePixelRatio) * cadence.part, cle = `${innerWidth} ${innerHeight} ${r} ${deux}`;
+  if (cle !== taille) { taille = cle; rendu.setPixelRatio(r); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = large / innerHeight; camera.updateProjectionMatrix(); }
   // Le panneau couvre le bas : le corps remonte d'autant.
-  const bas = salle.mode === 'regarder' ? $('regarder').offsetHeight * 0.5 : 0; if (bas) camera.setViewOffset(innerWidth, innerHeight, 0, bas, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
+  const bas = salle.mode === 'regarder' ? $('regarder').offsetHeight * 0.5 : 0; if (bas) camera.setViewOffset(large, innerHeight, 0, bas, large, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset();
+  const poserLieu = (x: number, z: number): void => { plaine.position.set(Math.round(x / TUILE) * TUILE, 0, Math.round(z / TUILE) * TUILE); loin.position.set(x, 0, z); voute.position.copy(camera.position); };
+  rendu.setScissorTest(deux); rendu.setViewport(0, 0, innerWidth, innerHeight);
+  if (deux) {
+    // À gauche l'ancien, à droite le nouveau : le même geste au même instant, vu du même endroit.
+    jumeau!.imiter(salle); salle.voir(false); jumeau!.voir(true); jumeau!.vivreImage(dt); jumeau!.fumer(dt); poserLieu(jumeau!.prise.x, jumeau!.prise.z);
+    rendu.setViewport(0, 0, large, innerHeight); rendu.setScissor(0, 0, large, innerHeight); rendu.render(scene, camera);
+    salle.voir(true); jumeau!.voir(false); rendu.setViewport(large, 0, large, innerHeight); rendu.setScissor(large, 0, large, innerHeight);
+  }
   salle.vivreImage(dt); vivreCibles(dt); salle.fumer(dt); if (souciT > 0 && (souciT -= dt) <= 0) $('souci').hidden = true;
-  const p = salle.prise; plaine.position.set(Math.round(p.x / TUILE) * TUILE, 0, Math.round(p.z / TUILE) * TUILE); loin.position.set(p.x, 0, p.z); voute.position.copy(camera.position);
+  const p = salle.prise; poserLieu(p.x, p.z);
   document.body.toggleAttribute('data-bas', p.posture !== 'debout'); if (p.vitesse > 1) $('aide').classList.add('parti');
   const d = dire(); if ($('allure').textContent !== d) $('allure').textContent = d;
   rendu.render(scene, camera);
