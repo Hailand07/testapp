@@ -208,7 +208,8 @@ export class Maintien {
   hausser(d: number): void { this.p.y += d; this.gauche.y += d; this.oeil.y += d; this.chargeur.p.y += d; this.ceinture.etui.p.y += d; this.ceinture.poche.p.y += d; }
   /** À sa ceinture : l'étui à droite, là où est l'arme quand elle y est ; la poche à chargeurs à gauche, un peu devant. */
   readonly ceinture = { etui: { p: new Vector3(), q: new Quaternion() }, poche: { p: new Vector3(), q: new Quaternion() } };
-  private bassin(c: Corps, ou: P3): [Vector3, Quaternion] { const q = this.tour(c, 'pelvis').multiply(this.droit('pelvis')); return [this.place(c, 'pelvis').add(new Vector3(...ou).multiplyScalar(c.haut / 1.75).applyQuaternion(q)), q]; }
+  /** Une robe longue s'évase quand les genoux plient : de combien elle repousse ce qui pend à la ceinture (m). */ evase = 0;
+  private bassin(c: Corps, ou: P3): [Vector3, Quaternion] { const q = this.tour(c, 'pelvis').multiply(this.droit('pelvis')); return [this.place(c, 'pelvis').add(new Vector3(ou[0], ou[1], ou[2] + (c.nom.startsWith('femme') ? Math.sign(ou[2]) * this.evase : 0)).multiplyScalar(c.haut / 1.75).applyQuaternion(q)), q]; }
   etui(c: Corps): [Vector3, Quaternion] { const [p, q] = this.bassin(c, [-0.02, 0.07, 0.192]); return [p, q.multiply(new Quaternion().setFromAxisAngle(X, -0.2)).multiply(new Quaternion().setFromAxisAngle(Z, -Math.PI / 2 - 0.06))]; }
   poche(c: Corps): [Vector3, Quaternion] { const [p, q] = this.bassin(c, [0.07, 0.06, -0.206]); return [p, q.multiply(new Quaternion().setFromAxisAngle(Y, 0.4)).multiply(new Quaternion().setFromAxisAngle(X, 0.24))]; }
   /** Ce qui remet un os du repos dans l'axe du corps. */

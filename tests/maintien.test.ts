@@ -8,7 +8,7 @@ import { chambres, dureeRecharge, image } from '../src/style/maniement';
 import { doux } from '../src/style/pliage';
 import { humanite } from './humanite';
 
-const m = humanite(), m0 = m.mv.maniement, plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null }, DT = 1 / 30;
+const m = humanite(), plat: Lieu = { g: 9.81, sol: () => 0, eau: () => null }, DT = 1 / 30;
 type Nu = Omit<Etat, 'court' | 'marche' | 'ventre' | 'rampe' | 'bas' | 'pas' | 'air'>;
 const PRET: Omit<Nu, 'n'> = { sortie: 1, joue: 0, mire: 0, secousse: 0, phase: -1, recharge: -1, lacet: 0, leve: 0, yeux: 0 };
 const ADULTES = ['homme', 'femme', 'marcheur'] as const;
@@ -70,13 +70,24 @@ describe('tenir une arme', () => {
     const dit = JSON.stringify(pire); for (const s of ['l', 'r']) { expect(pire[`coude ${s}`][0], dit).toBeLessThan(145); expect(pire[`poignet ${s}`][0], dit).toBeLessThan(70); }
     expect(pire['vitesse main'][0], dit).toBeLessThan(7); expect(pire['vitesse coude'][0], dit).toBeLessThan(6.5);
   });
-  it('à deux mains, chaque doigt est posé où l’animation relevée le pose, à une épaisseur de doigt près ; en joue, l’index est sur la détente et le buste fait face', () => {
+  it('à deux mains, la prise des photos : index sur la détente, l’autre main sous le pontet, ses doigts par-dessus les autres, les pouces à gauche vers l’avant', () => {
+    for (const nom of ADULTES) for (const [n, sous, X, Y] of [['pistolet', -0.01, 0.05, 0.012], ['barillet', -0.013, 0.042, 0.008]] as const) {
+      const { T, c } = porteur(nom, 'debout', { ...PRET, n, joue: 1, mire: 1 }), J = (o: string) => new Vector3(...c.joint(o)), ou = `${nom} ${n}`, arme = (v: Vector3) => v.sub(T.p).applyQuaternion(T.q.clone().invert());
+const bout = (d: string, s: string) => { const g = s === 'r' ? -1 : 1, l = J(`${d}_03_${s}`).distanceTo(J(`${d}_02_${s}`)) * 0.9; return arme(new Vector3(...c.pres(`${d}_03_${s}`, d === 'thumb' ? [0.6 * g * l, -0.4 * l, 0.7 * l] : [g * l, 0, 0]))); };
+const D0 = arme(J('index_03_r')), D1 = bout('index', 'r'), k = Math.min(1, Math.max(0, -D0.z / (D1.z - D0.z))), I = D0.lerp(D1, k); expect(Math.hypot(I.x - X, I.y - Y, I.z), `${ou} détente`).toBeLessThan(0.016);
+      for (const d of ['middle', 'ring', 'pinky']) { expect(bout(d, 'r').z, `${ou} ${d} droit entoure la crosse`).toBeLessThan(d === 'pinky' ? 0.017 : 0.006); expect(arme(J(`${d}_02_r`)).y, `${ou} ${d} droit sous le pontet`).toBeLessThan(sous); }
+for (const d of ['index', 'middle', 'ring']) expect(bout(d, 'l').z, `${ou} ${d} gauche passe devant`).toBeGreaterThan(-0.012);
+      // Aucun doigt n'en traverse un autre : les phalanges des deux mains, prises comme des boudins, ne s'enfoncent pas de plus d'un centimètre.
+      const os = (s: string) => ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((d) => { const P = [1, 2, 3].map((k) => arme(J(`${d}_0${k}_${s}`))); P.push(bout(d, s)); return [0, 1, 2].map((k) => ({ a: P[k], b: P[k + 1], r: c.grosseur(`${d}_0${k + 1}_${s}`), nom: `${d} ${k + 1} ${s}` })); });
+      for (const A of os('l')) for (const B of os('r')) { let e = 1; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) e = Math.min(e, A.a.clone().lerp(A.b, u / 6).distanceTo(B.a.clone().lerp(B.b, v / 6)) - A.r - B.r); expect(e, `${ou} ${A.nom} dans ${B.nom}`).toBeGreaterThan(-0.011); }
+      expect(arme(J('index_02_l')).y, `${ou} index gauche sous le pontet`).toBeLessThan(sous); for (const s of ['l', 'r']) { const P = bout('thumb', s); expect(P.z, `${ou} pouce ${s}`).toBeLessThan(-0.008); expect(P.x, `${ou} pouce ${s}`).toBeGreaterThan(-0.02); } expect(bout('thumb', 'l').x, `${ou} pouces`).toBeGreaterThan(bout('thumb', 'r').x);
+    }
+  });
+  it('la posture de combat : coudes souples, buste et genoux engagés, les pieds ne bougent pas', () => {
     for (const nom of ADULTES) for (const n of ['pistolet', 'barillet'] as const) {
-      const { T, c } = porteur(nom, 'debout', { ...PRET, n, joue: 1, mire: 1 }), J = (o: string) => new Vector3(...c.joint(o));
-      const bout = (d: string, s: string) => { const A = J(`${d}_03_${s}`); return A.clone().addScaledVector(A.clone().sub(J(`${d}_02_${s}`)), 0.9).sub(T.p).applyQuaternion(T.q.clone().invert()); };
-      { const s = 'r', P = m0.prise(n, s); for (const d of Object.keys(P)) expect(bout(d, s).distanceTo(P[d][3]), `${nom} ${n} ${d} ${s}`).toBeLessThan(0.045); }
-      expect(bout('index', 'r').distanceTo(m0.prise(n, 'r').index[3]), `${nom} ${n} détente`).toBeLessThan(0.02);
-      const [G, D] = [J('upperarm_l'), J('upperarm_r')]; expect(Math.abs(Math.atan2(D.x - G.x, D.z - G.z)), `${nom} ${n} épaules`).toBeLessThan(0.2); expect(D.y - G.y, `${nom} ${n} épaules de niveau`).toBeLessThan(0.04);
+      const { c } = porteur(nom, 'debout', { ...PRET, n, joue: 1, mire: 1 }), J = (o: string) => new Vector3(...c.joint(o)), plie = (a: string, b: string, d: string) => (J(b).sub(J(a)).angleTo(J(d).sub(J(b))) * 180) / Math.PI, ou = `${nom} ${n}`;
+      for (const s of ['l', 'r']) { const p = plie(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`); expect(p, `${ou} coude ${s}`).toBeGreaterThan(25); expect(p, `${ou} coude ${s}`).toBeLessThan(85); expect(J(`lowerarm_${s}`).y, `${ou} coude ${s} sous l’épaule`).toBeLessThan(J(`upperarm_${s}`).y); expect(plie(`thigh_${s}`, `calf_${s}`, `foot_${s}`), `${ou} genou ${s}`).toBeGreaterThan(15); }
+      const v = J('neck_01').sub(J('pelvis')); expect(v.x / v.y, `${ou} penché en avant`).toBeGreaterThan(0.12); expect(v.x / v.y, `${ou} penché`).toBeLessThan(0.5);
     }
   });
   it('le barillet se recharge cartouche par cartouche : autant d’allers-retours qu’il en manque', () => {

@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { image, type Courte as Nom, type Geste } from './maniement';
+import { DOIGTS, empoigner, type MainPlate } from './empoigne';
+import { image, type Courte as Nom, type Geste, type Place } from './maniement';
 import { TENUES, type Etat, type Maintien } from './maintien';
 import { doux } from './pliage';
 import type { Corps, Pose } from './squelette';
@@ -17,37 +18,37 @@ const repere = (x: Vector3, y: Vector3): Quaternion => { const a = x.clone().nor
 const CHARNIERE = { l: new Vector3(-0.12, -0.99, 0.01), r: new Vector3(0.12, 0.99, 0.01) }, TORSION = { l: -0.35, r: 0.35 };
 /** Où est l'arme (m, depuis le milieu des épaules) quand il la garde basse, prête ; quand il la recharge ; et par ses yeux, depuis l'œil. */
 const PRETE: [number, number, number] = [0.36, -0.29, 0.02], ATELIER: [number, number, number] = [0.3, -0.03, 0.03], HANCHE: [number, number, number] = [0.36, -0.145, 0.07];
-/** Sa paume gauche monte combler la poignée, contre les doigts de la droite, son pouce le long de la carcasse, comme on l'enseigne aux tireurs ; de combien (m). */
-const COMBLES: Record<Nom, Vector3> = { pistolet: new Vector3(0.006, 0.013, 0.008), barillet: new Vector3(0.004, 0.02, 0.014) };
+/** Du repère du pliage à celui des os. */
+const deplierQ = (q: Quaternion): Quaternion => new Quaternion(-q.z, q.y, q.x, q.w);
+/** La posture de combat du manuel (« crouch position ») : de combien le bassin descend (m), les hanches et le buste se penchent, l'épaule gauche s'avance (rad) ; l'angle de son coude droit quand il vise : souple, jamais verrouillé. */
+const RAMASSE = { bas: 0.06, hanches: 0.16, buste: 0.27, profil: 0.16, coude: 2.42 };
 type Cote = 'l' | 'r';
+/** Les deux mains d'un corps sur une arme : où est chaque paume, et la rotation de chaque phalange dans celle qui la porte ; `tendu` : l'index le long de la carcasse. */
+interface Tient { l: Place; r: Place; doigts: Quaternion[]; tendu: Quaternion[] }
 
 export class Courte {
   /** Ce que montre l'animation en ce moment ; l'image du rechargement, −1 s'il ne recharge pas. */
   geste: Geste; i = -1;
   /** Entre son pouce et son index gauches (m). */ readonly pince = new Vector3();
   /** De combien la ceinture attire sa main gauche, et ce qu'elle tient, hors du geste relevé (m, repère du corps). */ readonly suit = { p: new Vector3() };
-  private naturel: Pose; private a: Pose; private b: Pose; private doigts: Pose; private masque: Record<Cote, Float32Array>; private bras: Record<Cote, Float32Array>; private index: Float32Array; private rang: number[];
+  private naturel: Pose; private a: Pose; private b: Pose; private doigts: Pose; private masque: Record<Cote, Float32Array>; private bras: Record<Cote, Float32Array>; private rang: number[]; /** Tout sauf les bras. */ private tronc: Float32Array;
   constructor(private M: Maintien) {
     const { mv } = M; this.a = mv.pose(); this.b = mv.pose(); this.doigts = mv.pose(); this.naturel = mv.lire('repos', 0, mv.pose()); this.geste = mv.maniement.lire('pistolet', 0);
-    const D = (s: Cote) => mv.branche(...['thumb', 'index', 'middle', 'ring', 'pinky'].map((d) => `${d}_01_${s}`)); this.masque = { l: D('l'), r: D('r') }; this.bras = { l: mv.branche('clavicle_l'), r: mv.branche('clavicle_r') }; this.index = mv.branche('index_01_r');
-    this.rang = mv.maniement.doigts.map((o) => mv.os.indexOf(o));
+    const D = (s: Cote) => mv.branche(...['thumb', 'index', 'middle', 'ring', 'pinky'].map((d) => `${d}_01_${s}`)); this.masque = { l: D('l'), r: D('r') }; this.bras = { l: mv.branche('clavicle_l'), r: mv.branche('clavicle_r') };
+    this.tronc = mv.branche('clavicle_l', 'clavicle_r').map((x) => 1 - x); this.rang = mv.maniement.doigts.map((o) => mv.os.indexOf(o));
   }
-  /** Ce qu'il faut ajouter à chaque phalange pour que ces doigts-là, plus longs ou plus courts, touchent l'arme aux mêmes endroits. */
-  private cales = new WeakMap<Corps, Partial<Record<Nom, Record<Cote, Quaternion[]>>>>();
-  private caler(c: Corps, n: Nom, m: number): Record<Cote, Quaternion[]> {
-    const deja = this.cales.get(c) ?? {}; this.cales.set(c, deja); if (deja[n]) return deja[n]!;
-    const { M } = this, { mv } = M, G = mv.maniement.lire(n, 0), p = mv.lire('repos', 0, mv.pose()), noms = mv.maniement.doigts, lu = (i: number) => new Quaternion(...(G.doigts.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number])); this.rang.forEach((o, i) => { for (let s = 0; s < 4; s++) p.q[o * 4 + s] = G.doigts[i * 4 + s]; });
-    const r = (s: Cote): Quaternion[] => {
-      c.prendre(p); const q = M.tour(c, `hand_${s}`).multiply(G[s].q.clone().invert()), o0 = this.creux(c, s).sub((s === 'l' ? G.l.p.clone().add(COMBLES[n]) : G.r.p.clone()).multiplyScalar(m).applyQuaternion(q)), but = mv.maniement.prise(n, s); if (s === 'l') for (const v of but.thumb) v.add(COMBLES[n]);
-      for (const d of Object.keys(but)) {
-        // Ses trois phalanges gardent leur longueur : la chaîne part de sa main, finit où le bout doit toucher, et passe au plus près des plis relevés.
-        c.prendre(p); const O = [1, 2, 3].map((k) => M.place(c, `${d}_0${k}_${s}`)), L = [O[0].distanceTo(O[1]), O[1].distanceTo(O[2]), O[1].distanceTo(O[2]) * 0.9], but4 = but[d].map((v) => v.clone().multiplyScalar(m).applyQuaternion(q).add(o0)), P = [O[0], but4[1], but4[2], but4[3]].map((v) => v.clone());
-        for (let tour = 0; tour < 12; tour++) { P[3].copy(but4[3]); for (const k of [2, 1]) P[k].sub(P[k + 1]).setLength(L[k]).add(P[k + 1]); P[0].copy(O[0]); for (const k of [1, 2, 3]) P[k].sub(P[k - 1]).setLength(L[k - 1]).add(P[k - 1]); }
-        for (const k of [1, 2, 3]) { c.prendre(p); const o = `${d}_0${k}_${s}`, A = M.place(c, o), B = k < 3 ? M.place(c, `${d}_0${k + 1}_${s}`) : A.clone().multiplyScalar(2).sub(M.place(c, `${d}_02_${s}`)); M.donner(p, o, M.tour(c, M.parent(o)), new Quaternion().setFromUnitVectors(B.sub(A).normalize(), P[k].clone().sub(P[k - 1]).normalize()).multiply(M.tour(c, o))); }
-      }
-      return noms.map((o, i) => { if (!o.endsWith(s)) return new Quaternion(); const k = M.i[o] * 4; return lu(i).invert().multiply(new Quaternion(p.q[k], p.q[k + 1], p.q[k + 2], p.q[k + 3])); });
-    };
-    return (deja[n] = { r: r('r'), l: r('l') });
+  /** Comment ce corps-là empoigne cette arme : calculé une fois. */
+  private prises = new WeakMap<Corps, Partial<Record<Nom, Tient>>>();
+  prise(c: Corps, n: Nom, m: number): Tient {
+    const deja = this.prises.get(c) ?? {}; this.prises.set(c, deja); if (deja[n]) return deja[n]!;
+    const { M } = this, { mv } = M, p = mv.lire('repos', 0, mv.pose()), un = new Quaternion(), noms = mv.maniement.doigts;
+    // Ses deux mains à plat, bras en croix : c'est de là que les doigts se referment.
+    for (const s of ['l', 'r'] as const) { c.prendre(p); let porte = M.tour(c, `lowerarm_${s}`); porte = this.mettre(p, `hand_${s}`, porte, un); for (const d of DOIGTS) { let q = porte; for (const k of [1, 2, 3]) q = this.mettre(p, `${d}_0${k}_${s}`, q, un); } } c.prendre(p);
+    const W = { l: M.place(c, 'hand_l'), r: M.place(c, 'hand_r') }, creux = { l: this.creux(c, 'l').sub(W.l), r: this.creux(c, 'r').sub(W.r) };
+    const plate = (s: Cote): MainPlate => Object.fromEntries(DOIGTS.map((d) => { const P = [1, 2, 3].map((k) => M.place(c, `${d}_0${k}_${s}`).divideScalar(m)), r = [1, 2, 3].map((k) => c.grosseur(`${d}_0${k}_${s}`) / m) as [number, number, number], a = P[1].clone().sub(P[0]), b = P[2].clone().sub(P[1]); return [d, { base: P[0].clone().sub(W[s].clone().divideScalar(m)), os: [a, b, b.clone().multiplyScalar(0.92)], r }]; })) as MainPlate;
+    const E = empoigner(n, { l: plate('l'), r: plate('r') }), place = (s: Cote): Place => ({ p: creux[s].clone().divideScalar(m).applyQuaternion(E[s].main.q).add(E[s].main.p), q: E[s].main.q.clone().multiply(M.droit(`hand_${s}`).invert()) });
+    const lire = (E: Record<Cote, { main: Place; doigts: Record<(typeof DOIGTS)[number], Quaternion[]> }>): Quaternion[] => noms.map((o) => { const s = o.slice(-1) as Cote, d = o.slice(0, -5) as (typeof DOIGTS)[number], k = +o.slice(-3, -2), T = (i: number) => (i ? E[s].doigts[d][i - 1].clone().multiply(M.droit(`${d}_0${i}_${s}`).invert()) : E[s].main.q.clone().multiply(M.droit(`hand_${s}`).invert())); return deplierQ(T(k - 1).invert().multiply(T(k))); });
+    return (deja[n] = { l: place('l'), r: place('r'), doigts: lire(E), tendu: lire({ l: E.l, r: E.tendu }) });
   }
   /** Le creux d'une paume, entre le poignet et le majeur. */
   private creux(c: Corps, s: Cote): Vector3 { return this.M.place(c, `hand_${s}`).lerp(this.M.place(c, `middle_01_${s}`), 0.6); }
@@ -83,13 +84,24 @@ export class Courte {
     const qB = this.mettre(p, B, qH, tourner(F, 0.25 * tors).multiply(av)); M.donner(p, W, qB, q); return Math.max(0, D - d);
   }
 
+  /** Se ramasser sur ses appuis : le bassin descend et bascule en avant, les pieds ne bougent pas, les genoux plient dans le sens où ils pliaient. */
+  private ramasser(r: Pose, c: Corps, bas: number, penche: number): void {
+    const { M } = this; c.prendre(r); const bassin = this.M.mv.os[this.M.mv.parent[M.i.spine_01]], pied = (['l', 'r'] as const).map((s) => ({ s, p: M.place(c, `foot_${s}`), q: M.tour(c, `foot_${s}`), g: M.place(c, `calf_${s}`), h: M.place(c, `thigh_${s}`), qT: M.tour(c, `thigh_${s}`), qC: M.tour(c, `calf_${s}`) }));
+    r.b[1] -= bas / c.bassin; r.b[2] -= (0.35 * bas) / c.bassin; const porte = M.mv.parent[M.i[bassin]] < 0 ? new Quaternion() : M.tour(c, M.parent(bassin)); M.donner(r, bassin, porte, tourner(Z, -penche).multiply(M.tour(c, bassin))); c.prendre(r); const qB = M.tour(c, bassin);
+    for (const { s, p, q, g, h, qT, qC } of pied) {
+      const H = M.place(c, `thigh_${s}`), a = g.distanceTo(h), b = p.distanceTo(g), v = p.clone().sub(H), d = Math.min((a + b) * 0.999, v.length()); v.normalize(); const ligne = p.clone().sub(h).normalize(), genou = g.clone().sub(h); genou.addScaledVector(ligne, -genou.dot(ligne)).add(X.clone().applyQuaternion(q.clone().multiply(M.droit(`foot_${s}`))).setY(0).normalize().multiplyScalar(0.03)); genou.addScaledVector(v, -genou.dot(v)).normalize();
+      const x = (a * a - b * b + d * d) / (2 * d), G = H.clone().addScaledVector(v, x).addScaledVector(genou, Math.sqrt(Math.max(0, a * a - x * x))), t = new Quaternion().setFromUnitVectors(g.clone().sub(h).normalize(), G.clone().sub(H).normalize()).multiply(qT), m = new Quaternion().setFromUnitVectors(p.clone().sub(g).normalize(), p.clone().sub(G).normalize()).multiply(qC);
+      M.donner(r, `thigh_${s}`, qB, t); M.donner(r, `calf_${s}`, t, m); M.donner(r, `foot_${s}`, m, q);
+    }
+  }
+
   poser(r: Pose, c: Corps, e: Etat, ech: number): void {
     const { M, a, b } = this, { mv } = M, n = e.n as Nom, T = TENUES[n], m = 1 / ech, u = c.haut / 1.75, f = e.recharge, V = (v: readonly number[], k: number) => new Vector3(v[0], v[1], v[2]).multiplyScalar(k);
     const charge = f < 0 ? 0 : Math.min(entre(f, 0, 0.14), 1 - entre(f, 0.88, 1)), rampe = e.ventre * e.rampe, sort = entre(e.sortie, 0.5, 1), joue = e.joue * (1 - rampe), deux = Math.max(e.garde ?? 0, joue, f < 0 ? 0 : 1) * (1 - rampe) * (1 - e.court * (1 - Math.max(joue, charge))), k = deux * sort, yeux = e.yeux;
     this.i = f < 0 ? -1 : image(n, f, e.vide ?? true, e.manque ?? 6); const tir = e.tir ?? -1, G = (this.geste = mv.maniement.lire(n, this.i >= 0 ? this.i : 0)), R = tir >= 0 && tir < 0.5 && this.i < 0 ? mv.maniement.lire(n, tir * 30).arme : G.arme;
     // --- Les jambes de quelqu'un qui tire, le buste face à la cible, un peu penché vers elle ---
-    mv.lire('poing_joue', e.air, a); c.prendre(r); const tete = M.tour(c, 'head'), debout = (1 - e.marche) * (1 - e.court) * (1 - e.bas) * (1 - e.ventre) * sort * Math.max(joue, charge, 0.75 * (e.garde ?? 0)); if (debout > 0) r.vers(a, debout);
-    const face = tourner(Y, e.lacet * 0.75 * Math.max(joue, charge)).multiply(tourner(Z, -0.1 - 0.06 * joue + 0.45 * e.leve * joue - 0.05 * charge)).multiply(M.droit('spine_03').invert());
+    mv.lire('poing_joue', e.air, a); c.prendre(r); const tete = M.tour(c, 'head'), debout = (1 - e.marche) * (1 - e.court) * (1 - e.bas) * (1 - e.ventre) * sort * Math.max(joue, charge, 0.75 * (e.garde ?? 0)); M.evase = 0.035 * debout; if (debout > 0) { r.vers(a, debout, this.tronc); this.ramasser(r, c, RAMASSE.bas * u * debout, RAMASSE.hanches * debout); }
+    const face = tourner(Y, e.lacet * 0.75 * Math.max(joue, charge) - RAMASSE.profil * joue * (1 - e.ventre)).multiply(tourner(Z, -0.1 - (RAMASSE.buste - 0.1) * joue + 0.45 * e.leve * joue - 0.05 * charge)).multiply(M.droit('spine_03').invert());
     M.redresser(r, c, ['spine_01', 'spine_02', 'spine_03'], face, k * (1 - e.ventre) * (0.75 + 0.25 * Math.max(joue, charge)));
     M.redresser(r, c, ['neck_01', 'head'], tete, 0.999 * sort);
     const vise = tourner(Y, e.lacet).multiply(tourner(Z, e.leve));
@@ -100,7 +112,9 @@ export class Courte {
     // Il regarde ce que font ses mains pendant qu'il recharge.
     if (charge && yeux < 1) M.redresser(r, c, ['neck_01', 'head'], tourner(Y, e.lacet * 0.75).multiply(tourner(Z, -0.38)).multiply(M.droit('head').invert()), 0.85 * charge * (1 - e.ventre) * (1 - yeux));
     // --- La sortir, la ranger : le bras de quelqu'un qui dégaine, coude en arrière, la main sur la crosse ---
-    const dansMain = (s: Cote): { p: Vector3; q: Quaternion } => ({ p: G[s].p.clone(), q: G[s].q.clone() }), D = dansMain('r'), tenue = (): [Vector3, Quaternion] => { const q = M.tour(c, 'hand_r').multiply(D.q.clone().invert()); return [this.creux(c, 'r').sub(D.p.clone().multiplyScalar(m).applyQuaternion(q)), q]; };
+    const H = this.prise(c, n, m), G0 = mv.maniement.lire(n, 0), pose = this.i < 0 ? 1 : this.pose(n, this.i);
+    // La droite garde sa prise ; la gauche la quitte et y revient en suivant le geste relevé.
+    const dansMain = (s: Cote): Place => (s === 'r' ? { p: H.r.p.clone().add(G.r.p).sub(G0.r.p), q: G.r.q.clone().multiply(G0.r.q.clone().invert()).multiply(H.r.q) } : { p: G.l.p.clone().lerp(H.l.p, pose), q: G.l.q.clone().slerp(H.l.q, pose) }), D = dansMain('r'), tenue = (): [Vector3, Quaternion] => { const q = M.tour(c, 'hand_r').multiply(D.q.clone().invert()); return [this.creux(c, 'r').sub(D.p.clone().multiplyScalar(m).applyQuaternion(q)), q]; };
     if (e.sortie < 1) {
       const s = e.sortie, w = Math.min(entre(s, 0, 0.3), 1 - entre(s, 0.52, 0.95));
       c.prendre(mv.lire('degaine', s, b)); const devant = X.clone().applyQuaternion(this.delta(c, 'spine_03')), droit = tourner(Y, Math.atan2(devant.z, devant.x)), q = ['upperarm_r', 'lowerarm_r', 'hand_r'].map((o) => M.tour(c, o).premultiply(droit)); c.prendre(r); let porte = M.tour(c, 'clavicle_r');
@@ -109,27 +123,33 @@ export class Courte {
     }
     // --- Où est l'arme : basse et prête, devant l'œil, ou devant lui pour la recharger ---
     c.prendre(r); const [ox, oy, oz] = c.oeilDroit, O = new Vector3(...c.suivre(M.i.head, ox, oy, oz)), milieu = M.place(c, 'upperarm_l').add(M.place(c, 'upperarm_r')).multiplyScalar(0.5), cap = tourner(Y, e.lacet * 0.75 * Math.max(joue, charge));
-    let loin = 0.5 * u; const P = milieu.clone().add(V(PRETE, u).applyQuaternion(cap)), Q = cap.clone().multiply(tourner(Z, -0.72));
+    let loin = 0.5 * u; const P = milieu.clone().add(V(PRETE, u).applyQuaternion(cap)), Q = cap.clone().multiply(tourner(Z, -0.48));
     if (k > 0) {
       const pA = O.clone().add(new Vector3(0, -T.mire * m, 0).applyQuaternion(vise)), qA = vise.clone(), axe = X.clone().applyQuaternion(vise);
-      // Bras presque tendus, mais pas verrouillés.
-      const S = M.place(c, 'upperarm_r'), L = 0.95 * (S.distanceTo(M.place(c, 'lowerarm_r')) + M.place(c, 'lowerarm_r').distanceTo(M.place(c, 'hand_r'))), poignet = M.place(c, 'hand_r').sub(this.creux(c, 'r')).applyQuaternion(M.tour(c, 'hand_r').invert()).applyQuaternion(qA.clone().multiply(D.q)).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)).add(pA).sub(S), pr = poignet.dot(axe);
-      loin = -pr + Math.sqrt(Math.max(0, pr * pr - poignet.lengthSq() + L * L)) + 0.02 * u * (1 - e.ventre); pA.addScaledVector(axe, loin);
+      // Le coude souple : la distance se règle sur l'épaule telle qu'elle est une fois le bras levé, pas avant.
+      const bA = M.place(c, 'upperarm_r').distanceTo(M.place(c, 'lowerarm_r')), bB = M.place(c, 'lowerarm_r').distanceTo(M.place(c, 'hand_r')), L = Math.sqrt(bA * bA + bB * bB - 2 * bA * bB * Math.cos(RAMASSE.coude + 0.35 * e.ventre)), depuis = M.place(c, 'hand_r').sub(this.creux(c, 'r')).applyQuaternion(M.tour(c, 'hand_r').invert()).applyQuaternion(qA.clone().multiply(D.q)).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)).add(pA);
+      let S = M.place(c, 'upperarm_r'); if (joue > 0) for (let tour = 0; tour < 3; tour++) {
+        const v = depuis.clone().sub(S), pr = v.dot(axe); loin = -pr + Math.sqrt(Math.max(0, pr * pr - v.lengthSq() + L * L)); if (tour === 2) break;
+        a.copier(r); this.tendre(a, c, 'r', pA.clone().addScaledVector(axe, loin).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)), qA.clone().multiply(D.q)); c.prendre(a); S = M.place(c, 'upperarm_r');
+      }
+      c.prendre(r); pA.addScaledVector(axe, loin);
       const parYeux = yeux * (1 - e.mire); if (parYeux > 0) { pA.lerp(O.clone().add(V(HANCHE, m).applyQuaternion(vise)), parYeux); qA.multiply(tourner(Y, 0.035 * parYeux)).multiply(tourner(Z, 0.03 * parYeux)); }
       P.lerp(pA, joue); Q.slerp(qA, joue);
-      if (charge) { const pC = milieu.clone().add(V(ATELIER, u).applyQuaternion(cap)), qC = cap.clone().multiply(tourner(Z, 0.12)); if (e.ventre) { pC.lerp(pA.clone().addScaledVector(axe, -0.14 * u), e.ventre); } pC.lerp(O.clone().add(V([0.37, -0.13, 0.05], m).applyQuaternion(vise)), yeux); qC.slerp(vise, yeux); P.lerp(pC, charge); Q.slerp(qC, charge); }
+      if (charge) { const pC = milieu.clone().add(V(ATELIER, u).applyQuaternion(cap)), qC = cap.clone().multiply(tourner(Z, 0.17)); if (e.ventre) { pC.lerp(pA.clone().addScaledVector(axe, -0.14 * u), e.ventre); } pC.lerp(O.clone().add(V([0.37, -0.13, 0.05], m).applyQuaternion(vise)), yeux); qC.slerp(vise, yeux); P.lerp(pC, charge); Q.slerp(qC, charge); }
       // Ce que fait l'arme elle-même : le recul, ou les gestes du rechargement.
       const vif = this.i < 0 ? 1 - 0.55 * e.mire * yeux : 1; P.add(R.p.clone().multiplyScalar(m * vif).applyQuaternion(Q)); Q.multiply(new Quaternion().slerp(R.q, vif));
-      a.copier(r); this.tendre(a, c, 'r', P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q)), Q.clone().multiply(D.q)); r.vers(a, k, this.bras.r);
+      a.copier(r); this.tendre(a, c, 'r', P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q)), Q.clone().multiply(D.q), (n === 'barillet' ? 0.7 : 0) * charge * (1 - yeux)); r.vers(a, k, this.bras.r);
     }
     // Les doigts, tels que relevés ; hors de la visée, l'index est tendu le long de la carcasse, jamais sur la détente.
-    const d = this.doigts, cales = this.caler(c, n, m), pose = this.i < 0 ? 1 : this.pose(n, this.i); this.rang.forEach((o, i) => { const g = mv.maniement.doigts[i].endsWith('l'), x = new Quaternion(...(G.doigts.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number])).multiply(new Quaternion().slerp(cales[g ? 'l' : 'r'][i], g ? pose : 1)); d.q[o * 4] = x.x; d.q[o * 4 + 1] = x.y; d.q[o * 4 + 2] = x.z; d.q[o * 4 + 3] = x.w; }); r.vers(d, sort, this.masque.r); const loge = sort * (1 - entre(joue, 0.8, 1) * +(this.i < 0)); if (loge > 0) r.vers(this.naturel, 0.75 * loge, this.index);
+    const d = this.doigts, loge = 1 - entre(joue, 0.8, 1) * +(this.i < 0); this.rang.forEach((o, i) => { const g = mv.maniement.doigts[i].endsWith('l'), x = g ? new Quaternion(...(G.doigts.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number])).slerp(H.doigts[i], pose) : H.doigts[i].clone().slerp(H.tendu[i], loge); d.q[o * 4] = x.x; d.q[o * 4 + 1] = x.y; d.q[o * 4 + 2] = x.z; d.q[o * 4 + 3] = x.w; }); r.vers(d, sort, this.masque.r);
     c.prendre(r); const [p, q] = tenue(); M.p.copy(p); M.q.copy(q); if (e.sortie < 0.55) { const [pE, qE] = M.etui(c), w = 1 - entre(e.sortie, 0.38, 0.55); M.p.lerp(pE, w); M.q.slerp(qE, w); }
     // --- La main gauche : par-dessus les doigts de la droite, ou là où le rechargement l'emmène ---
-    const tient = entre(deux, 0.4, 1) * entre(e.sortie, 0.75, 1), I = dansMain('l'), ou = I.p.addScaledVector(COMBLES[n], pose).multiplyScalar(m).applyQuaternion(M.q).add(M.p), qG = M.q.clone().multiply(I.q); let manque = 0, souple = 0; this.suit.p.set(0, 0, 0);
+    const tient = entre(deux, 0.2, 1) * entre(e.sortie, 0.75, 1), I = dansMain('l'), ou = I.p.multiplyScalar(m).applyQuaternion(M.q).add(M.p), qG = M.q.clone().multiply(I.q); let manque = 0, souple = 0; this.suit.p.set(0, 0, 0);
     // Au plus loin de l'arme, elle est à sa ceinture : elle y range et y prend le chargeur, ou la cartouche.
     if (this.i >= 0 && yeux < 1) { const w = entre(G.l.p.length(), ...(n === 'pistolet' ? [0.2, 0.41] : [0.15, 0.29]) as [number, number]) * (1 - yeux) * (1 - e.ventre) * (1 - 0.65 * e.bas); souple = w; if (w > 0) { const [pP] = M.poche(c), la = pP.add(new Vector3(0.02, 0.075, -0.035).multiplyScalar(u)).sub(ou).multiplyScalar(w); ou.add(la); this.suit.p.copy(la).multiplyScalar(ech); } }
-    if (tient > 0) { a.copier(r); manque = this.tendre(a, c, 'l', ou, qG, souple); r.vers(a, tient, this.bras.l); r.vers(d, tient, this.masque.l); }
+    // Elle y va par le plus court, devant lui : c'est la main que l'on mène, pas chaque os.
+    if (tient > 0 && tient < 1) { const ici = this.creux(c, 'l'), x = X.clone().applyQuaternion(this.delta(c, 'spine_03')); ou.lerp(ici, 1 - tient).addScaledVector(x, 0.06 * u * Math.sin(Math.PI * tient)); qG.slerp(M.tour(c, 'hand_l'), 1 - tient); souple = Math.max(souple, 1 - tient); }
+    if (tient > 0) { a.copier(r); manque = this.tendre(a, c, 'l', ou, qG, souple); r.vers(a, entre(tient, 0, 0.3), this.bras.l); r.vers(d, tient, this.masque.l); }
     c.prendre(r); M.ecart.l = tient > 0.99 && this.i < 0 ? Math.max(manque, this.creux(c, 'l').distanceTo(ou)) : 0; M.ecart.r = k > 0.99 ? this.creux(c, 'r').distanceTo(P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q))) : 0;
     this.pince.copy(M.place(c, 'thumb_03_l').add(M.place(c, 'index_03_l')).multiplyScalar(0.5 * ech));
     M.poserCeinture(c, ech); M.oeil.copy(new Vector3(0, T.mire * m, 0).applyQuaternion(M.q).add(M.p)).addScaledVector(X.clone().applyQuaternion(M.q), -loin).multiplyScalar(ech); M.p.multiplyScalar(ech); M.gauche.copy(this.creux(c, 'l')).multiplyScalar(ech); M.gaucheQ.copy(M.tour(c, 'hand_l'));

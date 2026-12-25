@@ -214,6 +214,11 @@ export class Corps {
   }
   /** L'œil droit, au repos (repère des os) : celui qui vise. */
   get oeilDroit(): P3 { const y = this.yeux_.find((q) => q[0] < 0) ?? this.yeux_[0]; return [y[0], y[1], y[2]]; }
+  /** Le rayon moyen de ce que cet os porte, autour de la ligne qui le mène au suivant (m) : la grosseur d'une phalange. */
+  grosseur(nom: string): number {
+    const i = this.mv.os.indexOf(nom), A = this.repos(nom), fils = this.mv.parent.indexOf(i), B = fils >= 0 ? this.repos(this.mv.os[fils]) : A.map((x, s) => 2 * x - this.joints[this.mv.parent[i] * 3 + s]), u = A.map((x, s) => B[s] - x), l = Math.hypot(...u); let n = 0, som = 0;
+    for (let v = 0; v < this.peau; v++) if (this.o[v * 4] === i) { const w = A.map((x, s) => this.p[v * 3 + s] - x), t = (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / l; som += Math.sqrt(Math.max(0, w[0] ** 2 + w[1] ** 2 + w[2] ** 2 - t * t)); n++; } return n ? som / n : 0.008;
+  }
   repos(nom: string): P3 { const t = this.mv.os.indexOf(nom) * 3; return [this.joints[t], this.joints[t + 1], this.joints[t + 2]]; }
 
   /** Un pliage vide aux facettes de ce corps ; `sommets` le remplit ensuite à chaque image. */

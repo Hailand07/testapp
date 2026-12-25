@@ -12,8 +12,8 @@ interface Suite { debut: number; images: number; pas: number; temps: Record<stri
 
 /** D'où leur arme est à la nôtre : la même poignée, à quelques millimètres près. */
 const CALE: Record<Courte, [number, number, number]> = { pistolet: [-0.002, -0.004, 0], barillet: [0.011, 0.002, 0] };
-/** Notre poignée est un peu plus épaisse, ou plus fine : de combien les mains s'écartent (m) ; où est la détente. */
-const EPAIS: Record<Courte, number> = { pistolet: 0.0035, barillet: -0.003 }, DETENTE: Record<Courte, [number, number]> = { pistolet: [0.046, 0.014], barillet: [0.04, 0.008] };
+/** Notre poignée est un peu plus épaisse, ou plus fine : de combien les mains s'écartent (m) */
+const EPAIS: Record<Courte, number> = { pistolet: 0.0035, barillet: -0.003 };
 /** Le rechargement : ses morceaux, en images ; à quelle allure il se joue ; pour le barillet, l'aller-retour de la main pour chaque cartouche, et l'instant où elle est au fond de sa chambre. */
 const VIDE: [number, number] = [15, 87], RESTE: [number, number] = [99, 150], OUVRE: [number, number] = [15, 50], FERME: [number, number] = [190, 222], CARTOUCHES = [50, 73, 97, 120, 143, 165, 190], AU_FOND = [63, 87, 110, 133, 155, 178], CHASSE = 34, ALLURE: Record<Courte, number> = { pistolet: 1, barillet: 1.2 };
 export const morceaux = (n: Courte, vide: boolean, manque: number): [number, number][] => (n === 'pistolet' ? [vide ? VIDE : RESTE] : [OUVRE, [CARTOUCHES[0], CARTOUCHES[Math.max(1, Math.min(6, manque))]], FERME]);
@@ -30,11 +30,6 @@ export const chambres = (i: number): { tombes: boolean; neuves: number; doigts: 
 export class Maniement {
   readonly doigts: string[]; private armes: Record<Courte, Suite>; private D: Int16Array;
   constructor(b: ArrayBuffer) { const n = new DataView(b).getUint32(0, true), t = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as { doigts: string[]; armes: Record<Courte, Suite> }; this.doigts = t.doigts; this.armes = t.armes; this.D = new Int16Array(b.slice(4 + n)); }
-  /** Où est chaque articulation de chaque doigt (base, deux plis, bout), l'arme tenue à deux mains. */
-  prise(n: Courte, s: 'l' | 'r'): Record<string, Vector3[]> { const [x, y] = CALE[n], P = Object.fromEntries(Object.entries(this.armes[n].prise[s]).map(([d, P]) => [d, P.map((v) => new Vector3(v[2] + x, v[1] + y, -v[0] + EPAIS[n] * Math.sign(-v[0])))]));
-    // La pulpe de l'index est sur la détente, pas devant.
-    if (s === 'r') { const [a, b] = DETENTE[n]; P.index[1].set(a - 0.004, b + 0.008, 0.032); P.index[2].set(a + 0.014, b + 0.004, 0.02); P.index[3].set(a + 0.01, b, -0.006); } return P;
-  }
   /** L'instant `i` (en images, entre deux si besoin). */
   lire(n: Courte, i: number): Geste {
     const { debut, images, pas } = this.armes[n], u = Math.min(images - 1.001, Math.max(0, i)), j = Math.floor(u), k = u - j, a = debut + j * pas, D = this.D, v = (c: number) => (D[a + c] + (D[a + pas + c] - D[a + c]) * k) / 32767, [cx, cy, cz] = CALE[n];
