@@ -25,6 +25,8 @@ const CLIPS = {
   // L'arme en main : longue, à l'épaule ou en travers du corps ; courte, à deux mains ; celle que l'on prend dans son dos.
   arme_tient: ['rifle-idle', 12, 1], arme_marche: ['rifle-walk', 20, 1], arme_court: ['rifle-run', 24, 1], arme_tire: ['rifle-fire', 30, 0], arme_recharge: ['rifle-reload', 24, 0],
   poing_pret: ['pistol-idle-aim', 12, 1], poing_joue: ['pistol-idle', 12, 1], poing_recharge: ['pistol-reload-2', 30, 0], arme_sort: ['weapon-draw', 24, 0],
+  // Le pistolet, tout le corps : marcher en visant, viser à plat ventre.
+  poing_marche: ['pistol-walk', 20, 1], poing_ventre: ['pistol-prone', 12, 1],
   // Sur un siège : s'asseoir, y rester, se relever.
   siege_entre: ['sitting-enter', 24, 0], siege: ['sitting-idle', 12, 1], siege_sort: ['sitting-exit', 24, 0],
 };

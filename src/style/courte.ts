@@ -16,14 +16,18 @@ const tourner = (axe: Vector3, a: number): Quaternion => new Quaternion().setFro
 const repere = (x: Vector3, y: Vector3): Quaternion => { const a = x.clone().normalize(), c = a.clone().cross(y).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, c.clone().cross(a), c)); };
 /** L'axe autour duquel plie chaque coude, et la torsion d'une main au repos par rapport à son avant-bras (rad) : lus dans 700 poses de vraies personnes. */
 const CHARNIERE = { l: new Vector3(-0.12, -0.99, 0.01), r: new Vector3(0.12, 0.99, 0.01) }, TORSION = { l: -0.35, r: 0.35 };
-/** Où est l'arme (m, depuis le milieu des épaules) quand il la garde basse, prête ; quand il la recharge ; et par ses yeux, depuis l'œil. */
-const PRETE: [number, number, number] = [0.36, -0.29, 0.02], ATELIER: [number, number, number] = [0.3, -0.03, 0.03], HANCHE: [number, number, number] = [0.36, -0.145, 0.07];
+/** Où est l'arme (m, depuis le milieu des épaules) quand il la recharge ; et par ses yeux, depuis l'œil. */
+const ATELIER: [number, number, number] = [0.3, -0.03, 0.03], HANCHE: [number, number, number] = [0.36, -0.145, 0.07];
 /** Du repère du pliage à celui des os. */
 const deplierQ = (q: Quaternion): Quaternion => new Quaternion(-q.z, q.y, q.x, q.w);
 /** La posture de combat du manuel (« crouch position ») : de combien le bassin descend (m), les hanches et le buste se penchent, l'épaule gauche s'avance (rad) ; l'angle de son coude droit quand il vise : souple, jamais verrouillé. */
-const RAMASSE = { bas: 0.06, hanches: 0.16, buste: 0.27, profil: 0.16, coude: 2.42 };
+const RAMASSE = { bas: 0.02, hanches: 0.08, buste: 0.2, profil: 0.08, coude: 2.45 };
+/** L'arme basse : la même pose, bras abaissés aux épaules (rad), un peu ramenés, les coudes plus près du corps (`coude` : ce qui reste de leur écart), le canon dans l'axe de l'avant-bras. */ const BASSE = { a: 0.62, pres: 0.97, droite: 0.07, canon: 0.42, coude: 0.4 };
+/** Vu du dehors, la mire passe un peu sous l'œil (m) : les épaules restent basses. */ export const SOUS = 0.04;
 type Cote = 'l' | 'r';
 /** Les deux mains d'un corps sur une arme : où est chaque paume, et la rotation de chaque phalange dans celle qui la porte ; `tendu` : l'index le long de la carcasse. */
+/** Un bras de l'animation, vu du buste : vers où va le poignet, de quel côté est le coude, comment se tient la clavicule. */
+interface Bras { v: Vector3; coude: Vector3; K: Quaternion }
 interface Tient { l: Place; r: Place; doigts: Quaternion[]; tendu: Quaternion[] }
 
 export class Courte {
@@ -31,9 +35,9 @@ export class Courte {
   geste: Geste; i = -1;
   /** Entre son pouce et son index gauches (m). */ readonly pince = new Vector3();
   /** De combien la ceinture attire sa main gauche, et ce qu'elle tient, hors du geste relevé (m, repère du corps). */ readonly suit = { p: new Vector3() };
-  private naturel: Pose; private a: Pose; private b: Pose; private doigts: Pose; private masque: Record<Cote, Float32Array>; private bras: Record<Cote, Float32Array>; private rang: number[]; /** Tout sauf les bras. */ private tronc: Float32Array;
+  private naturel: Pose; private a: Pose; private b: Pose; private doigts: Pose; private g: Pose; /** Les bras de l'animation à cet instant, et sa paume droite depuis le milieu des épaules (en bras tendus). */ private modele!: Record<Cote, Bras> & { p: Vector3; buste: Quaternion }; private masque: Record<Cote, Float32Array>; private bras: Record<Cote, Float32Array>; private rang: number[]; /** Tout sauf les bras. */ private tronc: Float32Array;
   constructor(private M: Maintien) {
-    const { mv } = M; this.a = mv.pose(); this.b = mv.pose(); this.doigts = mv.pose(); this.naturel = mv.lire('repos', 0, mv.pose()); this.geste = mv.maniement.lire('pistolet', 0);
+    const { mv } = M; this.a = mv.pose(); this.b = mv.pose(); this.doigts = mv.pose(); this.g = mv.pose(); this.naturel = mv.lire('repos', 0, mv.pose()); this.geste = mv.maniement.lire('pistolet', 0);
     const D = (s: Cote) => mv.branche(...['thumb', 'index', 'middle', 'ring', 'pinky'].map((d) => `${d}_01_${s}`)); this.masque = { l: D('l'), r: D('r') }; this.bras = { l: mv.branche('clavicle_l'), r: mv.branche('clavicle_r') };
     this.tronc = mv.branche('clavicle_l', 'clavicle_r').map((x) => 1 - x); this.rang = mv.maniement.doigts.map((o) => mv.os.indexOf(o));
   }
@@ -56,18 +60,27 @@ export class Courte {
   private delta(c: Corps, o: string): Quaternion { return this.M.tour(c, o).multiply(this.M.droit(o)); }
   private mettre(p: Pose, o: string, porte: Quaternion, d: Quaternion): Quaternion { const q = d.clone().multiply(this.M.droit(o).invert()); this.M.donner(p, o, porte, q); return q; }
 
+  /** La pose enregistrée d'un tireur, tout le corps : arrêté, en marche, à plat ventre. C'est elle qui dit où vont les épaules et les coudes. */
+  private lireModele(c: Corps, e: Etat): void {
+    const { M, g, b } = this, { mv } = M; mv.lire('poing_pret', e.air, g); if (e.marche) g.vers(mv.lire('poing_marche', e.pas, b), e.marche); if (e.ventre) g.vers(mv.lire('poing_ventre', e.air, b), e.ventre);
+    c.prendre(g); const buste = this.delta(c, 'spine_03'), I = buste.clone().invert(), bras = (s: Cote): Bras => { const S = M.place(c, `upperarm_${s}`), E = M.place(c, `lowerarm_${s}`).sub(S), v = M.place(c, `hand_${s}`).sub(S).normalize(); return { v: v.clone().applyQuaternion(I), coude: E.addScaledVector(v, -E.dot(v)).normalize().applyQuaternion(I), K: I.clone().multiply(M.tour(c, `clavicle_${s}`)) }; };
+    this.modele = { l: bras('l'), r: bras('r'), buste, p: this.creux(c, 'r').sub(M.place(c, 'upperarm_l').add(M.place(c, 'upperarm_r')).multiplyScalar(0.5)) };
+  }
+
   /** La main gauche est-elle encore, ou de nouveau, à sa place sur l'arme (0 à 1) ? */
   private pose(n: Nom, i: number): number { const { mv } = this.M; return 1 - entre(mv.maniement.lire(n, i).l.p.distanceTo(mv.maniement.lire(n, 0).l.p), 0, 0.06); }
 
-  /** Amène cette main ici. L'épaule s'avance et monte avec le bras ; le coude tourne autour de la ligne épaule-poignet jusqu'à soulager le poignet. `souple` : la main cède si son poignet plierait trop (0 à 1). Rend ce qui manque (m). */
-  tendre(p: Pose, c: Corps, s: Cote, ou: Vector3, q: Quaternion, souple = 0): number {
+  /** Amène cette main ici. L'épaule s'avance et monte avec le bras ; le coude tourne autour de la ligne épaule-poignet jusqu'à soulager le poignet. `souple` : la main cède si son poignet plierait trop (0 à 1). `suit` : de combien l'épaule et le coude sont ceux de l'animation. Rend ce qui manque (m). */
+  tendre(p: Pose, c: Corps, s: Cote, ou: Vector3, q: Quaternion, souple = 0, suit = 0): number {
     const { M } = this, sg = s === 'r' ? 1 : -1, [K, H, B, W] = [`clavicle_${s}`, `upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`]; c.prendre(p);
     const S0 = M.place(c, H), E0 = M.place(c, B), W0 = M.place(c, W), a = S0.distanceTo(E0), b = E0.distanceTo(W0), dH = this.delta(c, H), dB = this.delta(c, B), qW0 = M.tour(c, W);
     // Ce qui ne change pas avec la pose : la direction de chaque os, la paume dans la main.
     const uH = E0.clone().sub(S0).normalize().applyQuaternion(dH.invert()), uB = W0.clone().sub(E0).normalize().applyQuaternion(dB.invert()), paume = this.creux(c, s).sub(W0).applyQuaternion(qW0.clone().invert()), poignet = ou.clone().sub(paume.clone().applyQuaternion(q));
     const buste = this.delta(c, 'spine_03'), t = poignet.clone().sub(S0).applyQuaternion(buste.clone().invert()).divideScalar(a + b), avance = 0.4 * entre(t.x, 0.2, 1.05) + 0.12 * entre(-t.z * sg, 0, 0.6), monte = 0.2 * entre(t.y, -0.3, 0.7);
     const k0 = M.i[K] * 4, N = this.naturel.q, repos = new Quaternion(-0, 0, 0, 1); { const l = M.plierQ(new Quaternion(N[k0], N[k0 + 1], N[k0 + 2], N[k0 + 3])); repos.copy(M.tour(c, 'spine_03')).multiply(l); }
-    M.donner(p, K, M.tour(c, M.parent(K)), buste.clone().multiply(tourner(Y, sg * avance)).multiply(tourner(X, -sg * monte)).multiply(buste.clone().invert()).multiply(repos)); c.prendre(p);
+    const A = this.modele[s], qK = buste.clone().multiply(tourner(Y, sg * avance)).multiply(tourner(X, -sg * monte)).multiply(buste.clone().invert()).multiply(repos);
+    if (suit) qK.slerp(buste.clone().multiply(tourner(X, -sg * 0.4 * borne(Math.asin(borne(t.y / t.length())) - Math.asin(A.v.y)))).multiply(A.K), suit);
+    M.donner(p, K, M.tour(c, M.parent(K)), qK); c.prendre(p);
     const S = M.place(c, H), vers = poignet.clone().sub(S), D = vers.length(), d = Math.min((a + b) * 0.992, Math.max(Math.abs(a - b) + 0.03, D)); vers.normalize(); const fin = S.clone().addScaledVector(vers, d);
     // Le coude est quelque part sur un cercle : en bas, un peu dehors, sauf si la main en décide autrement.
     const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)), centre = S.clone().addScaledVector(vers, x), bas = new Vector3(-0.15, -1, 0.5 * sg).applyQuaternion(buste), e1 = bas.addScaledVector(vers, -bas.dot(vers)).normalize(), e2 = vers.clone().cross(e1);
@@ -78,7 +91,8 @@ export class Courte {
       const force = (be / 0.75) ** 2 + ((tors - TORSION[s]) / 1.15) ** 2 + 1.6 * (1 - co) + 40 * Math.max(0, 0.15 - lat) ** 2 * 10 * entre(0.16 - Math.abs(v.dot(X.clone().applyQuaternion(buste))), 0, 0.1), w = Math.exp(-4 * force); C += w * co; Sn += w * si;
     }
     const l = Math.hypot(C, Sn); if (l > 1e-30) { C /= l; Sn /= l; } else { C = 1; Sn = 0; }
-    if (souple) { const { F } = plan(C, Sn), be = long.angleTo(F) - 0.7; if (be > 0) return this.tendre(p, c, s, ou, new Quaternion().setFromAxisAngle(long.clone().cross(F).normalize(), be * souple).multiply(q)); }
+    if (suit) { const co = A.coude.clone().applyQuaternion(buste).applyQuaternion(new Quaternion().setFromUnitVectors(A.v.clone().applyQuaternion(buste), vers)), x = co.dot(e1), y = co.dot(e2), n = Math.hypot(x, y) || 1; C += (x / n - C) * suit; Sn += (y / n - Sn) * suit; const m = Math.hypot(C, Sn) || 1; C /= m; Sn /= m; }
+    if (souple) { const { F } = plan(C, Sn), be = long.angleTo(F) - 0.7; if (be > 0) return this.tendre(p, c, s, ou, new Quaternion().setFromAxisAngle(long.clone().cross(F).normalize(), be * souple).multiply(q), 0, suit); }
     const { U, F, n, av, tors } = plan(C, Sn), qH = this.mettre(p, H, M.tour(c, K), repere(U, n).multiply(repere(uH, CHARNIERE[s]).invert()));
     // L'avant-bras prend un quart de la torsion ; ses deux os croisés en prennent la moitié du reste (voir `Corps`).
     const qB = this.mettre(p, B, qH, tourner(F, 0.25 * tors).multiply(av)); M.donner(p, W, qB, q); return Math.max(0, D - d);
@@ -100,13 +114,13 @@ export class Courte {
     const charge = f < 0 ? 0 : Math.min(entre(f, 0, 0.14), 1 - entre(f, 0.88, 1)), rampe = e.ventre * e.rampe, sort = entre(e.sortie, 0.5, 1), joue = e.joue * (1 - rampe), deux = Math.max(e.garde ?? 0, joue, f < 0 ? 0 : 1) * (1 - rampe) * (1 - e.court * (1 - Math.max(joue, charge))), k = deux * sort, yeux = e.yeux;
     this.i = f < 0 ? -1 : image(n, f, e.vide ?? true, e.manque ?? 6); const tir = e.tir ?? -1, G = (this.geste = mv.maniement.lire(n, this.i >= 0 ? this.i : 0)), R = tir >= 0 && tir < 0.5 && this.i < 0 ? mv.maniement.lire(n, tir * 30).arme : G.arme;
     // --- Les jambes de quelqu'un qui tire, le buste face à la cible, un peu penché vers elle ---
-    mv.lire('poing_joue', e.air, a); c.prendre(r); const tete = M.tour(c, 'head'), debout = (1 - e.marche) * (1 - e.court) * (1 - e.bas) * (1 - e.ventre) * sort * Math.max(joue, charge, 0.75 * (e.garde ?? 0)); M.evase = 0.035 * debout; if (debout > 0) { r.vers(a, debout, this.tronc); this.ramasser(r, c, RAMASSE.bas * u * debout, RAMASSE.hanches * debout); }
+    this.lireModele(c, e); mv.lire('poing_pret', e.air, a); c.prendre(r); const tete = M.tour(c, 'head'), debout = (1 - e.marche) * (1 - e.court) * (1 - e.bas) * (1 - e.ventre) * sort * Math.max(joue, charge, 0.75 * (e.garde ?? 0)); M.evase = 0.035 * debout; if (debout > 0) { r.vers(a, debout, this.tronc); if (RAMASSE.bas) this.ramasser(r, c, RAMASSE.bas * u * debout, RAMASSE.hanches * debout); }
     const face = tourner(Y, e.lacet * 0.75 * Math.max(joue, charge) - RAMASSE.profil * joue * (1 - e.ventre)).multiply(tourner(Z, -0.1 - (RAMASSE.buste - 0.1) * joue + 0.45 * e.leve * joue - 0.05 * charge)).multiply(M.droit('spine_03').invert());
     M.redresser(r, c, ['spine_01', 'spine_02', 'spine_03'], face, k * (1 - e.ventre) * (0.75 + 0.25 * Math.max(joue, charge)));
     M.redresser(r, c, ['neck_01', 'head'], tete, 0.999 * sort);
     const vise = tourner(Y, e.lacet).multiply(tourner(Z, e.leve));
     if (joue * sort > 0) {
-      c.prendre(r); const cou = vise.clone().multiply(tourner(Z, -0.32)).multiply(M.droit('neck_01').invert()), port = vise.clone().multiply(tourner(X, 0.03)).multiply(tourner(Z, -0.04)).multiply(M.droit('head').invert());
+      c.prendre(r); const cou = vise.clone().multiply(tourner(Z, -0.44)).multiply(M.droit('neck_01').invert()), port = vise.clone().multiply(tourner(X, 0.03)).multiply(tourner(Z, -0.04)).multiply(M.droit('head').invert());
       const qC = M.tour(c, 'neck_01').slerp(cou, joue * sort * (1 - 0.7 * e.ventre)), qT = M.tour(c, 'head').slerp(port, joue * sort); M.donner(r, 'neck_01', M.tour(c, 'spine_03'), qC); M.donner(r, 'head', qC, qT);
     }
     // Il regarde ce que font ses mains pendant qu'il recharge.
@@ -123,22 +137,23 @@ export class Courte {
     }
     // --- Où est l'arme : basse et prête, devant l'œil, ou devant lui pour la recharger ---
     c.prendre(r); const [ox, oy, oz] = c.oeilDroit, O = new Vector3(...c.suivre(M.i.head, ox, oy, oz)), milieu = M.place(c, 'upperarm_l').add(M.place(c, 'upperarm_r')).multiplyScalar(0.5), cap = tourner(Y, e.lacet * 0.75 * Math.max(joue, charge));
-    let loin = 0.5 * u; const P = milieu.clone().add(V(PRETE, u).applyQuaternion(cap)), Q = cap.clone().multiply(tourner(Z, -0.48));
+    // Couché, il n'y a pas d'arme basse : elle reste devant lui, à peine sous la ligne de mire.
+    const haute = Math.max(joue, 0.92 * e.ventre * (1 - rampe)), suit = BASSE.coude + (1 - BASSE.coude) * haute; let loin = 0.5 * u; const bas = cap.clone().multiply(tourner(Z, -BASSE.a)), P = milieu.clone().add(this.modele.p.clone().multiplyScalar(BASSE.pres).add(new Vector3(0, 0, BASSE.droite * u)).applyQuaternion(bas)), Q = cap.clone().multiply(tourner(Z, -BASSE.canon));
     if (k > 0) {
-      const pA = O.clone().add(new Vector3(0, -T.mire * m, 0).applyQuaternion(vise)), qA = vise.clone(), axe = X.clone().applyQuaternion(vise);
+      const pA = O.clone().add(new Vector3(0, -T.mire * m - SOUS * u * (1 - yeux), 0).applyQuaternion(vise)), qA = vise.clone(), axe = X.clone().applyQuaternion(vise);
       // Le coude souple : la distance se règle sur l'épaule telle qu'elle est une fois le bras levé, pas avant.
-      const bA = M.place(c, 'upperarm_r').distanceTo(M.place(c, 'lowerarm_r')), bB = M.place(c, 'lowerarm_r').distanceTo(M.place(c, 'hand_r')), L = Math.sqrt(bA * bA + bB * bB - 2 * bA * bB * Math.cos(RAMASSE.coude + 0.35 * e.ventre)), depuis = M.place(c, 'hand_r').sub(this.creux(c, 'r')).applyQuaternion(M.tour(c, 'hand_r').invert()).applyQuaternion(qA.clone().multiply(D.q)).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)).add(pA);
-      let S = M.place(c, 'upperarm_r'); if (joue > 0) for (let tour = 0; tour < 3; tour++) {
+      const bA = M.place(c, 'upperarm_r').distanceTo(M.place(c, 'lowerarm_r')), bB = M.place(c, 'lowerarm_r').distanceTo(M.place(c, 'hand_r')), L = Math.sqrt(bA * bA + bB * bB - 2 * bA * bB * Math.cos(RAMASSE.coude + 0.05 * e.ventre)), depuis = M.place(c, 'hand_r').sub(this.creux(c, 'r')).applyQuaternion(M.tour(c, 'hand_r').invert()).applyQuaternion(qA.clone().multiply(D.q)).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)).add(pA);
+      let S = M.place(c, 'upperarm_r'); if (haute > 0) for (let tour = 0; tour < 3; tour++) {
         const v = depuis.clone().sub(S), pr = v.dot(axe); loin = -pr + Math.sqrt(Math.max(0, pr * pr - v.lengthSq() + L * L)); if (tour === 2) break;
-        a.copier(r); this.tendre(a, c, 'r', pA.clone().addScaledVector(axe, loin).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)), qA.clone().multiply(D.q)); c.prendre(a); S = M.place(c, 'upperarm_r');
+        a.copier(r); this.tendre(a, c, 'r', pA.clone().addScaledVector(axe, loin).add(D.p.clone().multiplyScalar(m).applyQuaternion(qA)), qA.clone().multiply(D.q), 0, 1); c.prendre(a); S = M.place(c, 'upperarm_r');
       }
       c.prendre(r); pA.addScaledVector(axe, loin);
       const parYeux = yeux * (1 - e.mire); if (parYeux > 0) { pA.lerp(O.clone().add(V(HANCHE, m).applyQuaternion(vise)), parYeux); qA.multiply(tourner(Y, 0.035 * parYeux)).multiply(tourner(Z, 0.03 * parYeux)); }
-      P.lerp(pA, joue); Q.slerp(qA, joue);
+      P.lerp(pA, haute); Q.slerp(qA, haute);
       if (charge) { const pC = milieu.clone().add(V(ATELIER, u).applyQuaternion(cap)), qC = cap.clone().multiply(tourner(Z, 0.17)); if (e.ventre) { pC.lerp(pA.clone().addScaledVector(axe, -0.14 * u), e.ventre); } pC.lerp(O.clone().add(V([0.37, -0.13, 0.05], m).applyQuaternion(vise)), yeux); qC.slerp(vise, yeux); P.lerp(pC, charge); Q.slerp(qC, charge); }
       // Ce que fait l'arme elle-même : le recul, ou les gestes du rechargement.
       const vif = this.i < 0 ? 1 - 0.55 * e.mire * yeux : 1; P.add(R.p.clone().multiplyScalar(m * vif).applyQuaternion(Q)); Q.multiply(new Quaternion().slerp(R.q, vif));
-      a.copier(r); this.tendre(a, c, 'r', P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q)), Q.clone().multiply(D.q), (n === 'barillet' ? 0.7 : 0) * charge * (1 - yeux)); r.vers(a, k, this.bras.r);
+      a.copier(r); this.tendre(a, c, 'r', P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q)), Q.clone().multiply(D.q), Math.max(n === 'barillet' ? 0.7 : 0, 0.4 * e.ventre) * charge * (1 - yeux), suit * (1 - 0.5 * charge)); r.vers(a, k, this.bras.r);
     }
     // Les doigts, tels que relevés ; hors de la visée, l'index est tendu le long de la carcasse, jamais sur la détente.
     const d = this.doigts, loge = 1 - entre(joue, 0.8, 1) * +(this.i < 0); this.rang.forEach((o, i) => { const g = mv.maniement.doigts[i].endsWith('l'), x = g ? new Quaternion(...(G.doigts.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number])).slerp(H.doigts[i], pose) : H.doigts[i].clone().slerp(H.tendu[i], loge); d.q[o * 4] = x.x; d.q[o * 4 + 1] = x.y; d.q[o * 4 + 2] = x.z; d.q[o * 4 + 3] = x.w; }); r.vers(d, sort, this.masque.r);
@@ -149,7 +164,7 @@ export class Courte {
     if (this.i >= 0 && yeux < 1) { const w = entre(G.l.p.length(), ...(n === 'pistolet' ? [0.2, 0.41] : [0.15, 0.29]) as [number, number]) * (1 - yeux) * (1 - e.ventre) * (1 - 0.65 * e.bas); souple = w; if (w > 0) { const [pP] = M.poche(c), la = pP.add(new Vector3(0.02, 0.075, -0.035).multiplyScalar(u)).sub(ou).multiplyScalar(w); ou.add(la); this.suit.p.copy(la).multiplyScalar(ech); } }
     // Elle y va par le plus court, devant lui : c'est la main que l'on mène, pas chaque os.
     if (tient > 0 && tient < 1) { const ici = this.creux(c, 'l'), x = X.clone().applyQuaternion(this.delta(c, 'spine_03')); ou.lerp(ici, 1 - tient).addScaledVector(x, 0.06 * u * Math.sin(Math.PI * tient)); qG.slerp(M.tour(c, 'hand_l'), 1 - tient); souple = Math.max(souple, 1 - tient); }
-    if (tient > 0) { a.copier(r); manque = this.tendre(a, c, 'l', ou, qG, souple); r.vers(a, entre(tient, 0, 0.3), this.bras.l); r.vers(d, tient, this.masque.l); }
+    souple = Math.max(souple, 0.9 * charge * e.ventre); if (tient > 0) { a.copier(r); manque = this.tendre(a, c, 'l', ou, qG, souple, suit * (1 - charge)); r.vers(a, entre(tient, 0, 0.3), this.bras.l); r.vers(d, tient, this.masque.l); }
     c.prendre(r); M.ecart.l = tient > 0.99 && this.i < 0 ? Math.max(manque, this.creux(c, 'l').distanceTo(ou)) : 0; M.ecart.r = k > 0.99 ? this.creux(c, 'r').distanceTo(P.clone().add(D.p.clone().multiplyScalar(m).applyQuaternion(Q))) : 0;
     this.pince.copy(M.place(c, 'thumb_03_l').add(M.place(c, 'index_03_l')).multiplyScalar(0.5 * ech));
     M.poserCeinture(c, ech); M.oeil.copy(new Vector3(0, T.mire * m, 0).applyQuaternion(M.q).add(M.p)).addScaledVector(X.clone().applyQuaternion(M.q), -loin).multiplyScalar(ech); M.p.multiplyScalar(ech); M.gauche.copy(this.creux(c, 'l')).multiplyScalar(ech); M.gaucheQ.copy(M.tour(c, 'hand_l'));
