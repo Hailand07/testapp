@@ -679,6 +679,44 @@ Commencer par le premier, avec un arbitre écrit à part, pour passer au second 
 
 **Risques** ⚠️ : fluidité sur téléphone quand sang, trous et débris s'ajoutent (nombre limité, les plus anciens s'effacent) ; certaines connexions d'amis ne passent pas sans relais, qui peut être payant ; la visée au doigt contre une souris n'est pas égale, à régler après essai.
 
+## 7 octies. La grande vision : l'histoire, les batailles, la Lune (fondateur, 2026-12-25)
+
+**Place** : après le chemin du FPS (§7 septies). Rien n'est construit. Précise les phases 6 à 8 du §11.
+
+### L'histoire qui naît toute seule ✅ (idées du fondateur, mises en forme avec ChatGPT)
+- **On programme les lois, pas les événements.** Aucun empire, aucune époque n'est prévu d'avance ; l'histoire réelle montre ce qui est possible, elle n'est pas un scénario. Le hasard joue dans les limites des lois.
+- **L'individu** : énergie, faim, soif, sommeil, fatigue, immunité, vieillesse, gènes transmis avec des variations. Hériter d'un corps n'est pas hériter d'un savoir.
+- **Sa tête** : il ne sait que ce qu'il a perçu ; une mémoire limitée qui oublie et déforme ; un caractère (curiosité, prudence, ambition, sociabilité, méfiance, persévérance, empathie, impulsivité, créativité) que la vie modifie. Il perçoit, pèse ses besoins, se souvient, choisit, voit le résultat, s'adapte. Sans IA générative obligatoire.
+- **Le savoir est au centre** : il s'acquiert (curiosité, besoin, observation, essai, erreur, enseignement), se transmet, **se perd** et se redécouvre. Le progrès n'est pas une ligne droite.
+- **Les liens** : amitié, confiance, rivalité, famille ; ils viennent de ce que l'on a vécu ensemble.
+- **L'économie** part des besoins : surplus, échange, métiers, marchés, richesse, inégalités.
+- **La politique** : familles, clans, villages, villes, États ; aucune étape n'est obligatoire, tout peut s'arrêter ou s'effondrer.
+- **Les maladies** : contagion, immunité, soins, croyances fausses, épidémies qui changent l'histoire.
+- **Le monde vit sans le joueur**, et **chaque état a une cause que l'on peut remonter** : qui a fondé cette ville, pourquoi elle est tombée.
+- Trois niveaux de détail, aux mêmes principes : voir §7.3.
+
+### Les grandes batailles ✅ demandées, 💡 façon de faire
+- **Demandé** : l'Antiquité (Rome et d'autres), la seconde guerre mondiale, le contemporain, jusqu'à l'arme nucléaire.
+- **Deux portes** 💡 : dans le monde vivant, une guerre naît de ses causes. À côté, une **bataille à lancer** : on choisit l'époque, le lieu, les camps et leur savoir ; seul le départ est fixé, le résultat ne l'est jamais.
+- *Une époque* = des armes, des protections, des véhicules, des façons de se battre. Les lois ne changent pas : un glaive, une balle et un obus passent par la même loi de traversée.
+- *Antiquité* : boucliers, lances, rangs qui tiennent ou se brisent, chevaux, engins de siège. À construire : mêlée à beaucoup, formations.
+- *Seconde guerre et contemporain* : infanterie d'abord, puis chars, artillerie, avions. À construire : véhicules, blindage, ordres d'équipe.
+- *Le moral* 💡 : chacun voit tomber les siens, a peur, tient ou fuit. C'est souvent lui qui décide.
+- *Le nombre* ⚠️ : combattants détaillés près de soi, groupes simplifiés au loin ; combien, à mesurer sur téléphone.
+- *L'arme nucléaire* : la loi des explosions à très grande énergie (éclair, chaleur, puis souffle qui arrive après), incendies, retombées portées par le vent, terre et gens malades longtemps. Connue par sa seule énergie, jamais par une fabrication. 💡 Dans le monde vivant, elle demande tout un État et son savoir, et ses suites se subissent des années.
+- Adultes seulement au combat. Modèles et insignes originaux.
+
+### Aller sur la Lune ✅ demandé, 💡 façon de faire
+- **Il faut en remplir les conditions** : métaux légers, carburant, oxygène, électricité, calcul de trajectoire, combinaison étanche. Donc après l'étape 7 et des ateliers nouveaux. Le Marcheur, lui, peut y aller quand il veut.
+- **Le voyage suit les lois** : poids au décollage, étages largués, carburant compté, environ 11 km/s pour partir, environ trois jours, freinage sans air donc sans parachute.
+- **Sur place** : pesanteur six fois plus faible, pas d'air, aucun bruit, environ +120 °C au soleil et −170 °C la nuit, oxygène compté. Une combinaison percée se vide.
+- **S'y battre** : balles sans frein ni vent, silence, recul qui déséquilibre. 💡 La manche « Lune » du §7 septies en est le premier pas.
+
+### L'ordre proposé 💡
+1. Le FPS entre amis (§7 septies). 2. Une bataille moderne à pied, avec des combattants menés par l'ordinateur. 3. Une bataille antique. 4. L'étape 7 et la Lune. 5. Les humains, leur savoir et leurs peuples. 6. Véhicules, puis arme nucléaire ; dans le monde vivant, elles attendent les États.
+
+⚠️ Le plus incertain : une histoire qui naît seule demande beaucoup de réglages ; commencer par un seul village de quelques dizaines de personnes, sur plusieurs générations.
+
 ## 8. La prise en main 💡
 
 ⚠️ À revoir avec §7 bis : des boutons d'action existeront quand on mène un corps ; rien à l'écran en vue libre.
@@ -957,3 +995,4 @@ Validées par le fondateur (« je suis d'accord avec tes propositions »).
 - 2026-12-25 — **Priorité changée par le fondateur : le FPS entre amis d'abord** (§7 septies, six étapes, plan à valider). Grandes armes, son, corps abîmables, décor abîmable, se voir en ligne, partie en VS. Raccourci proposé : un terrain fermé, sans attendre la sauvegarde du monde. Aucun code changé.
 - 2026-12-25 — **Règles de la partie en VS décidées** (§7 septies) : élimination, libre choix des armes, équipes avec sauvetage, village en ruine, une loi qui change à chaque manche. Étape 1 pas encore lancée. Aucun code changé.
 - 2026-12-25 — **Ravitaillement, équilibre des armes et fin de manche décidés** (§7 septies). Aucun code changé.
+- 2026-12-25 — **Grande vision notée** (§7 octies) : histoire qui naît toute seule, grandes batailles de l'Antiquité au contemporain, Lune. Ordre à valider. Aucun code changé.
