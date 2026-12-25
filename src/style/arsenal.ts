@@ -105,6 +105,10 @@ const ROLES = {
 const detente = (f: Forme, x: number, y: number) => f.plaque(([[x, y], [x + 0.009, y], [x + 0.007, y - 0.012], [x + 0.011, y - 0.024], [x + 0.007, y - 0.025], [x + 0.001, y - 0.013]]), 0.003, 'vif', { b: 0.0008 });
 /** Un pontet : une bande de métal autour de la détente. */
 const pontet = (f: Forme, x0: number, x1: number, y: number, bas: number) => f.plaque(([[x0 - 0.012, y], [x1 + 0.012, y], [x1 + 0.01, y - 0.004], [x1, y - 0.008], [x1 - 0.004, bas + 0.006], [x1 - 0.014, bas], [x0 + 0.012, bas], [x0 + 0.002, bas + 0.007], [x0 - 0.002, y - 0.007]]), 0.0055, 'sombre', { b: 0.0012, trous: [([[x0 + 0.004, y - 0.004], [x1 - 0.004, y - 0.004], [x1 - 0.008, bas + 0.007], [x1 - 0.016, bas + 0.004], [x0 + 0.014, bas + 0.004], [x0 + 0.006, bas + 0.01]])] });
+/** Les cartouches rangées dans le chargeur : combien, de combien chacune descend et recule sous la précédente, et leur quinconce. */
+export const PILES = { pistolet: { n: 8, x: -0.0023, y: -0.0112, z: 0 }, mitraillette: { n: 30, x: 0, y: -0.0057, z: 0.0036 }, assaut: { n: 30, x: 0.00052, y: -0.0056, z: 0.0055 }, fusil: { n: 5, x: 0, y: -0.0085, z: 0.0045 }, precision: { n: 5, x: 0, y: -0.0132, z: 0 } } as const;
+/** Celle du dessous en premier : celle du dessus part d'abord. */
+const colonne = (f: Forme, n: keyof typeof PILES, x: number, y: number, l: number, r: number) => { const p = PILES[n]; for (let i = p.n - 1; i >= 0; i--) f.cartouche(x + i * p.x, y + i * p.y, l, r, i % 2 ? p.z : -p.z); };
 const poignee = (f: Forme, x = 0) => f.galbe([[[x + 0.004, 0.03], [0.023, 0], 0.0135], [[x - 0.001, 0.004], [0.0215, -0.004], 0.0155], [[x - 0.01, -0.03], [0.021, -0.006], 0.0165], [[x - 0.021, -0.062], [0.0225, -0.0065], 0.016], [[x - 0.028, -0.082], [0.024, -0.007], 0.0165], [[x - 0.03, -0.088], [0.0215, -0.0065], 0.013]]);
 const lame = (f: Forme, x: number, y0: number, y1: number, l = 0.012) => f.plaque(([[x, y0], [x + l, y0], [x + l * 0.8, y1], [x + l * 0.55, y1]]), 0.0018, 'sombre', { b: 0.0005 });
 
@@ -125,7 +129,7 @@ const DESSINS = {
     p('la détente', 'métal', ROLES.detente, [0.02, -0.055, 0], (f) => detente(f, 0.042, 0.026));
     p('le chien', 'métal', ROLES.chien, [-0.055, 0.04, 0], (f) => f.plaque([[-0.056, 0.05], [-0.064, 0.05], [-0.074, 0.064], [-0.084, 0.069], [-0.082, 0.075], [-0.072, 0.075], [-0.06, 0.066]], 0.0036, 'vif', { b: 0.0009 }));
     p('le chargeur', 'métal', ROLES.chargeur, [-0.028, -0.115, 0], (f) => { f.plaque([[-0.031, 0.03], [0.014, 0.03], [-0.008, -0.088], [-0.049, -0.083]], 0.0075, 'metal', { b: 0.0015 }).plaque([[-0.057, -0.082], [-0.0, -0.089], [-0.0005, -0.097], [-0.059, -0.09]], 0.0118, 'sombre', { b: 0.002 }); for (let i = 0; i < 5; i++) f.plaque([[-0.014 - i * 0.0042, 0.01 - i * 0.017], [-0.008 - i * 0.0042, 0.009 - i * 0.017], [-0.009 - i * 0.0042, 0.003 - i * 0.017], [-0.015 - i * 0.0042, 0.004 - i * 0.017]], 0.0079, 'noir', { b: 0.0002 }); });
-    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [-0.0, -0.075, 0], (f) => { f.cartouche(-0.026, 0.035, 0.036, 0.0052).cartouche(-0.028, 0.025, 0.036, 0.0052); });
+    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.062, -0.1, 0], (f) => { colonne(f, 'pistolet', -0.024, 0.035, 0.036, 0.005); });
     for (const s of [1, -1]) p('la plaquette', 'bois', 'Le bois de la poignée : il ne glisse pas et ne gèle pas la main.', [-0.012, 0, s * 0.075], (f) => { f.plaque([[-0.033, 0.03], [0.02, 0.03], [0.022, 0.012], [0.013, -0.016], [-0.001, -0.076], [-0.049, -0.07], [-0.034, -0.008]], 0.0036, 'bois', { z: s * 0.0128, b: 0.0024 }); for (let i = 0; i < 6; i++) f.plaque([[-0.03 - i * 0.0024, 0.002 - i * 0.011], [0.011 - i * 0.0026, 0.0 - i * 0.011], [0.0106 - i * 0.0026, -0.0022 - i * 0.011], [-0.0304 - i * 0.0024, -0.0002 - i * 0.011]], 0.0005, 'bois', { z: s * 0.0166, b: 0.0002, ton: 0.6 }); f.vis(-0.006, 0.02, s * 0.0166).vis(-0.026, -0.062, s * 0.0166); });
   }],
   barillet: ['Le barillet', 'Six coups, rien ne s’enraye', (p: Poser) => {
@@ -155,7 +159,7 @@ const DESSINS = {
     p('le pontet', 'métal', ROLES.pontet, [0.05, -0.09, 0], (f) => pontet(f, 0.028, 0.08, 0.029, -0.012));
     p('la poignée', 'bois', ROLES.poignee, [-0.03, -0.095, 0], (f) => poignee(f));
     p('le chargeur', 'métal', ROLES.chargeur, [0.02, -0.13, 0], (f) => { f.plaque([[0.119, 0.044], [0.155, 0.044], [0.155, -0.135], [0.119, -0.135]], 0.0085, 'sombre', { b: 0.002 }).plaque([[0.115, -0.134], [0.16, -0.134], [0.158, -0.142], [0.117, -0.142]], 0.0108, 'metal', { b: 0.002 }).plaque([[0.112, 0.034], [0.162, 0.034], [0.16, 0.012], [0.114, 0.012]], 0.0118, 'metal', { b: 0.0024 }); for (const s of [1, -1]) f.plaque([[0.128, 0.0], [0.133, 0.0], [0.133, -0.122], [0.128, -0.122]], 0.0008, 'metal', { z: s * 0.0087, b: 0.0003 }).plaque([[0.141, 0.0], [0.146, 0.0], [0.146, -0.122], [0.141, -0.122]], 0.0008, 'metal', { z: s * 0.0087, b: 0.0003 }); });
-    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.02, -0.075, 0], (f) => { f.cartouche(0.122, 0.049, 0.032, 0.005).cartouche(0.122, 0.0395, 0.032, 0.005); });
+    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.1, -0.1, 0], (f) => { colonne(f, 'mitraillette', 0.121, 0.048, 0.032, 0.0046); });
     p('la crosse', 'bois', ROLES.crosse, [-0.13, -0.02, 0], (f) => f.fut([[-0.076, 0.032, 0.074, 0.0135], [-0.11, 0.022, 0.066, 0.0165], [-0.16, 0.0, 0.064, 0.018], [-0.24, -0.042, 0.066, 0.0195], [-0.3, -0.066, 0.068, 0.0205], [-0.322, -0.07, 0.066, 0.02]]).vis(-0.092, 0.05, 0.015).vis(-0.092, 0.05, -0.015));
     p('la plaque de couche', 'métal', ROLES.couche, [-0.2, -0.02, 0], (f) => f.fut2([[-0.322, -0.071, 0.067, 0.0202], [-0.329, -0.07, 0.066, 0.0195]]));
   }],
@@ -173,7 +177,7 @@ const DESSINS = {
     p('le pontet', 'métal', ROLES.pontet, [0.045, -0.09, 0], (f) => pontet(f, 0.028, 0.082, 0.027, -0.014));
     p('la poignée', 'bois', ROLES.poignee, [-0.035, -0.095, 0], (f) => poignee(f, -0.004));
     p('le chargeur', 'métal', ROLES.chargeur, [0.05, -0.13, 0], (f) => { f.plaque([[0.108, 0.042], [0.166, 0.042], [0.17, -0.05], [0.18, -0.128], [0.126, -0.135], [0.114, -0.055]], 0.0115, 'sombre', { b: 0.0026 }).plaque([[0.184, -0.126], [0.122, -0.134], [0.121, -0.143], [0.185, -0.135]], 0.013, 'metal', { b: 0.002 }); for (const s of [1, -1]) for (const k of [0, 1]) f.plaque([[0.123 + k * 0.02, 0.018], [0.13 + k * 0.02, 0.018], [0.134 + k * 0.02, -0.052], [0.143 + k * 0.02, -0.12], [0.136 + k * 0.02, -0.12], [0.127 + k * 0.02, -0.052]], 0.0008, 'metal', { z: s * 0.0118, b: 0.0003 }); });
-    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.03, -0.075, 0], (f) => { f.cartouche(0.11, 0.05, 0.052, 0.0058).cartouche(0.111, 0.039, 0.052, 0.0058); });
+    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.135, -0.11, 0], (f) => { colonne(f, 'assaut', 0.112, 0.049, 0.048, 0.0052); });
     p('la crosse', 'bois', ROLES.crosse, [-0.14, -0.015, 0], (f) => f.plaque([[-0.088, 0.036], [-0.088, 0.077], [-0.13, 0.08], [-0.33, 0.076], [-0.33, -0.058], [-0.29, -0.06], [-0.262, -0.05], [-0.2, 0.004], [-0.13, 0.026]], 0.0185, 'bois', { b: 0.0065, trous: [[[-0.29, 0.046], [-0.165, 0.052], [-0.15, 0.044], [-0.205, 0.026], [-0.272, -0.026], [-0.294, -0.022]]] }));
     p('la plaque de couche', 'métal', ROLES.couche, [-0.21, -0.015, 0], (f) => f.fut2([[-0.33, -0.061, 0.079, 0.0195], [-0.339, -0.059, 0.077, 0.019]]));
   }],
@@ -182,7 +186,7 @@ const DESSINS = {
     p('le boîtier', 'métal', 'Il relie le canon, la culasse et le bois.', [0.0, 0.075, 0], (f) => f.tourner([[-0.012, 0.0125], [-0.008, 0.0145], [0.03, 0.0148], [0.034, 0.0148]], 0.071, 'metal').plaque([[-0.02, 0.046], [0.128, 0.046], [0.128, 0.068], [0.034, 0.064], [-0.02, 0.06]], 0.0145, 'metal', { b: 0.003 }).tourner([[0.106, 0.0158], [0.128, 0.0168], [0.134, 0.0155]], 0.071, 'metal'));
     p('la culasse', 'métal', 'On la tire à la main entre deux coups. Elle ferme l’arrière du canon.', [-0.1, 0.135, 0], (f) => { f.tourner([[-0.045, 0.0075], [-0.04, 0.0105], [-0.018, 0.0105], [-0.014, 0.0098], [0.104, 0.0098], [0.108, 0.0072]], 0.073, 'vif'); f.tige([[0.008, 0.073, 0.008], [0.006, 0.068, 0.028], [0.0, 0.048, 0.042]], [0.0052, 0.0042, 0.0038]); f.boule([0, 0.044, 0.045], 0.0088); });
     p('le ressort', 'métal', 'Il lance l’aiguille qui frappe la cartouche.', [-0.21, 0.135, 0], (f) => { f.tourner([[-0.04, 0.003], [0.085, 0.003], [0.092, 0.0012]], 0.073, 'sombre', { n: 6 }); f.ressort(-0.02, 0.07, 0.073, 0.0058, 12, 0.001); });
-    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.05, 0.155, 0], (f) => { for (let i = 0; i < 4; i++) f.cartouche(0.04, 0.052 - i * 0.0125, 0.062, 0.0056, i % 2 ? 0.0035 : -0.0035); });
+    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.05, 0.155, 0], (f) => { colonne(f, 'fusil', 0.04, 0.054, 0.062, 0.0056); });
     p('la monture', 'bois', 'D’une seule pièce, de l’épaule au bout du canon.', [0, 0, 0], (f) => f.fut([[-0.345, -0.098, 0.03, 0.021], [-0.32, -0.096, 0.036, 0.0215], [-0.25, -0.076, 0.041, 0.021], [-0.17, -0.052, 0.044, 0.0195], [-0.1, -0.036, 0.04, 0.0172], [-0.055, -0.033, 0.034, 0.0158], [-0.02, -0.022, 0.044, 0.0165], [0.02, 0.0, 0.052, 0.0195], [0.08, 0.008, 0.055, 0.0215], [0.16, 0.014, 0.058, 0.0222], [0.27, 0.026, 0.064, 0.0205], [0.36, 0.032, 0.067, 0.0185], [0.47, 0.04, 0.069, 0.0165], [0.56, 0.046, 0.069, 0.0145], [0.578, 0.05, 0.067, 0.011]]));
     for (const [x, k] of [[0.34, 1], [0.535, 0.84]]) p('la bague', 'métal', 'Elle serre le canon contre le bois.', [0.13 + (k < 1 ? 0.05 : 0), -0.0, 0], (f) => f.fut2([[x, 0.029 + (1 - k) * 0.08, 0.0835, 0.0205 * k], [x + 0.014, 0.03 + (1 - k) * 0.08, 0.083, 0.02 * k]]));
     p('la détente', 'métal', ROLES.detente, [0.02, -0.065, 0], (f) => detente(f, 0.036, 0.004));
@@ -196,7 +200,7 @@ const DESSINS = {
     p('le boîtier', 'métal', 'Il relie le canon, la culasse et le bois.', [0, 0.055, 0], (f) => f.plaque([[-0.026, 0.044], [0.13, 0.044], [0.134, 0.05], [0.134, 0.084], [0.106, 0.088], [0.1, 0.07], [0.036, 0.07], [0.03, 0.088], [-0.016, 0.088], [-0.026, 0.076]], 0.0165, 'metal', { b: 0.0035 }));
     p('la culasse', 'métal', 'On la tire à la main entre deux coups. Elle ferme l’arrière du canon.', [-0.12, 0.095, 0], (f) => { f.tourner([[-0.062, 0.0085], [-0.057, 0.012], [-0.028, 0.012], [-0.026, 0.0105], [0.104, 0.0105], [0.108, 0.0075]], 0.0735, 'vif'); f.tige([[-0.004, 0.073, 0.014], [-0.008, 0.066, 0.034], [-0.018, 0.045, 0.05]], [0.0055, 0.0045, 0.004]); f.boule([-0.019, 0.04, 0.054], 0.0105); });
     p('le chargeur', 'métal', ROLES.chargeur, [0.03, -0.115, 0], (f) => f.plaque([[0.082, 0.04], [0.15, 0.04], [0.152, -0.03], [0.084, -0.036]], 0.0105, 'sombre', { b: 0.0025 }).plaque([[0.079, -0.035], [0.155, -0.029], [0.155, -0.037], [0.079, -0.043]], 0.0125, 'metal', { b: 0.002 }));
-    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.03, -0.065, 0], (f) => { f.cartouche(0.084, 0.047, 0.064, 0.0062).cartouche(0.085, 0.035, 0.064, 0.0062); });
+    p('les cartouches', 'pierre d’orage', ROLES.cartouches, [0.125, -0.1, 0], (f) => { colonne(f, 'precision', 0.085, 0.045, 0.062, 0.006); });
     p('la monture', 'bois', 'Un bois épais : plus l’arme est lourde, moins elle bouge.', [0, 0, 0], (f) => f.galbe([[[-0.33, -0.02], [0, 0.066], 0.0225], [[-0.27, -0.012], [0, 0.066], 0.0235], [[-0.2, 0.002], [0, 0.056], 0.0225], [[-0.135, 0.006], [0, 0.042], 0.0195], [[-0.08, 0.006], [0.004, 0.036], 0.017], [[-0.04, 0.018], [0.004, 0.03], 0.0175], [[0.02, 0.028], [0, 0.026], 0.0215], [[0.08, 0.031], [0, 0.0275], 0.0245], [[0.2, 0.034], [0, 0.03], 0.0255], [[0.32, 0.038], [0, 0.027], 0.0245], [[0.42, 0.043], [0, 0.021], 0.021], [[0.44, 0.045], [0, 0.015], 0.015]]).galbe([[[-0.03, 0.014], [0.027, -0.002], 0.0165], [[-0.034, -0.02], [0.0215, -0.005], 0.0172], [[-0.044, -0.055], [0.0215, -0.0065], 0.0175], [[-0.052, -0.08], [0.024, -0.0075], 0.017], [[-0.054, -0.087], [0.0205, -0.0065], 0.013]]));
     p('l’appui-joue', 'bois', 'La joue s’y pose : l’œil tombe toujours au même endroit.', [-0.05, 0.055, 0], (f) => f.fut([[-0.285, 0.038, 0.066, 0.015], [-0.265, 0.038, 0.078, 0.0185], [-0.17, 0.038, 0.078, 0.0185], [-0.145, 0.036, 0.064, 0.015]], 1.12));
     p('le bipied', 'métal', 'Deux jambes devant : le sol porte l’arme.', [0.05, -0.05, 0], (f) => { f.plaque([[0.375, 0.026], [0.41, 0.026], [0.405, 0.01], [0.38, 0.01]], 0.015, 'sombre', { b: 0.003 }); for (const s of [1, -1]) { f.tige([[0.392, 0.016, s * 0.012], [0.4, -0.07, s * 0.045], [0.408, -0.158, s * 0.078]], [0.0058, 0.0052, 0.0042]); f.boule([0.409, -0.162, s * 0.08], 0.0085, 'cuir'); } });
@@ -217,11 +221,13 @@ const DESSINS = {
     p('la plaque de couche', 'métal', ROLES.couche, [-0.19, -0.02, 0], (f) => f.fut2([[-0.315, -0.099, 0.031, 0.0213], [-0.323, -0.097, 0.028, 0.0205]]));
   }],
 } satisfies Record<string, [string, string, (p: Poser) => void]>;
+/** La lueur de la pierre d'orage quand elle rend son énergie. */
+export const ORAGE_VIF = [0xdfe6ff, 0x93a6ff, 0xb9c6ff] as const;
 export type NomDessin = keyof typeof DESSINS;
 export const DESSINES = Object.keys(DESSINS) as NomDessin[];
 /** Une arme, pièce par pièce, dans cette finition. */
-export function assembler(n: NomDessin, f: Finition = NEUVE): Assemblage {
+export function assembler(n: NomDessin, f: Finition = NEUVE, usures: number[] = []): Assemblage {
   const [nom, dit, faire] = DESSINS[n], pieces: Piece[] = [];
-  faire((nom, matiere, role, ecart, tailler) => { const forme = new Forme(f); tailler(forme); pieces.push({ nom, role, matiere, forme, ecart }); });
+  faire((nom, matiere, role, ecart, tailler) => { const forme = new Forme({ ...f, usure: usures[pieces.length] ?? f.usure }); tailler(forme); pieces.push({ nom, role, matiere, forme, ecart }); });
   return { nom, dit, pieces };
 }

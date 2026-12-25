@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Les armes</title>
-  <meta name="claude:search" content="Page d'essai des armes d'AXIOME, en papier plié : sept armes à feu imaginaires en bois et en métal, posées au-dessus d'un établi. On les tourne du doigt, un curseur les ouvre pièce par pièce, on touche une pièce pour savoir à quoi elle sert, on change le métal, le bois et l'usure. Vue éclatée, galerie d'objets de jeu vidéo.">
+  <title>L’atelier des armes</title>
+  <meta name="claude:search" content="L'atelier des armes d'AXIOME, en papier plié : sept armes imaginaires de jeu vidéo, en bois et en métal. On ôte et l'on remet chaque pièce dans un ordre possible, on nettoie, on remplace, on voit le mécanisme au travers, puis on tire sur une cible, au ralenti si l'on veut. Mal remontée, sale ou usée, l'arme ne marche pas. Vue éclatée, simulateur d'assemblage.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -16,11 +16,20 @@
     button { font: inherit; color: inherit; cursor: pointer; }
     button:focus-visible, input:focus-visible { outline: 2px solid #f6f1e6; outline-offset: 2px; }
     [hidden] { display: none !important; }
-    header { position: fixed; top: var(--h); left: var(--g); right: calc(var(--d) + 64px); pointer-events: none; color: #1b1a17; }
+    header { position: fixed; top: var(--h); left: var(--g); right: calc(var(--d) + 122px); pointer-events: none; color: #1b1a17; }
     h1 { margin: 0; font-size: 32px; line-height: 1.05; font-weight: 700; letter-spacing: -.01em; }
     header p { margin: 4px 0 0; font-weight: 500; }
-    #b-finition { position: fixed; top: var(--h); right: var(--d); width: 50px; height: 50px; padding: 12px; border-radius: 50%; border: 1px solid #ffffff2e; background: #14161f8c; }
-    #b-finition[aria-expanded=true] { background: #f6f1e6; color: #14161f; }
+    .rond { position: fixed; width: 50px; height: 50px; padding: 12px; border-radius: 50%; border: 1px solid #ffffff2e; background: #14161f8c; touch-action: none; } .rond:is([aria-expanded=true], [aria-pressed=true]) { background: #f6f1e6; color: #14161f; }
+    #b-finition { top: var(--h); right: var(--d); } #b-travers { top: var(--h); right: calc(var(--d) + 58px); }
+    #b-tirer { right: var(--d); bottom: calc(var(--b) + 126px); width: 78px; height: 78px; padding: 18px; } #b-recharger { right: calc(var(--d) + 88px); bottom: calc(var(--b) + 126px); width: 54px; height: 54px; } #b-ralenti { right: calc(var(--d) + 12px); bottom: calc(var(--b) + 214px); width: 54px; height: 54px; }
+    #b-tirer:active, #b-recharger:active { background: #f6f1e6; color: #14161f; }
+    #cible { position: fixed; left: var(--g); bottom: calc(var(--b) + 126px); width: 128px; height: 128px; pointer-events: none; } #cible svg { stroke: none; }
+    #souci { position: fixed; z-index: 2; left: 50%; top: calc(var(--h) + 66px); transform: translateX(-50%); width: max-content; max-width: min(430px, calc(100vw - 32px)); min-height: 48px; padding: 6px 8px 6px 18px; border-radius: 24px; background: #14161fd9; border: 1px solid #ffffff2e; display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 1.3; font-weight: 500; } #souci span { padding: 4px 8px 4px 0; }
+    .texte { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #ffffff24; font-size: 15px; font-weight: 600; white-space: nowrap; } .texte.fort { background: #f6f1e6; color: #14161f; } .texte:disabled { opacity: .4; cursor: default; }
+    #rang { display: flex; gap: 8px; width: min(560px, 100%); margin: 0 auto; } #rang > * { border-radius: 24px; background: #14161f8c; border: 1px solid #ffffff2e; }
+    #mode { display: flex; padding: 2px; } #mode button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; font-size: 15px; font-weight: 600; } #mode button[aria-pressed=true] { background: #f6f1e6; color: #14161f; }
+    #coups { flex: 1; display: grid; place-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    [data-mode=monter] :is(#b-tirer, #b-recharger, #b-ralenti, #cible, #coups) { display: none; } [data-mode=essayer] #ouvrir { display: none; }
     svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     #finition { position: fixed; z-index: 3; top: calc(var(--h) + 60px); right: var(--d); width: min(290px, calc(100vw - 32px)); max-height: calc(100dvh - 90px); overflow-y: auto; padding: 14px 16px; border-radius: 18px; background: #14161fe6; border: 1px solid #ffffff2e; display: grid; gap: 8px; }
     #finition h2 { margin: 4px 0 0; font-size: 15px; font-weight: 700; }
@@ -30,7 +39,7 @@
     footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 var(--d) var(--b) var(--g); display: grid; gap: 8px; pointer-events: none; }
     footer > * { pointer-events: auto; }
     label { display: flex; align-items: center; gap: 14px; font-size: 15px; font-weight: 600; }
-    #ouvrir { width: min(460px, 100%); margin: 0 auto; padding: 0 18px; border-radius: 24px; background: #14161f8c; border: 1px solid #ffffff2e; }
+    #ouvrir { flex: 1; padding: 0 18px; }
     #liste { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; } #liste::-webkit-scrollbar { display: none; }
     #liste button { flex: 1 0 118px; height: 56px; padding: 6px 8px; border-radius: 16px; border: 1px solid #ffffff2e; background: #14161f8c; scroll-snap-align: center; }
     #liste button[aria-pressed=true] { background: #f6f1e6; } #liste canvas { display: block; width: 100%; height: 100%; }
@@ -40,23 +49,34 @@
     #piece { position: fixed; left: var(--g); top: calc(var(--h) + 72px); width: min(300px, calc(100vw - 32px)); padding: 12px 8px 8px 16px; border-radius: 18px; background: #14161fd9; border: 1px solid #ffffff2e; }
     #piece h2 { margin: 0; font-size: 18px; line-height: 1.2; } #piece h2::first-letter { text-transform: uppercase; } #piece p { margin: 4px 8px 0 0; font-size: 15px; } #piece small { font-size: 14px; color: #d8d0bd; }
     #piece div { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; } #piece span { flex: 1; font-size: 14px; font-variant-numeric: tabular-nums; }
-    #piece button { width: 44px; height: 44px; padding: 12px; border: 0; background: none; border-radius: 50%; }
-    @media (max-height: 480px) { h1 { font-size: 24px; } header p { font-size: 15px; margin: 0; } #piece { top: calc(var(--h) + 58px); width: 250px; padding-top: 9px; } #piece p { font-size: 14px; line-height: 1.3; } footer { grid-template-columns: minmax(0, 1fr) 250px; align-items: end; } #ouvrir { order: 2; } #liste button { flex-basis: 92px; height: 46px; } #finition { max-height: calc(100dvh - 84px); } }
+    #piece .fl { width: 44px; height: 44px; padding: 12px; border: 0; background: none; border-radius: 50%; }
+    #piece dl { margin: 8px 8px 8px 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; font-size: 14px; } #piece dd { margin: 0; height: 6px; border-radius: 3px; background: #ffffff24; overflow: hidden; } #piece dd i { display: block; height: 100%; background: #e2d5b4; }
+    #piece .actes { flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 0 8px 2px 0; } #piece .texte { padding: 0 13px; }
+    @media (max-height: 480px) { h1 { font-size: 24px; } header p { font-size: 15px; margin: 0; } #piece { top: calc(var(--h) + 58px); width: 304px; padding-top: 10px; } #piece > div:last-child { position: absolute; top: 2px; right: 4px; margin: 0; } #piece > div:last-child span { display: none; } #piece h2, #piece small { display: block; padding-right: 132px; } #piece h2 { font-size: 16px; } #piece p { display: none; } #piece dl { margin: 6px 8px 6px 0; } #piece .actes { flex-wrap: nowrap; } #piece .texte { padding: 0 10px; font-size: 13.5px; } #liste button { flex-basis: 92px; height: 46px; } #finition { max-height: calc(100dvh - 84px); } #souci { top: var(--h); } footer { gap: 6px; } #b-tirer { bottom: calc(var(--b) + 112px); } #b-recharger { bottom: calc(var(--b) + 112px); } #b-ralenti { bottom: calc(var(--b) + 112px); right: calc(var(--d) + 150px); } #cible { width: 108px; height: 108px; bottom: calc(var(--b) + 108px); } }
   </style>
 </head>
-<body>
+<body data-mode="monter">
   <canvas id="toile" aria-label="Une arme en papier plié, de bois et de métal, au-dessus d’un établi. Glisser pour la tourner, toucher une pièce pour la voir seule."></canvas>
   <header><h1 id="nom">Les armes</h1><p id="dit" aria-live="polite">Les pièces arrivent…</p></header>
-  <button type="button" id="b-finition" aria-label="Métal, bois et usure" aria-expanded="false" aria-controls="finition"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  <button type="button" class="rond" id="b-travers" aria-label="Voir au travers" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+  <button type="button" class="rond" id="b-finition" aria-label="Métal, bois et usure" aria-expanded="false" aria-controls="finition"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   <section id="finition" hidden>
     <h2>Le métal</h2><div class="teintes" id="metaux" role="group" aria-label="Le métal"></div>
     <h2>Le bois</h2><div class="teintes" id="bois" role="group" aria-label="Le bois"></div>
-    <label>Usure <input type="range" id="usure" min="0" max="1" step="0.05" value="0"></label>
+    <label>Abandon <input type="range" id="usure" min="0" max="1" step="0.05" value="0"></label>
   </section>
-  <section id="piece" hidden aria-live="polite"><h2></h2><small></small><p></p><div><span></span>
-    <button type="button" id="p-avant" aria-label="Pièce précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="p-apres" aria-label="Pièce suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button type="button" id="p-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></section>
+  <section id="piece" hidden aria-live="polite"><h2></h2><small></small><p></p><dl><dt>Usure</dt><dd><i id="j-usure"></i></dd><dt>Suie et rouille</dt><dd><i id="j-sale"></i></dd></dl>
+    <div class="actes"><button type="button" class="texte fort" id="p-oter">Ôter</button><button type="button" class="texte" id="p-nettoyer">Nettoyer</button><button type="button" class="texte" id="p-remplacer">Remplacer</button></div>
+    <div><span></span>
+    <button type="button" class="fl" id="p-avant" aria-label="Pièce précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="fl" id="p-apres" aria-label="Pièce suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button type="button" class="fl" id="p-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></section>
+  <div id="souci" role="status" hidden><span></span><button type="button" class="texte">Voir</button></div>
+  <div id="cible" role="img" aria-label="La cible, à vingt-cinq mètres"></div>
+  <button type="button" class="rond" id="b-ralenti" aria-label="Au ralenti" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/></svg></button>
+  <button type="button" class="rond" id="b-recharger" aria-label="Recharger"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M17 3v4.2h-4.2"/></svg></button>
+  <button type="button" class="rond" id="b-tirer" aria-label="Tirer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></svg></button>
   <footer>
-    <label id="ouvrir">Démonter <input type="range" id="ouvre" min="0" max="1" step="0.01" value="0"></label>
+    <div id="rang"><div id="mode" role="group" aria-label="Que faire"><button type="button" id="m-monter" aria-pressed="true">Démonter</button><button type="button" id="m-essayer" aria-pressed="false">Essayer</button></div>
+      <label id="ouvrir"><input type="range" id="ouvre" min="0" max="1" step="1" value="0" aria-label="Pièces ôtées"></label><div id="coups" aria-live="off"></div></div>
     <div id="liste" role="group" aria-label="Les armes"></div>
   </footer>
   <script type="module" src="/src/style/vitrine.ts"></script>

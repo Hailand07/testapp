@@ -35,6 +35,8 @@ export type NomArme = keyof typeof ARMES;
 export const NOMS_ARMES = Object.keys(ARMES) as NomArme[];
 /** Ce qu'un canon d'acier supporte (J) ; les autres métaux, moins. */
 const LIMITE = 4000;
+/** Ce qu'un canon de ce métal supporte sans fatigue (J). */
+export const limite = (m: Metal): number => LIMITE * TIENT[m];
 /** Une de ces armes, dans ce métal. */
 export function armeAFeu(n: NomArme, m: Metal): Objet {
   const o = ARMES[n], de = { cuivre: 'de cuivre', bronze: 'de bronze', fer: 'de fer', acier: 'd’acier' }[m];
