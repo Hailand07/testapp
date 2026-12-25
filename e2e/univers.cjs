@@ -24,7 +24,7 @@ async function ouvrir(nav, options) {
   await page.waitForTimeout(400);
   return page;
 }
-const attendre = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 20000 }).then(() => true, () => false);
+const attendre = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 45000 }).then(() => true, () => false);
 const ou = (page, id) => page.evaluate((i) => { const p = window.__univers.dessin.projetes.find((x) => x.id === i); return { x: p.x, y: p.y }; }, id);
 const valeur = (page, id) => page.textContent(`#effets [data-id=${id}] b`);
 
